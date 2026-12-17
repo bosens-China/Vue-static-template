@@ -1,6 +1,6 @@
 <script>
-import ThemeToggle from '../components/ThemeToggle.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 
 const { currentPath = '/', rootPrefix = './' } = defineProps<{
   currentPath?: string

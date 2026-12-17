@@ -1,22 +1,22 @@
 <script>
-import snippets from '../../data/demo-snippets.json'
+import snippets from '@/data/demo-snippets.json'
 import {
   conditionalRenderHtml,
   dynamicListHtml,
   isolatedCountersHtml,
   shadcnUiKitHtml,
-} from '../../data/highlighted-demos'
-import DemoBlock from '../../components/DemoBlock.vue'
-import Counter from '../../components/Counter.vue'
-import UiButton from '../../components/ui/UiButton.vue'
-import UiBadge from '../../components/ui/UiBadge.vue'
-import UiCard from '../../components/ui/UiCard.vue'
-import UiAlert from '../../components/ui/UiAlert.vue'
-import UiDialog from '../../components/ui/UiDialog.vue'
-import UiAccordion from '../../components/ui/controls/UiAccordion.vue'
-import UiPopover from '../../components/ui/controls/UiPopover.vue'
-import UiTabs from '../../components/ui/controls/UiTabs.vue'
-import UiSwitch from '../../components/ui/controls/UiSwitch.vue'
+} from '@/data/highlighted-demos'
+import DemoBlock from '@/components/DemoBlock.vue'
+import Counter from '@/components/Counter.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiAccordion from '@/components/ui/controls/UiAccordion.vue'
+import UiPopover from '@/components/ui/controls/UiPopover.vue'
+import UiTabs from '@/components/ui/controls/UiTabs.vue'
+import UiSwitch from '@/components/ui/controls/UiSwitch.vue'
 
 definePageMeta({
   title: '游乐场 · Vue Static Template',

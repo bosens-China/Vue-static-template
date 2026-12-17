@@ -1,12 +1,12 @@
 <script>
-import features from '../data/features.json'
-import snippets from '../data/demo-snippets.json'
-import { distTreeHtml, homeCounterHtml, sourceTreeHtml } from '../data/highlighted-demos'
-import FeatureCard from '../components/FeatureCard.vue'
-import DemoBlock from '../components/DemoBlock.vue'
-import Counter from '../components/Counter.vue'
-import UiBadge from '../components/ui/UiBadge.vue'
-import UiButton from '../components/ui/UiButton.vue'
+import features from '@/data/features.json'
+import snippets from '@/data/demo-snippets.json'
+import { distTreeHtml, homeCounterHtml, sourceTreeHtml } from '@/data/highlighted-demos'
+import FeatureCard from '@/components/FeatureCard.vue'
+import DemoBlock from '@/components/DemoBlock.vue'
+import Counter from '@/components/Counter.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 
 definePageMeta({
   title: 'Vue Static Template · 面向静态出包的 Vue 3 SFC 编译器',

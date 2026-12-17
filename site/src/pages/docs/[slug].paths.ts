@@ -1,6 +1,5 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { highlightCode } from 'vite-plugin-vue-static'
+import rawArticles from '@/data/docs-articles.json'
 
 interface DocSection {
   id: string
@@ -21,8 +20,7 @@ interface DocArticle {
 }
 
 export default async function loadDocPaths() {
-  const dataPath = path.resolve(import.meta.dirname, '../../data/docs-articles.json')
-  const articles = JSON.parse(fs.readFileSync(dataPath, 'utf-8')) as DocArticle[]
+  const articles = rawArticles as DocArticle[]
 
   const highlightedArticles = await Promise.all(
     articles.map(async (article) => {

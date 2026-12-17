@@ -1,5 +1,5 @@
 <script>
-import UiAlert from '../../components/ui/UiAlert.vue'
+import UiAlert from '@/components/ui/UiAlert.vue'
 
 interface DocSection {
   id: string

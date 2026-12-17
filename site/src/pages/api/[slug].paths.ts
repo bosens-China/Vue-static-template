@@ -1,6 +1,5 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { highlightCode } from 'vite-plugin-vue-static'
+import rawEntries from '@/data/api-reference.json'
 
 interface ApiSection {
   id: string
@@ -21,8 +20,7 @@ interface ApiDoc {
 }
 
 export default async function loadApiPaths() {
-  const dataPath = path.resolve(import.meta.dirname, '../../data/api-reference.json')
-  const entries = JSON.parse(fs.readFileSync(dataPath, 'utf-8')) as ApiDoc[]
+  const entries = rawEntries as ApiDoc[]
 
   const highlightedEntries = await Promise.all(
     entries.map(async (article) => {
