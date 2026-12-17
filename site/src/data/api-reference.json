@@ -83,7 +83,7 @@
         "code": {
           "lang": "ts",
           "title": "vite.config.ts",
-          "content": "import { defineConfig } from 'vite'\nimport UnoCSS from 'unocss/vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      pagesDir: 'src/pages',\n      format: true,\n      target: 'es2023',\n      navigation: 'css',\n    }),\n  ],\n})"
+          "content": "import { defineConfig } from 'vite'\nimport UnoCSS from 'unocss/vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      pagesDir: 'src/pages',\n      format: true,\n      target: 'es2023',\n      navigation: 'css',\n      cleanUrls: false,\n      unoStrategy: 'split',\n      staticFiles: async () => [\n        { fileName: 'rss.xml', content: '<rss version=\"2.0\"></rss>' },\n        { fileName: 'assets/search-index.json', content: JSON.stringify([]) },\n      ],\n    }),\n  ],\n})"
         },
         "table": {
           "headers": ["配置项", "默认值", "说明"],
@@ -92,24 +92,72 @@
             ["props?", "undefined", "注入到所有页面的全局静态 props"],
             ["format?", "true", "构建产物是否经 Prettier 格式化输出"],
             ["target?", "'es2023'", "输出与 vendor 拆包的目标 JS 版本，可按需覆盖"],
-            ["navigation?", "'css'", "多页 + layout 站点自动输出 transitions.css，设为 false 关闭"]
+            ["navigation?", "'css'", "多页 + layout 站点自动输出 transitions.css，设为 false 关闭"],
+            [
+              "cleanUrls?",
+              "false",
+              "设为 true 时，非 index 与非 404 页面输出为 <route>/index.html（尾斜杠目录 URL）"
+            ],
+            [
+              "unoStrategy?",
+              "'split'",
+              "'split' 将 preflights 与跨页共享原子类（>= 2 页）归入 uno.css，单页独占原子类合并到 assets/css/pages/<page>.css（位于页面 <style> 之前）；'shared' 将全部原子类归入 uno.css"
+            ],
+            [
+              "staticFiles?",
+              "undefined",
+              "生成非页面静态文件（如 rss.xml、search-index.json），构建时写入 dist/，开发期自动按扩展名推断 Content-Type 提供服务"
+            ]
           ]
         }
       },
       {
         "id": "batch-paths-contract",
-        "heading": "批量路由 .paths.{ts,js,json} 协议",
+        "heading": "批量路由 .paths.{ts,js,json} 与 staticFiles 协议",
         "paragraphs": [
-          "当页面路径或文件名包含 [param]（如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json，并支持原生 ESM 的 import.meta.dirname 和 import.meta.url。"
+          "当页面路径或文件名包含 [param]（如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。",
+          "静态 .ts 模块与 .paths.ts 通过 esbuild 自动打包本地链式 .ts 导入（支持省略扩展名与 @/ 别名），并保留准确的 import.meta.dirname 与 import.meta.url；node:* 与第三方 npm 包保持 external 交由 Node.js 解析。"
         ],
         "code": {
           "lang": "ts",
-          "title": "DynamicPagePathEntry 类型",
-          "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: {\n    title?: string\n    description?: string\n    lang?: string\n    meta?: Record<string, string>\n  }\n}"
+          "title": "DynamicPagePathEntry 与 StaticFileEntry 类型",
+          "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: {\n    title?: string\n    description?: string\n    lang?: string\n    meta?: Record<string, string>\n  }\n}\n\nexport interface StaticFileEntry {\n  fileName: string\n  content: string | Uint8Array\n  contentType?: string\n}"
         },
         "tip": {
           "title": "资源路径与共享样式",
           "body": "未显式设置 Vite base 时，所有资源链接均使用精确相对路径（./ 和 ../）；批量页面会自动复用同一个 assets/css/components/<dir>-<param>.css 与 assets/js/pages/<dir>-<param>.js，避免重复输出。"
+        }
+      },
+      {
+        "id": "highlight-and-markdown",
+        "heading": "highlightCode 与 renderMarkdown（编译期零 JS）",
+        "paragraphs": [
+          "插件同时导出基于 Shiki 与 marked 的编译期辅助函数，适合在 .paths.ts 或静态数据模块中预处理代码块与 Markdown 正文，构建结果直接写入静态 HTML，不向浏览器或 assets/js/vendor/ 输出任何高亮运行时。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "highlightCode 与 renderMarkdown 签名",
+          "content": "import { highlightCode, renderMarkdown } from 'vite-plugin-vue-static'\nimport type {\n  HighlightOptions,\n  MarkdownTocItem,\n  RenderMarkdownResult,\n} from 'vite-plugin-vue-static'\n\nconst codeHtml = await highlightCode('const n = 1', {\n  lang: 'ts',\n  lightTheme: 'github-light',\n  darkTheme: 'github-dark',\n})\n\nconst { html, frontmatter, toc } = await renderMarkdown(markdownSource)"
+        },
+        "table": {
+          "headers": ["导出符号", "参数 / 类型", "返回值与行为"],
+          "rows": [
+            [
+              "highlightCode(code, options?)",
+              "string | HighlightOptions（lang?、lightTheme?、darkTheme?）",
+              "Promise<string>；输出基于 --shiki-light / --shiki-dark 双主题 CSS 变量的 <pre class=\"shiki\">，未知语言自动回退纯文本"
+            ],
+            [
+              "renderMarkdown(source)",
+              "source: string（支持顶部 YAML frontmatter 与 GFM）",
+              "Promise<RenderMarkdownResult>（{ html, frontmatter, toc }）；自动为 h2 / h3 生成稳定锚点目录，并对围栏代码块执行 Shiki 高亮"
+            ],
+            [
+              "HighlightOptions / MarkdownTocItem / RenderMarkdownResult",
+              "TypeScript 类型导出",
+              "供 .paths.ts 与静态数据模块获得完整类型提示"
+            ]
+          ]
         }
       }
     ]

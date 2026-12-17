@@ -1,5 +1,6 @@
 <script>
 import ThemeToggle from '../components/ThemeToggle.vue'
+import UiBadge from '../components/ui/UiBadge.vue'
 
 const { currentPath = '/', rootPrefix = './' } = defineProps<{
   currentPath?: string
@@ -18,6 +19,7 @@ const isApi = currentPath.startsWith('/api/')
 const isPlayground = currentPath.startsWith('/playground')
 
 const mobileMenuOpen = ref(false)
+const menuAriaLabel = computed(() => (mobileMenuOpen.value ? '关闭导航菜单' : '打开导航菜单'))
 
 function toggleMobileMenu() {
   mobileMenuOpen.value = !mobileMenuOpen.value
@@ -27,30 +29,27 @@ function toggleMobileMenu() {
 <template>
   <div class="site-shell min-h-screen flex flex-col">
     <header
-      class="site-header sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-950/90 backdrop-blur"
+      class="site-header sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur"
     >
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <a
-          :href="homeHref"
-          class="brand-link inline-flex items-center gap-2.5 no-underline shrink-0"
-        >
+      <div
+        class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4"
+      >
+        <a :href="homeHref" class="brand-link inline-flex items-center gap-2 no-underline shrink-0">
           <span
-            class="brand-badge inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500 text-white font-extrabold text-sm shadow-sm"
+            class="brand-badge inline-flex items-center justify-center w-8 h-8 rounded-lg bg-primary text-primary-foreground font-extrabold text-sm shadow-sm"
           >
             V
           </span>
-          <span class="font-bold text-slate-900 dark:text-slate-50 tracking-tight">
+          <span class="font-bold text-foreground tracking-tight text-sm sm:text-base">
             Vue Static Template
           </span>
-          <span
-            class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
-          >
-            v3
+          <span class="hidden sm:inline-flex">
+            <UiBadge variant="soft">v3</UiBadge>
           </span>
         </a>
 
-        <div class="flex items-center gap-2">
-          <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <nav class="hidden md:flex items-center gap-1 text-sm font-medium mr-1">
             <a
               :href="homeHref"
               class="nav-link px-3 py-1.5 rounded-lg no-underline"
@@ -85,30 +84,24 @@ function toggleMobileMenu() {
 
           <button
             type="button"
-            aria-label="打开导航菜单"
-            class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 cursor-pointer"
+            :title="menuAriaLabel"
+            :aria-label="menuAriaLabel"
+            class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-input bg-background text-muted-foreground cursor-pointer"
             @click="toggleMobileMenu"
           >
-            <svg
-              class="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <line x1="4" x2="20" y1="6" y2="6" />
-              <line x1="4" x2="20" y1="12" y2="12" />
-              <line x1="4" x2="20" y1="18" y2="18" />
-            </svg>
+            <span
+              v-show="!mobileMenuOpen"
+              class="i-lucide-menu text-base"
+              aria-hidden="true"
+            ></span>
+            <span v-show="mobileMenuOpen" class="i-lucide-x text-base" aria-hidden="true"></span>
           </button>
         </div>
       </div>
 
       <nav
         v-show="mobileMenuOpen"
-        class="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 flex flex-col gap-1 text-sm font-medium"
+        class="md:hidden border-t border-border bg-background px-4 py-3 flex flex-col gap-1 text-sm font-medium"
       >
         <a
           :href="homeHref"
@@ -145,66 +138,76 @@ function toggleMobileMenu() {
       <slot />
     </div>
 
-    <footer
-      class="border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 py-8 mt-16"
-    >
+    <footer class="border-t border-border bg-muted/40 py-8 mt-16">
       <div
-        class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500 dark:text-slate-400 text-center sm:text-left"
+        class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-muted-foreground text-center sm:text-left"
       >
-        <p>由 vite-plugin-vue-static + UnoCSS 编译生成 · 零 VDOM 静态出包</p>
-        <p>MIT License · ES2023 · 原生 CSS · Light / Dark</p>
+        <p class="m-0">由 vite-plugin-vue-static 与 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
+        <p class="m-0">MIT License · ES2023 · 原生 CSS · Light / Dark</p>
       </div>
     </footer>
   </div>
 </template>
 
 <style>
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 161 84% 34%;
+  --primary-foreground: 0 0% 100%;
+  --primary-soft: 152 81% 96%;
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 45%;
+  --accent: 210 40% 95%;
+  --accent-foreground: 222 47% 11%;
+  --destructive: 0 84% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214 32% 91%;
+  --input: 214 32% 89%;
+  --ring: 160 84% 39%;
+  --radius: 0.75rem;
+}
+
+html.dark {
+  --background: 222 47% 6%;
+  --foreground: 210 40% 98%;
+  --card: 222 47% 8.5%;
+  --card-foreground: 210 40% 98%;
+  --popover: 222 47% 9%;
+  --popover-foreground: 210 40% 98%;
+  --primary: 158 64% 52%;
+  --primary-foreground: 164 86% 10%;
+  --primary-soft: 164 60% 15%;
+  --secondary: 217 33% 16%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 33% 15%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 217 33% 17%;
+  --accent-foreground: 210 40% 98%;
+  --destructive: 0 63% 48%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 217 33% 18%;
+  --input: 217 33% 21%;
+  --ring: 158 64% 52%;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
   border-width: 0;
   border-style: solid;
-  border-color: #e2e8f0;
-}
-
-html.dark *,
-html.dark *::before,
-html.dark *::after {
-  border-color: #1e293b;
+  border-color: hsl(var(--border));
 }
 
 body {
   margin: 0;
-}
-
-html.dark .nav-link {
-  color: #cbd5e1;
-}
-
-html.dark .nav-link:hover {
-  color: #34d399;
-  background-color: rgba(16, 185, 129, 0.12);
-}
-
-html.dark .nav-link.nav-active {
-  color: #34d399;
-  background-color: rgba(16, 185, 129, 0.16);
-}
-
-html.dark .sidebar-link {
-  color: #94a3b8;
-}
-
-html.dark .sidebar-link:hover {
-  color: #34d399;
-  background-color: rgba(16, 185, 129, 0.1);
-}
-
-html.dark .sidebar-link.sidebar-active {
-  color: #34d399;
-  background-color: rgba(16, 185, 129, 0.14);
-  border-left-color: #34d399;
 }
 
 .shiki,
@@ -248,19 +251,19 @@ html.dark .shiki {
 }
 
 .nav-link {
-  color: #475569;
+  color: hsl(var(--muted-foreground));
   transition:
     color 0.15s ease,
     background-color 0.15s ease;
 
   &:hover {
-    color: #059669;
-    background-color: #f0fdf4;
+    color: hsl(var(--primary));
+    background-color: hsl(var(--primary-soft));
   }
 
   &.nav-active {
-    color: #047857;
-    background-color: #d1fae5;
+    color: hsl(var(--primary));
+    background-color: hsl(var(--primary-soft));
     font-weight: 600;
   }
 }

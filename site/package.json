@@ -12,6 +12,7 @@
     "lodash-es": "^4.17.21"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.20",
     "@types/lodash-es": "^4.17.12",
     "typescript": "^5.8.2",
     "unocss": "^66.0.0",

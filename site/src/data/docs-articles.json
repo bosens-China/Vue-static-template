@@ -132,7 +132,7 @@
         "heading": "动静分离规则",
         "paragraphs": [
           "依赖 defineProps 或静态导入数据（JSON 或 TypeScript 常量）的 v-if 和 v-for 会在编译期直接展开为真实 HTML，不生成浏览器 JS。",
-          "只有显式依赖 ref() 或 computed() 的动态 v-if 和 v-for 会保留空挂载容器，并生成基于 DocumentFragment 的原生 ES2023 更新函数。"
+          "依赖 ref() 或 computed() 的动态 v-if 和 v-for 同样支持首屏预渲染：只要初始值可在编译期求值且分支内部不含需运行时绑定的事件或子组件，编译器会把初始分支或初始列表直接写入静态 HTML，并跳过首次加载时的重复渲染，彻底避免首屏闪烁和布局偏移（CLS）。"
         ],
         "tip": {
           "title": "明确非目标",
@@ -152,7 +152,8 @@
         "id": "nested-layouts",
         "heading": "目录路由与嵌套 layout.vue",
         "paragraphs": [
-          "页面目录中的 layout.vue 会按祖先层级由外向内包裹子页面。编译器会自动向布局注入 currentPath、pageTitle 和 rootPrefix 三个静态 props，可在构建期直接渲染导航高亮与相对链接，无需浏览器 JS。"
+          "页面目录中的 layout.vue 会按祖先层级由外向内包裹子页面。编译器会自动向布局注入 currentPath、pageTitle 和 rootPrefix 三个静态 props，可在构建期直接渲染导航高亮与相对链接，无需浏览器 JS。",
+          "开启 cleanUrls: true 后，除 index.vue 和 404.vue 外的页面都会输出为 <route>/index.html（如 about/index.html 与 docs/syntax/index.html），并自动调整 rootPrefix 与相对资源路径，适合无 .html 后缀的静态托管服务。"
         ],
         "table": {
           "headers": ["源文件路径", "输出 HTML 路径", "路由地址"],
@@ -172,7 +173,8 @@
         "id": "batch-paths",
         "heading": "批量静态页面（[param].vue + .paths.ts）",
         "paragraphs": [
-          "当页面文件名包含 [slug] 等参数占位符时，插件会自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。路径文件只在 Node.js 构建与开发期执行，不会泄露到浏览器产物或 vendor 目录。"
+          "当页面文件名包含 [slug] 等参数占位符时，插件会自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。路径文件只在 Node.js 构建与开发期执行，不会泄露到浏览器产物或 vendor 目录。",
+          "静态 .ts 数据模块与 .paths.ts 均通过 esbuild 打包本地相对依赖和 @/ 别名，可直接链式导入多个 .ts 辅助模块，同时保持 node:* 和 npm 包由 Node.js 原生解析。"
         ],
         "code": {
           "lang": "ts",
@@ -201,12 +203,40 @@
         "id": "unocss-and-vendor",
         "heading": "UnoCSS 归集与 vendor 独立拆包",
         "paragraphs": [
-          "构建阶段，插件会同时扫描所有 .vue 源文件、展开后的全部 HTML 页面（含来自 JSON 或 props 的原子类名）和编译后的 JS。所需原子类会去重并格式化为单个 dist/assets/css/uno.css，不会为纯静态页面生成空 JS 入口。",
-          "浏览器脚本导入的第三方 npm 包（如 lodash-es）会经 Vite 和 Rollup 按实际导出做 Tree-shaking，再独立输出到 dist/assets/js/vendor/<pkg>.js，与业务代码隔离。"
+          "构建阶段，插件会按页面扫描所有 .vue 源文件、展开后的 HTML 页面（含来自 JSON 或 props 的原子类名）和编译后的 JS。默认采用 unoStrategy: 'split' 分层策略：preflights 与跨页共享原子类（>= 2 页使用）归入 dist/assets/css/uno.css，单页独占原子类合并写入 dist/assets/css/pages/<page>.css 并排在页面自有 <style> 之前，确保页面样式优先级稳定；单页项目或 unoStrategy: 'shared' 下则全部归入单个 uno.css。",
+          "浏览器脚本导入的第三方 npm 包（如 lodash-es）会经 Vite 和 Rollup 按实际导出做 Tree-shaking，再独立输出到 dist/assets/js/vendor/<pkg>.js，与业务代码隔离。",
+          "如需一并输出 rss.xml、search-index.json 或 robots.txt 等非页面静态文件，可直接配置 vueStatic({ staticFiles })：构建时统一写入 dist/，开发服务器也会自动按文件扩展名推断 Content-Type 提供响应。"
         ],
         "tip": {
           "title": "目标版本可配置",
           "body": "默认输出目标为 ES2023（与现代原生 CSS 对齐）；如需兼容旧环境，可通过 vueStatic({ target: 'es2020' }) 覆盖。"
+        }
+      },
+      {
+        "id": "complex-ui-recommendations",
+        "heading": "复杂 UI 选型建议",
+        "paragraphs": [
+          "Vue Static Template 主打零运行时与轻响应式，构建常见交互组件时应优先利用现代浏览器原生能力，再按需引入轻量工具库，避免为局部交互重新引入整套 SPA 框架。"
+        ],
+        "table": {
+          "headers": ["场景", "推荐方案", "产物特征"],
+          "rows": [
+            [
+              "弹窗、折叠面板、气泡浮层",
+              "原生 HTML5 <dialog>、<details name=\"...\">、popover 属性，配合 CSS Anchor Positioning",
+              "0 B～1 kB 原生 ESM，自带焦点管理与 ESC 关闭"
+            ],
+            [
+              "动态浮层定位、日期或菜单定位",
+              "在组件 <script> 中直接引入 @floating-ui/dom 等无头定位库",
+              "按使用导出 Tree-shaking，自动拆包至 assets/js/vendor/"
+            ],
+            [
+              "高复用跨站复杂控件（播放器、图表）",
+              "封装为标准 Web Components（Custom Elements）并在静态 HTML 中声明标签",
+              "与静态模板天然解耦，无需全局水合"
+            ]
+          ]
         }
       }
     ]

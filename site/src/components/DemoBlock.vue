@@ -1,4 +1,6 @@
 <script>
+import UiBadge from './ui/UiBadge.vue'
+
 const {
   title,
   description = '',
@@ -26,65 +28,69 @@ function toggleCode() {
 
 function copyCode() {
   const text = codeBlock.value?.textContent ?? ''
-  if (!text) return
-  navigator.clipboard?.writeText(text)
-  copied.value = true
-  setTimeout(() => {
-    copied.value = false
-  }, 1600)
+  if (!text || !navigator.clipboard) return
+  navigator.clipboard
+    .writeText(text)
+    .then(() => {
+      copied.value = true
+      setTimeout(() => {
+        copied.value = false
+      }, 1600)
+    })
+    .catch(() => undefined)
 }
 </script>
 
 <template>
   <section
-    class="demo-block rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm"
+    class="demo-block rounded-2xl border border-border bg-card text-card-foreground overflow-hidden shadow-sm"
   >
     <header
-      class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/80"
+      class="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-muted/40"
     >
       <div class="space-y-1 min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <h3 class="text-base font-bold text-slate-900 dark:text-slate-100">{{ title }}</h3>
-          <span
-            v-if="badge"
-            class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold"
-          >
-            {{ badge }}
-          </span>
+          <h3 class="text-base font-bold text-foreground m-0">{{ title }}</h3>
+          <UiBadge v-if="badge" variant="soft">{{ badge }}</UiBadge>
         </div>
-        <p v-if="description" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+        <p v-if="description" class="text-xs sm:text-sm text-muted-foreground m-0">
           {{ description }}
         </p>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          class="demo-action px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer"
+          :title="toggleLabel"
+          :aria-label="toggleLabel"
+          :aria-expanded="showCode ? 'true' : 'false'"
+          class="demo-icon-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-input bg-background text-muted-foreground cursor-pointer"
+          :class="{ 'demo-icon-active': showCode }"
           @click="toggleCode"
         >
-          {{ toggleLabel }}
+          <span class="i-lucide-code-2 text-base" aria-hidden="true"></span>
         </button>
         <button
           type="button"
-          class="demo-action px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-medium cursor-pointer"
+          :title="copyLabel"
+          :aria-label="copyLabel"
+          class="demo-icon-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-input bg-background text-muted-foreground cursor-pointer"
+          :class="{ 'demo-icon-active': copied }"
           @click="copyCode"
         >
-          {{ copyLabel }}
+          <span v-show="!copied" class="i-lucide-copy text-base" aria-hidden="true"></span>
+          <span v-show="copied" class="i-lucide-check text-base" aria-hidden="true"></span>
         </button>
       </div>
     </header>
 
-    <div class="p-5 sm:p-6 bg-white dark:bg-slate-950/60">
+    <div class="p-5 sm:p-6 bg-background/60">
       <slot />
     </div>
 
-    <div
-      v-show="showCode"
-      class="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
-    >
+    <div v-show="showCode" class="border-t border-border bg-muted/30">
       <div
-        class="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400"
+        class="px-4 py-2 border-b border-border flex items-center justify-between text-xs text-muted-foreground"
       >
         <span class="font-mono">Vue SFC 源码</span>
         <span class="uppercase">vue</span>
@@ -93,7 +99,7 @@ function copyCode() {
         <div v-if="highlightedCode" v-html="highlightedCode"></div>
         <pre
           v-else
-          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-slate-800 dark:text-slate-100 m-0"
+          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
           >{{ code }}</pre>
       </div>
     </div>
@@ -101,14 +107,21 @@ function copyCode() {
 </template>
 
 <style scoped>
-.demo-action {
+.demo-icon-btn {
   transition:
     border-color 0.15s ease,
     background-color 0.15s ease,
     color 0.15s ease;
 
   &:hover {
-    border-color: #10b981;
+    border-color: hsl(var(--primary));
+    color: hsl(var(--primary));
+  }
+
+  &.demo-icon-active {
+    background-color: hsl(var(--primary-soft));
+    border-color: hsl(var(--primary) / 0.4);
+    color: hsl(var(--primary));
   }
 }
 </style>

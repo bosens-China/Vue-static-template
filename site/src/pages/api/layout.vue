@@ -23,19 +23,26 @@ function toggleSidebar() {
     <div class="lg:hidden mb-6">
       <button
         type="button"
-        class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+        :title="menuLabel"
+        :aria-label="menuLabel"
+        class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-foreground cursor-pointer"
         @click="toggleSidebar"
       >
-        <span>{{ menuLabel }}</span>
-        <span class="text-xs text-emerald-600 dark:text-emerald-400">☰</span>
+        <span class="inline-flex items-center gap-2">
+          <span class="i-lucide-panel-left text-base text-primary" aria-hidden="true"></span>
+          <span>{{ menuLabel }}</span>
+        </span>
+        <span class="i-lucide-chevron-down text-sm text-muted-foreground" aria-hidden="true"></span>
       </button>
 
       <div
         v-show="sidebarOpen"
-        class="mt-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 shadow-sm"
+        class="mt-2 rounded-xl border border-border bg-card p-4 space-y-4 shadow-sm"
       >
         <div class="space-y-1">
-          <p class="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">API 参考</p>
+          <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
+            API 参考
+          </p>
           <nav class="flex flex-col gap-0.5 text-sm">
             <a
               href="./core.html"
@@ -61,7 +68,7 @@ function toggleSidebar() {
           </nav>
         </div>
 
-        <div class="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div class="space-y-1 pt-2 border-t border-border">
           <nav class="flex flex-col gap-0.5 text-sm">
             <a :href="docsHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
               阅读指南文档 →
@@ -76,9 +83,11 @@ function toggleSidebar() {
 
     <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10">
       <aside class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start">
-        <div class="space-y-6 border-r border-slate-200/80 dark:border-slate-800 pr-5">
+        <div class="space-y-6 border-r border-border pr-5">
           <div class="space-y-1.5">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">API 参考</p>
+            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
+              API 参考
+            </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
                 href="./core.html"
@@ -104,8 +113,10 @@ function toggleSidebar() {
             </nav>
           </div>
 
-          <div class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">相关入口</p>
+          <div class="space-y-1.5 pt-2 border-t border-border">
+            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
+              相关入口
+            </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a :href="docsHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
                 指南文档 →
@@ -131,7 +142,7 @@ function toggleSidebar() {
 }
 
 .sidebar-link {
-  color: #475569;
+  color: hsl(var(--muted-foreground));
   border-left: 2px solid transparent;
   transition:
     color 0.15s ease,
@@ -139,14 +150,14 @@ function toggleSidebar() {
     border-color 0.15s ease;
 
   &:hover {
-    color: #059669;
-    background-color: #f0fdf4;
+    color: hsl(var(--primary));
+    background-color: hsl(var(--primary-soft));
   }
 
   &.sidebar-active {
-    color: #047857;
-    background-color: #ecfdf5;
-    border-left-color: #10b981;
+    color: hsl(var(--primary));
+    background-color: hsl(var(--primary-soft));
+    border-left-color: hsl(var(--primary));
     font-weight: 600;
   }
 }
