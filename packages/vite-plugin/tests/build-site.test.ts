@@ -41,16 +41,18 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ]
     const expectedApis = ['api/core.html', 'api/vite-plugin.html', 'api/macros.html']
 
-    // Layout A invariant: outside assets/, ONLY .html and staticFiles (llms*.txt / *.md) exist
+    // Layout A invariant: outside assets/, ONLY .html, favicon.svg, and staticFiles (llms*.txt / *.md) exist
     const nonHtmlOutsideAssets = files.filter(
       (f) =>
         !f.startsWith('assets/') &&
         !f.endsWith('.html') &&
         !f.endsWith('.md') &&
+        f !== 'favicon.svg' &&
         f !== 'llms.txt' &&
         f !== 'llms-full.txt',
     )
     expect(nonHtmlOutsideAssets).toEqual([])
+    expect(files).toContain('favicon.svg')
     expect(files).toContain('llms.txt')
     expect(files).toContain('llms-full.txt')
     expect(files).toContain('docs/introduction.md')

@@ -7,6 +7,9 @@ const EMPTY_APP_DIV_RE = /<div\b[^>]*\bid\s*=\s*["']app["'][^>]*>\s*<\/div>/i
 const HTML_TAG_RE = /<html\b([^>]*)>/i
 const LANG_ATTR_RE = /\blang\s*=\s*["'][^"']*["']/i
 const TITLE_TAG_RE = /<title\b[^>]*>[\s\S]*?<\/title>/i
+const HEAD_SECTION_RE = /<head\b[^>]*>[\s\S]*?<\/head>/i
+const LINK_TAG_RE = /<link\b[^>]*>/gi
+const HREF_ATTR_RE = /(\bhref\s*=\s*)(["'])([^"']*)\2/i
 
 export const TRANSITIONS_CSS = `@view-transition {
   navigation: auto;
@@ -92,6 +95,44 @@ export interface InjectHtmlParams {
   styleHrefs: string[]
   scriptSrcs: string[]
   meta?: PageMeta
+  resolveHeadHref?: (assetPath: string) => string
+}
+
+function isRewritableShellHref(href: string): boolean {
+  if (!href || href.startsWith('#') || href.startsWith('//')) {
+    return false
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
+    return false
+  }
+  return href.startsWith('./') || href.startsWith('/')
+}
+
+function rebaseShellHeadLinks(
+  html: string,
+  resolveHeadHref: (assetPath: string) => string,
+): string {
+  const headMatch = HEAD_SECTION_RE.exec(html)
+  if (!headMatch) {
+    return html
+  }
+  const originalHead = headMatch[0]
+  const rewrittenHead = originalHead.replace(LINK_TAG_RE, (tag) =>
+    tag.replace(HREF_ATTR_RE, (full, prefix: string, quote: string, href: string) => {
+      if (!isRewritableShellHref(href)) {
+        return full
+      }
+      const cleanPath = href.replace(/^(?:\.\/|\/)+/, '')
+      if (!cleanPath) {
+        return full
+      }
+      return `${prefix}${quote}${escapeHtmlAttr(resolveHeadHref(cleanPath))}${quote}`
+    }),
+  )
+  if (rewrittenHead === originalHead) {
+    return html
+  }
+  return `${html.slice(0, headMatch.index)}${rewrittenHead}${html.slice(headMatch.index + originalHead.length)}`
 }
 
 export function stripVueStaticScript(html: string): string {
@@ -100,6 +141,9 @@ export function stripVueStaticScript(html: string): string {
 
 export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams): string {
   let html = applyPageMeta(stripVueStaticScript(shellHtml), params.meta)
+  if (params.resolveHeadHref) {
+    html = rebaseShellHeadLinks(html, params.resolveHeadHref)
+  }
 
   const styleTags = params.styleHrefs
     .filter((href, idx, arr) => href.length > 0 && arr.indexOf(href) === idx)

@@ -350,11 +350,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           (fileName) => `${DEV_PREFIX}${fileName}`,
         )
 
+        const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
         return injectIntoHtmlShell(html, {
           bodyHtml: compiled.result.html,
           styleHrefs,
           scriptSrcs,
           meta: compiled.result.meta,
+          resolveHeadHref: (assetPath) => `${devBase}${assetPath}`,
         })
       },
     },

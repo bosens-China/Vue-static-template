@@ -301,11 +301,19 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       resolveAssetHref(fileName, route.htmlFileName, explicitBase),
     )
 
+    const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
     const injected = injectIntoHtmlShell(sourceHtml, {
       bodyHtml: result.html,
       styleHrefs,
       scriptSrcs,
       meta: result.meta,
+      resolveHeadHref: (assetPath) => {
+        const normalized =
+          basePrefix && assetPath.startsWith(basePrefix)
+            ? assetPath.slice(basePrefix.length)
+            : assetPath
+        return resolveAssetHref(normalized, route.htmlFileName, explicitBase)
+      },
     })
     const finalHtml = shouldFormat ? await formatCode(injected, 'html') : injected
 

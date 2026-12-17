@@ -297,4 +297,60 @@ const { codeHtml } = defineProps<{ codeHtml: string }>()
     expect(sharedPageACss).not.toContain('.bg-purple-700')
     expect(sharedPageACss).toContain('background: crimson')
   })
+
+  it('rebases shell <link rel="icon"> hrefs for nested routes and explicit base paths', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://example.com" />
+    <title>Favicon Test</title>
+  </head>
+  <body></body>
+</html>
+`,
+      'public/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"></svg>\n',
+      'src/pages/index.vue': '<template><main>Home</main></template>\n',
+      'src/pages/docs/guide.vue': '<template><main>Guide</main></template>\n',
+    })
+
+    const relativeOut = createTempDir('vst-favicon-rel-')
+    const baseOut = createTempDir('vst-favicon-base-')
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: relativeOut, emptyOutDir: true },
+      plugins: [vueStatic()],
+    })
+
+    expect(fs.readFileSync(path.join(relativeOut, 'index.html'), 'utf-8')).toContain(
+      'href="./favicon.svg"',
+    )
+    expect(fs.readFileSync(path.join(relativeOut, 'docs/guide.html'), 'utf-8')).toContain(
+      'href="../favicon.svg"',
+    )
+    expect(fs.readFileSync(path.join(relativeOut, 'docs/guide.html'), 'utf-8')).toContain(
+      'href="https://example.com"',
+    )
+
+    await build({
+      root,
+      base: '/Vue-static-template/',
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: baseOut, emptyOutDir: true },
+      plugins: [vueStatic()],
+    })
+
+    expect(fs.readFileSync(path.join(baseOut, 'index.html'), 'utf-8')).toContain(
+      'href="/Vue-static-template/favicon.svg"',
+    )
+    expect(fs.readFileSync(path.join(baseOut, 'docs/guide.html'), 'utf-8')).toContain(
+      'href="/Vue-static-template/favicon.svg"',
+    )
+  })
 })
