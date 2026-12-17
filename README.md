@@ -1,6 +1,23 @@
+![Vue Static Template](./assets/hero.jpg)
+
+<p align="center">
+  <a href="https://github.com/bosens-China/Vue-static-template/actions/workflows/ci.yml">
+    <img src="https://github.com/bosens-China/Vue-static-template/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
+  <a href="https://bosens-china.github.io/Vue-static-template/">
+    <img src="https://img.shields.io/badge/demo-GitHub%20Pages-10b981" alt="Live Demo" />
+  </a>
+  <a href="./LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" />
+  </a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933" alt="Node >= 20" />
+</p>
+
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core` 和 `vite-plugin-vue-static` 组成。你可以用精简统一的 Vue 3 `.vue` 语法开发单页或多页站点；构建时默认输出经 Prettier 格式化的原生 HTML、CSS 和 JS，无虚拟 DOM（VDOM）、无水合注释，便于直接阅读和二次交付。
+面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core` 和 `vite-plugin-vue-static` 组成。用精简统一的 Vue 3 `.vue` 语法编写单页或多页站点，构建时默认输出经 Prettier 格式化的原生 HTML、CSS 和 JS，无虚拟 DOM（VDOM）、无水合注释，可直接阅读和二次交付。
+
+在线演示与文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/)
 
 ## 核心能力
 
@@ -13,7 +30,7 @@
 | **UnoCSS 与拆包**   | 协同 `unocss/vite` 默认按 `unoStrategy: 'split'` 四层拆分样式（`uno.css` + 页面独占 CSS）；第三方 npm 包 Tree-shaking 拆至 `assets/js/vendor/<pkg>.js`  |
 | **高亮与 Markdown** | 内置编译期 `highlightCode`（Shiki 双主题 CSS 变量）和 `renderMarkdown`（frontmatter、TOC 和代码高亮），仅在 Node.js 构建期运行，零浏览器 JS 泄漏        |
 
-## 快速开始
+## 快速上手
 
 ### 1. 安装依赖
 
@@ -75,8 +92,8 @@ button {
 </style>
 ```
 
-运行 `vite` 启动本地开发和热更新，运行 `vite build` 即可在 `dist/` 中生成结构清晰的静态站点产物（HTML 位于根目录及路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`）。
+运行 `vite build` 即可在 `dist/` 中输出结构清晰的静态站点产物（HTML 位于根目录及路由目录，其余资源归口至 `assets/{css,js,images,fonts}/`）。
 
 ## License
 
-MIT
+[MIT](./LICENSE) © yliu

@@ -40,7 +40,7 @@
 
 7. **✅ 已解决 · `.paths.ts` 对 ESM `import.meta.url` 和 `import.meta.dirname` 的支持缺口**
    - **复现场景**：此前 `paths-loader.ts` 通过 esbuild 转译为 CJS 在 Node.js 侧执行，仅 `__dirname` 可用，不符合 `"type": "module"` 项目的 ESM 习惯。
-   - **解决方式**：升级 `packages/vite-plugin/src/paths-loader.ts` 为 ESM 转换，经临时 `.mjs` 模块加载并在 `finally` 中清理，原生支持准确的 `import.meta.url` 和 `import.meta.dirname`；`site/src/pages/docs/[slug].paths.ts` 已切换为 `import.meta.dirname`。
+   - **解决方式**：升级 `packages/vite-plugin/src/assets/paths-loader.ts` 为 ESM 转换，经临时 `.mjs` 模块加载并在 `finally` 中清理，原生支持准确的 `import.meta.url` 和 `import.meta.dirname`；`site/src/pages/docs/[slug].paths.ts` 也已支持 `@/` 别名直引静态数据。
 
 8. **✅ 已解决 · 编译期代码高亮与 Markdown 渲染能力**
    - **复现场景**：此前在 JSON 中维护长篇正文和多行代码片段较为繁琐，且代码段缺少语法高亮。
