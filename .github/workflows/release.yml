@@ -1,0 +1,70 @@
+name: Release npm Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run verification and npm publish --dry-run without publishing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          cache: pnpm
+
+      - name: Verify Node.js and npm versions
+        run: node --version && npm --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build, lint, typecheck, and test
+        run: pnpm build && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
+
+      - name: Pack workspace tarballs
+        run: |
+          mkdir -p .release-tarballs
+          pnpm --filter @vue-static-template/core pack --pack-destination "$PWD/.release-tarballs"
+          pnpm --filter vite-plugin-vue-static pack --pack-destination "$PWD/.release-tarballs"
+          ls -la .release-tarballs
+
+      - name: Publish packages with npm OIDC Trusted Publishing
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          CORE_TGZ=$(ls .release-tarballs/vue-static-template-core-*.tgz)
+          PLUGIN_TGZ=$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish "$CORE_TGZ" --access public --dry-run
+            npm publish "$PLUGIN_TGZ" --access public --dry-run
+          else
+            npm publish "$CORE_TGZ" --access public
+            npm publish "$PLUGIN_TGZ" --access public
+          fi

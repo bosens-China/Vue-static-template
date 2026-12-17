@@ -1,9 +1,36 @@
 {
   "name": "@vue-static-template/core",
   "version": "0.1.0",
+  "description": "Zero-VDOM Vue 3 SFC static compiler core (Node.js and Browser) with readable HTML/CSS/JS output and offline HTML/email rendering.",
   "type": "module",
   "author": "yliu",
   "license": "MIT",
+  "homepage": "https://bosens-china.github.io/Vue-static-template/",
+  "bugs": {
+    "url": "https://github.com/bosens-China/Vue-static-template/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bosens-China/Vue-static-template.git",
+    "directory": "packages/core"
+  },
+  "keywords": [
+    "vue",
+    "vue3",
+    "sfc",
+    "ssg",
+    "static",
+    "compiler",
+    "zero-runtime",
+    "email-template"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -22,7 +49,8 @@
   },
   "files": [
     "dist",
-    "client.d.ts"
+    "client.d.ts",
+    "README.md"
   ],
   "scripts": {
     "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.json",
