@@ -1,10 +1,13 @@
 import { basicSetup } from 'codemirror'
 import { indentWithTab } from '@codemirror/commands'
+import { css } from '@codemirror/lang-css'
+import { html } from '@codemirror/lang-html'
+import { javascript } from '@codemirror/lang-javascript'
 import { vue } from '@codemirror/lang-vue'
-import { indentUnit } from '@codemirror/language'
-import { Compartment, EditorState } from '@codemirror/state'
+import { defaultHighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { EditorView, keymap } from '@codemirror/view'
+import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { PREVIEW_BASE_CSS, PREVIEW_THEME_SYNC_SCRIPT } from './preview-shell'
 
 const SCRIPT_CLOSE = '<' + '/script>'
@@ -27,6 +30,66 @@ export function formatJsSize(text: string): string {
   return bytes < 1024 ? `轻量 JS ${bytes} B` : `轻量 JS ${(bytes / 1024).toFixed(1)} kB`
 }
 
+export function resolveOutputContent(
+  tab: OutputLanguage,
+  htmlText: string,
+  cssText: string,
+  jsText: string,
+): string {
+  if (tab === 'html') return htmlText || '<!-- 暂无 HTML 产物 -->'
+  if (tab === 'css') return cssText || '/* 当前组件未定义样式块，产物为空。 */'
+  return jsText || '/* 当前示例为纯静态页面，产出 0 B JS */'
+}
+
+export interface FormattedCompileError {
+  code: string
+  location: string
+  message: string
+}
+
+interface CompileDiagnosticLike {
+  code: string
+  file: string
+  line?: number
+  column?: number
+  message: string
+}
+
+export function formatCompileError(input: unknown): FormattedCompileError {
+  if (input && typeof input === 'object' && 'code' in input && 'file' in input) {
+    const diag = input as CompileDiagnosticLike
+    const loc =
+      diag.line !== undefined
+        ? `${diag.file}:${diag.line}${diag.column !== undefined ? `:${diag.column}` : ''}`
+        : diag.file
+    return { code: diag.code, location: loc, message: diag.message }
+  }
+  return {
+    code: 'COMPILE_ERROR',
+    location: 'Playground.vue',
+    message: input instanceof Error ? input.message : String(input),
+  }
+}
+
+export function isDarkDocument(): boolean {
+  return document.documentElement.classList.contains('dark')
+}
+
+export function postPreviewTheme(frame: HTMLIFrameElement | null, dark: boolean): void {
+  frame?.contentWindow?.postMessage({ type: 'vst-theme', dark }, '*')
+}
+
+export function copyTextWithReset(text: string, setCopied: (value: boolean) => void): void {
+  if (!text || !navigator.clipboard) return
+  navigator.clipboard.writeText(text).then(
+    () => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    },
+    () => undefined,
+  )
+}
+
 export interface PlaygroundEditorOptions {
   parent: HTMLElement
   initialDoc: string
@@ -39,6 +102,33 @@ export interface PlaygroundEditorHandle {
   setValue: (code: string) => void
   setDark: (dark: boolean) => void
   destroy: () => void
+}
+
+export type OutputLanguage = 'html' | 'css' | 'js'
+
+export interface OutputViewerOptions {
+  parent: HTMLElement
+  initialDoc: string
+  language: OutputLanguage
+  dark: boolean
+}
+
+export interface OutputViewerHandle {
+  setContent: (code: string, language?: OutputLanguage) => void
+  setDark: (dark: boolean) => void
+  refresh: () => void
+  destroy: () => void
+}
+
+function getOutputLanguageExtension(language: OutputLanguage): Extension {
+  switch (language) {
+    case 'html':
+      return html()
+    case 'css':
+      return css()
+    case 'js':
+      return javascript()
+  }
 }
 
 const baseEditorTheme = EditorView.theme({
@@ -125,6 +215,77 @@ const darkTheme = [
     { dark: true },
   ),
 ]
+
+const readOnlyViewerTheme = EditorView.theme({
+  '.cm-content': {
+    cursor: 'text',
+  },
+  '.cm-activeLine, .cm-activeLineGutter': {
+    backgroundColor: 'transparent',
+  },
+})
+
+export function createOutputViewer(options: OutputViewerOptions): OutputViewerHandle {
+  const themeCompartment = new Compartment()
+  const languageCompartment = new Compartment()
+  let currentLanguage: OutputLanguage = options.language
+
+  const state = EditorState.create({
+    doc: options.initialDoc,
+    extensions: [
+      lineNumbers(),
+      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      EditorState.tabSize.of(2),
+      languageCompartment.of(getOutputLanguageExtension(options.language)),
+      baseEditorTheme,
+      readOnlyViewerTheme,
+      themeCompartment.of(options.dark ? darkTheme : lightTheme),
+      EditorView.contentAttributes.of({ 'aria-label': '编译产物只读代码视图' }),
+    ],
+  })
+
+  const view = new EditorView({
+    state,
+    parent: options.parent,
+  })
+
+  return {
+    setContent: (code: string, language?: OutputLanguage) => {
+      const nextLanguage = language ?? currentLanguage
+      const langChanged = nextLanguage !== currentLanguage
+      const docChanged = view.state.doc.toString() !== code
+      if (!langChanged && !docChanged) {
+        view.requestMeasure()
+        return
+      }
+      currentLanguage = nextLanguage
+      view.dispatch({
+        changes: docChanged ? { from: 0, to: view.state.doc.length, insert: code } : undefined,
+        effects: langChanged
+          ? languageCompartment.reconfigure(getOutputLanguageExtension(nextLanguage))
+          : undefined,
+      })
+      if (langChanged) {
+        view.scrollDOM.scrollTop = 0
+        view.scrollDOM.scrollLeft = 0
+      }
+      view.requestMeasure()
+    },
+    setDark: (dark: boolean) => {
+      view.dispatch({
+        effects: themeCompartment.reconfigure(dark ? darkTheme : lightTheme),
+      })
+    },
+    refresh: () => {
+      view.requestMeasure()
+    },
+    destroy: () => {
+      view.destroy()
+    },
+  }
+}
 
 export function createPlaygroundEditor(options: PlaygroundEditorOptions): PlaygroundEditorHandle {
   const themeCompartment = new Compartment()

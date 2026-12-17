@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
-import { buildPreviewDoc, createPlaygroundEditor, formatJsSize } from 'site/playground/editor'
+import {
+  buildPreviewDoc,
+  copyTextWithReset,
+  createOutputViewer,
+  createPlaygroundEditor,
+  formatCompileError,
+  formatJsSize,
+  isDarkDocument,
+  postPreviewTheme,
+  resolveOutputContent,
+} from 'site/playground/editor'
 import {
   DEFAULT_PRESET_CODE,
   DEFAULT_PRESET_ID,
@@ -9,6 +19,8 @@ import {
   PLAYGROUND_PRESETS,
   PRESET_TABS,
 } from '@/playground/presets'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 
 definePageMeta({
   title: '在线游乐场 · Vue Static Template',
@@ -31,27 +43,45 @@ const errorMessage = ref('')
 const copied = ref(false)
 
 const editorHost = useTemplateRef<HTMLDivElement>('editorHost')
+const outputHost = useTemplateRef<HTMLDivElement>('outputHost')
 const previewFrame = useTemplateRef<HTMLIFrameElement>('previewFrame')
-
 const copyLabel = computed(() => (copied.value ? '已复制' : '复制产物'))
-const htmlDisplay = computed(() => compiledHtml.value || '<!-- 暂无 HTML 产物 -->')
-const cssDisplay = computed(() => compiledCss.value || '/* 当前组件未定义样式块，产物为空。 */')
-const jsDisplay = computed(
-  () => compiledJs.value || '// 当前组件无动态状态或事件，编译产出 0 B JS。',
-)
 
 let currentSource = DEFAULT_PRESET_CODE
 let compileTimer = 0
 let compileSeq = 0
 
-function isDarkMode(): boolean {
-  return document.documentElement.classList.contains('dark')
+function syncIframeTheme() {
+  postPreviewTheme(previewFrame.value, isDarkDocument())
 }
 
-function syncIframeTheme() {
-  const win = previewFrame.value?.contentWindow
-  if (!win) return
-  win.postMessage({ type: 'vst-theme', dark: isDarkMode() }, '*')
+const editor = editorHost.value
+  ? createPlaygroundEditor({
+      parent: editorHost.value,
+      initialDoc: currentSource,
+      dark: isDarkDocument(),
+      onChange(nextCode: string) {
+        currentSource = nextCode
+        window.clearTimeout(compileTimer)
+        compileTimer = window.setTimeout(() => void runCompile(), 150)
+      },
+    })
+  : null
+
+const outputViewer = outputHost.value
+  ? createOutputViewer({
+      parent: outputHost.value,
+      initialDoc: '<!-- 正在编译⋯⋯ -->',
+      language: 'html',
+      dark: isDarkDocument(),
+    })
+  : null
+
+function syncOutputViewer() {
+  const tab = activeTab.value
+  if (!outputViewer || (tab !== 'html' && tab !== 'css' && tab !== 'js')) return
+  const doc = resolveOutputContent(tab, compiledHtml.value, compiledCss.value, compiledJs.value)
+  outputViewer.setContent(doc, tab)
 }
 
 async function runCompile() {
@@ -69,50 +99,26 @@ async function runCompile() {
     errorMessage.value = ''
     compileState.value = 'ok'
     statusText.value = `编译成功 · ${elapsed} ms · ${formatJsSize(result.js)}`
+    syncOutputViewer()
     if (previewFrame.value) {
-      previewFrame.value.srcdoc = buildPreviewDoc(result.html, result.css, result.js, isDarkMode())
+      previewFrame.value.srcdoc = buildPreviewDoc(
+        result.html,
+        result.css,
+        result.js,
+        isDarkDocument(),
+      )
     }
   } catch (err) {
     if (seq !== compileSeq) return
+    const formatted = formatCompileError(
+      err instanceof VueStaticCompileError ? err.diagnostic : err,
+    )
     compileState.value = 'error'
     statusText.value = '编译失败'
-    if (err instanceof VueStaticCompileError) {
-      const { code, file, line, column, message } = err.diagnostic
-      errorCode.value = code
-      errorLocation.value =
-        line !== undefined ? `${file}:${line}${column !== undefined ? `:${column}` : ''}` : file
-      errorMessage.value = message
-    } else {
-      errorCode.value = 'COMPILE_ERROR'
-      errorLocation.value = 'Playground.vue'
-      errorMessage.value = err instanceof Error ? err.message : String(err)
-    }
+    errorCode.value = formatted.code
+    errorLocation.value = formatted.location
+    errorMessage.value = formatted.message
   }
-}
-
-function scheduleCompile() {
-  window.clearTimeout(compileTimer)
-  compileTimer = window.setTimeout(() => {
-    void runCompile()
-  }, 150)
-}
-
-const editor = editorHost.value
-  ? createPlaygroundEditor({
-      parent: editorHost.value,
-      initialDoc: currentSource,
-      dark: isDarkMode(),
-      onChange(nextCode: string) {
-        currentSource = nextCode
-        scheduleCompile()
-      },
-    })
-  : null
-
-function syncTheme() {
-  const dark = isDarkMode()
-  editor?.setDark(dark)
-  syncIframeTheme()
 }
 
 function selectPreset(presetId: string) {
@@ -138,28 +144,31 @@ function handlePresetClick(event: Event) {
 
 function handleTabClick(event: Event) {
   const tab = (event.currentTarget as HTMLElement | null)?.dataset.tab
-  if (tab) activeTab.value = tab
+  if (!tab) return
+  activeTab.value = tab
+  copied.value = false
+  if (tab !== 'preview') {
+    syncOutputViewer()
+    window.requestAnimationFrame(() => outputViewer?.refresh())
+  }
 }
 
 function copyActiveOutput() {
-  const text =
-    activeTab.value === 'html'
-      ? compiledHtml.value
-      : activeTab.value === 'css'
-        ? compiledCss.value
-        : activeTab.value === 'js'
-          ? compiledJs.value
-          : ''
-  if (!text || !navigator.clipboard) return
-  navigator.clipboard.writeText(text).then(
-    () => {
-      copied.value = true
-      window.setTimeout(() => {
-        copied.value = false
-      }, 1600)
-    },
-    () => undefined,
-  )
+  const map: Record<string, string> = {
+    html: compiledHtml.value,
+    css: compiledCss.value,
+    js: compiledJs.value,
+  }
+  copyTextWithReset(map[activeTab.value] ?? '', (v) => {
+    copied.value = v
+  })
+}
+
+function syncTheme() {
+  const dark = isDarkDocument()
+  editor?.setDark(dark)
+  outputViewer?.setDark(dark)
+  syncIframeTheme()
 }
 
 const themeObserver = new MutationObserver(syncTheme)
@@ -178,9 +187,14 @@ void runCompile()
           <h1 class="text-sm sm:text-base font-bold text-foreground tracking-tight m-0">
             在线游乐场
           </h1>
+          <UiBadge variant="soft">Playground</UiBadge>
         </div>
         <span class="hidden sm:inline-block w-px h-4 bg-border" aria-hidden="true"></span>
-        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="示例预设">
+        <div
+          class="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-muted/50 border border-border/60"
+          role="group"
+          aria-label="示例预设"
+        >
           <button
             v-for="tab in PRESET_TABS"
             type="button"
@@ -197,14 +211,18 @@ void runCompile()
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <span
-          class="pg-status px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap"
-          :class="{ 'is-ok': compileState === 'ok', 'is-err': compileState === 'error' }"
-          >{{ statusText }}</span
-        >
+        <span v-show="compileState === 'compiling'" class="inline-flex">
+          <UiBadge variant="secondary">{{ statusText }}</UiBadge>
+        </span>
+        <span v-show="compileState === 'ok'" class="inline-flex">
+          <UiBadge variant="soft">{{ statusText }}</UiBadge>
+        </span>
+        <span v-show="compileState === 'error'" class="inline-flex">
+          <UiBadge variant="destructive">{{ statusText }}</UiBadge>
+        </span>
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-input bg-background text-muted-foreground hover:text-primary hover:border-primary text-xs font-medium cursor-pointer"
+          class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground text-xs font-medium cursor-pointer"
           @click="resetPreset"
         >
           <span class="i-lucide-rotate-ccw text-xs" aria-hidden="true"></span>
@@ -227,15 +245,15 @@ void runCompile()
               class="i-lucide-file-code-2 text-base text-primary shrink-0"
               aria-hidden="true"
             ></span>
-            <span class="text-xs font-mono font-semibold text-foreground shrink-0">
-              Playground.vue
-            </span>
+            <span class="text-xs font-mono font-semibold text-foreground shrink-0"
+              >Playground.vue</span
+            >
           </div>
           <p class="text-xs text-muted-foreground m-0 truncate">{{ activePresetSummary }}</p>
         </div>
         <div
           ref="editorHost"
-          class="pg-editor-host flex-1 min-h-[420px] lg:min-h-0 overflow-hidden bg-background"
+          class="flex flex-col flex-1 min-h-[420px] lg:min-h-0 overflow-hidden bg-background"
         ></div>
       </div>
 
@@ -245,7 +263,11 @@ void runCompile()
         <div
           class="px-3.5 py-1.5 border-b border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2 shrink-0"
         >
-          <div role="tablist" aria-label="编译产物视图" class="flex flex-wrap items-center gap-1">
+          <div
+            role="tablist"
+            aria-label="编译产物视图"
+            class="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-muted/60 border border-border/60"
+          >
             <button
               v-for="tab in OUTPUT_TABS"
               type="button"
@@ -262,7 +284,7 @@ void runCompile()
           <button
             v-show="activeTab !== 'preview'"
             type="button"
-            class="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-input bg-background text-muted-foreground hover:text-primary hover:border-primary text-xs font-medium cursor-pointer"
+            class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground text-xs font-medium cursor-pointer"
             @click="copyActiveOutput"
           >
             <span v-show="!copied" class="i-lucide-copy text-xs" aria-hidden="true"></span>
@@ -278,12 +300,11 @@ void runCompile()
         <div
           v-show="compileState === 'error'"
           role="alert"
-          class="p-3.5 border-b border-border bg-destructive/10 space-y-1.5 shrink-0"
+          class="p-3.5 border-b border-destructive/30 bg-destructive/10 space-y-1.5 shrink-0"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <span
-              class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-destructive/15 text-destructive"
-              >{{ errorCode }}</span
+            <UiBadge variant="destructive"
+              ><span class="font-mono">{{ errorCode }}</span></UiBadge
             >
             <span class="font-mono text-xs text-muted-foreground">{{ errorLocation }}</span>
           </div>
@@ -301,22 +322,21 @@ void runCompile()
           ></iframe>
           <div
             v-show="activeTab === 'preview' && compileState === 'error'"
-            class="flex-1 flex items-center justify-center p-6 text-center text-sm text-muted-foreground"
+            class="flex-1 flex items-center justify-center p-6"
           >
-            修复左侧源码中的编译错误后，此处将自动恢复实时预览。
+            <div class="max-w-md w-full">
+              <UiAlert
+                variant="destructive"
+                title="实时预览已暂停"
+                description="修复左侧源码中的编译错误后，此处将自动恢复实时预览。"
+              />
+            </div>
           </div>
-          <pre
-            v-show="activeTab === 'html'"
-            class="pg-mono flex-1 min-h-0 m-0 p-4 overflow-auto font-mono text-xs leading-6 text-foreground whitespace-pre"
-          ><code>{{ htmlDisplay }}</code></pre>
-          <pre
-            v-show="activeTab === 'css'"
-            class="pg-mono flex-1 min-h-0 m-0 p-4 overflow-auto font-mono text-xs leading-6 text-foreground whitespace-pre"
-          ><code>{{ cssDisplay }}</code></pre>
-          <pre
-            v-show="activeTab === 'js'"
-            class="pg-mono flex-1 min-h-0 m-0 p-4 overflow-auto font-mono text-xs leading-6 text-foreground whitespace-pre"
-          ><code>{{ jsDisplay }}</code></pre>
+          <div
+            ref="outputHost"
+            v-show="activeTab !== 'preview'"
+            class="flex flex-col flex-1 min-h-[420px] lg:min-h-0 overflow-hidden bg-background"
+          ></div>
         </div>
       </div>
     </section>
@@ -329,12 +349,11 @@ void runCompile()
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: hsl(var(--muted-foreground));
-  font-size: 12px;
-  font-weight: 500;
+  font: 500 12px/1.2 inherit;
   cursor: pointer;
   &:hover {
     color: hsl(var(--foreground));
@@ -349,7 +368,6 @@ void runCompile()
 }
 .pg-tab {
   padding: 4px 10px;
-  border-radius: 6px;
   &.is-active {
     border-color: hsl(var(--border));
   }
@@ -364,24 +382,5 @@ void runCompile()
   border-radius: 999px;
   background-color: hsl(var(--primary-soft));
   color: hsl(var(--primary));
-}
-.pg-status {
-  background-color: hsl(var(--secondary));
-  color: hsl(var(--muted-foreground));
-  &.is-ok {
-    background-color: hsl(var(--primary-soft));
-    color: hsl(var(--primary));
-  }
-  &.is-err {
-    background-color: hsl(var(--destructive) / 0.14);
-    color: hsl(var(--destructive));
-  }
-}
-.pg-editor-host {
-  display: flex;
-  flex-direction: column;
-}
-.pg-mono {
-  tab-size: 2;
 }
 </style>
