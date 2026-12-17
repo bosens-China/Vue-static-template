@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import UiAlert from '../ui/UiAlert.vue'
 import UiBadge from '../ui/UiBadge.vue'
 import UiButton from '../ui/UiButton.vue'

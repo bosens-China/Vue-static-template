@@ -30,7 +30,7 @@ describe('pure-JS POSIX path helpers', () => {
 describe('@vue-static-template/core/browser', () => {
   it('compiles a pure static SFC to HTML + scoped CSS with zero JS', async () => {
     const sfc = `
-<script lang="ts">
+<script setup lang="ts">
 const { title = 'Hello', items = ['A', 'B'] } = defineProps<{
   title?: string
   items?: string[]
@@ -61,7 +61,7 @@ const heading = title.toUpperCase()
 
   it('compiles interactive TypeScript SFCs and strips TS syntax cleanly in browser', async () => {
     const sfc = `
-<script lang="ts">
+<script setup lang="ts">
 import type { Ref } from 'vue'
 import { ref, computed, useTemplateRef } from 'vue'
 import { debounce, type DebouncedFunc } from 'lodash-es'
@@ -128,28 +128,31 @@ const syncFocus = debounce((label?: string): void => {
   it('enforces the same compile validation diagnostics as the Node entry', async () => {
     const cases: Array<[string, string]> = [
       [
-        '<script>export default { data() { return {} } }</script><template><div /></template>',
+        '<script setup lang="ts">export default { data() { return {} } }</script><template><div /></template>',
         'NO_OPTIONS_API',
       ],
-      ['<script>const el = <div>hi</div></script><template><p /></template>', 'NO_JSX'],
       [
-        "<script>import { onMounted } from 'vue'\nonMounted(() => {})</script><template><p /></template>",
+        '<script setup lang="ts">const el = <div>hi</div></script><template><p /></template>',
+        'NO_JSX',
+      ],
+      [
+        `<script setup lang="ts">import { onMounted } from 'vue'\nonMounted(() => {})</script><template><p /></template>`,
         'NO_LIFECYCLE_HOOK',
       ],
       [
-        "<script>import { reactive } from 'vue'\nconst s = reactive({})</script><template><p /></template>",
+        `<script setup lang="ts">import { reactive } from 'vue'\nconst s = reactive({})</script><template><p /></template>`,
         'BANNED_VUE_API',
       ],
       [
-        "<script>const p = defineProps(['title'])</script><template><p /></template>",
+        `<script setup lang="ts">const p = defineProps(['title'])</script><template><p /></template>`,
         'INVALID_DEFINE_PROPS',
       ],
       [
-        "<script>const e = defineEmits(['change'])</script><template><p /></template>",
+        `<script setup lang="ts">const e = defineEmits(['change'])</script><template><p /></template>`,
         'INVALID_DEFINE_EMITS',
       ],
       [
-        "<script>withDefaults(defineProps<{ a?: string }>(), { a: '1' })</script><template><p /></template>",
+        `<script setup lang="ts">withDefaults(defineProps<{ a?: string }>(), { a: '1' })</script><template><p /></template>`,
         'NO_WITH_DEFAULTS',
       ],
     ]
@@ -177,7 +180,7 @@ const syncFocus = debounce((label?: string): void => {
     expect(formattedCss).toContain('.a {\n  color:red;\n  padding:4px;\n}')
 
     const sfc = `
-<script lang="ts">
+<script setup lang="ts">
 import { ref } from 'vue'
 const n = ref<number>(1)
 const inc = (step?: number): void => { n.value += step ?? 1 }
@@ -198,14 +201,14 @@ const inc = (step?: number): void => { n.value += step ?? 1 }
   it('compiles multi-component pages with compilePageBrowser', async () => {
     const resolver = createMemoryResolver({
       '/project/src/components/Badge.vue': `
-<script lang="ts">
+<script setup lang="ts">
 const { label } = defineProps<{ label: string }>()
 </script>
 <template><span class="badge">{{ label }}</span></template>
 <style scoped>.badge { font-weight: 600; }</style>
 `,
       '/project/src/pages/index.vue': `
-<script lang="ts">
+<script setup lang="ts">
 import Badge from '../components/Badge.vue'
 </script>
 <template><main><Badge label="Live" /></main></template>

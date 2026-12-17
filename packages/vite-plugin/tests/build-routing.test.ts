@@ -16,7 +16,7 @@ describe('vite-plugin-vue-static cleanUrls, chained TS modules, and staticFiles'
       'index.html': `<!doctype html>
 <html lang="zh-CN"><head><title>Clean URLs</title></head><body></body></html>
 `,
-      'src/pages/layout.vue': `<script>
+      'src/pages/layout.vue': `<script setup lang="ts">
 const { currentPath = '/', rootPrefix = './' } = defineProps<{
   currentPath?: string
   rootPrefix?: string
@@ -36,7 +36,7 @@ const { currentPath = '/', rootPrefix = './' } = defineProps<{
       'src/pages/articles/[number].paths.json': JSON.stringify([
         { params: { number: '123' }, props: { title: 'Post 123' }, meta: { title: 'Post 123' } },
       ]),
-      'src/pages/articles/[number].vue': `<script>
+      'src/pages/articles/[number].vue': `<script setup lang="ts">
 const { title } = defineProps<{ title: string }>()
 </script>
 <template><article><h1>{{ title }}</h1></article></template>
@@ -128,7 +128,7 @@ export default function () {
   }))
 }
 `,
-      'src/pages/guides/[slug].vue': `<script>
+      'src/pages/guides/[slug].vue': `<script setup lang="ts">
 const { heading } = defineProps<{ heading: string }>()
 </script>
 <template>

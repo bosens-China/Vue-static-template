@@ -4,7 +4,7 @@ import { compilePageBrowser } from '../../src/browser.js'
 import { createMemoryResolver } from '../helpers.js'
 
 const COMP_A = `
-<script lang="ts">
+<script setup lang="ts">
 import { ref } from 'vue'
 const countA = ref(1)
 function incA() {
@@ -20,7 +20,7 @@ function incA() {
 `
 
 const COMP_B = `
-<script lang="ts">
+<script setup lang="ts">
 import { ref } from 'vue'
 const countB = ref(2)
 function incB() {
@@ -41,7 +41,7 @@ describe('static v-if component dead-branch pruning', () => {
       '/project/src/components/CompA.vue': COMP_A,
       '/project/src/components/CompB.vue': COMP_B,
       '/project/src/pages/index.vue': `
-<script lang="ts">
+<script setup lang="ts">
 import CompA from '../components/CompA.vue'
 import CompB from '../components/CompB.vue'
 const { showA = true, showB = false } = defineProps<{ showA?: boolean; showB?: boolean }>()
@@ -89,7 +89,7 @@ const { showA = true, showB = false } = defineProps<{ showA?: boolean; showB?: b
       '/project/src/components/CompA.vue': COMP_A,
       '/project/src/components/CompB.vue': COMP_B,
       '/project/src/pages/const-branch.vue': `
-<script lang="ts">
+<script setup lang="ts">
 import CompA from '../components/CompA.vue'
 import CompB from '../components/CompB.vue'
 const showA = true
@@ -106,7 +106,7 @@ const showB = false
 </template>
 `,
       '/project/src/pages/none.vue': `
-<script lang="ts">
+<script setup lang="ts">
 import CompA from '../components/CompA.vue'
 import CompB from '../components/CompB.vue'
 const { showA = false, showB = false } = defineProps<{ showA?: boolean; showB?: boolean }>()

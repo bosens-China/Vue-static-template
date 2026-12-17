@@ -26,7 +26,7 @@
 
 ### 2. 单一规范语法约束
 
-- **脚本块**：默认 `<script>` 即按 `setup + lang="ts"` 解析，同时兼容显式 `<script setup lang="ts">`。禁止 Options API（`export default { ... }`）、JSX 和 TSX。
+- **脚本块**：有脚本时唯一支持 `<script setup lang="ts">`（纯静态模板组件可省略脚本块），直接复用 Volar 与 `eslint-plugin-vue` 生态。禁止裸 `<script>`、`<script setup>`、`<script lang="ts">`、Options API（`export default { ... }`）、JSX 和 TSX。
 - **样式块**：统一使用现代原生 CSS（`<style>` 和 `<style scoped>`），禁止通过 `lang` 属性引入 Less 或 SCSS 等预处理器。
 - **指令唯一写法**：
   - 事件只用 `@event="handler"` 或 `@event="handler(args)"`，支持 `.prevent`、`.stop` 和 `.once`，禁止 `v-on:`、内联赋值和匿名箭头函数。
@@ -37,7 +37,7 @@
 
 ### 3. 脚本执行模型与动静分离
 
-- **零生命周期**：构建期只解析静态数据以展开初始 HTML，绝不执行 `<script>` 中的浏览器逻辑。编译出的浏览器 JS 随页面加载直接运行，不支持 `onMounted` 等生命周期钩子。
+- **零生命周期**：构建期只解析静态数据以展开初始 HTML，绝不执行 `<script setup lang="ts">` 中的浏览器逻辑。编译出的浏览器 JS 随页面加载直接运行，不支持 `onMounted` 等生命周期钩子。
 - **静态数据来源**：来自 `defineProps<...>()`（Vue 3.5 类型加解构默认值），以及跨文件导入的 JSON 和静态常量模块。静态 `.ts` 数据模块与 `.paths.ts` 通过 `esbuild` 在 Node.js 构建期按需打包执行，支持链式导入本地 `.ts` 模块，且不会将 Node.js 依赖泄漏进浏览器产物。
 - **动静分工与细粒度更新**：
   - 依赖静态数据的 `v-if` 和 `v-for` 在编译期直接展开为真实 HTML，产出零 JS。

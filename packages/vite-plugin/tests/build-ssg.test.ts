@@ -28,7 +28,7 @@ describe('vite-plugin-vue-static SSG pages, batch routes, and layouts', () => {
         { title: 'Beta', desc: 'Second static item' },
       ]),
       'src/data/meta.ts': `export const pageTitle: string = 'Pure Static Showcase'\n`,
-      'src/components/BadgeCard.vue': `<script>
+      'src/components/BadgeCard.vue': `<script setup lang="ts">
 const { title, desc = '' } = defineProps<{
   title: string
   desc?: string
@@ -48,7 +48,7 @@ const { title, desc = '' } = defineProps<{
 }
 </style>
 `,
-      'src/pages/index.vue': `<script>
+      'src/pages/index.vue': `<script setup lang="ts">
 import items from '../data/items.json'
 import { pageTitle } from '../data/meta'
 import BadgeCard from '../components/BadgeCard.vue'
@@ -101,7 +101,7 @@ definePageMeta({
       'index.html': `<!doctype html>
 <html lang="zh-CN"><head><title>Batch Demo</title></head><body></body></html>
 `,
-      'src/pages/layout.vue': `<script>
+      'src/pages/layout.vue': `<script setup lang="ts">
 const { pageTitle = '' } = defineProps<{ pageTitle?: string }>()
 </script>
 <template>
@@ -115,7 +115,7 @@ const { pageTitle = '' } = defineProps<{ pageTitle?: string }>()
           meta: { title: 'Hello JSON Post', description: 'Generated from .paths.json' },
         },
       ]),
-      'src/pages/posts/[slug].vue': `<script>
+      'src/pages/posts/[slug].vue': `<script setup lang="ts">
 const { heading, toneClass = '' } = defineProps<{
   heading: string
   toneClass?: string
@@ -135,7 +135,7 @@ const { heading, toneClass = '' } = defineProps<{
   ]
 }
 `,
-      'src/pages/notes/[id].vue': `<script>
+      'src/pages/notes/[id].vue': `<script setup lang="ts">
 const { body } = defineProps<{ body: string }>()
 </script>
 <template>
@@ -214,12 +214,12 @@ const { body } = defineProps<{ body: string }>()
 .mkt-shell { max-width: 960px; }
 </style>
 `,
-      'src/pages/(marketing)/index.vue': `<script>
+      'src/pages/(marketing)/index.vue': `<script setup lang="ts">
 definePageMeta({ title: 'Marketing Home' })
 </script>
 <template><h1 class="text-xl">Landing</h1></template>
 `,
-      'src/pages/(marketing)/about.vue': `<script>
+      'src/pages/(marketing)/about.vue': `<script setup lang="ts">
 definePageMeta({ title: 'About Us' })
 </script>
 <template><h1 class="text-xl">About</h1></template>
@@ -258,7 +258,7 @@ definePageMeta({ title: 'About Us' })
         { slug: 'alpha', title: 'Alpha' },
         { slug: 'beta', title: 'Beta' },
       ]),
-      'src/pages/layout.vue': `<script>
+      'src/pages/layout.vue': `<script setup lang="ts">
 const { rootPrefix = './' } = defineProps<{ rootPrefix?: string }>()
 </script>
 <template>
@@ -282,7 +282,7 @@ export default function () {
   }))
 }
 `,
-      'src/pages/docs/[slug].vue': `<script>
+      'src/pages/docs/[slug].vue': `<script setup lang="ts">
 const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: string }>()
 </script>
 <template>

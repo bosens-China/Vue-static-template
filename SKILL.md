@@ -18,7 +18,7 @@ description: 'Build static sites, landing pages, and docs with Vue Static Templa
 
 即使处于离线环境，也必须遵守以下单一规范语法，否则编译期会直接报错：
 
-1. **脚本块**：默认裸 `<script>` 即按 `setup + lang="ts"` 解析（兼容 `<script setup lang="ts">`）；禁止 Options API（`export default {}`）、JSX 和 TSX。
+1. **脚本块**：有脚本时必须使用 `<script setup lang="ts">`（纯静态模板组件可省略脚本块）；禁止裸 `<script>`、`<script setup>`、`<script lang="ts">`、Options API（`export default {}`）、JSX 和 TSX。
 2. **样式块**：只用现代原生 CSS（`<style>` / `<style scoped>`），配合 UnoCSS；禁止 `lang="scss"` / `lang="less"` 等预处理器。
 3. **指令唯一写法**：
    - 事件只用 `@event="handler"` 或 `@event="handler(args)"`，禁止 `v-on:`、内联赋值与匿名箭头函数。

@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const { label = '点赞计数', initial = 1 } = defineProps<{
   label?: string
   initial?: number

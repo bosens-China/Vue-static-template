@@ -5,7 +5,7 @@ import { createMemoryResolver } from '../helpers.js'
 describe('definePageMeta, metaOverride, styleFileName, and rootPrefix', () => {
   it('parses static definePageMeta and keeps pure static pages at zero JS', async () => {
     const resolver = createMemoryResolver({
-      '/src/pages/index.vue': `<script>
+      '/src/pages/index.vue': `<script setup lang="ts">
 definePageMeta({
   title: 'Vue Static 首页',
   description: '零 VDOM 的静态编译框架',
@@ -41,7 +41,7 @@ definePageMeta({
 
   it('rejects non-static expressions in definePageMeta with clear Chinese error', async () => {
     const resolver = createMemoryResolver({
-      '/src/pages/bad.vue': `<script>
+      '/src/pages/bad.vue': `<script setup lang="ts">
 const dynamicTitle = '动态标题'
 definePageMeta({
   title: dynamicTitle,
@@ -67,7 +67,7 @@ definePageMeta({
 
   it('merges metaOverride onto static definePageMeta and passes overridden pageTitle to nested layouts with zero JS', async () => {
     const resolver = createMemoryResolver({
-      '/src/pages/layout.vue': `<script>
+      '/src/pages/layout.vue': `<script setup lang="ts">
 const { pageTitle = '默认标题', currentPath = '/' } = defineProps<{
   pageTitle?: string
   currentPath?: string
@@ -79,7 +79,7 @@ const { pageTitle = '默认标题', currentPath = '/' } = defineProps<{
     <main><slot /></main>
   </div>
 </template>`,
-      '/src/pages/docs/[slug].vue': `<script>
+      '/src/pages/docs/[slug].vue': `<script setup lang="ts">
 definePageMeta({
   title: '默认文档标题',
   description: '默认文档描述',
@@ -127,7 +127,7 @@ const { heading } = defineProps<{ heading: string }>()
 
   it('emits shared styleFileName with stable scope ID and passes rootPrefix to nested layouts and pages', async () => {
     const resolver = createMemoryResolver({
-      '/src/pages/layout.vue': `<script>
+      '/src/pages/layout.vue': `<script setup lang="ts">
 const { rootPrefix = './' } = defineProps<{ rootPrefix?: string }>()
 </script>
 <template>
@@ -136,7 +136,7 @@ const { rootPrefix = './' } = defineProps<{ rootPrefix?: string }>()
     <slot />
   </div>
 </template>`,
-      '/src/pages/docs/layout.vue': `<script>
+      '/src/pages/docs/layout.vue': `<script setup lang="ts">
 const { rootPrefix = '../' } = defineProps<{ rootPrefix?: string }>()
 </script>
 <template>
@@ -145,7 +145,7 @@ const { rootPrefix = '../' } = defineProps<{ rootPrefix?: string }>()
     <slot />
   </section>
 </template>`,
-      '/src/pages/docs/[slug].vue': `<script>
+      '/src/pages/docs/[slug].vue': `<script setup lang="ts">
 const { title, rootPrefix = './' } = defineProps<{ title: string; rootPrefix?: string }>()
 </script>
 <template>

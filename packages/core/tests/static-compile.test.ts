@@ -37,23 +37,8 @@ function createMemoryResolver(
 }
 
 describe('Static SFC & multi-component compilation', () => {
-  it('treats bare <script> and <script setup lang="ts"> identically with zero JS output', async () => {
-    const bare = await compileSfc(
-      `<script>
-const { title = '默认标题', href = 'https://example.com' } = defineProps<{
-  title?: string
-  href?: string
-}>()
-const uid = useId()
-</script>
-<template>
-  <h1 :id="uid">{{ title }}</h1>
-  <a :href>{{ title }}</a>
-</template>`,
-      '/src/Hero.vue',
-    )
-
-    const explicit = await compileSfc(
+  it('compiles <script setup lang="ts"> and template-only SFCs with zero JS output', async () => {
+    const withScript = await compileSfc(
       `<script setup lang="ts">
 const { title = '默认标题', href = 'https://example.com' } = defineProps<{
   title?: string
@@ -68,18 +53,26 @@ const uid = useId()
       '/src/Hero.vue',
     )
 
-    expect(bare.hasInteraction).toBe(false)
-    expect(bare.js).toBe('')
-    expect(bare.html).toContain('id="v-id-1"')
-    expect(bare.html).toContain('href="https://example.com"')
-    expect(bare.html).toContain('默认标题')
-    expect(explicit.html).toBe(bare.html)
-    expect(explicit.js).toBe('')
+    const templateOnly = await compileSfc(
+      `<template>
+  <section class="banner">纯静态模板</section>
+</template>`,
+      '/src/Banner.vue',
+    )
+
+    expect(withScript.hasInteraction).toBe(false)
+    expect(withScript.js).toBe('')
+    expect(withScript.html).toContain('id="v-id-1"')
+    expect(withScript.html).toContain('href="https://example.com"')
+    expect(withScript.html).toContain('默认标题')
+    expect(templateOnly.hasInteraction).toBe(false)
+    expect(templateOnly.js).toBe('')
+    expect(templateOnly.html).toContain('纯静态模板')
   })
 
   it('escapes {{ }} text, supports v-html, v-show, :class, :style, v-bind="obj", static v-if/v-for', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const unsafe = '<img src=x onerror=alert(1)>'
 const rawHtml = '<strong>Safe HTML</strong>'
 const attrs = { 'data-role': 'hero', disabled: false }
@@ -136,7 +129,7 @@ const meta = { author: 'Vue', year: 2026 }
         { id: 1, name: '一等奖', badge: '热门' },
         { id: 2, name: '二等奖', badge: '限定' },
       ]),
-      '/src/components/LayoutCard.vue': `<script>
+      '/src/components/LayoutCard.vue': `<script setup lang="ts">
 defineSlots<{
   header(props: { label: string }): unknown
   default(): unknown
@@ -158,7 +151,7 @@ const { title = '卡片' } = defineProps<{ title?: string }>()
   }
 }
 </style>`,
-      '/src/components/PrizeCard.vue': `<script>
+      '/src/components/PrizeCard.vue': `<script setup lang="ts">
 const { name, badge = '默认' } = defineProps<{ name: string; badge?: string }>()
 </script>
 <template>
@@ -176,7 +169,7 @@ const { name, badge = '默认' } = defineProps<{ name: string; badge?: string }>
   }
 }
 </style>`,
-      '/src/App.vue': `<script>
+      '/src/App.vue': `<script setup lang="ts">
 import prizes from './data/prizes.json'
 import LayoutCard from './components/LayoutCard.vue'
 import PrizeCard from './components/PrizeCard.vue'
@@ -241,7 +234,7 @@ body {
     const resolver = createMemoryResolver({
       '/src/a/Card.vue': `<template><div class="a">A</div></template><style scoped>.a { color: red; }</style>`,
       '/src/b/Card.vue': `<template><div class="b">B</div></template><style scoped>.b { color: blue; }</style>`,
-      '/src/App.vue': `<script>
+      '/src/App.vue': `<script setup lang="ts">
 import CardA from './a/Card.vue'
 import CardB from './b/Card.vue'
 </script>
@@ -261,7 +254,7 @@ import CardB from './b/Card.vue'
 
   it('re-escapes HTML entities in static text nodes without breaking Prettier or v-html', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const raw = '<em>raw html</em>'
 const exprText = '<template> & <div>'
 </script>

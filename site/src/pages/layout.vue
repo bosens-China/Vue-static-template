@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 

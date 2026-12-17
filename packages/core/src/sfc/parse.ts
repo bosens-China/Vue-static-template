@@ -138,10 +138,31 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     throw new VueStaticCompileError({
       code: 'DUPLICATE_SCRIPT_BLOCK',
       message:
-        '不支持同时编写 `<script>` 与 `<script setup>` 两个脚本块。请合并为单个 `<script>`（默认按 setup + ts 解析）或 `<script setup lang="ts">` 块。',
+        '不支持同时编写 `<script>` 与 `<script setup>` 两个脚本块。请合并为单个 `<script setup lang="ts">` 块。',
       file: filePath,
       line: descriptor.scriptSetup.loc.start.line,
       column: descriptor.scriptSetup.loc.start.column,
+    })
+  }
+
+  if (descriptor.script) {
+    const lang = descriptor.script.lang?.toLowerCase()
+    if (lang === 'jsx' || lang === 'tsx') {
+      throw new VueStaticCompileError({
+        code: 'NO_JSX',
+        message: `不支持 \`lang="${descriptor.script.lang}"\`（JSX/TSX）。请使用标准的 \`<template>\` 与 \`<script setup lang="ts">\`。`,
+        file: filePath,
+        line: descriptor.script.loc.start.line,
+        column: descriptor.script.loc.start.column,
+      })
+    }
+    const rawTag = descriptor.script.lang ? `<script lang="${descriptor.script.lang}">` : '<script>'
+    throw new VueStaticCompileError({
+      code: 'REQUIRE_SCRIPT_SETUP_TS',
+      message: `不支持 \`${rawTag}\` 写法。本编译器唯一支持的脚本块写法为 \`<script setup lang="ts">\`，请改写为 \`<script setup lang="ts">\`。`,
+      file: filePath,
+      line: descriptor.script.loc.start.line,
+      column: descriptor.script.loc.start.column,
     })
   }
 
@@ -172,7 +193,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     })
   }
 
-  const scriptBlock = descriptor.scriptSetup ?? descriptor.script
+  const scriptBlock = descriptor.scriptSetup
   let scriptContent: string | null = null
   let scriptAst: Program | null = null
   let scriptLineOffset = 0
@@ -182,16 +203,19 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     if (lang === 'jsx' || lang === 'tsx') {
       throw new VueStaticCompileError({
         code: 'NO_JSX',
-        message: `不支持 \`lang="${scriptBlock.lang}"\`（JSX/TSX）。请使用标准的 \`<template>\` 与 \`<script>\`（默认 setup + ts）。`,
+        message: `不支持 \`lang="${scriptBlock.lang}"\`（JSX/TSX）。请使用标准的 \`<template>\` 与 \`<script setup lang="ts">\`。`,
         file: filePath,
         line: scriptBlock.loc.start.line,
         column: scriptBlock.loc.start.column,
       })
     }
-    if (lang && lang !== 'ts' && lang !== 'js') {
+    if (lang !== 'ts') {
+      const rawTag = scriptBlock.lang
+        ? `<script setup lang="${scriptBlock.lang}">`
+        : '<script setup>'
       throw new VueStaticCompileError({
-        code: 'UNSUPPORTED_SCRIPT_LANG',
-        message: `不支持脚本语言 \`lang="${scriptBlock.lang}"\`，请直接写 \`<script>\` 或 \`<script setup lang="ts">\`。`,
+        code: 'REQUIRE_SCRIPT_SETUP_TS',
+        message: `不支持 \`${rawTag}\` 写法。本编译器唯一支持的脚本块写法为 \`<script setup lang="ts">\`，请改写为 \`<script setup lang="ts">\`。`,
         file: filePath,
         line: scriptBlock.loc.start.line,
         column: scriptBlock.loc.start.column,

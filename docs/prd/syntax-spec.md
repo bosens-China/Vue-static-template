@@ -6,16 +6,16 @@
 
 ## 一、单文件结构（SFC）
 
-| 块标签                                        | 支持状态 | 规范说明                                                                                                                                                     |
-| --------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<template>`                                  | 支持     | 允许多个根节点（Fragments）；不写 `<!DOCTYPE html>` 和 `<html>`，由外部 `index.html` 壳提供                                                                  |
-| `<script>`（兼容 `<script setup lang="ts">`） | 支持     | 写 `<script>` 默认按 `setup + lang="ts"` 解析（纯 JS 和 TS 均合法）；兼容显式 `<script setup lang="ts">`，以直接复用 Volar 等 IDE 插件；**禁止 Options API** |
-| `<style>`                                     | 支持     | 固定现代原生 CSS（支持原生嵌套、`var()`、`calc()`、`clamp()` 和 `color-mix()` 等）；**禁止 `lang` 属性**                                                     |
-| `<style scoped>`                              | 支持     | 固定现代原生 CSS；仅对被选择器命中的元素按需添加可读的 `data-v-<component>` 属性，同类组件样式自动去重；支持 Vite PostCSS 管线                               |
+| 块标签                     | 支持状态         | 规范说明                                                                                                                                                                |
+| -------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<template>`               | 支持             | 允许多个根节点（Fragments）；不写 `<!DOCTYPE html>` 和 `<html>`，由外部 `index.html` 壳提供                                                                             |
+| `<script setup lang="ts">` | 支持（唯一写法） | 唯一支持的脚本块写法（纯静态模板组件可省略脚本块），直接复用 Volar 与 `eslint-plugin-vue`；**禁止裸 `<script>`、`<script setup>`、`<script lang="ts">` 和 Options API** |
+| `<style>`                  | 支持             | 固定现代原生 CSS（支持原生嵌套、`var()`、`calc()`、`clamp()` 和 `color-mix()` 等）；**禁止 `lang` 属性**                                                                |
+| `<style scoped>`           | 支持             | 固定现代原生 CSS；仅对被选择器命中的元素按需添加可读的 `data-v-<component>` 属性，同类组件样式自动去重；支持 Vite PostCSS 管线                                          |
 
 ---
 
-## 二、`<script>` 语法（默认 `setup + lang="ts"`）
+## 二、`<script setup lang="ts">` 语法
 
 ### 1. 模块导入与编译期宏
 
@@ -85,7 +85,7 @@
 
 遇到以下语法时，编译器中止构建并输出中文错误位置和替代指引：
 
-- **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
+- **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
 - **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
 - **非静态页面元数据**：向 `definePageMeta()` 传入动态变量、函数调用或不支持的字段。
 - **复杂响应式与生命周期**：`reactive`、`shallowRef`、`watch`、`watchEffect`、`toRefs`、`onMounted` 及其他生命周期钩子。
@@ -99,7 +99,7 @@
 ### 源码：`src/components/Counter.vue`
 
 ```vue
-<script>
+<script setup lang="ts">
 import { debounce } from 'lodash-es'
 
 const { label = '点赞', start = 0 } = defineProps<{

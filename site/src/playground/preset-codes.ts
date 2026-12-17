@@ -1,4 +1,4 @@
-export const COUNTER_PRESET_CODE = `<script>
+export const COUNTER_PRESET_CODE = `<script setup lang="ts">
 const count = ref(1)
 const doubled = computed(() => count.value * 2)
 const statusText = computed(() =>
@@ -133,7 +133,7 @@ function reset() {
 }
 </style>`
 
-export const STATIC_CARD_PRESET_CODE = `<script>
+export const STATIC_CARD_PRESET_CODE = `<script setup lang="ts">
 const releaseTitle = '编译产物指标'
 const releaseNote = '无 ref 与事件绑定时，编译器跳过 JS 生成，只输出语义化 HTML 与 CSS。'
 const metrics = [

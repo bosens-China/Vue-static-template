@@ -11,7 +11,7 @@ describe('static pre-rendering, alias static data, and runtime defineProps edge 
       },
       readFile(filePath) {
         if (filePath === '/src/pages/ReviewCase.vue') {
-          return `<script>
+          return `<script setup lang="ts">
 import info from '@/data/info.json'
 
 const label = info.label
@@ -79,7 +79,7 @@ function applyAction(action: string) {
 
   it('pre-renders static-initial v-if/v-for with scoped CSS, skips redundant initial JS calls, and falls back safely for browser-only or interactive branches', async () => {
     const staticInit = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const tasks = ref<string[]>(['A', 'B'])
 const empty = ref<string[]>([])
 const show = ref(false)
@@ -127,7 +127,7 @@ function toggleShow() {
     expect(staticInit.js).not.toMatch(/\nrenderIf1\(\)\n/)
 
     const browserInit = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const isDark = ref(document.documentElement.classList.contains('dark'))
 function toggle() {
   isDark.value = !isDark.value
@@ -147,7 +147,7 @@ function toggle() {
     expect(browserInit.js).toMatch(/\nupdateIsDark\(\)\n/)
 
     const interactiveItem = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const tags = ref<string[]>(['Vue', 'Static'])
 function removeTag(i: number) {
   tags.value.splice(i, 1)
@@ -168,7 +168,7 @@ function removeTag(i: number) {
 
   it('preserves non-ref .value property accesses in computed() static pre-rendering (audit Medium #1)', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const options = ref([
   { value: 'a', label: '选项 A' },
   { value: 'b', label: '选项 B' },
@@ -202,7 +202,7 @@ function selectA() {
 
   it('preserves runtime defineProps in reusable interactive child components across multiple instances (audit Medium #2)', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/StepCounter.vue': `<script>
+      '/src/components/StepCounter.vue': `<script setup lang="ts">
 const { step = 1 } = defineProps<{ step?: number }>()
 const count = ref(1)
 const doubleStep = step * 2
@@ -221,7 +221,7 @@ function inc() {
   padding: 4px;
 }
 </style>`,
-      '/src/pages/index.vue': `<script>
+      '/src/pages/index.vue': `<script setup lang="ts">
 import StepCounter from '../components/StepCounter.vue'
 </script>
 <template>

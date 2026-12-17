@@ -20,7 +20,7 @@ describe('vite-plugin-vue-static target, PostCSS, UnoCSS, and injection safety',
       'index.html': `<!doctype html>
 <html lang="zh-CN"><head><title>Target & PostCSS</title></head><body></body></html>
 `,
-      'src/pages/index.vue': `<script>
+      'src/pages/index.vue': `<script setup lang="ts">
 const info = ref<{ label?: string }>({ label: 'ready' })
 let cache: string | null = null
 
@@ -172,7 +172,7 @@ function handleClick() {
           meta: { title: 'Code Snippet' },
         },
       ]),
-      'src/pages/snippets/[slug].vue': `<script>
+      'src/pages/snippets/[slug].vue': `<script setup lang="ts">
 const { codeHtml } = defineProps<{ codeHtml: string }>()
 </script>
 <template>

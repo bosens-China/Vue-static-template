@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const { triggerLabel = '打开浮层', title = '' } = defineProps<{
   triggerLabel?: string
   title?: string

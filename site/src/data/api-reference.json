@@ -173,7 +173,7 @@
         "id": "compiler-macros",
         "heading": "编译期宏与轻响应式原语",
         "paragraphs": [
-          "在项目中创建 src/env.d.ts 并引入 /// <reference types=\"vite-plugin-vue-static/client\" /> 后，即可在裸 <script> 和 <script setup lang=\"ts\"> 中获得完整的 TypeScript 类型提示。"
+          "在项目中创建 src/env.d.ts 并引入 /// <reference types=\"vite-plugin-vue-static/client\" /> 后，即可在 <script setup lang=\"ts\"> 中获得完整的 TypeScript 类型提示。"
         ],
         "table": {
           "headers": ["宏 / 原语", "阶段", "编译行为"],
@@ -210,7 +210,7 @@
         "code": {
           "lang": "vue",
           "title": "src/pages/layout.vue",
-          "content": "<script>\nconst { currentPath = '/', pageTitle = '', rootPrefix = './' } = defineProps<{\n  currentPath?: string\n  pageTitle?: string\n  rootPrefix?: string\n}>()\n\nconst homeHref = `${rootPrefix}index.html`\n</script>"
+          "content": "<script setup lang=\"ts\">\nconst { currentPath = '/', pageTitle = '', rootPrefix = './' } = defineProps<{\n  currentPath?: string\n  pageTitle?: string\n  rootPrefix?: string\n}>()\n\nconst homeHref = `${rootPrefix}index.html`\n</script>"
         },
         "table": {
           "headers": ["Prop 名称", "示例值", "说明"],

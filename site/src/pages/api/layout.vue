@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const { currentPath = '/api/core', rootPrefix = '../' } = defineProps<{
   currentPath?: string
   rootPrefix?: string

@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { compileSfcBrowser } from '../src/browser.js'
 import { VueStaticCompileError, compileSfc } from '../src/index.js'
 
 async function expectCompileError(
   source: string,
   expectedCode?: string,
+  runtime: 'node' | 'browser' = 'node',
 ): Promise<VueStaticCompileError> {
   try {
-    await compileSfc(source, '/virtual/Test.vue')
+    if (runtime === 'browser') {
+      await compileSfcBrowser(source, '/virtual/Test.vue')
+    } else {
+      await compileSfc(source, '/virtual/Test.vue')
+    }
     throw new Error('Expected VueStaticCompileError, but compilation succeeded')
   } catch (err) {
     expect(err).toBeInstanceOf(VueStaticCompileError)
@@ -22,9 +28,48 @@ async function expectCompileError(
 }
 
 describe('SFC & syntax validation', () => {
+  it('enforces <script setup lang="ts"> as the only script syntax (Node and Browser)', async () => {
+    const invalidCases: Array<[string, string]> = [
+      [
+        `<script>\nconst count = 1\n</script>\n<template><div>{{ count }}</div></template>`,
+        'REQUIRE_SCRIPT_SETUP_TS',
+      ],
+      [
+        `<script setup>\nconst count = 1\n</script>\n<template><div>{{ count }}</div></template>`,
+        'REQUIRE_SCRIPT_SETUP_TS',
+      ],
+      [
+        `<script lang="ts">\nconst count = 1\n</script>\n<template><div>{{ count }}</div></template>`,
+        'REQUIRE_SCRIPT_SETUP_TS',
+      ],
+      [
+        `<script setup lang="js">\nconst count = 1\n</script>\n<template><div>{{ count }}</div></template>`,
+        'REQUIRE_SCRIPT_SETUP_TS',
+      ],
+      [
+        `<script>\nconst a = 1\n</script>\n<script setup lang="ts">\nconst b = 2\n</script>\n<template><div>{{ b }}</div></template>`,
+        'DUPLICATE_SCRIPT_BLOCK',
+      ],
+    ]
+
+    for (const runtime of ['node', 'browser'] as const) {
+      for (const [source, expectedCode] of invalidCases) {
+        const err = await expectCompileError(source, expectedCode, runtime)
+        expect(err.diagnostic.message).toContain('<script setup lang="ts">')
+      }
+      // Components without any <script> block remain valid
+      const res =
+        runtime === 'browser'
+          ? await compileSfcBrowser(`<template><p>Static only</p></template>`, '/virtual/Pure.vue')
+          : await compileSfc(`<template><p>Static only</p></template>`, '/virtual/Pure.vue')
+      expect(res.hasInteraction).toBe(false)
+      expect(res.html).toContain('Static only')
+    }
+  })
+
   it('rejects Options API export default with line and column', async () => {
     const err = await expectCompileError(
-      `<script>
+      `<script setup lang="ts">
 export default {
   data() {
     return { count: 0 }
@@ -52,12 +97,12 @@ export default {
 
   it('rejects JSX / TSX in script block', async () => {
     await expectCompileError(
-      `<script lang="tsx">const el = <div>hi</div></script>
+      `<script setup lang="tsx">const el = <div>hi</div></script>
 <template><div>hi</div></template>`,
       'NO_JSX',
     )
     await expectCompileError(
-      `<script>const el = <div>hi</div></script>
+      `<script setup lang="ts">const el = <div>hi</div></script>
 <template><div>hi</div></template>`,
       'NO_JSX',
     )
@@ -81,21 +126,21 @@ export default {
 
   it('rejects withDefaults and runtime defineProps/defineEmits', async () => {
     await expectCompileError(
-      `<script>
+      `<script setup lang="ts">
 const props = withDefaults(defineProps<{ title?: string }>(), { title: 'hi' })
 </script>
 <template><h1>{{ props.title }}</h1></template>`,
       'NO_WITH_DEFAULTS',
     )
     await expectCompileError(
-      `<script>
+      `<script setup lang="ts">
 const props = defineProps(['title'])
 </script>
 <template><h1>{{ props.title }}</h1></template>`,
       'INVALID_DEFINE_PROPS',
     )
     await expectCompileError(
-      `<script>
+      `<script setup lang="ts">
 const emit = defineEmits(['change'])
 </script>
 <template><button>go</button></template>`,
@@ -105,12 +150,12 @@ const emit = defineEmits(['change'])
 
   it('rejects inline event assignments and anonymous arrow handlers', async () => {
     await expectCompileError(
-      `<script>const count = ref(0)</script>
+      `<script setup lang="ts">const count = ref(0)</script>
 <template><button @click="count++">add</button></template>`,
       'NO_INLINE_EVENT_ASSIGNMENT',
     )
     await expectCompileError(
-      `<script>const count = ref(0)</script>
+      `<script setup lang="ts">const count = ref(0)</script>
 <template><button @click="() => count++">add</button></template>`,
       'NO_ANONYMOUS_EVENT_HANDLER',
     )
@@ -118,12 +163,12 @@ const emit = defineEmits(['change'])
 
   it('rejects reactive, watch, watchEffect, lifecycles, provide/inject', async () => {
     await expectCompileError(
-      `<script>const state = reactive({ a: 1 })</script>
+      `<script setup lang="ts">const state = reactive({ a: 1 })</script>
 <template><div>hi</div></template>`,
       'BANNED_VUE_API',
     )
     await expectCompileError(
-      `<script>
+      `<script setup lang="ts">
 const count = ref(0)
 watch(count, () => {})
 </script>
@@ -131,22 +176,22 @@ watch(count, () => {})
       'BANNED_VUE_API',
     )
     await expectCompileError(
-      `<script>watchEffect(() => {})</script>
+      `<script setup lang="ts">watchEffect(() => {})</script>
 <template><div>hi</div></template>`,
       'BANNED_VUE_API',
     )
     await expectCompileError(
-      `<script>onMounted(() => {})</script>
+      `<script setup lang="ts">onMounted(() => {})</script>
 <template><div>hi</div></template>`,
       'NO_LIFECYCLE_HOOK',
     )
     await expectCompileError(
-      `<script>provide('k', 1)</script>
+      `<script setup lang="ts">provide('k', 1)</script>
 <template><div>hi</div></template>`,
       'BANNED_VUE_API',
     )
     await expectCompileError(
-      `<script>const v = inject('k')</script>
+      `<script setup lang="ts">const v = inject('k')</script>
 <template><div>hi</div></template>`,
       'BANNED_VUE_API',
     )

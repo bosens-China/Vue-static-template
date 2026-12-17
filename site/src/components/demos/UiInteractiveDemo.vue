@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import UiDialog from '../ui/UiDialog.vue'
 import UiSwitch from '../ui/controls/UiSwitch.vue'
 import UiTabs from '../ui/controls/UiTabs.vue'

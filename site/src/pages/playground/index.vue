@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
 import {
   DEFAULT_PRESET_CODE,
@@ -34,14 +34,12 @@ const copied = ref(false)
 
 const editorEl = useTemplateRef<HTMLTextAreaElement>('editorEl')
 const previewFrame = useTemplateRef<HTMLIFrameElement>('previewFrame')
-
 const copyLabel = computed(() => (copied.value ? '已复制' : '复制产物'))
 const htmlDisplay = computed(() => compiledHtml.value || '<!-- 暂无 HTML 产物 -->')
 const cssDisplay = computed(() => compiledCss.value || '/* 当前组件未定义样式块，产物为空。 */')
 const jsDisplay = computed(
   () => compiledJs.value || '// 当前组件无动态状态或事件，编译产出 0 B JS。',
 )
-
 const SCRIPT_CLOSE = '<' + '/script>'
 let compileTimer = 0
 let compileSeq = 0
@@ -49,7 +47,6 @@ let compileSeq = 0
 function escapeCloseTag(code: string, tag: string): string {
   return code.replace(new RegExp(`<\\/${tag}`, 'gi'), `<\\/${tag}`)
 }
-
 function buildPreviewDoc(html: string, css: string, js: string, isDark: boolean): string {
   const safeCss = escapeCloseTag(css, 'style')
   const safeJs = escapeCloseTag(js, 'script')
@@ -57,7 +54,6 @@ function buildPreviewDoc(html: string, css: string, js: string, isDark: boolean)
   const scriptBlock = safeJs.trim() ? `<script type="module">\n${safeJs}\n${SCRIPT_CLOSE}` : ''
   return `<!doctype html><html lang="zh-CN"${isDark ? ' class="dark"' : ''}><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><style>${PREVIEW_BASE_CSS}</style>${styleBlock}<script>${PREVIEW_THEME_SYNC_SCRIPT}${SCRIPT_CLOSE}</head><body>${html}${scriptBlock}</body></html>`
 }
-
 function formatJsSize(text: string): string {
   const bytes = new TextEncoder().encode(text).length
   if (bytes === 0) return '0 B JS'
@@ -67,7 +63,10 @@ function formatJsSize(text: string): string {
 function syncIframeTheme() {
   const win = previewFrame.value?.contentWindow
   if (!win) return
-  win.postMessage({ type: 'vst-theme', dark: document.documentElement.classList.contains('dark') }, '*')
+  win.postMessage(
+    { type: 'vst-theme', dark: document.documentElement.classList.contains('dark') },
+    '*',
+  )
 }
 
 async function runCompile() {
@@ -96,7 +95,8 @@ async function runCompile() {
     if (err instanceof VueStaticCompileError) {
       const { code, file, line, column, message } = err.diagnostic
       errorCode.value = code
-      errorLocation.value = line !== undefined ? `${file}:${line}${column !== undefined ? `:${column}` : ''}` : file
+      errorLocation.value =
+        line !== undefined ? `${file}:${line}${column !== undefined ? `:${column}` : ''}` : file
       errorMessage.value = message
     } else {
       errorCode.value = 'COMPILE_ERROR'

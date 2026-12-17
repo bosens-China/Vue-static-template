@@ -28,7 +28,7 @@ function createMemoryResolver(files: Record<string, string>): StaticDataResolver
 describe('Interactive layout children & DemoBlock slot composition hardening', () => {
   it('initializes interactive <ThemeToggle /> inside layout.vue on static batch pages without duplicating ThemeToggle code', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/ThemeToggle.vue': `<script>
+      '/src/components/ThemeToggle.vue': `<script setup lang="ts">
 const isDark = ref(document.documentElement.classList.contains('dark'))
 function toggleTheme() {
   isDark.value = !isDark.value
@@ -42,7 +42,7 @@ function toggleTheme() {
     <svg v-else viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3" /></svg>
   </button>
 </template>`,
-      '/src/pages/layout.vue': `<script>
+      '/src/pages/layout.vue': `<script setup lang="ts">
 import ThemeToggle from '../components/ThemeToggle.vue'
 const { rootPrefix = './' } = defineProps<{ rootPrefix?: string }>()
 </script>
@@ -55,7 +55,7 @@ const { rootPrefix = './' } = defineProps<{ rootPrefix?: string }>()
     <main><slot /></main>
   </div>
 </template>`,
-      '/src/pages/docs/[slug].vue': `<script>
+      '/src/pages/docs/[slug].vue': `<script setup lang="ts">
 const { title } = defineProps<{ title: string }>()
 </script>
 <template>
@@ -128,7 +128,7 @@ const { title } = defineProps<{ title: string }>()
 
   it('isolates repeated <DemoBlock> slot wrappers with nested <Counter> and parent-owned reactive bindings', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/Counter.vue': `<script>
+      '/src/components/Counter.vue': `<script setup lang="ts">
 const { start = 0 } = defineProps<{ start?: number }>()
 const count = ref(start)
 function add() {
@@ -138,7 +138,7 @@ function add() {
 <template>
   <button class="counter-btn" @click="add">Count: {{ count }}</button>
 </template>`,
-      '/src/components/DemoBlock.vue': `<script>
+      '/src/components/DemoBlock.vue': `<script setup lang="ts">
 const { title, code } = defineProps<{ title: string; code: string }>()
 const showCode = ref(false)
 const copied = ref(false)
@@ -167,7 +167,7 @@ function copyCode() {
     <pre v-show="showCode"><code>{{ code }}</code></pre>
   </section>
 </template>`,
-      '/src/pages/playground/index.vue': `<script>
+      '/src/pages/playground/index.vue': `<script setup lang="ts">
 import DemoBlock from '../../components/DemoBlock.vue'
 import Counter from '../../components/Counter.vue'
 
@@ -260,7 +260,7 @@ function togglePanel() {
 
   it('binds directly to root when a child component root element itself carries v-show, @click, :class, or useTemplateRef', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/BackToTop.vue': `<script>
+      '/src/components/BackToTop.vue': `<script setup lang="ts">
 const visible = ref(false)
 const btnEl = useTemplateRef('topBtn')
 function handleScroll() {
@@ -277,7 +277,7 @@ window.addEventListener('scroll', handleScroll)
     回到顶部
   </button>
 </template>`,
-      '/src/components/SimpleToggle.vue': `<script>
+      '/src/components/SimpleToggle.vue': `<script setup lang="ts">
 const on = ref(false)
 function toggle() {
   on.value = !on.value
@@ -286,7 +286,7 @@ function toggle() {
 <template>
   <button v-show="true" @click="toggle">{{ on ? '开' : '关' }}</button>
 </template>`,
-      '/src/pages/index.vue': `<script>
+      '/src/pages/index.vue': `<script setup lang="ts">
 import BackToTop from '../components/BackToTop.vue'
 import SimpleToggle from '../components/SimpleToggle.vue'
 </script>

@@ -24,7 +24,7 @@
 | 能力                | 说明                                                                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **可读静态产物**    | 按 `assets/{css,js,images,fonts}`（Layout A）格式化输出纯 HTML、CSS 和 JS，按需挂载 `data-v-*`，无框架运行时与水合注释；纯静态页产出零 JS               |
-| **精简 Vue 3 SFC**  | `<script>` 默认按 `setup + lang="ts"` 解析（兼容 `<script setup lang="ts">`），搭配现代原生 `<style>`、`<style scoped>` 和 Vite PostCSS 管线            |
+| **精简 Vue 3 SFC**  | 唯一脚本块写法为 `<script setup lang="ts">`（纯静态模板可省略脚本块），搭配现代原生 `<style>`、`<style scoped>` 和 Vite PostCSS 管线                    |
 | **零 VDOM 轻响应**  | 对 `ref()` 和 `computed()` 编译按 `ref` 拆分的细粒度原生 DOM 更新；初始值可静态求值的动态 `v-if` 和 `v-for` 预渲染首屏 HTML，消除首屏布局偏移           |
 | **多页与批量 SSG**  | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量生成页面、`cleanUrls`、`staticFiles`（RSS/JSON）和渐进过渡 |
 | **UnoCSS 与拆包**   | 协同 `unocss/vite` 默认按 `unoStrategy: 'split'` 四层拆分样式（`uno.css` + 页面独占 CSS）；第三方 npm 包 Tree-shaking 拆至 `assets/js/vendor/<pkg>.js`  |
@@ -60,7 +60,7 @@ export default defineConfig({
 ### 3. 编写页面 `src/pages/index.vue`
 
 ```vue
-<script>
+<script setup lang="ts">
 definePageMeta({
   title: 'Hello Vue Static Template',
   description: '面向静态出包的 Vue 3 SFC 编译器',

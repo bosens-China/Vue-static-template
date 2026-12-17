@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import UiAccordion from '../ui/controls/UiAccordion.vue'
 import UiPopover from '../ui/controls/UiPopover.vue'
 

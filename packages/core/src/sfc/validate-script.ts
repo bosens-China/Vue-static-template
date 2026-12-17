@@ -32,7 +32,7 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
   watchSyncEffect: '不支持 `watchSyncEffect()`，请改用显式事件处理函数。',
   provide: '不支持 `provide()`，请通过组件 props 显式传递数据。',
   inject: '不支持 `inject()`，请通过组件 props 显式接收数据。',
-  defineComponent: '不支持 `defineComponent()`，请直接使用 `<script>`（默认 setup + ts）写法。',
+  defineComponent: '不支持 `defineComponent()`，请直接使用 `<script setup lang="ts">` 写法。',
   defineAsyncComponent: '不支持 `defineAsyncComponent()`，静态编译需要显式 `import` 子组件。',
   defineOptions: '不支持 `defineOptions()`。',
   defineExpose: '不支持 `defineExpose()`。',
@@ -92,7 +92,7 @@ export function validateScript(sfc: ParsedSfc): void {
           if (BANNED_LIFECYCLES.has(importedName)) {
             raise(
               'NO_LIFECYCLE_HOOK',
-              `不支持生命周期钩子 \`${importedName}\`。本编译器采用零生命周期模型，请将浏览器初始化逻辑直接写在 \`<script>\` 顶层。`,
+              `不支持生命周期钩子 \`${importedName}\`。本编译器采用零生命周期模型，请将浏览器初始化逻辑直接写在 \`<script setup lang="ts">\` 顶层。`,
               spec,
             )
           }
@@ -154,7 +154,7 @@ export function validateScript(sfc: ParsedSfc): void {
       if (BANNED_LIFECYCLES.has(name)) {
         raise(
           'NO_LIFECYCLE_HOOK',
-          `不支持生命周期钩子 \`${name}()\`。本编译器采用零生命周期模型，请将浏览器逻辑直接写在 \`<script>\` 顶层。`,
+          `不支持生命周期钩子 \`${name}()\`。本编译器采用零生命周期模型，请将浏览器逻辑直接写在 \`<script setup lang="ts">\` 顶层。`,
           node,
         )
       }

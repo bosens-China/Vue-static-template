@@ -28,7 +28,7 @@ function createMemoryResolver(files: Record<string, string>): StaticDataResolver
 describe('Lightweight reactivity & vanilla JS codegen', () => {
   it('compiles ref, computed, v-show, v-model, useTemplateRef, @click modifiers cleanly', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const count = ref(1)
 const double = computed(() => count.value * 2)
 const visible = ref(true)
@@ -82,7 +82,7 @@ function handleToggle(step: number, e: Event) {
 
   it('pre-renders statically known initial dynamic v-if and v-for into HTML and renders updates via DocumentFragment', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const loggedIn = ref(false)
 const items = ref<string[]>(['苹果', '香蕉'])
 
@@ -120,7 +120,7 @@ function addItem() {
 
   it('preserves top-level browser statements (setInterval, fetch) without executing them in Node', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const ticks = ref(0)
 setInterval(() => {
   ticks.value++
@@ -140,7 +140,7 @@ fetch('/api/ping').then(() => {})
 
   it('compiles reusable interactive child components with init<Name>, isolated instances, and vendor npm import rewriting', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/Counter.vue': `<script>
+      '/src/components/Counter.vue': `<script setup lang="ts">
 import { debounce } from 'lodash-es'
 
 const { label = '点赞', start = 0 } = defineProps<{
@@ -170,11 +170,11 @@ const handleAdd = debounce(() => {
   display: inline-block;
 }
 </style>`,
-      '/src/components/StaticBadge.vue': `<script>
+      '/src/components/StaticBadge.vue': `<script setup lang="ts">
 const { text } = defineProps<{ text: string }>()
 </script>
 <template><span class="badge">{{ text }}</span></template>`,
-      '/src/App.vue': `<script>
+      '/src/App.vue': `<script setup lang="ts">
 import Counter from './components/Counter.vue'
 import StaticBadge from './components/StaticBadge.vue'
 import dayjs from 'dayjs'
@@ -237,7 +237,7 @@ function handleTotalChange(val: number) {
 
   it('scopes auto-generated data-bind and data-ref selectors per component to avoid parent/child collisions', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/Counter.vue': `<script>
+      '/src/components/Counter.vue': `<script setup lang="ts">
 const count = ref(0)
 function inc() {
   count.value++
@@ -248,7 +248,7 @@ function inc() {
     <button @click="inc">子组件：{{ count }}</button>
   </div>
 </template>`,
-      '/src/App.vue': `<script>
+      '/src/App.vue': `<script setup lang="ts">
 import Counter from './components/Counter.vue'
 const note = ref('父组件文案')
 function toggleNote() {

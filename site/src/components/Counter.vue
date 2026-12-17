@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import { debounce } from 'lodash-es'
 
 const { label = '点赞', start = 0 } = defineProps<{

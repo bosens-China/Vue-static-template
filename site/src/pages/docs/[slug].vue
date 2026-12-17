@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import DemoBlock from '@/components/DemoBlock.vue'
 import QuickStartCounterDemo from '@/components/demos/QuickStartCounterDemo.vue'
 import SyntaxDirectivesDemo from '@/components/demos/SyntaxDirectivesDemo.vue'

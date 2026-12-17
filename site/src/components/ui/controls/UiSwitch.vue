@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const { label = '', checked = false } = defineProps<{
   label?: string
   checked?: boolean

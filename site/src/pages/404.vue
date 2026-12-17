@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import UiButton from '@/components/ui/UiButton.vue'
 
 const { rootPrefix = './' } = defineProps<{

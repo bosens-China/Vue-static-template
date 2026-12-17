@@ -8,7 +8,7 @@ export interface PlaygroundPreset {
   code: string
 }
 
-const DYNAMIC_LIST_PRESET_CODE = `<script>
+const DYNAMIC_LIST_PRESET_CODE = `<script setup lang="ts">
 const draft = ref('')
 const showHint = ref(true)
 const tasks = ref(['验证纯 HTML 静态直出', '体验浏览器内即时编译'])
@@ -131,7 +131,7 @@ function toggleHint() {
 }
 </style>`
 
-const ERROR_DEMO_PRESET_CODE = `<script>
+const ERROR_DEMO_PRESET_CODE = `<script setup lang="ts">
 // 故意使用禁止的 onMounted 生命周期钩子，观察编译器的中文诊断信息。
 // 修复方式：删掉 onMounted，直接把逻辑写在顶层，或改用 @click 事件函数。
 const count = ref(0)

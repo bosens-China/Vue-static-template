@@ -120,7 +120,7 @@ export default async function () {
   ]
 }
 `,
-      'src/pages/blog/[slug].vue': `<script>
+      'src/pages/blog/[slug].vue': `<script setup lang="ts">
 const { html, toc = [] } = defineProps<{
   html: string
   toc?: { id: string; text: string; depth: number }[]

@@ -144,6 +144,7 @@ export async function renderChildComponentTag(
 
   for (const prop of el.props) {
     if (prop.type === NODE_TYPES.ATTRIBUTE) {
+      if (prop.name === 'key') continue
       const propKey = toCamelCase(prop.name)
       const val = prop.value ? prop.value.content : true
       passedProps[propKey] = val
@@ -164,6 +165,7 @@ export async function renderChildComponentTag(
           }
         }
       } else {
+        if (prop.arg.content === 'key') continue
         const propKey = toCamelCase(prop.arg.content)
         const expr = prop.exp?.content.trim() || propKey
         if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {

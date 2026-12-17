@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 interface AccordionItem {
   title: string
   content: string

@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const {
   tab1Label = '概览',
   tab2Label = '代码',

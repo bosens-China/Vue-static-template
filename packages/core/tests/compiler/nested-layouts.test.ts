@@ -5,7 +5,7 @@ import { createMemoryResolver } from '../helpers.js'
 describe('nested layouts and nested pagePrefix JS imports', () => {
   it('wraps nested layouts (outermost -> innermost) with distinct CSS/scope IDs, currentPath/pageTitle props, and zero JS', async () => {
     const resolver = createMemoryResolver({
-      '/src/pages/layout.vue': `<script>
+      '/src/pages/layout.vue': `<script setup lang="ts">
 const { currentPath = '/', pageTitle = '默认站点' } = defineProps<{
   currentPath?: string
   pageTitle?: string
@@ -22,7 +22,7 @@ const { currentPath = '/', pageTitle = '默认站点' } = defineProps<{
   min-height: 100vh;
 }
 </style>`,
-      '/src/pages/guide/layout.vue': `<script>
+      '/src/pages/guide/layout.vue': `<script setup lang="ts">
 const { currentPath = '/guide/' } = defineProps<{ currentPath?: string }>()
 </script>
 <template>
@@ -36,7 +36,7 @@ const { currentPath = '/guide/' } = defineProps<{ currentPath?: string }>()
   display: grid;
 }
 </style>`,
-      '/src/pages/guide/syntax.vue': `<script>
+      '/src/pages/guide/syntax.vue': `<script setup lang="ts">
 definePageMeta({
   title: '语法规范',
   description: '单一规范 Vue 3 语法清单',
@@ -100,7 +100,7 @@ definePageMeta({
 
   it('computes accurate relative JS imports for nested pagePrefix and interactive layouts', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/Counter.vue': `<script>
+      '/src/components/Counter.vue': `<script setup lang="ts">
 import { debounce } from 'lodash-es'
 const { start = 0 } = defineProps<{ start?: number }>()
 const count = ref(start)
@@ -111,7 +111,7 @@ const handleAdd = debounce(() => {
 <template>
   <button @click="handleAdd">计数：{{ count }}</button>
 </template>`,
-      '/src/pages/layout.vue': `<script>
+      '/src/pages/layout.vue': `<script setup lang="ts">
 const open = ref(false)
 function toggleMenu() {
   open.value = !open.value
@@ -124,7 +124,7 @@ function toggleMenu() {
     <main><slot /></main>
   </div>
 </template>`,
-      '/src/pages/guide/reactivity.vue': `<script>
+      '/src/pages/guide/reactivity.vue': `<script setup lang="ts">
 import dayjs from 'dayjs'
 import Counter from '../../components/Counter.vue'
 definePageMeta({ title: '响应式演示' })

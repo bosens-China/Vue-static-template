@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import features from '@/data/features.json'
 import snippets from '@/data/demo-snippets.json'
 import { distTreeHtml, homeCounterHtml, sourceTreeHtml } from '@/data/highlighted-demos'
@@ -62,6 +62,7 @@ function handlePreviewChange(nextValue: number) {
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         <FeatureCard
           v-for="item in features"
+          :key="item.title"
           :icon="item.icon"
           :title="item.title"
           :description="item.description"

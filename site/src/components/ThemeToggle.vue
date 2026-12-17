@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 const isDark = ref(document.documentElement.classList.contains('dark'))
 const ariaLabel = computed(() => (isDark.value ? '切换为浅色模式' : '切换为深色模式'))
 

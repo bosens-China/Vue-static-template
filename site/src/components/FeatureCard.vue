@@ -1,5 +1,9 @@
-<script>
-const { icon = '01', title, description = '' } = defineProps<{
+<script setup lang="ts">
+const {
+  icon = '01',
+  title,
+  description = '',
+} = defineProps<{
   icon?: string
   title: string
   description?: string

@@ -5,7 +5,7 @@ import { createMemoryResolver } from '../helpers.js'
 describe('Layout A asset paths, on-demand data-v pruning, and fine-grained ref updates', () => {
   it('emits Layout A assets/css/* & assets/js/* with exact relative imports at depth 0, depth 1, and scriptFileName override', async () => {
     const resolver = createMemoryResolver({
-      '/src/components/Counter.vue': `<script>
+      '/src/components/Counter.vue': `<script setup lang="ts">
 import { debounce } from 'lodash-es'
 const count = ref(0)
 const inc = debounce(() => {
@@ -20,7 +20,7 @@ const inc = debounce(() => {
   padding: 6px 12px;
 }
 </style>`,
-      '/src/pages/index.vue': `<script>
+      '/src/pages/index.vue': `<script setup lang="ts">
 import Counter from '../components/Counter.vue'
 import dayjs from 'dayjs'
 const stamp = ref(dayjs().format('YYYY'))
@@ -36,7 +36,7 @@ const stamp = ref(dayjs().format('YYYY'))
   max-width: 960px;
 }
 </style>`,
-      '/src/pages/playground/index.vue': `<script>
+      '/src/pages/playground/index.vue': `<script setup lang="ts">
 import Counter from '../../components/Counter.vue'
 import dayjs from 'dayjs'
 const stamp = ref(dayjs().format('YYYY'))
@@ -93,7 +93,7 @@ const stamp = ref(dayjs().format('YYYY'))
 
   it('prunes data-v-* on unmatched elements (including SVG children) while safely matching nested, dynamic :class, and * selectors', async () => {
     const toggleRes = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const isDark = ref(false)
 function toggle() {
   isDark.value = !isDark.value
@@ -119,7 +119,7 @@ function toggle() {
     expect(toggleRes.js).not.toContain("setAttribute('data-v-theme-toggle'")
 
     const cardRes = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const active = ref(true)
 </script>
 <template>
@@ -165,7 +165,7 @@ const active = ref(true)
 
   it('emits fine-grained per-ref update functions so typing in draft never triggers renderList1 or renderIf1', async () => {
     const res = await compileSfc(
-      `<script>
+      `<script setup lang="ts">
 const draft = ref('')
 const tasks = ref<string[]>(['阅读文档', '体验编译'])
 const taskCount = computed(() => tasks.value.length)

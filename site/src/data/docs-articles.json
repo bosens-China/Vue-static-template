@@ -81,7 +81,7 @@
         "code": {
           "lang": "vue",
           "title": "src/pages/index.vue",
-          "content": "<script>\ndefinePageMeta({\n  title: '你好，静态 Vue',\n  description: '零运行时纯静态页面示例',\n  lang: 'zh-CN',\n})\n\nconst highlights = ['零水合注释', '原生 CSS', '可读产物']\n</script>\n\n<template>\n  <main class=\"max-w-3xl mx-auto px-6 py-12\">\n    <h1 class=\"text-3xl font-bold\">你好，Vue Static Template</h1>\n    <ul>\n      <li v-for=\"item in highlights\">{{ item }}</li>\n    </ul>\n  </main>\n</template>"
+          "content": "<script setup lang=\"ts\">\ndefinePageMeta({\n  title: '你好，静态 Vue',\n  description: '零运行时纯静态页面示例',\n  lang: 'zh-CN',\n})\n\nconst highlights = ['零水合注释', '原生 CSS', '可读产物']\n</script>\n\n<template>\n  <main class=\"max-w-3xl mx-auto px-6 py-12\">\n    <h1 class=\"text-3xl font-bold\">你好，Vue Static Template</h1>\n    <ul>\n      <li v-for=\"item in highlights\">{{ item }}</li>\n    </ul>\n  </main>\n</template>"
         },
         "tip": {
           "title": "零 JS 保证",
@@ -92,7 +92,7 @@
         "id": "interactive-starter",
         "heading": "体验轻响应式与真实编译产物",
         "paragraphs": [
-          "当页面需要局部交互时，只需在 <script> 中声明 ref()、computed() 和事件函数。编译器会在构建期将模板、作用域 CSS 与最小化 DOM 更新逻辑拆分为可读的原生代码。",
+          "当页面需要局部交互时，只需在 <script setup lang=\"ts\"> 中声明 ref()、computed() 和事件函数。编译器会在构建期将模板、作用域 CSS 与最小化 DOM 更新逻辑拆分为可读的原生代码。",
           "下方示例可直接点击操作，并在代码区切换查看 Vue SFC 源码以及构建期实时调用 compileSfc() 生成的 HTML、CSS 和 JS。"
         ],
         "demo": {
@@ -117,15 +117,15 @@
         "id": "sfc-blocks",
         "heading": "SFC 块级约定",
         "paragraphs": [
-          "为直接复用 VS Code 官方 Vue 插件（Volar）的高亮与类型检查，编译器默认将裸 <script> 按 setup + lang=\"ts\" 解析，并兼容显式 <script setup lang=\"ts\">。样式块统一使用现代原生 CSS，不支持 Less 和 Sass 预处理器。"
+          "为直接复用 VS Code 官方 Vue 插件（Volar）和 eslint-plugin-vue 的高亮、补全与静态检查，有脚本的组件必须使用 <script setup lang=\"ts\">（纯静态模板组件可省略脚本块）。样式块统一使用现代原生 CSS，不支持 Less 和 Sass 预处理器。"
         ],
         "table": {
           "headers": ["能力", "唯一规范写法", "禁止写法"],
           "rows": [
             [
               "脚本块",
-              "<script> 或 <script setup lang=\"ts\">",
-              "export default { data(), methods }"
+              "<script setup lang=\"ts\">（可省略）",
+              "<script>、<script setup>、<script lang=\"ts\">、export default { data(), methods }"
             ],
             ["样式块", "<style> / <style scoped>（现代原生 CSS）", "<style lang=\"less/scss\">"],
             ["属性绑定", ":href=\"url\"、同名简写 :href、v-bind=\"obj\"", "v-bind:href=\"url\""],
@@ -369,7 +369,7 @@
             ],
             [
               "动态浮层定位、日期或菜单定位",
-              "在组件 <script> 中直接引入 @floating-ui/dom 等无头定位库",
+              "在组件 <script setup lang=\"ts\"> 中直接引入 @floating-ui/dom 等无头定位库",
               "按使用导出 Tree-shaking，自动拆包至 assets/js/vendor/"
             ],
             [
@@ -378,6 +378,19 @@
               "与静态模板天然解耦，无需全局水合"
             ]
           ]
+        }
+      },
+      {
+        "id": "eslint-vue",
+        "heading": "ESLint 与 eslint-plugin-vue 推荐配置",
+        "paragraphs": [
+          "因为项目统一采用 <script setup lang=\"ts\">，可以直接接入 eslint-plugin-vue 的 flat/essential 规则集，只做错误与类型检查，不引入与 Prettier 冲突的格式规则。",
+          "在 .vue 文件中启用 typescript-eslint 解析器、注册浏览器与编译器宏全局变量，并仅关闭 3 条与静态编译不兼容的规则即可。"
+        ],
+        "code": {
+          "lang": "js",
+          "title": "eslint.config.mjs",
+          "content": "import js from '@eslint/js'\nimport globals from 'globals'\nimport pluginVue from 'eslint-plugin-vue'\nimport tseslint from 'typescript-eslint'\n\nconst vueCompilerGlobals = {\n  definePageMeta: 'readonly',\n  defineProps: 'readonly',\n  defineEmits: 'readonly',\n  defineSlots: 'readonly',\n  ref: 'readonly',\n  computed: 'readonly',\n  useTemplateRef: 'readonly',\n  useId: 'readonly',\n}\n\nexport default tseslint.config(\n  js.configs.recommended,\n  ...tseslint.configs.recommended,\n  ...pluginVue.configs['flat/essential'],\n  {\n    files: ['**/*.vue'],\n    languageOptions: {\n      globals: { ...globals.browser, ...vueCompilerGlobals },\n      parserOptions: { parser: tseslint.parser },\n    },\n    rules: {\n      'vue/multi-word-component-names': 'off',\n      'vue/require-v-for-key': 'off',\n      'vue/no-v-html': 'off',\n    },\n  },\n)"
         }
       }
     ]

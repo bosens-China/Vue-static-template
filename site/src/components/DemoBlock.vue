@@ -1,4 +1,4 @@
-<script>
+<script setup lang="ts">
 import UiBadge from './ui/UiBadge.vue'
 
 const {
