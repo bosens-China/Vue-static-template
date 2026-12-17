@@ -96,6 +96,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).toContain('assets/js/components/counter.js')
     expect(files).toContain('assets/js/vendor/lodash-es.js')
     expect(files).toContain('assets/js/vendor/@vue-static-template/core/browser.js')
+    expect(files).toContain('assets/js/vendor/site/playground/editor.js')
     expect(files).not.toContain('assets/js/components/feature-card.js')
     expect(files).not.toContain('assets/js/components/ui-button.js')
     expect(files).not.toContain('assets/js/components/ui-badge.js')
@@ -137,7 +138,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
 
     const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
-    expect(playgroundHtml).toContain('<textarea')
+    expect(playgroundHtml).not.toContain('<textarea')
+    expect(playgroundHtml).toContain('data-ref="editorHost"')
+    expect(playgroundHtml).toContain('max-w-[1680px]')
+    expect(playgroundHtml).toContain('lg:grid-cols-2')
     expect(playgroundHtml).toContain('<iframe')
     expect(playgroundHtml).toContain('sandbox="allow-scripts"')
     expect(playgroundHtml).toContain('计数器')
@@ -154,10 +158,19 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'utf-8',
     )
     expect(playgroundJs).toContain('../../vendor/@vue-static-template/core/browser.js')
+    expect(playgroundJs).toContain('../../vendor/site/playground/editor.js')
     expect(playgroundJs).toContain('compileSfcBrowser')
     expect(playgroundJs).toContain('VueStaticCompileError')
+    expect(playgroundJs).toContain('createPlaygroundEditor')
     expect(playgroundJs).toContain('MutationObserver')
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
+
+    const editorVendorJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/vendor/site/playground/editor.js'),
+      'utf-8',
+    )
+    expect(editorVendorJs).toContain('createPlaygroundEditor')
+    expect(editorVendorJs).not.toMatch(/from\s+['"]node:/)
 
     const browserCoreVendorJs = fs.readFileSync(
       path.join(outDir, 'assets/js/vendor/@vue-static-template/core/browser.js'),
@@ -317,6 +330,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         '/__vue-static/assets/js/vendor/@vue-static-template/core/browser.js',
       )
       expect(browserVendorMod?.code).toContain('compileSfcBrowser')
+
+      const editorVendorMod = await server.transformRequest(
+        '/__vue-static/assets/js/vendor/site/playground/editor.js',
+      )
+      expect(editorVendorMod?.code).toContain('createPlaygroundEditor')
 
       const counterMod = await server.transformRequest(
         '/__vue-static/assets/js/components/counter.js',
