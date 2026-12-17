@@ -175,6 +175,10 @@ const { heading } = defineProps<{ heading: string }>()
         fileName: 'robots.txt',
         content: new TextEncoder().encode('User-agent: *\nAllow: /\n'),
       },
+      {
+        fileName: 'docs/intro.md',
+        content: '# Intro\n\nHello markdown.\n',
+      },
     ]
 
     await build({
@@ -190,6 +194,7 @@ const { heading } = defineProps<{ heading: string }>()
       '"slug":"intro"',
     )
     expect(fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf-8')).toContain('User-agent: *')
+    expect(fs.readFileSync(path.join(distDir, 'docs/intro.md'), 'utf-8')).toContain('# Intro')
 
     const server = await createServer({
       root,
@@ -222,6 +227,11 @@ const { heading } = defineProps<{ heading: string }>()
       expect(txtRes.status).toBe(200)
       expect(txtRes.headers.get('content-type')).toBe('text/plain; charset=utf-8')
       expect(await txtRes.text()).toContain('Allow: /')
+
+      const mdRes = await fetch(`${baseUrl}/docs/intro.md`)
+      expect(mdRes.status).toBe(200)
+      expect(mdRes.headers.get('content-type')).toBe('text/markdown; charset=utf-8')
+      expect(await mdRes.text()).toContain('# Intro')
     } finally {
       await new Promise<void>((resolve) => httpServer.close(() => resolve()))
       await server.close()
