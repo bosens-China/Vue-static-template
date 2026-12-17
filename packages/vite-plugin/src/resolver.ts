@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import type { StaticDataResolver } from '@vue-static-template/core'
 import { build as esbuildBuild, transform as esbuildTransform } from 'esbuild'
 import type { Loader as EsbuildLoader, Plugin as EsbuildPlugin } from 'esbuild'
-import type { ViteDevServer } from 'vite'
+import type { Alias, ViteDevServer } from 'vite'
 
 const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.js', '.mjs', '.cjs', '.json']
 const MODULE_EXTENSIONS = ['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs', '.jsx', '.json']
@@ -65,13 +65,71 @@ function resolveEsbuildLoader(filePath: string): EsbuildLoader {
   return 'js'
 }
 
-function createStaticModulePlugin(root?: string): EsbuildPlugin {
+function matchViteAlias(
+  specifier: string,
+  aliases: readonly Alias[] | undefined,
+  root?: string,
+): string | null {
+  if (!aliases || aliases.length === 0) {
+    return null
+  }
+  for (const entry of aliases) {
+    const { find, replacement } = entry
+    let matched: string | null = null
+    if (typeof find === 'string') {
+      if (find.length === 0) continue
+      const baseReplacement =
+        path.isAbsolute(replacement) || !root ? replacement : path.resolve(root, replacement)
+      if (specifier === find) {
+        matched = baseReplacement
+      } else if (find.endsWith('/') && specifier.startsWith(find)) {
+        matched = path.resolve(baseReplacement, specifier.slice(find.length))
+      } else if (!find.endsWith('/') && specifier.startsWith(`${find}/`)) {
+        matched = path.resolve(baseReplacement, specifier.slice(find.length + 1))
+      }
+    } else if (find instanceof RegExp && find.test(specifier)) {
+      const replaced = specifier.replace(find, replacement)
+      matched = path.isAbsolute(replaced) || !root ? replaced : path.resolve(root, replaced)
+    }
+
+    if (matched !== null) {
+      return matched
+    }
+  }
+  return null
+}
+
+function resolveBareVuePackage(specifier: string, importer: string, root: string): string | null {
+  if (!specifier.endsWith('.vue')) {
+    return null
+  }
+  const bases = [importer, path.join(root, 'package.json')]
+  for (const base of bases) {
+    try {
+      const req = createRequire(base)
+      const resolved = req.resolve(specifier)
+      if (isFile(resolved)) {
+        return resolved
+      }
+    } catch {
+      // Try next resolution base
+    }
+  }
+  return null
+}
+
+function createStaticModulePlugin(root?: string, aliases?: readonly Alias[]): EsbuildPlugin {
   return {
     name: 'vue-static-esm-loader',
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === 'entry-point') {
           return null
+        }
+        const aliased = matchViteAlias(args.path, aliases, root)
+        if (aliased !== null) {
+          const candidate = resolveCandidate(aliased, MODULE_EXTENSIONS)
+          if (candidate) return { path: candidate }
         }
         if (root && args.path.startsWith('@/')) {
           const candidate = resolveCandidate(
@@ -119,6 +177,7 @@ function createStaticModulePlugin(root?: string): EsbuildPlugin {
 export async function importEsmModule(
   filePath: string,
   root?: string,
+  aliases?: readonly Alias[],
 ): Promise<Record<string, unknown>> {
   const absPath = path.resolve(filePath)
   const dir = path.dirname(absPath)
@@ -131,7 +190,7 @@ export async function importEsmModule(
     target: 'es2023',
     write: false,
     packages: 'external',
-    plugins: [createStaticModulePlugin(root)],
+    plugins: [createStaticModulePlugin(root, aliases)],
   })
 
   const output = bundled.outputFiles?.[0]
@@ -161,12 +220,21 @@ export async function importEsmModule(
 
 export interface ResolverOptions {
   root: string
+  aliases?: readonly Alias[]
   getServer?: () => ViteDevServer | undefined
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
   return {
     resolveImport(specifier: string, importer: string): string | null {
+      const aliased = matchViteAlias(specifier, options.aliases, options.root)
+      if (aliased !== null) {
+        const resolved = resolveCandidate(aliased)
+        if (resolved) {
+          return resolved
+        }
+      }
+
       let targetPath: string | null = null
 
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
@@ -176,8 +244,8 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
       } else if (specifier.startsWith('@/')) {
         targetPath = path.resolve(options.root, 'src', specifier.slice(2))
       } else {
-        // Bare npm package specifier (e.g. 'lodash-es') — let core track as npm import
-        return null
+        // Resolve source .vue component packages from node_modules; leave JS npm packages as vendor imports
+        return resolveBareVuePackage(specifier, importer, options.root)
       }
 
       return resolveCandidate(targetPath)
@@ -210,7 +278,7 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         return normalizeExports(loaded)
       }
 
-      return importEsmModule(filePath, options.root)
+      return importEsmModule(filePath, options.root, options.aliases)
     },
   }
 }

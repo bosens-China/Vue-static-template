@@ -149,7 +149,12 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       : createFallbackHtmlShell()
   const sourceHtml = rawBuildHtml ?? fallbackHtml
 
-  const routes = await scanPages(resolvedConfig.root, pagesDirOption, cleanUrls)
+  const routes = await scanPages(
+    resolvedConfig.root,
+    pagesDirOption,
+    cleanUrls,
+    resolvedConfig.resolve.alias,
+  )
   const enableTransitions = shouldEnableTransitions(routes, navigation)
 
   for (const [key, item] of Object.entries(bundle)) {

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import type { PageMeta } from '@vue-static-template/core'
+import type { Alias } from 'vite'
 import { importEsmModule } from '../resolver.js'
 import type { DynamicPagePathEntry } from '../types.js'
 
@@ -75,13 +76,14 @@ export function findCompanionPathsFile(vueFilePath: string): string | null {
 export async function loadPathsEntries(
   pathsFile: string,
   root?: string,
+  aliases?: readonly Alias[],
 ): Promise<DynamicPagePathEntry[]> {
   let rawValue: unknown
 
   if (pathsFile.endsWith('.json')) {
     rawValue = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
   } else {
-    const mod = await importEsmModule(pathsFile, root)
+    const mod = await importEsmModule(pathsFile, root, aliases)
     const exported = mod.default ?? mod.paths
     rawValue = typeof exported === 'function' ? await (exported as () => unknown)() : exported
   }

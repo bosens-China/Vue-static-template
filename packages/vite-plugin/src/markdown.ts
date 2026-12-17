@@ -1,12 +1,7 @@
-import { Marked } from 'marked'
-import type { Token, Tokens } from 'marked'
-import { createHighlighter } from 'shiki'
-import type { BundledLanguage, BundledTheme, Highlighter } from 'shiki'
+const DEFAULT_LIGHT_THEME = 'github-light'
+const DEFAULT_DARK_THEME = 'github-dark'
 
-const DEFAULT_LIGHT_THEME: BundledTheme = 'github-light'
-const DEFAULT_DARK_THEME: BundledTheme = 'github-dark'
-
-const PRELOADED_LANGS: BundledLanguage[] = [
+const PRELOADED_LANGS = [
   'vue',
   'html',
   'css',
@@ -21,7 +16,7 @@ const PRELOADED_LANGS: BundledLanguage[] = [
   'md',
   'yaml',
   'diff',
-]
+] as const
 
 const LANG_ALIASES: Record<string, string> = {
   typescript: 'ts',
@@ -40,8 +35,8 @@ const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/
 
 export interface HighlightOptions {
   lang?: string
-  lightTheme?: BundledTheme
-  darkTheme?: BundledTheme
+  lightTheme?: string
+  darkTheme?: string
 }
 
 export interface MarkdownTocItem {
@@ -56,14 +51,64 @@ export interface RenderMarkdownResult {
   toc: MarkdownTocItem[]
 }
 
-let highlighterPromise: Promise<Highlighter> | null = null
+interface ShikiHighlighterLike {
+  getLoadedThemes(): string[]
+  loadTheme(theme: unknown): Promise<void>
+  codeToHtml(
+    code: string,
+    options: {
+      lang: string
+      themes: { light: string; dark: string }
+      defaultColor: false
+    },
+  ): string
+}
 
-function getHighlighter(): Promise<Highlighter> {
+let highlighterPromise: Promise<ShikiHighlighterLike> | null = null
+
+async function loadShiki(): Promise<{
+  createHighlighter: (options: {
+    themes: string[]
+    langs: readonly string[]
+  }) => Promise<ShikiHighlighterLike>
+}> {
+  try {
+    return (await import('shiki')) as unknown as {
+      createHighlighter: (options: {
+        themes: string[]
+        langs: readonly string[]
+      }) => Promise<ShikiHighlighterLike>
+    }
+  } catch (err) {
+    throw new Error(
+      `使用 highlightCode() / renderMarkdown() 需要安装可选依赖 shiki：pnpm add -D shiki（原始错误：${err instanceof Error ? err.message : String(err)}）`,
+    )
+  }
+}
+
+async function loadMarked(): Promise<typeof import('marked')> {
+  try {
+    return await import('marked')
+  } catch (err) {
+    throw new Error(
+      `使用 renderMarkdown() 需要安装可选依赖 marked：pnpm add -D marked（原始错误：${err instanceof Error ? err.message : String(err)}）`,
+    )
+  }
+}
+
+function getHighlighter(): Promise<ShikiHighlighterLike> {
   if (!highlighterPromise) {
-    highlighterPromise = createHighlighter({
-      themes: [DEFAULT_LIGHT_THEME, DEFAULT_DARK_THEME],
-      langs: PRELOADED_LANGS,
-    })
+    highlighterPromise = loadShiki()
+      .then(({ createHighlighter }) =>
+        createHighlighter({
+          themes: [DEFAULT_LIGHT_THEME, DEFAULT_DARK_THEME],
+          langs: [...PRELOADED_LANGS],
+        }),
+      )
+      .catch((err) => {
+        highlighterPromise = null
+        throw err
+      })
   }
   return highlighterPromise
 }
@@ -166,24 +211,25 @@ function createSlugger(): (text: string) => string {
 }
 
 export async function renderMarkdown(source: string): Promise<RenderMarkdownResult> {
+  const { Marked } = await loadMarked()
   const { frontmatter, body } = parseFrontmatter(source)
   const toc: MarkdownTocItem[] = []
   const slugify = createSlugger()
-  const highlightedBlocks = new Map<Tokens.Code, string>()
+  const highlightedBlocks = new Map<object, string>()
 
   const markedInstance = new Marked({
     gfm: true,
     breaks: false,
     async: true,
-    walkTokens: async (token: Token) => {
-      if (token.type === 'code') {
-        const codeToken = token as Tokens.Code
-        const highlighted = await highlightCode(codeToken.text, codeToken.lang)
-        highlightedBlocks.set(codeToken, highlighted)
+    walkTokens: async (token) => {
+      if (token.type === 'code' && 'text' in token && typeof token.text === 'string') {
+        const lang = 'lang' in token && typeof token.lang === 'string' ? token.lang : undefined
+        const highlighted = await highlightCode(token.text, lang)
+        highlightedBlocks.set(token, highlighted)
       }
     },
     renderer: {
-      heading({ tokens, depth }: Tokens.Heading): string {
+      heading({ tokens, depth }) {
         const rendered = this.parser.parseInline(tokens)
         const plainText = rendered.replace(/<[^>]+>/g, '').trim()
         const id = slugify(plainText)
@@ -192,7 +238,7 @@ export async function renderMarkdown(source: string): Promise<RenderMarkdownResu
         }
         return `<h${depth} id="${id}">${rendered}</h${depth}>\n`
       },
-      code(token: Tokens.Code): string {
+      code(token) {
         const cached = highlightedBlocks.get(token)
         if (cached) {
           return `${cached}\n`

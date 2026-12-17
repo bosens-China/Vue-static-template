@@ -56,17 +56,22 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const cachedPages = new Map<string, CachedPageCompilation>()
 
   const getResolver = () =>
-    createStaticDataResolver({ root: resolvedConfig.root, getServer: () => devServer })
+    createStaticDataResolver({
+      root: resolvedConfig.root,
+      aliases: resolvedConfig.resolve.alias,
+      getServer: () => devServer,
+    })
 
-  const getRoutes = async (): Promise<PageRoute[]> => {
-    cachedRoutes ??= await scanPages(resolvedConfig.root, pagesDirOption, cleanUrls)
-    return cachedRoutes
-  }
+  const getRoutes = async (): Promise<PageRoute[]> =>
+    (cachedRoutes ??= await scanPages(
+      resolvedConfig.root,
+      pagesDirOption,
+      cleanUrls,
+      resolvedConfig.resolve.alias,
+    ))
 
-  const getStaticFiles = async (): Promise<Map<string, StaticFileEntry>> => {
-    cachedStaticFiles ??= await loadStaticFileEntries(options.staticFiles)
-    return cachedStaticFiles
-  }
+  const getStaticFiles = async (): Promise<Map<string, StaticFileEntry>> =>
+    (cachedStaticFiles ??= await loadStaticFileEntries(options.staticFiles))
 
   const compileRoute = async (route: PageRoute): Promise<CachedPageCompilation> => {
     const mergedProps =
@@ -152,24 +157,24 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
       server.middlewares.use(async (req, res, next) => {
         const url = (req.url ?? '/').split('?')[0] ?? '/'
+        const sendCss = (css: string) => {
+          res.setHeader('Content-Type', 'text/css; charset=utf-8')
+          res.end(css)
+        }
 
         if (url === DEV_TRANSITIONS_PATH) {
-          res.setHeader('Content-Type', 'text/css; charset=utf-8')
-          res.end(TRANSITIONS_CSS)
+          sendCss(TRANSITIONS_CSS)
           return
         }
 
         if (url === DEV_UNO_PATH) {
           const unoCtx = findUnoContext(resolvedConfig)
           if (!unoCtx || cachedPages.size === 0) {
-            res.setHeader('Content-Type', 'text/css; charset=utf-8')
-            res.end('')
+            sendCss('')
             return
           }
           try {
-            const css = await generateDevUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root)
-            res.setHeader('Content-Type', 'text/css; charset=utf-8')
-            res.end(css)
+            sendCss(await generateDevUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root))
           } catch (err) {
             next(err)
           }
@@ -181,8 +186,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           for (const entry of cachedPages.values()) {
             const style = entry.result.styles.find((s) => s.fileName === relName)
             if (style) {
-              res.setHeader('Content-Type', 'text/css; charset=utf-8')
-              res.end(style.code)
+              sendCss(style.code)
               return
             }
           }

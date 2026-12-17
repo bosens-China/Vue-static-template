@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { Alias } from 'vite'
 import {
   findCompanionPathsFile,
   hasDynamicParam,
@@ -62,6 +63,7 @@ async function walkPagesDir(
   urlSegments: string[],
   routes: PageRoute[],
   cleanUrls: boolean,
+  aliases?: readonly Alias[],
 ): Promise<void> {
   const entries = fs
     .readdirSync(dir, { withFileTypes: true })
@@ -96,7 +98,7 @@ async function walkPagesDir(
 
     const batchSlug = deriveBatchSlug(rawSegments)
     const sharedStyleFileName = `assets/css/components/${batchSlug}.css`
-    const pathEntries = await loadPathsEntries(pathsFile, root)
+    const pathEntries = await loadPathsEntries(pathsFile, root, aliases)
     for (const item of pathEntries) {
       const resolvedSegments = substituteRouteParams(rawSegments, item.params, entryFile)
       routes.push(
@@ -120,7 +122,7 @@ async function walkPagesDir(
     const nextSegments = ROUTE_GROUP_RE.test(entry.name)
       ? urlSegments
       : [...urlSegments, entry.name]
-    await walkPagesDir(nextDir, root, nextLayouts, nextSegments, routes, cleanUrls)
+    await walkPagesDir(nextDir, root, nextLayouts, nextSegments, routes, cleanUrls, aliases)
   }
 }
 
@@ -128,6 +130,7 @@ export async function scanPages(
   root: string,
   pagesDirOption = 'src/pages',
   cleanUrls = false,
+  aliases?: readonly Alias[],
 ): Promise<PageRoute[]> {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
@@ -140,7 +143,7 @@ export async function scanPages(
   }
 
   const routes: PageRoute[] = []
-  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls)
+  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls, aliases)
 
   if (routes.length === 0) {
     throw new Error(

@@ -8,7 +8,7 @@ import { injectIntoHtmlShell } from '../src/html.js'
 import { vueStatic } from '../src/index.js'
 import { createTempTracker, listFilesRecursive } from './helpers.js'
 
-const { createTempProject, cleanup } = createTempTracker()
+const { createTempDir, createTempProject, cleanup } = createTempTracker()
 
 afterEach(cleanup)
 
@@ -288,5 +288,87 @@ const { heading } = defineProps<{ heading: string }>()
     expect(preloadIdx).toBeGreaterThan(cssIdx)
     expect(specIdx).toBeGreaterThan(preloadIdx)
     expect(html.match(/rel="modulepreload"/g)?.length).toBe(1)
+  })
+
+  it('resolves relative/custom Vite resolve.alias (in .vue and .paths.ts) and source .vue packages from node_modules', async () => {
+    const root = createTempProject({
+      'package.json': JSON.stringify({ name: 'alias-and-pkg-test', type: 'module' }),
+      'index.html': `<!doctype html><html><head><title>Alias & UI</title></head><body></body></html>`,
+      'ui-kit/LocalBadge.vue': `<script setup lang="ts">
+const { text } = defineProps<{ text: string }>()
+</script>
+<template>
+  <span class="local-badge">{{ text }}</span>
+</template>
+<style scoped>
+.local-badge { font-weight: 600; }
+</style>
+`,
+      'shared-data/entries.ts': `export const entries = [{ slug: 'hello', title: '路径别名数据' }]\n`,
+      'node_modules/@demo/static-ui/package.json': JSON.stringify({
+        name: '@demo/static-ui',
+        type: 'module',
+        exports: { './Card.vue': './Card.vue' },
+      }),
+      'node_modules/@demo/static-ui/Card.vue': `<script setup lang="ts">
+const { title } = defineProps<{ title: string }>()
+</script>
+<template>
+  <article class="pkg-card"><h2>{{ title }}</h2><slot /></article>
+</template>
+<style scoped>
+.pkg-card { border: 1px solid #cbd5e1; }
+</style>
+`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import LocalBadge from '#ui/LocalBadge.vue'
+import PkgCard from '@demo/static-ui/Card.vue'
+</script>
+<template>
+  <PkgCard title="来自源码包">
+    <LocalBadge text="来自相对路径别名" />
+  </PkgCard>
+</template>
+`,
+      'src/pages/items/[slug].paths.ts': `import { entries } from '#data/entries'
+export default function () {
+  return entries.map((item) => ({ params: { slug: item.slug }, props: { title: item.title } }))
+}
+`,
+      'src/pages/items/[slug].vue': `<script setup lang="ts">
+const { title } = defineProps<{ title: string }>()
+</script>
+<template><main>{{ title }}</main></template>
+`,
+    })
+
+    const outDir = createTempDir('vst-alias-pkg-')
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      resolve: {
+        alias: {
+          '#ui': './ui-kit',
+          '#data': './shared-data',
+        },
+      },
+      build: { outDir, emptyOutDir: true },
+      plugins: [vueStatic()],
+    })
+
+    const files = listFilesRecursive(outDir)
+    expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
+    expect(files).toContain('assets/css/components/local-badge.css')
+    expect(files).toContain('assets/css/components/card.css')
+    expect(files).toContain('items/hello.html')
+
+    const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
+    expect(html).toContain('来自源码包')
+    expect(html).toContain('来自相对路径别名')
+    expect(html).not.toContain('<script')
+    expect(fs.readFileSync(path.join(outDir, 'items/hello.html'), 'utf-8')).toContain(
+      '路径别名数据',
+    )
   })
 })
