@@ -5,7 +5,7 @@ import type { Plugin } from 'vite'
 import type { VendorBindings } from '../types.js'
 
 const IMPORT_STATEMENT_RE =
-  /import\s+([\s\S]*?)\s+from\s+['"]((?:\.\.?\/)+(?:assets\/js\/)?vendor\/([^'"]+?)\.js)['"]/g
+  /^\s*import\s+((?:(?!\bfrom\b)[^;])*?)\s+from\s+['"]((?:\.\.?\/)+(?:assets\/js\/)?vendor\/([^'"]+?)\.js)['"]/gm
 
 function parseImportClause(clause: string, target: VendorBindings): void {
   const trimmed = clause.trim()

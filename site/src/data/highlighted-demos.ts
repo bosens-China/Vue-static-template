@@ -4,10 +4,6 @@ import { highlightCode } from 'vite-plugin-vue-static'
 
 interface DemoSnippets {
   homeCounter: string
-  isolatedCounters: string
-  dynamicList: string
-  conditionalRender: string
-  shadcnUiKit: string
 }
 
 const snippetsPath = path.resolve(import.meta.dirname, './demo-snippets.json')
@@ -25,27 +21,23 @@ const sourceTreeCode = `src/pages/
 │   ├── layout.vue          # API 侧栏 + 移动端抽屉
 │   ├── [slug].paths.ts     # 3 篇 API 参考批量数据
 │   └── [slug].vue          # 共享 api-slug.css
-└── playground/index.vue    # DemoBlock 交互游乐场 + UI 组件`
+└── playground/index.vue    # 浏览器内实时 SFC 编译器游乐场`
 
 const distTreeCode = `dist/
 ├── index.html / 404.html
 ├── docs/*.html                 # 6 篇指南页面（仅 HTML）
 ├── api/*.html                  # 3 篇 API 参考页面（仅 HTML）
-├── playground/index.html       # 交互游乐场页面
+├── playground/index.html       # 实时编译游乐场页面
 └── assets/
     ├── css/
     │   ├── uno.css / transitions.css
-    │   ├── pages/index.css
+    │   ├── pages/              # 按页拆分的页面样式与 UnoCSS
     │   └── components/         # layout / docs-slug / api-slug / ui-*
     └── js/
-        ├── pages/              # index / docs-slug / api-slug / playground
+        ├── pages/              # index / docs/* / api-slug / playground
         ├── components/         # layout / theme-toggle / demo-block / ui-*
-        └── vendor/lodash-es.js # Tree-shaken 独立拆包`
+        └── vendor/             # Tree-shaken 独立拆包（lodash-es / core browser）`
 
 export const homeCounterHtml = await highlightCode(snippets.homeCounter, 'vue')
-export const isolatedCountersHtml = await highlightCode(snippets.isolatedCounters, 'vue')
-export const dynamicListHtml = await highlightCode(snippets.dynamicList, 'vue')
-export const conditionalRenderHtml = await highlightCode(snippets.conditionalRender, 'vue')
-export const shadcnUiKitHtml = await highlightCode(snippets.shadcnUiKit, 'vue')
 export const sourceTreeHtml = await highlightCode(sourceTreeCode, 'bash')
 export const distTreeHtml = await highlightCode(distTreeCode, 'bash')

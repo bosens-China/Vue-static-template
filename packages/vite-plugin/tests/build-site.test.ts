@@ -95,6 +95,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).toContain('assets/js/components/ui-switch.js')
     expect(files).toContain('assets/js/components/counter.js')
     expect(files).toContain('assets/js/vendor/lodash-es.js')
+    expect(files).toContain('assets/js/vendor/@vue-static-template/core/browser.js')
     expect(files).not.toContain('assets/js/components/feature-card.js')
     expect(files).not.toContain('assets/js/components/ui-button.js')
     expect(files).not.toContain('assets/js/components/ui-badge.js')
@@ -136,23 +137,35 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
 
     const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
-    expect(playgroundHtml).toContain('class="shiki')
-    expect(playgroundHtml).toContain('popover="auto"')
-    expect(playgroundHtml).toContain('<dialog')
-    expect(playgroundHtml).toContain('aria-selected')
-    expect(playgroundHtml).toContain('零运行时 UiCard')
-    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证零水合注释静态展开\s*<\/li>/)
-    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证多实例 Counter 状态隔离\s*<\/li>/)
-    expect(playgroundHtml).toContain('动态 v-if 当前处于折叠状态。')
+    expect(playgroundHtml).toContain('<textarea')
+    expect(playgroundHtml).toContain('<iframe')
+    expect(playgroundHtml).toContain('sandbox="allow-scripts"')
+    expect(playgroundHtml).toContain('计数器')
+    expect(playgroundHtml).toContain('纯静态卡片')
+    expect(playgroundHtml).toContain('动态列表')
+    expect(playgroundHtml).toContain('报错体验')
+    expect(playgroundHtml).toContain('实时预览')
+    expect(playgroundHtml).toContain('HTML 产物')
+    expect(playgroundHtml).toContain('CSS 产物')
+    expect(playgroundHtml).toContain('JS 产物')
 
     const playgroundJs = fs.readFileSync(
       path.join(outDir, 'assets/js/pages/playground/index.js'),
       'utf-8',
     )
-    expect(playgroundJs).toContain('../../components/counter.js')
-    expect(playgroundJs).toContain('../../components/demo-block.js')
-    expect(playgroundJs).toContain('验证零水合注释静态展开')
+    expect(playgroundJs).toContain('../../vendor/@vue-static-template/core/browser.js')
+    expect(playgroundJs).toContain('compileSfcBrowser')
+    expect(playgroundJs).toContain('VueStaticCompileError')
+    expect(playgroundJs).toContain('MutationObserver')
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
+
+    const browserCoreVendorJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/vendor/@vue-static-template/core/browser.js'),
+      'utf-8',
+    )
+    expect(browserCoreVendorJs).toContain('compileSfcBrowser')
+    expect(browserCoreVendorJs).toContain('VueStaticCompileError')
+    expect(browserCoreVendorJs).not.toMatch(/from\s+['"]node:/)
 
     const demoBlockJs = fs.readFileSync(
       path.join(outDir, 'assets/js/components/demo-block.js'),
@@ -239,10 +252,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     }
 
     const jsFiles = files.filter((f) => f.endsWith('.js'))
-    const importRe = /\bfrom\s+['"](\.\.?\/[^'"]+)['"]/g
+    const importRe = /^\s*import\s+(?:(?!\bfrom\b)[^;])*?\s+from\s+['"](\.\.?\/[^'"]+)['"]/gm
     for (const jsFile of jsFiles) {
       const content = fs.readFileSync(path.join(outDir, jsFile), 'utf-8')
       const dir = path.posix.dirname(jsFile)
+      importRe.lastIndex = 0
       let match = importRe.exec(content)
       while (match !== null) {
         const spec = match[1] ?? ''
@@ -296,8 +310,13 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       const playgroundMod = await server.transformRequest(
         '/__vue-static/assets/js/pages/playground/index.js',
       )
-      expect(playgroundMod?.code).toContain('initCounter')
-      expect(playgroundMod?.code).toContain('initDemoBlock')
+      expect(playgroundMod?.code).toContain('compileSfcBrowser')
+      expect(playgroundMod?.code).toContain('VueStaticCompileError')
+
+      const browserVendorMod = await server.transformRequest(
+        '/__vue-static/assets/js/vendor/@vue-static-template/core/browser.js',
+      )
+      expect(browserVendorMod?.code).toContain('compileSfcBrowser')
 
       const counterMod = await server.transformRequest(
         '/__vue-static/assets/js/components/counter.js',
