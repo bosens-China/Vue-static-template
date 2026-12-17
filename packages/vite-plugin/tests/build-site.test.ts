@@ -1,0 +1,246 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { build, createServer } from 'vite'
+import UnoCSS from 'unocss/vite'
+import { presetWind3 } from 'unocss'
+import { vueStatic } from '../src/index.js'
+import { createTempTracker, listFilesRecursive, repoRoot } from './helpers.js'
+
+const { createTempDir, cleanup } = createTempTracker()
+
+afterEach(cleanup)
+
+describe('vite-plugin-vue-static site/ integration & dev server', () => {
+  it('builds site/ in Layout A with deduplicated batch JS/CSS, on-demand data-v-*, Shiki, and valid links + imports', async () => {
+    const siteRoot = path.join(repoRoot, 'site')
+    const outDir = createTempDir('vue-static-site-dist-')
+
+    await build({
+      root: siteRoot,
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        outDir,
+        emptyOutDir: true,
+      },
+      plugins: [UnoCSS({ configFile: path.join(siteRoot, 'uno.config.ts') }), vueStatic()],
+    })
+
+    const files = listFilesRecursive(outDir)
+    const expectedDocs = [
+      'docs/introduction.html',
+      'docs/quick-start.html',
+      'docs/syntax.html',
+      'docs/layouts-and-routing.html',
+      'docs/vite-and-unocss.html',
+    ]
+    const expectedApis = ['api/core.html', 'api/vite-plugin.html', 'api/macros.html']
+
+    // Layout A invariant: outside assets/, ONLY .html files exist
+    const nonHtmlOutsideAssets = files.filter(
+      (f) => !f.startsWith('assets/') && !f.endsWith('.html'),
+    )
+    expect(nonHtmlOutsideAssets).toEqual([])
+
+    expect(files).toContain('index.html')
+    expect(files).toContain('404.html')
+    expect(files).toContain('playground/index.html')
+    expect(files).toContain('assets/css/uno.css')
+    expect(files).toContain('assets/css/transitions.css')
+    expect(files).toContain('assets/css/components/docs-slug.css')
+    expect(files).toContain('assets/css/components/api-slug.css')
+    expect(files).toContain('assets/js/pages/docs-slug.js')
+    expect(files).toContain('assets/js/pages/api-slug.js')
+    expect(files).toContain('assets/js/pages/playground/index.js')
+    expect(files).toContain('assets/js/components/demo-block.js')
+    expect(files).toContain('assets/js/components/theme-toggle.js')
+    expect(files).not.toContain('assets/js/components/accent-picker.js')
+    expect(files).toContain('assets/js/components/ui-dialog.js')
+    expect(files).toContain('assets/js/components/ui-tabs.js')
+    expect(files).toContain('assets/js/components/ui-switch.js')
+    expect(files).toContain('assets/js/components/counter.js')
+    expect(files).toContain('assets/js/vendor/lodash-es.js')
+    expect(files).not.toContain('assets/js/components/feature-card.js')
+    expect(files).not.toContain('assets/js/components/ui-button.js')
+    expect(files).not.toContain('assets/js/components/ui-badge.js')
+    expect(files).not.toContain('assets/js/components/ui-card.js')
+    expect(files).not.toContain('assets/js/components/ui-alert.js')
+    expect(files).not.toContain('assets/js/components/ui-accordion.js')
+    expect(files).not.toContain('assets/js/components/ui-popover.js')
+
+    // Deduplicated batch entry JS: zero per-slug docs/*.js or api/*.js files
+    expect(files.filter((f) => f.startsWith('assets/js/pages/docs/'))).toEqual([])
+    expect(files.filter((f) => f.startsWith('assets/js/pages/api/'))).toEqual([])
+
+    for (const docPage of expectedDocs) {
+      expect(files).toContain(docPage)
+      const html = fs.readFileSync(path.join(outDir, docPage), 'utf-8')
+      expect(html).toContain('../assets/css/uno.css')
+      expect(html).toContain('../assets/css/transitions.css')
+      expect(html).toContain('../assets/css/components/docs-slug.css')
+      expect(html).toContain('../assets/js/pages/docs-slug.js')
+      expect(html).not.toContain('<!--[-->')
+    }
+
+    for (const apiPage of expectedApis) {
+      expect(files).toContain(apiPage)
+      const html = fs.readFileSync(path.join(outDir, apiPage), 'utf-8')
+      expect(html).toContain('../assets/css/components/api-slug.css')
+      expect(html).toContain('../assets/js/pages/api-slug.js')
+      expect(html).not.toContain('<!--[-->')
+    }
+
+    const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
+    expect(homeHtml).not.toContain('data-accent=')
+    expect(homeHtml).not.toContain('vst-accent')
+    expect(homeHtml).toContain('i-lucide-sun')
+    expect(homeHtml).toContain('i-lucide-moon')
+    expect(homeHtml).toContain('class="shiki')
+    expect(homeHtml).toContain('--shiki-light:')
+    expect(homeHtml).toContain('--shiki-dark:')
+    expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
+
+    const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
+    expect(playgroundHtml).toContain('class="shiki')
+    expect(playgroundHtml).toContain('popover="auto"')
+    expect(playgroundHtml).toContain('<dialog')
+    expect(playgroundHtml).toContain('aria-selected')
+    expect(playgroundHtml).toContain('零运行时 UiCard')
+    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证零水合注释静态展开\s*<\/li>/)
+    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证多实例 Counter 状态隔离\s*<\/li>/)
+    expect(playgroundHtml).toContain('动态 v-if 当前处于折叠状态。')
+
+    const playgroundJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/pages/playground/index.js'),
+      'utf-8',
+    )
+    expect(playgroundJs).toContain('../../components/counter.js')
+    expect(playgroundJs).toContain('../../components/demo-block.js')
+    expect(playgroundJs).toContain('验证零水合注释静态展开')
+    expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
+
+    const demoBlockJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/components/demo-block.js'),
+      'utf-8',
+    )
+    expect(demoBlockJs).toContain('收起源码')
+    expect(demoBlockJs).toContain('navigator.clipboard')
+    expect(demoBlockJs).toContain('.then(')
+    expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
+
+    const docsSlugJs = fs.readFileSync(path.join(outDir, 'assets/js/pages/docs-slug.js'), 'utf-8')
+    expect(docsSlugJs).toContain('../components/docs-layout.js')
+    expect(docsSlugJs).toContain('../components/layout.js')
+
+    const unoCss = fs.readFileSync(path.join(outDir, 'assets/css/uno.css'), 'utf-8')
+    expect(unoCss).toContain('.bg-emerald-50')
+    expect(unoCss).toContain('.bg-primary')
+    expect(unoCss).toContain('.i-lucide-sun')
+    expect(unoCss).toContain('.i-lucide-code-2')
+    expect(unoCss).toContain('.dark .dark\\:')
+    expect(unoCss).not.toContain('.bg-violet-50')
+
+    const viteDocPageCss = fs.readFileSync(
+      path.join(outDir, 'assets/css/pages/docs/vite-and-unocss.css'),
+      'utf-8',
+    )
+    expect(viteDocPageCss).toContain('.bg-violet-50')
+
+    const vendorJs = fs.readFileSync(path.join(outDir, 'assets/js/vendor/lodash-es.js'), 'utf-8')
+    expect(vendorJs).toContain('debounce')
+    expect(files.some((f) => f.includes('shiki') || f.includes('marked'))).toBe(false)
+
+    // Verify every relative href/src across all HTML files and every relative import across all JS files
+    const htmlFiles = files.filter((f) => f.endsWith('.html'))
+    const attrRe = /\b(?:href|src)="([^"]+)"/g
+    for (const htmlFile of htmlFiles) {
+      const content = fs.readFileSync(path.join(outDir, htmlFile), 'utf-8')
+      const dir = path.posix.dirname(htmlFile)
+      let match = attrRe.exec(content)
+      while (match !== null) {
+        const rawTarget = match[1] ?? ''
+        if (rawTarget.startsWith('#')) {
+          const anchorId = rawTarget.slice(1)
+          expect(content, `Missing anchor #${anchorId} in ${htmlFile}`).toContain(
+            `id="${anchorId}"`,
+          )
+        } else if (!rawTarget.startsWith('http://') && !rawTarget.startsWith('https://')) {
+          const cleanTarget = rawTarget.split('#')[0] ?? rawTarget
+          const resolved = path.posix.normalize(path.posix.join(dir, cleanTarget))
+          expect(files, `Broken link "${rawTarget}" in ${htmlFile}`).toContain(resolved)
+        }
+        match = attrRe.exec(content)
+      }
+    }
+
+    const jsFiles = files.filter((f) => f.endsWith('.js'))
+    const importRe = /\bfrom\s+['"](\.\.?\/[^'"]+)['"]/g
+    for (const jsFile of jsFiles) {
+      const content = fs.readFileSync(path.join(outDir, jsFile), 'utf-8')
+      const dir = path.posix.dirname(jsFile)
+      let match = importRe.exec(content)
+      while (match !== null) {
+        const spec = match[1] ?? ''
+        const resolved = path.posix.normalize(path.posix.join(dir, spec))
+        expect(files, `Broken JS import "${spec}" in ${jsFile}`).toContain(resolved)
+        match = importRe.exec(content)
+      }
+    }
+  })
+
+  it('serves multi-page & batch routes and resolves Layout A virtual modules in dev server mode', async () => {
+    const siteRoot = path.join(repoRoot, 'site')
+    const server = await createServer({
+      root: siteRoot,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [UnoCSS({ presets: [presetWind3({ dark: 'class' })] }), vueStatic()],
+      optimizeDeps: {
+        holdUntilCrawlEnd: false,
+        noDiscovery: true,
+      },
+      server: {
+        middlewareMode: true,
+      },
+    })
+
+    try {
+      const rawHtml = fs.readFileSync(path.join(siteRoot, 'index.html'), 'utf-8')
+
+      const homeHtml = await server.transformIndexHtml('/', rawHtml)
+      expect(homeHtml).toContain('/__vue-static/assets/css/uno.css')
+      expect(homeHtml).toContain('/__vue-static/assets/css/transitions.css')
+      expect(homeHtml).toContain('/__vue-static/assets/js/pages/index.js')
+
+      const docRouteHtml = await server.transformIndexHtml('/docs/quick-start', rawHtml)
+      expect(docRouteHtml).toContain('快速上手')
+
+      const apiRouteHtml = await server.transformIndexHtml('/api/core', rawHtml)
+      expect(apiRouteHtml).toContain('compilePage(options)')
+
+      const playgroundHtml = await server.transformIndexHtml('/playground/', rawHtml)
+      expect(playgroundHtml).toContain('/__vue-static/assets/js/pages/playground/index.js')
+
+      const indexMod = await server.transformRequest('/__vue-static/assets/js/pages/index.js')
+      expect(indexMod?.code).toContain('initCounter')
+
+      const playgroundMod = await server.transformRequest(
+        '/__vue-static/assets/js/pages/playground/index.js',
+      )
+      expect(playgroundMod?.code).toContain('initCounter')
+      expect(playgroundMod?.code).toContain('initDemoBlock')
+
+      const counterMod = await server.transformRequest(
+        '/__vue-static/assets/js/components/counter.js',
+      )
+      expect(counterMod?.code).toContain('initCounter')
+      expect(counterMod?.code).toContain('debounce')
+
+      const vendorMod = await server.transformRequest('/__vue-static/assets/js/vendor/lodash-es.js')
+      expect(vendorMod?.code).toContain('debounce')
+    } finally {
+      await server.close()
+    }
+  })
+})

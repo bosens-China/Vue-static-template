@@ -1,0 +1,25 @@
+import path from 'node:path'
+import type { StaticDataResolver } from '../src/index.js'
+
+export function createMemoryResolver(files: Record<string, string>): StaticDataResolver {
+  return {
+    resolveImport(specifier, importer) {
+      if (!specifier.startsWith('.')) return null
+      const resolved = path.posix.normalize(
+        path.posix.join(path.posix.dirname(importer), specifier),
+      )
+      return resolved in files ? resolved : null
+    },
+    readFile(filePath) {
+      const content = files[filePath]
+      if (content === undefined) throw new Error(`Missing file: ${filePath}`)
+      return content
+    },
+    async loadStaticData(filePath) {
+      if (filePath.endsWith('.json') && filePath in files) {
+        return { default: JSON.parse(files[filePath]!) as unknown }
+      }
+      throw new Error(`Missing static data: ${filePath}`)
+    },
+  }
+}
