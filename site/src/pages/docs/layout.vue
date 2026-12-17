@@ -7,9 +7,10 @@ const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
 const isIntro = currentPath === '/docs/introduction'
 const isQuickStart = currentPath === '/docs/quick-start'
 const isSyntax = currentPath === '/docs/syntax'
-const isComponents = currentPath === '/docs/components'
 const isRouting = currentPath === '/docs/layouts-and-routing'
+const isBestPractices = currentPath === '/docs/best-practices'
 const isVite = currentPath === '/docs/vite-and-unocss'
+const isComponents = currentPath === '/docs/components'
 const apiHref = `${rootPrefix}api/core.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
@@ -52,7 +53,7 @@ function toggleSidebar() {
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isIntro }"
             >
-              简介与设计理念
+              设计初衷与心智模型
             </a>
             <a
               href="./quick-start.html"
@@ -66,7 +67,7 @@ function toggleSidebar() {
 
         <div class="space-y-1">
           <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            核心规范
+            核心指南
           </p>
           <nav class="flex flex-col gap-0.5 text-sm">
             <a
@@ -74,7 +75,36 @@ function toggleSidebar() {
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isSyntax }"
             >
-              唯一规范语法清单
+              语法指南
+            </a>
+            <a
+              href="./layouts-and-routing.html"
+              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              :class="{ 'sidebar-active': isRouting }"
+            >
+              多页路由与嵌套布局
+            </a>
+            <a
+              href="./best-practices.html"
+              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              :class="{ 'sidebar-active': isBestPractices }"
+            >
+              最佳实践与 AI 接入
+            </a>
+          </nav>
+        </div>
+
+        <div class="space-y-1">
+          <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
+            生态与构建
+          </p>
+          <nav class="flex flex-col gap-0.5 text-sm">
+            <a
+              href="./vite-and-unocss.html"
+              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              :class="{ 'sidebar-active': isVite }"
+            >
+              Vite、UnoCSS 与拆包
             </a>
             <a
               href="./components.html"
@@ -82,20 +112,6 @@ function toggleSidebar() {
               :class="{ 'sidebar-active': isComponents }"
             >
               零运行时 UI 组件库
-            </a>
-            <a
-              href="./layouts-and-routing.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isRouting }"
-            >
-              多页路由与批量渲染
-            </a>
-            <a
-              href="./vite-and-unocss.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isVite }"
-            >
-              Vite、UnoCSS 与拆包
             </a>
           </nav>
         </div>
@@ -126,7 +142,7 @@ function toggleSidebar() {
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isIntro }"
               >
-                简介与设计理念
+                设计初衷与心智模型
               </a>
               <a
                 href="./quick-start.html"
@@ -140,7 +156,7 @@ function toggleSidebar() {
 
           <div class="space-y-1.5">
             <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              核心规范
+              核心指南
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
@@ -148,7 +164,36 @@ function toggleSidebar() {
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isSyntax }"
               >
-                唯一规范语法清单
+                语法指南
+              </a>
+              <a
+                href="./layouts-and-routing.html"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+                :class="{ 'sidebar-active': isRouting }"
+              >
+                多页路由与嵌套布局
+              </a>
+              <a
+                href="./best-practices.html"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+                :class="{ 'sidebar-active': isBestPractices }"
+              >
+                最佳实践与 AI 接入
+              </a>
+            </nav>
+          </div>
+
+          <div class="space-y-1.5">
+            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
+              生态与构建
+            </p>
+            <nav class="flex flex-col gap-0.5 text-sm">
+              <a
+                href="./vite-and-unocss.html"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+                :class="{ 'sidebar-active': isVite }"
+              >
+                Vite、UnoCSS 与拆包
               </a>
               <a
                 href="./components.html"
@@ -156,20 +201,6 @@ function toggleSidebar() {
                 :class="{ 'sidebar-active': isComponents }"
               >
                 零运行时 UI 组件库
-              </a>
-              <a
-                href="./layouts-and-routing.html"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isRouting }"
-              >
-                多页路由与批量渲染
-              </a>
-              <a
-                href="./vite-and-unocss.html"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isVite }"
-              >
-                Vite、UnoCSS 与拆包
               </a>
             </nav>
           </div>

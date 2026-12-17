@@ -1,13 +1,29 @@
 <script setup lang="ts">
 import UiAlert from '@/components/ui/UiAlert.vue'
 
+interface ApiCodeBlock {
+  lang: string
+  title: string
+  content: string
+  highlightedHtml?: string
+}
+
+interface ApiTip {
+  title: string
+  body: string
+  variant: 'accent' | 'default' | 'destructive'
+}
+
 interface ApiSection {
   id: string
   heading: string
+  badge?: string
+  signature?: ApiCodeBlock
   paragraphs: string[]
-  tip?: { title: string; body: string }
-  code?: { lang: string; title: string; content: string; highlightedHtml?: string }
+  bullets?: string[]
   table?: { headers: string[]; rows: string[][] }
+  codes?: ApiCodeBlock[]
+  tip?: ApiTip
 }
 
 interface ApiDoc {
@@ -36,8 +52,8 @@ const {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_210px] gap-10 items-start">
-    <article class="doc-article min-w-0 space-y-10">
+  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_220px] gap-10 items-start">
+    <article class="doc-article min-w-0 space-y-12">
       <header class="space-y-3 pb-6 border-b border-border">
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
@@ -58,11 +74,39 @@ const {
       <section
         v-for="section in article.sections"
         :id="section.id"
-        class="doc-section space-y-4 scroll-mt-24"
+        class="doc-section space-y-4 pb-8 border-b border-border/60 last:border-b-0 last:pb-0 scroll-mt-24"
       >
-        <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0">
-          {{ section.heading }}
-        </h2>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0">
+            {{ section.heading }}
+          </h2>
+          <span
+            v-if="section.badge"
+            class="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/60 text-xs font-medium text-muted-foreground"
+          >
+            {{ section.badge }}
+          </span>
+        </div>
+
+        <div
+          v-if="section.signature"
+          class="rounded-xl overflow-hidden border border-border bg-muted/20"
+        >
+          <div
+            class="flex items-center justify-between px-4 py-2 border-b border-border bg-muted/40 text-xs text-muted-foreground"
+          >
+            <span class="font-semibold text-foreground/80">类型签名</span>
+            <span class="font-mono">{{ section.signature.title }}</span>
+          </div>
+          <div
+            v-if="section.signature.highlightedHtml"
+            v-html="section.signature.highlightedHtml"
+          ></div>
+          <pre
+            v-else
+            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
+            >{{ section.signature.content }}</pre>
+        </div>
 
         <p
           v-for="paragraph in section.paragraphs"
@@ -71,29 +115,14 @@ const {
           {{ paragraph }}
         </p>
 
-        <UiAlert
-          v-if="section.tip"
-          variant="accent"
-          :title="section.tip.title"
-          :description="section.tip.body"
-        />
-
-        <div
-          v-if="section.code"
-          class="rounded-xl overflow-hidden border border-border bg-muted/30"
+        <ul
+          v-if="section.bullets"
+          class="space-y-2 pl-5 m-0 text-base leading-7 text-foreground/85"
         >
-          <div
-            class="flex items-center justify-between px-4 py-2 border-b border-border text-xs text-muted-foreground"
-          >
-            <span class="font-mono">{{ section.code.title }}</span>
-            <span class="uppercase">{{ section.code.lang }}</span>
-          </div>
-          <div v-if="section.code.highlightedHtml" v-html="section.code.highlightedHtml"></div>
-          <pre
-            v-else
-            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-            >{{ section.code.content }}</pre>
-        </div>
+          <li v-for="item in section.bullets" class="doc-bullet">
+            {{ item }}
+          </li>
+        </ul>
 
         <div v-if="section.table" class="overflow-x-auto rounded-xl border border-border">
           <table class="doc-table w-full min-w-[600px] text-left text-sm border-collapse">
@@ -119,6 +148,30 @@ const {
             </tbody>
           </table>
         </div>
+
+        <div
+          v-for="block in section.codes"
+          class="rounded-xl overflow-hidden border border-border bg-muted/30"
+        >
+          <div
+            class="flex items-center justify-between px-4 py-2 border-b border-border text-xs text-muted-foreground"
+          >
+            <span class="font-mono">{{ block.title }}</span>
+            <span class="uppercase">{{ block.lang }}</span>
+          </div>
+          <div v-if="block.highlightedHtml" v-html="block.highlightedHtml"></div>
+          <pre
+            v-else
+            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
+            >{{ block.content }}</pre>
+        </div>
+
+        <UiAlert
+          v-if="section.tip"
+          :variant="section.tip.variant"
+          :title="section.tip.title"
+          :description="section.tip.body"
+        />
       </section>
 
       <nav class="pt-8 mt-10 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -162,7 +215,11 @@ const {
 
 <style scoped>
 .doc-table .doc-cell:first-child {
-  white-space: nowrap;
+  font-weight: 500;
+}
+
+.doc-bullet::marker {
+  color: hsl(var(--primary));
 }
 
 .pager-link {

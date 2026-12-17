@@ -2,6 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticFileEntry } from 'vite-plugin-vue-static'
 
+interface DocCodeBlock {
+  lang: string
+  title?: string
+  content: string
+}
+
 interface DocDemoRef {
   id: string
   title: string
@@ -12,9 +18,13 @@ interface DocDemoRef {
 interface DocSection {
   id: string
   heading: string
+  badge?: string
+  signature?: DocCodeBlock
   paragraphs: string[]
+  bullets?: string[]
   tip?: { title: string; body: string }
-  code?: { lang: string; title: string; content: string }
+  code?: DocCodeBlock
+  codes?: DocCodeBlock[]
   table?: { headers: string[]; rows: string[][] }
   demo?: DocDemoRef
 }
@@ -33,44 +43,69 @@ function escapeCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
 }
 
-function renderSectionMarkdown(section: DocSection): string {
-  const blocks: string[] = [`## ${section.heading}`]
+function renderCodeBlock(block: DocCodeBlock): string {
+  const titleLine = block.title ? `<!-- ${block.title} -->\n` : ''
+  return `${titleLine}\`\`\`${block.lang}\n${block.content}\n\`\`\``
+}
+
+function renderSectionMarkdown(section: DocSection, isApi: boolean): string {
+  const headingSuffix = section.badge ? `（${section.badge}）` : ''
+  const blocks: string[] = [`## ${section.heading}${headingSuffix}`]
+
+  if (section.signature) {
+    blocks.push(`### 类型签名\n\n${renderCodeBlock(section.signature)}`)
+  }
 
   for (const paragraph of section.paragraphs) {
     blocks.push(paragraph)
+  }
+
+  if (section.bullets && section.bullets.length > 0) {
+    blocks.push(section.bullets.map((item) => `- ${item}`).join('\n'))
+  }
+
+  const codeBlocks = section.codes ?? (section.code ? [section.code] : [])
+
+  const renderTable = (): string | null => {
+    if (!section.table) return null
+    const header = `| ${section.table.headers.map(escapeCell).join(' | ')} |`
+    const divider = `| ${section.table.headers.map(() => '---').join(' | ')} |`
+    const rows = section.table.rows.map((row) => `| ${row.map(escapeCell).join(' | ')} |`)
+    return [header, divider, ...rows].join('\n')
+  }
+
+  if (isApi) {
+    const tableMd = renderTable()
+    if (tableMd) blocks.push(tableMd)
+    for (const block of codeBlocks) {
+      blocks.push(renderCodeBlock(block))
+    }
+  } else {
+    for (const block of codeBlocks) {
+      blocks.push(renderCodeBlock(block))
+    }
+    if (section.demo) {
+      const absPath = path.resolve(import.meta.dirname, '..', section.demo.sourcePath)
+      const demoSource = fs.readFileSync(absPath, 'utf-8').trim()
+      blocks.push(
+        `**${section.demo.title}**：${section.demo.description}\n\n<!-- src/${section.demo.sourcePath} -->\n\`\`\`vue\n${demoSource}\n\`\`\``,
+      )
+    }
+    const tableMd = renderTable()
+    if (tableMd) blocks.push(tableMd)
   }
 
   if (section.tip) {
     blocks.push(`> **${section.tip.title}**：${section.tip.body}`)
   }
 
-  if (section.code) {
-    const titleLine = section.code.title ? `<!-- ${section.code.title} -->\n` : ''
-    blocks.push(`${titleLine}\`\`\`${section.code.lang}\n${section.code.content}\n\`\`\``)
-  }
-
-  if (section.demo) {
-    const absPath = path.resolve(import.meta.dirname, '..', section.demo.sourcePath)
-    const demoSource = fs.readFileSync(absPath, 'utf-8').trim()
-    blocks.push(
-      `**${section.demo.title}**：${section.demo.description}\n\n<!-- src/${section.demo.sourcePath} -->\n\`\`\`vue\n${demoSource}\n\`\`\``,
-    )
-  }
-
-  if (section.table) {
-    const header = `| ${section.table.headers.map(escapeCell).join(' | ')} |`
-    const divider = `| ${section.table.headers.map(() => '---').join(' | ')} |`
-    const rows = section.table.rows.map((row) => `| ${row.map(escapeCell).join(' | ')} |`)
-    blocks.push([header, divider, ...rows].join('\n'))
-  }
-
   return blocks.join('\n\n')
 }
 
-function renderEntryMarkdown(entry: DocEntry): string {
+function renderEntryMarkdown(entry: DocEntry, isApi: boolean): string {
   const parts: string[] = [`# ${entry.title}`, `> ${entry.summary}`]
   for (const section of entry.sections) {
-    parts.push(renderSectionMarkdown(section))
+    parts.push(renderSectionMarkdown(section, isApi))
   }
   return `${parts.join('\n\n')}\n`
 }
@@ -94,7 +129,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
 
   for (const doc of docs) {
     const relPath = `docs/${doc.slug}.md`
-    const markdown = renderEntryMarkdown(doc)
+    const markdown = renderEntryMarkdown(doc, false)
     entries.push({ fileName: relPath, content: markdown })
     docLinks.push(`- [${doc.title}](${baseUrl}${relPath}): ${doc.summary}`)
     fullParts.push(markdown.trim())
@@ -102,7 +137,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
 
   for (const api of apis) {
     const relPath = `api/${api.slug}.md`
-    const markdown = renderEntryMarkdown(api)
+    const markdown = renderEntryMarkdown(api, true)
     entries.push({ fileName: relPath, content: markdown })
     apiLinks.push(`- [${api.title}](${baseUrl}${relPath}): ${api.summary}`)
     fullParts.push(markdown.trim())

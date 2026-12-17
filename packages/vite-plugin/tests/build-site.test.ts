@@ -36,9 +36,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'docs/introduction.html',
       'docs/quick-start.html',
       'docs/syntax.html',
-      'docs/components.html',
       'docs/layouts-and-routing.html',
+      'docs/best-practices.html',
       'docs/vite-and-unocss.html',
+      'docs/components.html',
     ]
     const expectedApis = ['api/core.html', 'api/vite-plugin.html', 'api/macros.html']
 
@@ -57,6 +58,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).toContain('llms.txt')
     expect(files).toContain('llms-full.txt')
     expect(files).toContain('docs/introduction.md')
+    expect(files).toContain('docs/best-practices.md')
     expect(files).toContain('docs/components.md')
     expect(files).toContain('api/core.md')
 
@@ -64,6 +66,9 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(llmsTxt).toContain('https://bosens-china.github.io/Vue-static-template/llms-full.txt')
     expect(llmsTxt).toContain(
       'https://bosens-china.github.io/Vue-static-template/docs/introduction.md',
+    )
+    expect(llmsTxt).toContain(
+      'https://bosens-china.github.io/Vue-static-template/docs/best-practices.md',
     )
     expect(llmsTxt).toContain(
       'https://bosens-china.github.io/Vue-static-template/docs/components.md',
@@ -222,6 +227,19 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(componentsDocHtml).toContain('<dialog')
     expect(componentsDocHtml).toContain('role="switch"')
     expect(componentsDocHtml).toContain('<details')
+
+    const bestPracticesHtml = fs.readFileSync(
+      path.join(outDir, 'docs/best-practices.html'),
+      'utf-8',
+    )
+    expect(bestPracticesHtml).toContain('最佳实践、工程化与 AI 接入')
+    expect(bestPracticesHtml).toContain('eslint.config.mjs')
+    expect(bestPracticesHtml).toContain('llms.txt')
+
+    const apiCoreHtml = fs.readFileSync(path.join(outDir, 'api/core.html'), 'utf-8')
+    expect(apiCoreHtml).toContain('类型签名')
+    expect(apiCoreHtml).toContain('compileSfcBrowser')
+    expect(apiCoreHtml).toContain('CompilerRuntime')
 
     const unoCss = fs.readFileSync(path.join(outDir, 'assets/css/uno.css'), 'utf-8')
     expect(unoCss).toContain('.bg-emerald-50')

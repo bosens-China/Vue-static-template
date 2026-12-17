@@ -17,18 +17,18 @@
 
 面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core` 和 `vite-plugin-vue-static` 组成。用精简统一的 Vue 3 `.vue` 语法编写单页或多页站点，构建时默认输出经 Prettier 格式化的原生 HTML、CSS 和 JS，无虚拟 DOM（VDOM）、无水合注释，可直接阅读和二次交付。
 
-在线演示与文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/)
+在线演示与文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) / [SKILL.md](./SKILL.md)
 
 ## 核心能力
 
-| 能力                | 说明                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **可读静态产物**    | 按 `assets/{css,js,images,fonts}`（Layout A）格式化输出纯 HTML、CSS 和 JS，按需挂载 `data-v-*`，无框架运行时与水合注释；纯静态页产出零 JS               |
-| **精简 Vue 3 SFC**  | 唯一脚本块写法为 `<script setup lang="ts">`（纯静态模板可省略脚本块），搭配现代原生 `<style>`、`<style scoped>` 和 Vite PostCSS 管线                    |
-| **零 VDOM 轻响应**  | 对 `ref()` 和 `computed()` 编译按 `ref` 拆分的细粒度原生 DOM 更新；初始值可静态求值的动态 `v-if` 和 `v-for` 预渲染首屏 HTML，消除首屏布局偏移           |
-| **多页与批量 SSG**  | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量生成页面、`cleanUrls`、`staticFiles`（RSS/JSON）和渐进过渡 |
-| **UnoCSS 与拆包**   | 协同 `unocss/vite` 默认按 `unoStrategy: 'split'` 四层拆分样式（`uno.css` + 页面独占 CSS）；第三方 npm 包 Tree-shaking 拆至 `assets/js/vendor/<pkg>.js`  |
-| **高亮与 Markdown** | 内置编译期 `highlightCode`（Shiki 双主题 CSS 变量）和 `renderMarkdown`（frontmatter、TOC 和代码高亮），仅在 Node.js 构建期运行，零浏览器 JS 泄漏        |
+| 能力               | 说明                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **可读静态产物**   | 按 `assets/{css,js,images,fonts}`（Layout A）格式化输出纯 HTML、CSS 和 JS，按需挂载 `data-v-*`，无框架运行时与水合注释；纯静态页产出 0 B JS                              |
+| **精简 Vue 3 SFC** | 唯一脚本块写法为 `<script setup lang="ts">`（纯静态模板可省略脚本块），搭配现代原生 `<style>`、`<style scoped>` 和 Vite PostCSS 管线                                     |
+| **零 VDOM 轻响应** | 对 `ref()` 和 `computed()` 编译按 `ref` 拆分的细粒度原生 DOM 更新；初始值可静态求值的动态 `v-if` 和 `v-for` 预渲染首屏 HTML，消除首屏布局偏移                            |
+| **多页与批量 SSG** | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量生成页面、`cleanUrls`、`staticFiles`（RSS、JSON 和 `llms.txt`）以及渐进过渡 |
+| **UnoCSS 与拆包**  | 协同 `unocss/vite` 默认按 `unoStrategy: 'split'` 分层拆分样式（`uno.css` + 页面独占 CSS）；第三方 npm 包经 Tree-shaking 拆至 `assets/js/vendor/<pkg>.js`                 |
+| **高亮与双端内核** | 内置编译期 `highlightCode`（Shiki 双主题）和 `renderMarkdown`（零浏览器 JS），并提供零 Node 依赖的 `@vue-static-template/core/browser` 浏览器编译入口                    |
 
 ## 快速上手
 

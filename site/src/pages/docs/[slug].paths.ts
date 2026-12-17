@@ -4,6 +4,28 @@ import { compileSfc } from '@vue-static-template/core'
 import { highlightCode } from 'vite-plugin-vue-static'
 import rawArticles from '@/data/docs-articles.json'
 
+interface RawCodeBlock {
+  lang: string
+  title: string
+  content: string
+}
+
+interface HighlightedCodeBlock extends RawCodeBlock {
+  highlightedHtml: string
+}
+
+interface RawDocTip {
+  title: string
+  body: string
+  variant?: 'accent' | 'default' | 'destructive'
+}
+
+interface ResolvedDocTip {
+  title: string
+  body: string
+  variant: 'accent' | 'default' | 'destructive'
+}
+
 interface RawDocDemo {
   id: string
   title: string
@@ -33,14 +55,25 @@ interface CompiledDocDemo {
 interface RawDocSection {
   id: string
   heading: string
+  badge?: string
   paragraphs: string[]
-  tip?: { title: string; body: string }
-  code?: { lang: string; title: string; content: string; highlightedHtml?: string }
+  bullets?: string[]
+  tip?: RawDocTip
+  code?: RawCodeBlock
+  codes?: RawCodeBlock[]
   table?: { headers: string[]; rows: string[][] }
   demo?: RawDocDemo
 }
 
-interface ResolvedDocSection extends Omit<RawDocSection, 'demo'> {
+interface ResolvedDocSection {
+  id: string
+  heading: string
+  badge?: string
+  paragraphs: string[]
+  bullets?: string[]
+  tip?: ResolvedDocTip
+  codes?: HighlightedCodeBlock[]
+  table?: { headers: string[]; rows: string[][] }
   demo?: CompiledDocDemo
 }
 
@@ -54,6 +87,11 @@ interface RawDocArticle {
 }
 
 const siteSrcRoot = path.resolve(import.meta.dirname, '../..')
+
+async function highlightBlock(block: RawCodeBlock): Promise<HighlightedCodeBlock> {
+  const highlightedHtml = await highlightCode(block.content, block.lang)
+  return { ...block, highlightedHtml }
+}
 
 async function buildCompiledDemo(demo: RawDocDemo): Promise<CompiledDocDemo> {
   const absSourcePath = path.resolve(siteSrcRoot, demo.sourcePath)
@@ -99,9 +137,10 @@ export default async function loadDocPaths() {
     articles.map(async (article) => {
       const sections: ResolvedDocSection[] = await Promise.all(
         article.sections.map(async (section) => {
-          const [highlightedCodeHtml, resolvedDemo] = await Promise.all([
-            section.code
-              ? highlightCode(section.code.content, section.code.lang)
+          const rawCodes = section.codes ?? (section.code ? [section.code] : [])
+          const [highlightedCodes, resolvedDemo] = await Promise.all([
+            rawCodes.length > 0
+              ? Promise.all(rawCodes.map((block) => highlightBlock(block)))
               : Promise.resolve(undefined),
             section.demo ? buildCompiledDemo(section.demo) : Promise.resolve(undefined),
           ])
@@ -109,16 +148,19 @@ export default async function loadDocPaths() {
           return {
             id: section.id,
             heading: section.heading,
+            ...(section.badge ? { badge: section.badge } : {}),
             paragraphs: section.paragraphs,
-            ...(section.tip ? { tip: section.tip } : {}),
-            ...(section.code
+            ...(section.bullets && section.bullets.length > 0 ? { bullets: section.bullets } : {}),
+            ...(section.tip
               ? {
-                  code: {
-                    ...section.code,
-                    highlightedHtml: highlightedCodeHtml,
+                  tip: {
+                    title: section.tip.title,
+                    body: section.tip.body,
+                    variant: section.tip.variant ?? 'accent',
                   },
                 }
               : {}),
+            ...(highlightedCodes ? { codes: highlightedCodes } : {}),
             ...(section.table ? { table: section.table } : {}),
             ...(resolvedDemo ? { demo: resolvedDemo } : {}),
           }

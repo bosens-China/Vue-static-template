@@ -63,7 +63,7 @@ function toggleSidebar() {
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isMacros }"
             >
-              编译宏与内置 Props
+              编译宏、原语与内置 Props
             </a>
           </nav>
         </div>
@@ -108,7 +108,7 @@ function toggleSidebar() {
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isMacros }"
               >
-                编译宏与内置 Props
+                编译宏、原语与内置 Props
               </a>
             </nav>
           </div>
