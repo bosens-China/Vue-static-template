@@ -80,7 +80,11 @@ export function validateScript(sfc: ParsedSfc): void {
       )
     }
 
-    if (stmt.type === 'ImportDeclaration' && stmt.source.value === 'vue') {
+    if (
+      stmt.type === 'ImportDeclaration' &&
+      stmt.importKind !== 'type' &&
+      stmt.source.value === 'vue'
+    ) {
       for (const spec of stmt.specifiers) {
         if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
           const importedName =

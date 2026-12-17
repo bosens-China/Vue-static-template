@@ -1,4 +1,5 @@
-import path from 'node:path'
+import { posixBasename, posixDirname, posixRelative } from '../utils/path.js'
+import type { CompilerRuntime } from '../runtime/adapter.js'
 import { VueStaticCompileError, type CompiledAsset, type PageMeta } from '../types.js'
 import { formatCode } from '../format.js'
 import {
@@ -184,9 +185,9 @@ export function computeJsImportPrefixes(jsFileName: string): {
   compImportPrefix: string
 } {
   const normalized = jsFileName.replace(/\\/g, '/').replace(/^\/+/, '')
-  const dir = path.posix.dirname(normalized)
+  const dir = posixDirname(normalized)
   const relTo = (targetDir: string): string => {
-    const rel = path.posix.relative(dir, targetDir)
+    const rel = posixRelative(dir, targetDir)
     if (!rel) return './'
     return rel.startsWith('.') ? `${rel}/` : `./${rel}/`
   }
@@ -339,7 +340,7 @@ export function mergePageMeta(base?: PageMeta, override?: PageMeta): PageMeta | 
 
 export function kebabFromStyleFileName(styleFileName?: string): string | undefined {
   if (!styleFileName) return undefined
-  const base = path.posix.basename(styleFileName.replace(/\\/g, '/'), '.css')
+  const base = posixBasename(styleFileName.replace(/\\/g, '/'), '.css')
   const kebab = toKebabCase(base)
   return kebab || undefined
 }
@@ -368,13 +369,14 @@ export async function formatCompiledAssets(
   items: CompiledAsset[],
   parser: 'css' | 'babel',
   shouldFormat: boolean,
+  runtime?: CompilerRuntime,
 ): Promise<CompiledAsset[]> {
   const out: CompiledAsset[] = []
   for (const item of items) {
     if (!item.code.trim()) continue
     out.push({
       fileName: item.fileName,
-      code: shouldFormat ? await formatCode(item.code, parser) : item.code,
+      code: shouldFormat ? await formatCode(item.code, parser, runtime) : item.code,
     })
   }
   return out

@@ -1,4 +1,4 @@
-import path from 'node:path'
+import { posixBasename, posixDirname, posixExtname } from './path.js'
 
 export const VOID_HTML_TAGS = new Set([
   'area',
@@ -91,11 +91,11 @@ export function toCamelCase(input: string): string {
 const GENERIC_LAYOUT_PARENTS = new Set(['pages', 'src', 'layouts', '', '.', '/'])
 
 export function componentBaseNameFromPath(filePath: string): string {
-  const base = path.basename(filePath, path.extname(filePath))
+  const base = posixBasename(filePath, posixExtname(filePath))
   const isDynamicSegment = /\[.+\]/.test(base)
   const kebab = toKebabCase(base) || 'component'
   if (kebab === 'layout' || isDynamicSegment) {
-    const rawParent = path.basename(path.dirname(filePath))
+    const rawParent = posixBasename(posixDirname(filePath))
     const cleanParent = rawParent.replace(/^\((.+)\)$/, '$1')
     if (cleanParent && !GENERIC_LAYOUT_PARENTS.has(cleanParent.toLowerCase())) {
       const parentKebab = toKebabCase(cleanParent)

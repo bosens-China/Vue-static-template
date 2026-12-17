@@ -1,6 +1,6 @@
 import MagicString from 'magic-string'
 import type { BlockStatement, MemberExpression, Node, Statement } from 'oxc-parser'
-import { transform as oxcTransform } from 'oxc-transform'
+import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { getStringLiteralValue, isAstNode, parseScriptAst } from '../utils/ast.js'
@@ -87,9 +87,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
         stmt.source.end - stmt.start,
         `'${vendorPrefix}${origSpec}.js'`,
       )
-      const strippedImport = oxcTransform('import.ts', impMs.toString(), {
-        typescript: { onlyRemoveTypeImports: true },
-      }).code.trim()
+      const strippedImport = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts')
       if (strippedImport) topImports.push(strippedImport)
       ms.remove(stmt.start, stmt.end)
       return
@@ -147,9 +145,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
   const editedTs = ms.toString().trim()
   if (!editedTs) return ''
 
-  return oxcTransform('component.ts', editedTs, {
-    typescript: { onlyRemoveTypeImports: true },
-  }).code.trim()
+  return getCompilerRuntime().stripTypeScript(editedTs, 'component.ts')
 }
 
 function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {

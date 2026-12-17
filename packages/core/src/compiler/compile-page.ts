@@ -22,11 +22,15 @@ import {
   mergePageMeta,
   normalizePagePrefix,
 } from './render-helpers.js'
-import { renderTemplateNodes, type SlotEntry } from './static-render.js'
+import {
+  renderTemplateNodes,
+  type ChildComponentCompiler,
+  type SlotEntry,
+} from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
-  const ctx = new CompilePageContext(options.resolver)
+  const ctx = new CompilePageContext(options.resolver, options.runtime)
   const shouldFormat = options.format !== false
   const pagePrefix = normalizePagePrefix(options.pagePrefix)
   const rootPrefix = options.rootPrefix ?? './'
@@ -49,11 +53,6 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   const layouts = options.layouts ?? []
   for (let i = layouts.length - 1; i >= 0; i--) {
     const layoutPath = layouts[i]!
-    const layoutIdentity = ctx.getIdentity(layoutPath)
-    const { sfc: layoutSfc, analyzed: layoutAnalyzed } = ctx.loadAndParseSfc(layoutPath)
-    const layoutInstanceId = isComponentInteractiveStaticCheck(layoutAnalyzed, layoutSfc)
-      ? ctx.nextInstanceId(layoutIdentity.kebabName)
-      : undefined
     const { passed: layoutProps, runtime: layoutRuntimeProps } = buildLayoutProps(
       rootPrefix,
       options.routePath,
@@ -78,53 +77,39 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
         },
       ],
     ])
-    const layoutCompiled = await compileComponentInternal({
-      ctx,
-      filePath: layoutPath,
+    finalHtml = await compileAndRegisterChild(ctx, {
+      childFilePath: layoutPath,
       passedProps: layoutProps,
+      runtimeProps: layoutRuntimeProps,
+      eventCallbacks: [],
       slots: layoutSlots,
       parentScopeAttr: null,
       parentScopeMatcher: null,
-      isRoot: false,
-      instanceAttr: layoutInstanceId,
+      parentBindings: pageRendered.bindings,
     })
-
-    if (layoutCompiled.hasInteraction) {
-      const finalInstanceId = layoutInstanceId ?? ctx.nextInstanceId(layoutIdentity.kebabName)
-      pageRendered.bindings.childInits.push({
-        componentKebab: layoutIdentity.kebabName,
-        componentPascal: layoutIdentity.pascalName,
-        instanceId: finalInstanceId,
-        runtimeProps: layoutRuntimeProps.filter((p) => layoutCompiled.runtimePropNames.has(p.key)),
-        eventCallbacks: [],
-      })
-      finalHtml = layoutInstanceId
-        ? layoutCompiled.html
-        : `<div data-c="${finalInstanceId}" style="display: contents">${layoutCompiled.html}</div>`
-    } else {
-      finalHtml = layoutCompiled.html
-    }
   }
 
   const rootHasInteraction = computeHasInteraction(pageRendered.analyzed, pageRendered.bindings)
   let rootJs = ''
   if (rootHasInteraction) {
-    const runtimePropNames = collectRuntimePropNames(
-      pageRendered.sfc,
-      pageRendered.analyzed,
-      pageRendered.bindings,
-    )
-    const jsRes = generateComponentJs({
-      sfc: pageRendered.sfc,
-      analyzed: pageRendered.analyzed,
-      bindings: pageRendered.bindings,
-      staticScope: pageRendered.staticScope,
-      isRoot: true,
-      componentPascalName: pageRendered.identity.pascalName,
-      scopeAttr: pageRendered.scopeAttr,
-      scopeMatcher: pageRendered.scopeMatcher,
-      runtimePropNames,
-      jsFileName: pageScriptFileName,
+    const jsRes = ctx.withRuntime(() => {
+      const runtimePropNames = collectRuntimePropNames(
+        pageRendered.sfc,
+        pageRendered.analyzed,
+        pageRendered.bindings,
+      )
+      return generateComponentJs({
+        sfc: pageRendered.sfc,
+        analyzed: pageRendered.analyzed,
+        bindings: pageRendered.bindings,
+        staticScope: pageRendered.staticScope,
+        isRoot: true,
+        componentPascalName: pageRendered.identity.pascalName,
+        scopeAttr: pageRendered.scopeAttr,
+        scopeMatcher: pageRendered.scopeMatcher,
+        runtimePropNames,
+        jsFileName: pageScriptFileName,
+      })
     })
     rootJs = jsRes.code
     for (const pkg of jsRes.usedNpmPackages) ctx.npmImports.add(pkg)
@@ -137,6 +122,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     ],
     'css',
     shouldFormat,
+    ctx.runtime,
   )
   const scripts = await formatCompiledAssets(
     [
@@ -145,10 +131,11 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     ],
     'babel',
     shouldFormat,
+    ctx.runtime,
   )
 
   const result: CompilePageResult = {
-    html: shouldFormat ? await formatCode(finalHtml, 'html') : finalHtml,
+    html: shouldFormat ? await formatCode(finalHtml, 'html', ctx.runtime) : finalHtml,
     styles,
     scripts,
     npmImports: [...ctx.npmImports],
@@ -163,7 +150,7 @@ export async function compileSfc(
   filePath: string,
   options: CompileSfcOptions = {},
 ): Promise<CompiledComponent> {
-  const ctx = new CompilePageContext(null)
+  const ctx = new CompilePageContext(null, options.runtime)
   const shouldFormat = options.format !== false
   const identity = ctx.getIdentity(filePath)
 
@@ -182,9 +169,15 @@ export async function compileSfc(
     id: identity.scopeAttr,
     name: identity.kebabName,
     filePath,
-    html: shouldFormat ? await formatCode(compiled.html, 'html') : compiled.html,
-    css: shouldFormat && compiled.css.trim() ? await formatCode(compiled.css, 'css') : compiled.css,
-    js: shouldFormat && compiled.js.trim() ? await formatCode(compiled.js, 'babel') : compiled.js,
+    html: shouldFormat ? await formatCode(compiled.html, 'html', ctx.runtime) : compiled.html,
+    css:
+      shouldFormat && compiled.css.trim()
+        ? await formatCode(compiled.css, 'css', ctx.runtime)
+        : compiled.css,
+    js:
+      shouldFormat && compiled.js.trim()
+        ? await formatCode(compiled.js, 'babel', ctx.runtime)
+        : compiled.js,
     hasInteraction: compiled.hasInteraction,
     usedNpmPackages: compiled.usedNpmPackages,
   }
@@ -221,11 +214,14 @@ async function renderComponentStage(args: InternalCompileArgs) {
   const { sfc, analyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
   const baseScope = await loadComponentStaticData(ctx, analyzed, filePath)
 
-  const staticScope = resolveStaticPropValues(analyzed, passedProps, baseScope, filePath)
-  for (const u of analyzed.useIdVars) staticScope[u.name] = ctx.nextUseId()
-  for (const sc of analyzed.staticConsts) {
-    staticScope[sc.name] = evaluateStaticExpression(sc.initExpr, staticScope, filePath)
-  }
+  const staticScope = ctx.withRuntime(() => {
+    const scope = resolveStaticPropValues(analyzed, passedProps, baseScope, filePath)
+    for (const u of analyzed.useIdVars) scope[u.name] = ctx.nextUseId()
+    for (const sc of analyzed.staticConsts) {
+      scope[sc.name] = evaluateStaticExpression(sc.initExpr, scope, filePath)
+    }
+    return scope
+  })
 
   const { css, scopedMatcher } = compileStylesWithMatcher(sfc.styles, identity.scopeAttr)
   const scopeAttr = scopedMatcher ? identity.scopeAttr : null
@@ -255,48 +251,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
           bindings,
           pageCtx: ctx,
           instanceAttr,
-          compileChildComponent: async ({
-            childFilePath,
-            passedProps: childPassed,
-            runtimeProps,
-            eventCallbacks,
-            slots: childSlots,
-            parentScopeAttr: pScope,
-            parentScopeMatcher: pMatcher,
-            parentBindings,
-          }) => {
-            const childId = ctx.getIdentity(childFilePath)
-            const { analyzed: childAnalyzed, sfc: childSfc } = ctx.loadAndParseSfc(childFilePath)
-            const childInstanceId = isComponentInteractiveStaticCheck(childAnalyzed, childSfc)
-              ? ctx.nextInstanceId(childId.kebabName)
-              : undefined
-
-            const childCompiled = await compileComponentInternal({
-              ctx,
-              filePath: childFilePath,
-              passedProps: childPassed,
-              slots: childSlots,
-              parentScopeAttr: pScope,
-              parentScopeMatcher: pMatcher,
-              isRoot: false,
-              instanceAttr: childInstanceId,
-            })
-
-            if (childCompiled.hasInteraction) {
-              const finalInstanceId = childInstanceId ?? ctx.nextInstanceId(childId.kebabName)
-              parentBindings.childInits.push({
-                componentKebab: childId.kebabName,
-                componentPascal: childId.pascalName,
-                instanceId: finalInstanceId,
-                runtimeProps: runtimeProps.filter((p) => childCompiled.runtimePropNames.has(p.key)),
-                eventCallbacks,
-              })
-              if (!childInstanceId) {
-                return `<div data-c="${finalInstanceId}" style="display: contents">${childCompiled.html}</div>`
-              }
-            }
-            return childCompiled.html
-          },
+          compileChildComponent: (childArgs) => compileAndRegisterChild(ctx, childArgs),
         },
         new Set(),
         !isRoot,
@@ -317,6 +272,53 @@ async function renderComponentStage(args: InternalCompileArgs) {
   }
 }
 
+async function compileAndRegisterChild(
+  ctx: CompilePageContext,
+  args: Parameters<ChildComponentCompiler>[0],
+): Promise<string> {
+  const {
+    childFilePath,
+    passedProps,
+    runtimeProps,
+    eventCallbacks,
+    slots,
+    parentScopeAttr,
+    parentScopeMatcher,
+    parentBindings,
+  } = args
+  const childId = ctx.getIdentity(childFilePath)
+  const { analyzed: childAnalyzed, sfc: childSfc } = ctx.loadAndParseSfc(childFilePath)
+  const childInstanceId = isComponentInteractiveStaticCheck(childAnalyzed, childSfc)
+    ? ctx.nextInstanceId(childId.kebabName)
+    : undefined
+
+  const childCompiled = await compileComponentInternal({
+    ctx,
+    filePath: childFilePath,
+    passedProps,
+    slots,
+    parentScopeAttr,
+    parentScopeMatcher,
+    isRoot: false,
+    instanceAttr: childInstanceId,
+  })
+
+  if (childCompiled.hasInteraction) {
+    const finalInstanceId = childInstanceId ?? ctx.nextInstanceId(childId.kebabName)
+    parentBindings.childInits.push({
+      componentKebab: childId.kebabName,
+      componentPascal: childId.pascalName,
+      instanceId: finalInstanceId,
+      runtimeProps: runtimeProps.filter((p) => childCompiled.runtimePropNames.has(p.key)),
+      eventCallbacks,
+    })
+    if (!childInstanceId) {
+      return `<div data-c="${finalInstanceId}" style="display: contents">${childCompiled.html}</div>`
+    }
+  }
+  return childCompiled.html
+}
+
 interface InternalCompileResult {
   html: string
   css: string
@@ -331,10 +333,8 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
   const rendered = await renderComponentStage(args)
   const { ctx, filePath, isRoot } = args
   const hasInteraction = computeHasInteraction(rendered.analyzed, rendered.bindings)
-  const runtimePropNames = collectRuntimePropNames(
-    rendered.sfc,
-    rendered.analyzed,
-    rendered.bindings,
+  const runtimePropNames = ctx.withRuntime(() =>
+    collectRuntimePropNames(rendered.sfc, rendered.analyzed, rendered.bindings),
   )
 
   let js = ''
@@ -349,18 +349,20 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
       const compJsFile = isRoot
         ? 'assets/js/pages/index.js'
         : `assets/js/components/${rendered.identity.kebabName}.js`
-      const jsRes = generateComponentJs({
-        sfc: rendered.sfc,
-        analyzed: rendered.analyzed,
-        bindings: rendered.bindings,
-        staticScope: rendered.staticScope,
-        isRoot,
-        componentPascalName: rendered.identity.pascalName,
-        scopeAttr: rendered.scopeAttr,
-        scopeMatcher: rendered.scopeMatcher,
-        runtimePropNames,
-        jsFileName: compJsFile,
-      })
+      const jsRes = ctx.withRuntime(() =>
+        generateComponentJs({
+          sfc: rendered.sfc,
+          analyzed: rendered.analyzed,
+          bindings: rendered.bindings,
+          staticScope: rendered.staticScope,
+          isRoot,
+          componentPascalName: rendered.identity.pascalName,
+          scopeAttr: rendered.scopeAttr,
+          scopeMatcher: rendered.scopeMatcher,
+          runtimePropNames,
+          jsFileName: compJsFile,
+        }),
+      )
       js = jsRes.code
       usedNpmPackages = jsRes.usedNpmPackages
       for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)

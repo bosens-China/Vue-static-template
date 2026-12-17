@@ -1,4 +1,5 @@
-import { parseSync, type Expression, type Node, type Program, type Statement } from 'oxc-parser'
+import type { Expression, Node, Program, Statement } from 'oxc-parser'
+import { getCompilerRuntime } from '../runtime/adapter.js'
 
 export type AstNode = Node
 export type AstProgram = Program
@@ -27,38 +28,11 @@ export function parseScriptAst(
   code: string,
   enableJsx = false,
 ): { program: Program; error: { message: string; offset: number } | null } {
-  const filename = enableJsx ? 'script.tsx' : 'script.ts'
-  const res = parseSync(filename, code, {
-    lang: enableJsx ? 'tsx' : 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    const first = res.errors[0]!
-    const offset = first.labels[0]?.start ?? 0
-    return {
-      program: res.program,
-      error: { message: first.message, offset },
-    }
-  }
-  return { program: res.program, error: null }
+  return getCompilerRuntime().parseScriptAst(code, enableJsx)
 }
 
 export function parseJsExpression(code: string): { expr: Expression; offsetShift: number } {
-  const wrapped = `(${code})`
-  const res = parseSync('expr.ts', wrapped, {
-    lang: 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    throw new Error(res.errors[0]!.message)
-  }
-  const first = res.program.body[0]
-  if (!first || first.type !== 'ExpressionStatement') {
-    throw new Error(`Invalid expression: ${code}`)
-  }
-  return { expr: first.expression, offsetShift: 1 }
+  return getCompilerRuntime().parseJsExpression(code)
 }
 
 export function isAstNode(value: unknown): value is Node {

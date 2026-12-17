@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { build as viteBuild } from 'vite'
 import type { CompiledAsset } from '@vue-static-template/core'
 import type { Plugin } from 'vite'
@@ -119,9 +120,14 @@ export async function bundleVendorPackage(
 
   const virtualEntryPlugin: Plugin = {
     name: 'vue-static-vendor-entry',
-    resolveId(id) {
+    async resolveId(id, importer, options) {
       if (id === virtualId) {
         return virtualId
+      }
+      if (id === '@vue-static-template/core/browser') {
+        const resolved = await this.resolve(id, importer, { ...options, skipSelf: true })
+        if (resolved) return resolved
+        return fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
       }
       return null
     },

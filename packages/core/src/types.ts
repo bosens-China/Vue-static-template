@@ -1,3 +1,5 @@
+import type { CompilerRuntime } from './runtime/adapter.js'
+
 export interface CompileDiagnostic {
   code: string
   message: string
@@ -62,6 +64,7 @@ export interface CompilePageOptions {
   styleFileName?: string
   scriptFileName?: string
   rootPrefix?: string
+  runtime?: CompilerRuntime
 }
 
 export interface CompilePageResult {
@@ -76,4 +79,5 @@ export interface CompilePageResult {
 export interface CompileSfcOptions {
   props?: Record<string, unknown>
   format?: boolean
+  runtime?: CompilerRuntime
 }

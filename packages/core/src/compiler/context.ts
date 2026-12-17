@@ -1,5 +1,10 @@
 import type { CompiledAsset, StaticDataResolver } from '../types.js'
 import {
+  getCompilerRuntime,
+  withCompilerRuntime,
+  type CompilerRuntime,
+} from '../runtime/adapter.js'
+import {
   parseSfc,
   type ParsedSfc,
   type TemplateChildNode,
@@ -183,6 +188,7 @@ export interface CompiledComponentCacheEntry {
 
 export class CompilePageContext {
   readonly resolver: StaticDataResolver | null
+  readonly runtime: CompilerRuntime
   readonly usedFiles = new Set<string>()
   readonly npmImports = new Set<string>()
   readonly componentStyles = new Map<string, CompiledAsset>()
@@ -197,8 +203,13 @@ export class CompilePageContext {
   private readonly compiledComponents = new Map<string, CompiledComponentCacheEntry>()
   private useIdSeq = 0
 
-  constructor(resolver: StaticDataResolver | null) {
+  constructor(resolver: StaticDataResolver | null, runtime?: CompilerRuntime) {
     this.resolver = resolver
+    this.runtime = runtime ?? getCompilerRuntime()
+  }
+
+  withRuntime<T>(fn: () => T): T {
+    return withCompilerRuntime(this.runtime, fn)
   }
 
   nextUseId(): string {
@@ -252,10 +263,12 @@ export class CompilePageContext {
     }
 
     this.usedFiles.add(filePath)
-    const sfc = parseSfc(source, filePath)
-    validateScript(sfc)
-    validateTemplate(sfc)
-    const analyzed = analyzeScript(sfc)
+    const { sfc, analyzed } = this.withRuntime(() => {
+      const parsed = parseSfc(source, filePath)
+      validateScript(parsed)
+      validateTemplate(parsed)
+      return { sfc: parsed, analyzed: analyzeScript(parsed) }
+    })
 
     this.parsedCache.set(filePath, sfc)
     this.analyzedCache.set(filePath, analyzed)
