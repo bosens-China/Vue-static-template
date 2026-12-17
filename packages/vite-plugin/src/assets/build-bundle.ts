@@ -3,13 +3,19 @@ import type { CompiledAsset } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import { createFallbackHtmlShell, injectIntoHtmlShell, TRANSITIONS_CSS } from '../html.js'
 import { resolveAssetHref, scanPages } from '../pages.js'
-import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from '../types.js'
+import type {
+  CachedPageCompilation,
+  PageRoute,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from '../types.js'
 import {
   processCssWithPostcss,
   rebaseRelativeJsImports,
   transformJsToTarget,
 } from './post-process.js'
-import { collectUnoSources, findUnoContext, generateUnoCss } from './unocss.js'
+import { loadStaticFileEntries } from './static-files.js'
+import { findUnoContext, generateSplitUnoCss } from './unocss.js'
 import { bundleVendorPackage, collectVendorBindings } from './vendor.js'
 
 export const UNO_CSS_FILE = 'assets/css/uno.css'
@@ -17,7 +23,7 @@ export const TRANSITIONS_CSS_FILE = 'assets/css/transitions.css'
 export const VENDOR_JS_DIR = 'assets/js/vendor'
 
 export interface BundleEmitter {
-  emitFile(asset: { type: 'asset'; fileName: string; source: string }): void
+  emitFile(asset: { type: 'asset'; fileName: string; source: string | Uint8Array }): void
 }
 
 export interface OutputBundleItem {
@@ -33,10 +39,13 @@ export interface EmitSiteBundleParams {
   resolvedConfig: ResolvedConfig
   rawBuildHtml: string | null
   pagesDirOption: string
+  cleanUrls: boolean
   explicitBase: string | null
   shouldFormat: boolean
   target: string
   navigation: VueStaticPluginOptions['navigation']
+  unoStrategy: 'split' | 'shared'
+  staticFiles?: () => Promise<StaticFileEntry[]> | StaticFileEntry[]
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
 }
 
@@ -122,10 +131,13 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     resolvedConfig,
     rawBuildHtml,
     pagesDirOption,
+    cleanUrls,
     explicitBase,
     shouldFormat,
     target,
     navigation,
+    unoStrategy,
+    staticFiles,
     compileRoute,
   } = params
 
@@ -136,7 +148,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       : createFallbackHtmlShell()
   const sourceHtml = rawBuildHtml ?? fallbackHtml
 
-  const routes = await scanPages(resolvedConfig.root, pagesDirOption)
+  const routes = await scanPages(resolvedConfig.root, pagesDirOption, cleanUrls)
   const enableTransitions = shouldEnableTransitions(routes, navigation)
 
   for (const [key, item] of Object.entries(bundle)) {
@@ -157,15 +169,20 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)
 
-  const allUsedFiles = new Set<string>()
-  const allStyles = new Map<string, string>()
+  const allComponentStyles = new Map<string, string>()
+  const pageOwnStyles = new Map<string, string>()
   const allScripts = new Map<string, string>()
   const allNpmImports = new Set<string>()
 
   for (const compiled of compiledList) {
-    for (const f of compiled.result.usedFiles) allUsedFiles.add(f)
+    const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
     for (const style of compiled.result.styles) {
-      if (style.code.trim().length > 0) allStyles.set(style.fileName, style.code)
+      if (style.code.trim().length === 0) continue
+      if (style.fileName === pageCssFile) {
+        pageOwnStyles.set(compiled.route.htmlFileName, style.code)
+      } else {
+        allComponentStyles.set(style.fileName, style.code)
+      }
     }
     for (const script of compiled.result.scripts) {
       if (script.code.trim().length > 0) allScripts.set(script.fileName, script.code)
@@ -174,21 +191,21 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   }
 
   let hasUnoCss = false
+  let pageUnoCss = new Map<string, string>()
   const unoCtx = findUnoContext(resolvedConfig)
   if (unoCtx) {
-    const htmlPages = compiledList.map((item) => ({
-      fileName: item.route.htmlFileName,
-      html: item.result.html,
-    }))
-    const scriptList = Array.from(allScripts.entries()).map(([fileName, code]) => ({
-      fileName,
-      code,
-    }))
-    const sources = collectUnoSources(allUsedFiles, htmlPages, scriptList, resolvedConfig.root)
-    const rawUnoCss = await generateUnoCss(unoCtx, sources, shouldFormat)
-    if (rawUnoCss.trim().length > 0) {
+    const splitUno = await generateSplitUnoCss(
+      unoCtx,
+      compiledList,
+      allScripts,
+      resolvedConfig.root,
+      unoStrategy,
+      shouldFormat,
+    )
+    pageUnoCss = splitUno.pageCss
+    if (splitUno.sharedCss.trim().length > 0) {
       const processedUno = await processCssWithPostcss(
-        rawUnoCss,
+        splitUno.sharedCss,
         UNO_CSS_FILE,
         resolvedConfig,
         shouldFormat,
@@ -215,9 +232,28 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     })
   }
 
-  for (const [fileName, code] of allStyles.entries()) {
+  for (const [fileName, code] of allComponentStyles.entries()) {
     const processedCss = await processCssWithPostcss(code, fileName, resolvedConfig, shouldFormat)
     emitter.emitFile({ type: 'asset', fileName, source: processedCss })
+  }
+
+  const emittedPageCss = new Map<string, string>()
+  for (const { route } of compiledList) {
+    const pageUno = pageUnoCss.get(route.htmlFileName)?.trim() ?? ''
+    const pageOwn = pageOwnStyles.get(route.htmlFileName)?.trim() ?? ''
+    if (!pageUno && !pageOwn) continue
+
+    const pageCssFile = `assets/css/pages/${route.pagePrefix}.css`
+    const combinedRaw = [pageUno, pageOwn].filter(Boolean).join('\n\n')
+    const formattedPageCss = shouldFormat ? await formatCode(combinedRaw, 'css') : combinedRaw
+    const processedPageCss = await processCssWithPostcss(
+      formattedPageCss,
+      pageCssFile,
+      resolvedConfig,
+      shouldFormat,
+    )
+    emitter.emitFile({ type: 'asset', fileName: pageCssFile, source: processedPageCss })
+    emittedPageCss.set(route.htmlFileName, pageCssFile)
   }
 
   const emittedScripts: CompiledAsset[] = []
@@ -239,6 +275,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   let emittedRootIndex = false
   for (const { route, result } of compiledList) {
+    const pageCssFile = `assets/css/pages/${route.pagePrefix}.css`
     const styleHrefs: string[] = []
     if (hasUnoCss) {
       styleHrefs.push(resolveAssetHref(UNO_CSS_FILE, route.htmlFileName, explicitBase))
@@ -247,9 +284,13 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       styleHrefs.push(resolveAssetHref(TRANSITIONS_CSS_FILE, route.htmlFileName, explicitBase))
     }
     for (const style of result.styles) {
-      if (style.code.trim().length > 0) {
+      if (style.code.trim().length > 0 && style.fileName !== pageCssFile) {
         styleHrefs.push(resolveAssetHref(style.fileName, route.htmlFileName, explicitBase))
       }
+    }
+    const emittedPageStyle = emittedPageCss.get(route.htmlFileName)
+    if (emittedPageStyle) {
+      styleHrefs.push(resolveAssetHref(emittedPageStyle, route.htmlFileName, explicitBase))
     }
 
     const sharedScript = sharedBatchScripts.get(route.htmlFileName)
@@ -274,6 +315,11 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     } else {
       emitter.emitFile({ type: 'asset', fileName: route.htmlFileName, source: finalHtml })
     }
+  }
+
+  const extraStaticFiles = await loadStaticFileEntries(staticFiles)
+  for (const entry of extraStaticFiles.values()) {
+    emitter.emitFile({ type: 'asset', fileName: entry.fileName, source: entry.content })
   }
 
   if (!emittedRootIndex && htmlAsset) {

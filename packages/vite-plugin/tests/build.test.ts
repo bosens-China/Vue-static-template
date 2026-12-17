@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -206,10 +207,14 @@ const { body } = defineProps<{ body: string }>()
     const postHtml = fs.readFileSync(path.join(distDir, 'posts/hello-json.html'), 'utf-8')
     expect(postHtml).toContain('<title>Hello JSON Post</title>')
     expect(postHtml).toContain('<header>Hello JSON Post</header>')
+    expect(postHtml).toContain('../assets/css/pages/posts/hello-json.css')
     expect(postHtml).not.toContain('<script')
 
-    const unoCss = fs.readFileSync(path.join(distDir, 'assets/css/uno.css'), 'utf-8')
-    expect(unoCss).toContain('.text-rose-600')
+    const postPageCss = fs.readFileSync(
+      path.join(distDir, 'assets/css/pages/posts/hello-json.css'),
+      'utf-8',
+    )
+    expect(postPageCss).toContain('.text-rose-600')
   })
 
   it('throws a clear Chinese error when a [slug].vue page is missing its companion .paths file', async () => {
@@ -241,7 +246,7 @@ const { body } = defineProps<{ body: string }>()
         outDir,
         emptyOutDir: true,
       },
-      plugins: [UnoCSS({ presets: [presetWind3({ dark: 'class' })] }), vueStatic()],
+      plugins: [UnoCSS({ configFile: path.join(siteRoot, 'uno.config.ts') }), vueStatic()],
     })
 
     const files = listFilesRecursive(outDir)
@@ -272,10 +277,19 @@ const { body } = defineProps<{ body: string }>()
     expect(files).toContain('assets/js/pages/playground/index.js')
     expect(files).toContain('assets/js/components/demo-block.js')
     expect(files).toContain('assets/js/components/theme-toggle.js')
+    expect(files).not.toContain('assets/js/components/accent-picker.js')
+    expect(files).toContain('assets/js/components/ui-dialog.js')
+    expect(files).toContain('assets/js/components/ui-tabs.js')
+    expect(files).toContain('assets/js/components/ui-switch.js')
     expect(files).toContain('assets/js/components/counter.js')
     expect(files).toContain('assets/js/vendor/lodash-es.js')
     expect(files).not.toContain('assets/js/components/feature-card.js')
-    expect(files).not.toContain('assets/js/components/section-card.js')
+    expect(files).not.toContain('assets/js/components/ui-button.js')
+    expect(files).not.toContain('assets/js/components/ui-badge.js')
+    expect(files).not.toContain('assets/js/components/ui-card.js')
+    expect(files).not.toContain('assets/js/components/ui-alert.js')
+    expect(files).not.toContain('assets/js/components/ui-accordion.js')
+    expect(files).not.toContain('assets/js/components/ui-popover.js')
 
     // Deduplicated batch entry JS: zero per-slug docs/*.js or api/*.js files
     expect(files.filter((f) => f.startsWith('assets/js/pages/docs/'))).toEqual([])
@@ -300,11 +314,26 @@ const { body } = defineProps<{ body: string }>()
     }
 
     const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
+    expect(homeHtml).not.toContain('data-accent=')
+    expect(homeHtml).not.toContain('vst-accent')
+    expect(homeHtml).toContain('i-lucide-sun')
+    expect(homeHtml).toContain('i-lucide-moon')
     expect(homeHtml).toContain('class="shiki')
     expect(homeHtml).toContain('--shiki-light:')
     expect(homeHtml).toContain('--shiki-dark:')
-    // On-demand data-v-*: <path> inside ThemeToggle SVG should NOT carry data-v-theme-toggle
-    expect(homeHtml).not.toMatch(/<path\b[^>]*data-v-theme-toggle/)
+    // On-demand data-v-*: Lucide icon spans inside ThemeToggle should NOT carry data-v-theme-toggle
+    expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
+
+    const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
+    expect(playgroundHtml).toContain('class="shiki')
+    expect(playgroundHtml).toContain('popover="auto"')
+    expect(playgroundHtml).toContain('<dialog')
+    expect(playgroundHtml).toContain('aria-selected')
+    expect(playgroundHtml).toContain('零运行时 UiCard')
+    // First-paint SSR pre-rendering for statically known initial dynamic v-for & v-if
+    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证零水合注释静态展开\s*<\/li>/)
+    expect(playgroundHtml).toMatch(/<li[^>]*>\s*验证多实例 Counter 状态隔离\s*<\/li>/)
+    expect(playgroundHtml).toContain('动态 v-if 当前处于折叠状态。')
 
     const playgroundJs = fs.readFileSync(
       path.join(outDir, 'assets/js/pages/playground/index.js'),
@@ -320,6 +349,8 @@ const { body } = defineProps<{ body: string }>()
       'utf-8',
     )
     expect(demoBlockJs).toContain('收起源码')
+    expect(demoBlockJs).toContain('navigator.clipboard')
+    expect(demoBlockJs).toContain('.then(')
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
     const docsSlugJs = fs.readFileSync(path.join(outDir, 'assets/js/pages/docs-slug.js'), 'utf-8')
@@ -327,8 +358,18 @@ const { body } = defineProps<{ body: string }>()
     expect(docsSlugJs).toContain('../components/layout.js')
 
     const unoCss = fs.readFileSync(path.join(outDir, 'assets/css/uno.css'), 'utf-8')
-    expect(unoCss).toContain('.bg-violet-50')
+    expect(unoCss).toContain('.bg-emerald-50')
+    expect(unoCss).toContain('.bg-primary')
+    expect(unoCss).toContain('.i-lucide-sun')
+    expect(unoCss).toContain('.i-lucide-code-2')
     expect(unoCss).toContain('.dark .dark\\:')
+    expect(unoCss).not.toContain('.bg-violet-50')
+
+    const viteDocPageCss = fs.readFileSync(
+      path.join(outDir, 'assets/css/pages/docs/vite-and-unocss.css'),
+      'utf-8',
+    )
+    expect(viteDocPageCss).toContain('.bg-violet-50')
 
     const vendorJs = fs.readFileSync(path.join(outDir, 'assets/js/vendor/lodash-es.js'), 'utf-8')
     expect(vendorJs).toContain('debounce')
@@ -717,5 +758,364 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     expect(() =>
       substituteRouteParams(['docs', '[slug]'], { slug: 'bad\0id' }, 'docs/[slug].vue'),
     ).toThrow(/不合法/)
+  })
+
+  it('supports cleanUrls: true emitting <route>/index.html with accurate rootPrefix, asset hrefs, and dev route matching', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN"><head><title>Clean URLs</title></head><body></body></html>
+`,
+      'src/pages/layout.vue': `<script>
+const { currentPath = '/', rootPrefix = './' } = defineProps<{
+  currentPath?: string
+  rootPrefix?: string
+}>()
+</script>
+<template>
+  <div class="clean-shell" :data-path="currentPath" :data-prefix="rootPrefix"><slot /></div>
+</template>
+<style scoped>
+.clean-shell { max-width: 960px; }
+</style>
+`,
+      'src/pages/index.vue': `<template><main>Home</main></template>`,
+      'src/pages/about.vue': `<template><main>About</main></template>`,
+      'src/pages/404.vue': `<template><main>Not Found</main></template>`,
+      'src/pages/articles/index.vue': `<template><main>Articles List</main></template>`,
+      'src/pages/articles/[number].paths.json': JSON.stringify([
+        { params: { number: '123' }, props: { title: 'Post 123' }, meta: { title: 'Post 123' } },
+      ]),
+      'src/pages/articles/[number].vue': `<script>
+const { title } = defineProps<{ title: string }>()
+</script>
+<template><article><h1>{{ title }}</h1></article></template>
+`,
+    })
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ cleanUrls: true })],
+    })
+
+    const distDir = path.join(root, 'dist')
+    const files = listFilesRecursive(distDir)
+
+    expect(files).toContain('index.html')
+    expect(files).toContain('404.html')
+    expect(files).toContain('about/index.html')
+    expect(files).not.toContain('about.html')
+    expect(files).toContain('articles/index.html')
+    expect(files).toContain('articles/123/index.html')
+    expect(files).not.toContain('articles/123.html')
+
+    const aboutHtml = fs.readFileSync(path.join(distDir, 'about/index.html'), 'utf-8')
+    expect(aboutHtml).toContain('data-path="/about/"')
+    expect(aboutHtml).toContain('data-prefix="../"')
+    expect(aboutHtml).toContain('../assets/css/components/layout.css')
+
+    const postHtml = fs.readFileSync(path.join(distDir, 'articles/123/index.html'), 'utf-8')
+    expect(postHtml).toContain('data-path="/articles/123/"')
+    expect(postHtml).toContain('data-prefix="../../"')
+    expect(postHtml).toContain('../../assets/css/components/layout.css')
+
+    const server = await createServer({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ cleanUrls: true })],
+      optimizeDeps: { holdUntilCrawlEnd: false, noDiscovery: true },
+      server: { middlewareMode: true },
+    })
+    try {
+      const rawHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf-8')
+      const devAbout = await server.transformIndexHtml('/about', rawHtml)
+      expect(devAbout).toContain('data-path="/about/"')
+      const devAboutSlash = await server.transformIndexHtml('/about/', rawHtml)
+      expect(devAboutSlash).toContain('About')
+      const devPost = await server.transformIndexHtml('/articles/123/', rawHtml)
+      expect(devPost).toContain('Post 123')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('bundles chained local .ts imports and @/ aliases in .paths.ts without leaving temp files', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN"><head><title>Chained TS</title></head><body></body></html>
+`,
+      'src/data/prefix.ts': `export const SITE_PREFIX: string = 'Guide'\n`,
+      'src/pages/guides/nested.ts': `import path from 'node:path'
+
+export function formatLabel(name: string): string {
+  return \`\${path.basename(import.meta.dirname)}:\${name.toUpperCase()}\`
+}
+`,
+      'src/pages/guides/helper.ts': `import { SITE_PREFIX } from '@/data/prefix'
+import { formatLabel } from './nested'
+
+export interface GuideRecord {
+  slug: string
+  heading: string
+}
+
+export function loadGuides(): GuideRecord[] {
+  return [
+    { slug: 'chained', heading: \`\${SITE_PREFIX} - \${formatLabel('esbuild')}\` },
+  ]
+}
+`,
+      'src/pages/guides/[slug].paths.ts': `import { loadGuides } from './helper'
+
+export default function () {
+  return loadGuides().map((item) => ({
+    params: { slug: item.slug },
+    props: { heading: item.heading },
+    meta: { title: item.heading },
+  }))
+}
+`,
+      'src/pages/guides/[slug].vue': `<script>
+const { heading } = defineProps<{ heading: string }>()
+</script>
+<template>
+  <article><h1>{{ heading }}</h1></article>
+</template>
+`,
+    })
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic()],
+    })
+
+    const distDir = path.join(root, 'dist')
+    const guideHtml = fs.readFileSync(path.join(distDir, 'guides/chained.html'), 'utf-8')
+    expect(guideHtml).toContain('<title>Guide - guides:ESBUILD</title>')
+    expect(guideHtml).toContain('<h1>Guide - guides:ESBUILD</h1>')
+
+    const allSrcFiles = listFilesRecursive(path.join(root, 'src'))
+    expect(allSrcFiles.some((f) => f.includes('.vue-static-mod-'))).toBe(false)
+  })
+
+  it('emits staticFiles in build and serves them with inferred Content-Type in dev', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN"><head><title>Static Files</title></head><body></body></html>
+`,
+      'src/pages/index.vue': `<template><main>Home</main></template>`,
+    })
+
+    const staticFiles = async () => [
+      {
+        fileName: 'rss.xml',
+        content:
+          '<?xml version="1.0" encoding="UTF-8"?><rss><channel><title>Feed</title></channel></rss>',
+      },
+      {
+        fileName: '/assets/search-index.json',
+        content: JSON.stringify([{ slug: 'intro', title: 'Intro' }]),
+      },
+      {
+        fileName: 'robots.txt',
+        content: new TextEncoder().encode('User-agent: *\nAllow: /\n'),
+      },
+    ]
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ staticFiles })],
+    })
+
+    const distDir = path.join(root, 'dist')
+    expect(fs.readFileSync(path.join(distDir, 'rss.xml'), 'utf-8')).toContain('<title>Feed</title>')
+    expect(fs.readFileSync(path.join(distDir, 'assets/search-index.json'), 'utf-8')).toContain(
+      '"slug":"intro"',
+    )
+    expect(fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf-8')).toContain('User-agent: *')
+
+    const server = await createServer({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ staticFiles })],
+      optimizeDeps: { holdUntilCrawlEnd: false, noDiscovery: true },
+      server: { middlewareMode: true },
+    })
+
+    const httpServer = http.createServer(server.middlewares)
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+
+    try {
+      const addr = httpServer.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+      const baseUrl = `http://127.0.0.1:${port}`
+
+      const rssRes = await fetch(`${baseUrl}/rss.xml`)
+      expect(rssRes.status).toBe(200)
+      expect(rssRes.headers.get('content-type')).toBe('application/xml; charset=utf-8')
+      expect(await rssRes.text()).toContain('<title>Feed</title>')
+
+      const jsonRes = await fetch(`${baseUrl}/assets/search-index.json`)
+      expect(jsonRes.status).toBe(200)
+      expect(jsonRes.headers.get('content-type')).toBe('application/json; charset=utf-8')
+      expect(await jsonRes.json()).toEqual([{ slug: 'intro', title: 'Intro' }])
+
+      const txtRes = await fetch(`${baseUrl}/robots.txt`)
+      expect(txtRes.status).toBe(200)
+      expect(txtRes.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+      expect(await txtRes.text()).toContain('Allow: /')
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()))
+      await server.close()
+    }
+  })
+
+  it('strips <pre> inner code bodies during UnoCSS HTML extraction while keeping <pre class="...">', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN"><head><title>UnoCSS Pre Strip</title></head><body></body></html>
+`,
+      'src/pages/snippets/[slug].paths.json': JSON.stringify([
+        {
+          params: { slug: 'demo' },
+          props: {
+            codeHtml:
+              '<pre class="bg-slate-900 text-slate-100"><code>&lt;div class="bg-fuchsia-950 text-lime-300"&gt;code example&lt;/div&gt;</code></pre>',
+          },
+          meta: { title: 'Code Snippet' },
+        },
+      ]),
+      'src/pages/snippets/[slug].vue': `<script>
+const { codeHtml } = defineProps<{ codeHtml: string }>()
+</script>
+<template>
+  <main class="p-6"><div v-html="codeHtml"></div></main>
+</template>
+`,
+    })
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
+    })
+
+    const unoCss = fs.readFileSync(path.join(root, 'dist/assets/css/uno.css'), 'utf-8')
+    expect(unoCss).toContain('.bg-slate-900')
+    expect(unoCss).toContain('.text-slate-100')
+    expect(unoCss).not.toContain('.bg-fuchsia-950')
+    expect(unoCss).not.toContain('.text-lime-300')
+  })
+
+  it('supports unoStrategy split (default) with 4-layer CSS order and shared mode', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="zh-CN"><head><title>Uno Strategy</title></head><body></body></html>
+`,
+      'src/pages/layout.vue': `<template>
+  <div class="shell flex"><slot /></div>
+</template>
+<style scoped>
+.shell { min-height: 100vh; }
+</style>
+`,
+      'src/pages/page-a.vue': `<template>
+  <section class="hero flex bg-purple-700">Page A</section>
+</template>
+<style scoped>
+.hero {
+  backdrop-filter: blur(6px);
+  background: crimson;
+}
+</style>
+`,
+      'src/pages/page-b.vue': `<template>
+  <section class="flex">Page B</section>
+</template>
+`,
+    })
+
+    const webkitBackdropPlugin = {
+      postcssPlugin: 'test-split-webkit-backdrop',
+      Declaration(decl: { prop: string; value: string; cloneBefore: (o: object) => void }) {
+        if (decl.prop === 'backdrop-filter') {
+          decl.cloneBefore({ prop: '-webkit-backdrop-filter', value: decl.value })
+        }
+      },
+    }
+
+    const splitOut = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vst-uno-split-'))
+    const sharedOut = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vst-uno-shared-'))
+    tempDirs.push(splitOut, sharedOut)
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      css: { postcss: { plugins: [webkitBackdropPlugin] } },
+      build: { outDir: splitOut, emptyOutDir: true },
+      plugins: [UnoCSS({ presets: [presetWind3()], safelist: ['bg-amber-500'] }), vueStatic()],
+    })
+
+    const splitFiles = listFilesRecursive(splitOut)
+    expect(splitFiles).toContain('assets/css/uno.css')
+    expect(splitFiles).toContain('assets/css/transitions.css')
+    expect(splitFiles).toContain('assets/css/components/layout.css')
+    expect(splitFiles).toContain('assets/css/pages/page-a.css')
+    expect(splitFiles).not.toContain('assets/css/pages/page-b.css')
+
+    const splitUno = fs.readFileSync(path.join(splitOut, 'assets/css/uno.css'), 'utf-8')
+    expect(splitUno).toContain('.flex')
+    expect(splitUno).toContain('.bg-amber-500')
+    expect(splitUno).not.toContain('.bg-purple-700')
+
+    const pageACss = fs.readFileSync(path.join(splitOut, 'assets/css/pages/page-a.css'), 'utf-8')
+    expect(pageACss).toContain('.bg-purple-700')
+    expect(pageACss).not.toContain('.bg-amber-500')
+    expect(pageACss).toContain('-webkit-backdrop-filter: blur(6px)')
+    expect(pageACss).toContain('background: crimson')
+    expect(pageACss.indexOf('.bg-purple-700')).toBeLessThan(pageACss.indexOf('background: crimson'))
+
+    const pageAHtml = fs.readFileSync(path.join(splitOut, 'page-a.html'), 'utf-8')
+    const unoIdx = pageAHtml.indexOf('./assets/css/uno.css')
+    const transIdx = pageAHtml.indexOf('./assets/css/transitions.css')
+    const compIdx = pageAHtml.indexOf('./assets/css/components/layout.css')
+    const pageIdx = pageAHtml.indexOf('./assets/css/pages/page-a.css')
+    expect(unoIdx).toBeGreaterThan(-1)
+    expect(transIdx).toBeGreaterThan(unoIdx)
+    expect(compIdx).toBeGreaterThan(transIdx)
+    expect(pageIdx).toBeGreaterThan(compIdx)
+
+    const pageBHtml = fs.readFileSync(path.join(splitOut, 'page-b.html'), 'utf-8')
+    expect(pageBHtml).toContain('./assets/css/uno.css')
+    expect(pageBHtml).not.toContain('pages/page-b.css')
+    expect(pageBHtml).not.toContain('pages/page-a.css')
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: sharedOut, emptyOutDir: true },
+      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic({ unoStrategy: 'shared' })],
+    })
+
+    const sharedUno = fs.readFileSync(path.join(sharedOut, 'assets/css/uno.css'), 'utf-8')
+    expect(sharedUno).toContain('.flex')
+    expect(sharedUno).toContain('.bg-purple-700')
+
+    const sharedPageACss = fs.readFileSync(
+      path.join(sharedOut, 'assets/css/pages/page-a.css'),
+      'utf-8',
+    )
+    expect(sharedPageACss).not.toContain('.bg-purple-700')
+    expect(sharedPageACss).toContain('background: crimson')
   })
 })

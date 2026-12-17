@@ -72,13 +72,16 @@ export function findCompanionPathsFile(vueFilePath: string): string | null {
   return null
 }
 
-export async function loadPathsEntries(pathsFile: string): Promise<DynamicPagePathEntry[]> {
+export async function loadPathsEntries(
+  pathsFile: string,
+  root?: string,
+): Promise<DynamicPagePathEntry[]> {
   let rawValue: unknown
 
   if (pathsFile.endsWith('.json')) {
     rawValue = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
   } else {
-    const mod = await importEsmModule(pathsFile)
+    const mod = await importEsmModule(pathsFile, root)
     const exported = mod.default ?? mod.paths
     rawValue = typeof exported === 'function' ? await (exported as () => unknown)() : exported
   }

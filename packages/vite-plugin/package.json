@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@vue-static-template/core": "workspace:*",
+    "esbuild": "^0.25.0",
     "marked": "^15.0.0",
     "shiki": "^3.2.0"
   },

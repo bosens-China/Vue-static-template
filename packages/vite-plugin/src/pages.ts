@@ -24,18 +24,22 @@ function buildRoute(
   entryFile: string,
   outputSegments: string[],
   layouts: string[],
+  cleanUrls: boolean,
   extra?: Pick<PageRoute, 'props' | 'meta' | 'pathsFile' | 'styleFileName' | 'batchSlug'>,
 ): PageRoute {
   const stem = outputSegments[outputSegments.length - 1] ?? 'index'
   const dirSegments = outputSegments.slice(0, -1)
   const pagePrefix = outputSegments.join('/')
-  const htmlFileName = `${pagePrefix}.html`
+  const useCleanDir = cleanUrls && stem !== 'index' && stem !== '404'
+  const htmlFileName = useCleanDir ? `${pagePrefix}/index.html` : `${pagePrefix}.html`
   const routePath =
     stem === 'index'
       ? dirSegments.length === 0
         ? '/'
         : `/${dirSegments.join('/')}/`
-      : `/${outputSegments.join('/')}`
+      : useCleanDir
+        ? `/${pagePrefix}/`
+        : `/${pagePrefix}`
 
   return {
     entryFile,
@@ -57,6 +61,7 @@ async function walkPagesDir(
   ancestorLayouts: string[],
   urlSegments: string[],
   routes: PageRoute[],
+  cleanUrls: boolean,
 ): Promise<void> {
   const entries = fs
     .readdirSync(dir, { withFileTypes: true })
@@ -77,7 +82,7 @@ async function walkPagesDir(
     const isDynamic = rawSegments.some((segment) => hasDynamicParam(segment))
 
     if (!isDynamic) {
-      routes.push(buildRoute(entryFile, rawSegments, nextLayouts))
+      routes.push(buildRoute(entryFile, rawSegments, nextLayouts, cleanUrls))
       continue
     }
 
@@ -91,11 +96,11 @@ async function walkPagesDir(
 
     const batchSlug = deriveBatchSlug(rawSegments)
     const sharedStyleFileName = `assets/css/components/${batchSlug}.css`
-    const pathEntries = await loadPathsEntries(pathsFile)
+    const pathEntries = await loadPathsEntries(pathsFile, root)
     for (const item of pathEntries) {
       const resolvedSegments = substituteRouteParams(rawSegments, item.params, entryFile)
       routes.push(
-        buildRoute(entryFile, resolvedSegments, nextLayouts, {
+        buildRoute(entryFile, resolvedSegments, nextLayouts, cleanUrls, {
           props: item.props,
           meta: item.meta,
           pathsFile,
@@ -115,11 +120,15 @@ async function walkPagesDir(
     const nextSegments = ROUTE_GROUP_RE.test(entry.name)
       ? urlSegments
       : [...urlSegments, entry.name]
-    await walkPagesDir(nextDir, root, nextLayouts, nextSegments, routes)
+    await walkPagesDir(nextDir, root, nextLayouts, nextSegments, routes, cleanUrls)
   }
 }
 
-export async function scanPages(root: string, pagesDirOption = 'src/pages'): Promise<PageRoute[]> {
+export async function scanPages(
+  root: string,
+  pagesDirOption = 'src/pages',
+  cleanUrls = false,
+): Promise<PageRoute[]> {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
     : path.resolve(root, pagesDirOption)
@@ -131,7 +140,7 @@ export async function scanPages(root: string, pagesDirOption = 'src/pages'): Pro
   }
 
   const routes: PageRoute[] = []
-  await walkPagesDir(pagesRoot, root, [], [], routes)
+  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls)
 
   if (routes.length === 0) {
     throw new Error(

@@ -12,7 +12,8 @@ import {
   VENDOR_JS_DIR,
 } from './assets/build-bundle.js'
 import { resolveLayoutAssetFileName } from './assets/post-process.js'
-import { collectUnoSources, findUnoContext, generateUnoCss } from './assets/unocss.js'
+import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
+import { findUnoContext, generateDevUnoCss } from './assets/unocss.js'
 import { collectVendorBindings, createVendorEntrySource } from './assets/vendor.js'
 import {
   createFallbackHtmlShell,
@@ -22,7 +23,12 @@ import {
 } from './html.js'
 import { computeRootPrefix, matchDevRoute, normalizeExplicitBase, scanPages } from './pages.js'
 import { createStaticDataResolver } from './resolver.js'
-import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from './types.js'
+import type {
+  CachedPageCompilation,
+  PageRoute,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from './types.js'
 
 const DEV_PREFIX = '/__vue-static/'
 const DEV_UNO_PATH = `${DEV_PREFIX}${UNO_CSS_FILE}`
@@ -38,25 +44,28 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const shouldFormat = options.format ?? true
   const target = options.target ?? 'es2023'
   const pagesDirOption = options.pagesDir ?? 'src/pages'
+  const cleanUrls = options.cleanUrls ?? false
+  const unoStrategy = options.unoStrategy ?? 'split'
 
   let resolvedConfig: ResolvedConfig
   let explicitBase: string | null = null
   let devServer: ViteDevServer | undefined
   let rawBuildHtml: string | null = null
   let cachedRoutes: PageRoute[] | null = null
+  let cachedStaticFiles: Map<string, StaticFileEntry> | null = null
   const cachedPages = new Map<string, CachedPageCompilation>()
 
   const getResolver = () =>
-    createStaticDataResolver({
-      root: resolvedConfig.root,
-      getServer: () => devServer,
-    })
+    createStaticDataResolver({ root: resolvedConfig.root, getServer: () => devServer })
 
   const getRoutes = async (): Promise<PageRoute[]> => {
-    if (!cachedRoutes) {
-      cachedRoutes = await scanPages(resolvedConfig.root, pagesDirOption)
-    }
+    cachedRoutes ??= await scanPages(resolvedConfig.root, pagesDirOption, cleanUrls)
     return cachedRoutes
+  }
+
+  const getStaticFiles = async (): Promise<Map<string, StaticFileEntry>> => {
+    cachedStaticFiles ??= await loadStaticFileEntries(options.staticFiles)
+    return cachedStaticFiles
   }
 
   const compileRoute = async (route: PageRoute): Promise<CachedPageCompilation> => {
@@ -82,6 +91,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
   const invalidateDevCache = (server: ViteDevServer): void => {
     cachedRoutes = null
+    cachedStaticFiles = null
     cachedPages.clear()
     for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
       if (id.startsWith(VIRTUAL_PREFIX) || id.startsWith(DEV_PREFIX)) {
@@ -131,6 +141,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     buildStart() {
       cachedRoutes = null
+      cachedStaticFiles = null
       cachedPages.clear()
       const indexHtmlPath = path.resolve(resolvedConfig.root, 'index.html')
       rawBuildHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf-8') : null
@@ -156,16 +167,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
             return
           }
           try {
-            const usedFiles = new Set<string>()
-            const htmlPages: { fileName: string; html: string }[] = []
-            const scripts: CompiledAsset[] = []
-            for (const entry of cachedPages.values()) {
-              for (const f of entry.result.usedFiles) usedFiles.add(f)
-              htmlPages.push({ fileName: entry.route.htmlFileName, html: entry.result.html })
-              scripts.push(...entry.result.scripts)
-            }
-            const sources = collectUnoSources(usedFiles, htmlPages, scripts, resolvedConfig.root)
-            const css = await generateUnoCss(unoCtx, sources, false)
+            const css = await generateDevUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root)
             res.setHeader('Content-Type', 'text/css; charset=utf-8')
             res.end(css)
           } catch (err) {
@@ -191,20 +193,27 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           url.startsWith(DEV_PREFIX) ||
           url.startsWith('/node_modules/') ||
           url.startsWith('/src/')
-        if (!isInternal && req.method === 'GET' && url !== '/' && url !== '/index.html') {
+        if (!isInternal && (req.method === 'GET' || req.method === 'HEAD')) {
           try {
-            const routes = await getRoutes()
-            const matched = matchDevRoute(url, routes)
-            if (matched) {
-              const shellPath = path.resolve(resolvedConfig.root, 'index.html')
-              const rawShell = fs.existsSync(shellPath)
-                ? fs.readFileSync(shellPath, 'utf-8')
-                : createFallbackHtmlShell()
-              const html = await server.transformIndexHtml(url, rawShell)
-              res.statusCode = matched.pagePrefix === '404' ? 404 : 200
-              res.setHeader('Content-Type', 'text/html; charset=utf-8')
-              res.end(html)
+            if (
+              options.staticFiles &&
+              tryServeStaticFile(url, req.method, await getStaticFiles(), res)
+            ) {
               return
+            }
+            if (req.method === 'GET' && url !== '/' && url !== '/index.html') {
+              const matched = matchDevRoute(url, await getRoutes())
+              if (matched) {
+                const shellPath = path.resolve(resolvedConfig.root, 'index.html')
+                const rawShell = fs.existsSync(shellPath)
+                  ? fs.readFileSync(shellPath, 'utf-8')
+                  : createFallbackHtmlShell()
+                const html = await server.transformIndexHtml(url, rawShell)
+                res.statusCode = matched.pagePrefix === '404' ? 404 : 200
+                res.setHeader('Content-Type', 'text/html; charset=utf-8')
+                res.end(html)
+                return
+              }
             }
           } catch (err) {
             next(err)
@@ -274,6 +283,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     async handleHotUpdate(ctx) {
       const normalizedFile = path.resolve(ctx.file)
+      if (path.basename(normalizedFile).startsWith('.vue-static-mod-')) {
+        return []
+      }
       const isTracked = Array.from(cachedPages.values()).some(
         (entry) =>
           (entry.route.pathsFile !== undefined &&
@@ -283,8 +295,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       const isVueOrData =
         normalizedFile.endsWith('.vue') ||
         normalizedFile.endsWith('.json') ||
-        normalizedFile.endsWith('.paths.ts') ||
-        normalizedFile.endsWith('.paths.js') ||
+        normalizedFile.endsWith('.ts') ||
+        normalizedFile.endsWith('.js') ||
         normalizedFile === path.resolve(resolvedConfig.root, 'index.html')
 
       if (isTracked || isVueOrData) {
@@ -356,10 +368,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           resolvedConfig,
           rawBuildHtml,
           pagesDirOption,
+          cleanUrls,
           explicitBase,
           shouldFormat,
           target,
           navigation: options.navigation,
+          unoStrategy,
+          staticFiles: options.staticFiles,
           compileRoute,
         })
       },
@@ -370,4 +385,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 export default vueStatic
 export { highlightCode, renderMarkdown } from './markdown.js'
 export type { HighlightOptions, MarkdownTocItem, RenderMarkdownResult } from './markdown.js'
-export type { DynamicPagePathEntry, PageRoute, VueStaticPluginOptions } from './types.js'
+export type {
+  DynamicPagePathEntry,
+  PageRoute,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from './types.js'

@@ -69,6 +69,9 @@ importers:
       '@vue-static-template/core':
         specifier: workspace:*
         version: link:../core
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
       marked:
         specifier: ^15.0.0
         version: 15.0.12
@@ -101,6 +104,9 @@ importers:
         specifier: ^4.17.21
         version: 4.18.1
     devDependencies:
+      '@iconify-json/lucide':
+        specifier: ^1.2.20
+        version: 1.2.166
       '@types/lodash-es':
         specifier: ^4.17.12
         version: 4.17.12
@@ -361,6 +367,9 @@ packages:
   '@humanwhocodes/retry@0.4.3':
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
+
+  '@iconify-json/lucide@1.2.166':
+    resolution: {integrity: sha512-PTGV6/FqmU+9aNHZJpsSnoNqFgOa65B3q2M4zdjWMyoVKi0FhxPev268OeK2jpWDLYM2cfdxIEsAVBYRDIt6Qg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -2211,6 +2220,10 @@ snapshots:
   '@humanwhocodes/module-importer@1.0.1': {}
 
   '@humanwhocodes/retry@0.4.3': {}
+
+  '@iconify-json/lucide@1.2.166':
+    dependencies:
+      '@iconify/types': 2.0.0
 
   '@iconify/types@2.0.0': {}
 
