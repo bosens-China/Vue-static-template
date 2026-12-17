@@ -306,6 +306,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       bodyHtml: result.html,
       styleHrefs,
       scriptSrcs,
+      speculationRules: enableTransitions,
       meta: result.meta,
       resolveHeadHref: (assetPath) => {
         const normalized =

@@ -133,6 +133,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     }
 
     const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
+    expect(homeHtml).toContain('<script type="speculationrules">')
     expect(homeHtml).not.toContain('data-accent=')
     expect(homeHtml).not.toContain('vst-accent')
     expect(homeHtml).toContain('i-lucide-sun')

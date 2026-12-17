@@ -164,7 +164,8 @@ const { body } = defineProps<{ body: string }>()
     expect(postHtml).toContain('<title>Hello JSON Post</title>')
     expect(postHtml).toContain('<header>Hello JSON Post</header>')
     expect(postHtml).toContain('../assets/css/pages/posts/hello-json.css')
-    expect(postHtml).not.toContain('<script')
+    expect(postHtml).not.toContain('<script type="module"')
+    expect(postHtml).toContain('<script type="speculationrules">')
 
     const postPageCss = fs.readFileSync(
       path.join(distDir, 'assets/css/pages/posts/hello-json.css'),
@@ -333,5 +334,56 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     })
     const baseDeepHtml = fs.readFileSync(path.join(baseOutDir, 'a/b/deep.html'), 'utf-8')
     expect(baseDeepHtml).toContain('data-prefix="/docs/"')
+  })
+
+  it('emits valid Speculation Rules on multi-page layout builds and omits them when navigation is false', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="en"><head><title>Prerender Test</title></head><body></body></html>
+`,
+      'src/pages/layout.vue': `<template><div class="shell"><slot /></div></template>`,
+      'src/pages/index.vue': `<template><main><a href="./about.html">About</a></main></template>`,
+      'src/pages/about.vue': `<template><main>About</main></template>`,
+    })
+
+    const enabledOut = createTempDir('vst-spec-on-')
+    const disabledOut = createTempDir('vst-spec-off-')
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: enabledOut, emptyOutDir: true },
+      plugins: [vueStatic()],
+    })
+
+    const enabledHtml = fs.readFileSync(path.join(enabledOut, 'index.html'), 'utf-8')
+    const match = /<script type="speculationrules">([\s\S]*?)<\/script>/.exec(enabledHtml)
+    expect(match).not.toBeNull()
+    const rules = JSON.parse(match?.[1] ?? '{}') as { prerender?: unknown[] }
+    expect(rules.prerender).toEqual([
+      {
+        where: {
+          and: [{ href_matches: '/*' }, { not: { selector_matches: '[data-no-prerender]' } }],
+        },
+        eagerness: 'moderate',
+      },
+      {
+        where: { selector_matches: 'a[data-prerender="eager"]' },
+        eagerness: 'eager',
+      },
+    ])
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: disabledOut, emptyOutDir: true },
+      plugins: [vueStatic({ navigation: false })],
+    })
+
+    expect(listFilesRecursive(disabledOut)).not.toContain('assets/css/transitions.css')
+    const disabledHtml = fs.readFileSync(path.join(disabledOut, 'index.html'), 'utf-8')
+    expect(disabledHtml).not.toContain('<script')
   })
 })

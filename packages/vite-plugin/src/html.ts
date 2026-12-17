@@ -16,6 +16,26 @@ export const TRANSITIONS_CSS = `@view-transition {
 }
 `
 
+export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">
+  {
+    "prerender": [
+      {
+        "where": {
+          "and": [
+            { "href_matches": "/*" },
+            { "not": { "selector_matches": "[data-no-prerender]" } }
+          ]
+        },
+        "eagerness": "moderate"
+      },
+      {
+        "where": { "selector_matches": "a[data-prerender=\\"eager\\"]" },
+        "eagerness": "eager"
+      }
+    ]
+  }
+</script>`
+
 function escapeHtmlText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -94,6 +114,7 @@ export interface InjectHtmlParams {
   bodyHtml: string
   styleHrefs: string[]
   scriptSrcs: string[]
+  speculationRules?: boolean
   meta?: PageMeta
   resolveHeadHref?: (assetPath: string) => string
 }
@@ -150,11 +171,27 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
     .map((href) => `  <link rel="stylesheet" href="${href}" />`)
     .join('\n')
 
+  const headAdditions: string[] = []
   if (styleTags.length > 0) {
+    headAdditions.push(styleTags)
+  }
+  if (
+    params.speculationRules &&
+    !/<script\b[^>]*\btype\s*=\s*["']speculationrules["']/i.test(html)
+  ) {
+    headAdditions.push(
+      SPECULATION_RULES_SCRIPT.split('\n')
+        .map((line) => `  ${line}`)
+        .join('\n'),
+    )
+  }
+
+  if (headAdditions.length > 0) {
+    const headBlock = headAdditions.join('\n')
     if (/<\/head>/i.test(html)) {
-      html = html.replace(/<\/head>/i, () => `${styleTags}\n</head>`)
+      html = html.replace(/<\/head>/i, () => `${headBlock}\n</head>`)
     } else {
-      html = `${styleTags}\n${html}`
+      html = `${headBlock}\n${html}`
     }
   }
 

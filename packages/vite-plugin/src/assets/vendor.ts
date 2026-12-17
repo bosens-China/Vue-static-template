@@ -146,7 +146,7 @@ export async function bundleVendorPackage(
     plugins: [virtualEntryPlugin],
     build: {
       write: false,
-      minify: false,
+      minify: true,
       sourcemap: false,
       target,
       rollupOptions: {
