@@ -7,6 +7,7 @@ const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
 const isIntro = currentPath === '/docs/introduction'
 const isQuickStart = currentPath === '/docs/quick-start'
 const isSyntax = currentPath === '/docs/syntax'
+const isComponents = currentPath === '/docs/components'
 const isRouting = currentPath === '/docs/layouts-and-routing'
 const isVite = currentPath === '/docs/vite-and-unocss'
 const apiHref = `${rootPrefix}api/core.html`
@@ -76,6 +77,13 @@ function toggleSidebar() {
               唯一规范语法清单
             </a>
             <a
+              href="./components.html"
+              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              :class="{ 'sidebar-active': isComponents }"
+            >
+              零运行时 UI 组件库
+            </a>
+            <a
               href="./layouts-and-routing.html"
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isRouting }"
@@ -141,6 +149,13 @@ function toggleSidebar() {
                 :class="{ 'sidebar-active': isSyntax }"
               >
                 唯一规范语法清单
+              </a>
+              <a
+                href="./components.html"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+                :class="{ 'sidebar-active': isComponents }"
+              >
+                零运行时 UI 组件库
               </a>
               <a
                 href="./layouts-and-routing.html"

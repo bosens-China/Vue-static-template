@@ -2,6 +2,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticFileEntry } from 'vite-plugin-vue-static'
 
+interface DocDemoRef {
+  id: string
+  title: string
+  description: string
+  sourcePath: string
+}
+
 interface DocSection {
   id: string
   heading: string
@@ -9,6 +16,7 @@ interface DocSection {
   tip?: { title: string; body: string }
   code?: { lang: string; title: string; content: string }
   table?: { headers: string[]; rows: string[][] }
+  demo?: DocDemoRef
 }
 
 interface DocEntry {
@@ -39,6 +47,14 @@ function renderSectionMarkdown(section: DocSection): string {
   if (section.code) {
     const titleLine = section.code.title ? `<!-- ${section.code.title} -->\n` : ''
     blocks.push(`${titleLine}\`\`\`${section.code.lang}\n${section.code.content}\n\`\`\``)
+  }
+
+  if (section.demo) {
+    const absPath = path.resolve(import.meta.dirname, '..', section.demo.sourcePath)
+    const demoSource = fs.readFileSync(absPath, 'utf-8').trim()
+    blocks.push(
+      `**${section.demo.title}**：${section.demo.description}\n\n<!-- src/${section.demo.sourcePath} -->\n\`\`\`vue\n${demoSource}\n\`\`\``,
+    )
   }
 
   if (section.table) {

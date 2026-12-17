@@ -36,6 +36,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'docs/introduction.html',
       'docs/quick-start.html',
       'docs/syntax.html',
+      'docs/components.html',
       'docs/layouts-and-routing.html',
       'docs/vite-and-unocss.html',
     ]
@@ -56,12 +57,16 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).toContain('llms.txt')
     expect(files).toContain('llms-full.txt')
     expect(files).toContain('docs/introduction.md')
+    expect(files).toContain('docs/components.md')
     expect(files).toContain('api/core.md')
 
     const llmsTxt = fs.readFileSync(path.join(outDir, 'llms.txt'), 'utf-8')
     expect(llmsTxt).toContain('https://bosens-china.github.io/Vue-static-template/llms-full.txt')
     expect(llmsTxt).toContain(
       'https://bosens-china.github.io/Vue-static-template/docs/introduction.md',
+    )
+    expect(llmsTxt).toContain(
+      'https://bosens-china.github.io/Vue-static-template/docs/components.md',
     )
     expect(llmsTxt).toContain('https://bosens-china.github.io/Vue-static-template/api/core.md')
 
@@ -75,10 +80,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).toContain('assets/css/transitions.css')
     expect(files).toContain('assets/css/components/docs-slug.css')
     expect(files).toContain('assets/css/components/api-slug.css')
-    expect(files).toContain('assets/js/pages/docs-slug.js')
     expect(files).toContain('assets/js/pages/api-slug.js')
     expect(files).toContain('assets/js/pages/playground/index.js')
     expect(files).toContain('assets/js/components/demo-block.js')
+    expect(files).toContain('assets/js/components/quick-start-counter-demo.js')
+    expect(files).toContain('assets/js/components/syntax-directives-demo.js')
+    expect(files).toContain('assets/js/components/ui-interactive-demo.js')
+    expect(files).not.toContain('assets/js/components/ui-primitives-demo.js')
+    expect(files).not.toContain('assets/js/components/ui-native-overlay-demo.js')
     expect(files).toContain('assets/js/components/theme-toggle.js')
     expect(files).not.toContain('assets/js/components/accent-picker.js')
     expect(files).toContain('assets/js/components/ui-dialog.js')
@@ -94,17 +103,17 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files).not.toContain('assets/js/components/ui-accordion.js')
     expect(files).not.toContain('assets/js/components/ui-popover.js')
 
-    // Deduplicated batch entry JS: zero per-slug docs/*.js or api/*.js files
-    expect(files.filter((f) => f.startsWith('assets/js/pages/docs/'))).toEqual([])
+    // Deduplicated batch entry JS for uniform api/*.html; docs/*.html splits per-page so demo-free pages stay lean
     expect(files.filter((f) => f.startsWith('assets/js/pages/api/'))).toEqual([])
 
     for (const docPage of expectedDocs) {
       expect(files).toContain(docPage)
+      const slug = path.posix.basename(docPage, '.html')
       const html = fs.readFileSync(path.join(outDir, docPage), 'utf-8')
       expect(html).toContain('../assets/css/uno.css')
       expect(html).toContain('../assets/css/transitions.css')
       expect(html).toContain('../assets/css/components/docs-slug.css')
-      expect(html).toContain('../assets/js/pages/docs-slug.js')
+      expect(html).toContain(`../assets/js/pages/docs/${slug}.js`)
       expect(html).not.toContain('<!--[-->')
     }
 
@@ -150,13 +159,43 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'utf-8',
     )
     expect(demoBlockJs).toContain('收起源码')
+    expect(demoBlockJs).toContain('selectHtml')
+    expect(demoBlockJs).toContain('selectCss')
+    expect(demoBlockJs).toContain('selectJs')
     expect(demoBlockJs).toContain('navigator.clipboard')
     expect(demoBlockJs).toContain('.then(')
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
-    const docsSlugJs = fs.readFileSync(path.join(outDir, 'assets/js/pages/docs-slug.js'), 'utf-8')
-    expect(docsSlugJs).toContain('../components/docs-layout.js')
-    expect(docsSlugJs).toContain('../components/layout.js')
+    const introDocJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/pages/docs/introduction.js'),
+      'utf-8',
+    )
+    expect(introDocJs).toContain('../../components/docs-layout.js')
+    expect(introDocJs).toContain('../../components/layout.js')
+    expect(introDocJs).not.toContain('demo-block.js')
+    expect(introDocJs).not.toContain('quick-start-counter-demo.js')
+
+    const quickStartDocJs = fs.readFileSync(
+      path.join(outDir, 'assets/js/pages/docs/quick-start.js'),
+      'utf-8',
+    )
+    expect(quickStartDocJs).toContain('../../components/demo-block.js')
+    expect(quickStartDocJs).toContain('../../components/quick-start-counter-demo.js')
+    expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
+
+    const quickStartHtml = fs.readFileSync(path.join(outDir, 'docs/quick-start.html'), 'utf-8')
+    expect(quickStartHtml).toContain('Vue SFC 源码')
+    expect(quickStartHtml).toContain('编译后 HTML')
+    expect(quickStartHtml).toContain('编译后 CSS')
+    expect(quickStartHtml).toContain('编译后 JS')
+    expect(quickStartHtml).toContain('class="shiki')
+
+    const componentsDocHtml = fs.readFileSync(path.join(outDir, 'docs/components.html'), 'utf-8')
+    expect(componentsDocHtml).toContain('零运行时 UI 组件库')
+    expect(componentsDocHtml).toContain('popover="auto"')
+    expect(componentsDocHtml).toContain('<dialog')
+    expect(componentsDocHtml).toContain('role="switch"')
+    expect(componentsDocHtml).toContain('<details')
 
     const unoCss = fs.readFileSync(path.join(outDir, 'assets/css/uno.css'), 'utf-8')
     expect(unoCss).toContain('.bg-emerald-50')
@@ -240,6 +279,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
 
       const docRouteHtml = await server.transformIndexHtml('/docs/quick-start', rawHtml)
       expect(docRouteHtml).toContain('快速上手')
+      expect(docRouteHtml).toContain('编译后 HTML')
+
+      const componentsRouteHtml = await server.transformIndexHtml('/docs/components', rawHtml)
+      expect(componentsRouteHtml).toContain('零运行时 UI 组件库')
 
       const apiRouteHtml = await server.transformIndexHtml('/api/core', rawHtml)
       expect(apiRouteHtml).toContain('compilePage(options)')

@@ -1,5 +1,27 @@
 <script>
+import DemoBlock from '@/components/DemoBlock.vue'
+import QuickStartCounterDemo from '@/components/demos/QuickStartCounterDemo.vue'
+import SyntaxDirectivesDemo from '@/components/demos/SyntaxDirectivesDemo.vue'
+import UiInteractiveDemo from '@/components/demos/UiInteractiveDemo.vue'
+import UiNativeOverlayDemo from '@/components/demos/UiNativeOverlayDemo.vue'
+import UiPrimitivesDemo from '@/components/demos/UiPrimitivesDemo.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
+
+interface DocDemo {
+  id: string
+  title: string
+  description: string
+  badge: string
+  defaultExpanded: boolean
+  code: string
+  highlightedCode: string
+  compiledHtml: string
+  highlightedCompiledHtml: string
+  compiledCss: string
+  highlightedCompiledCss: string
+  compiledJs: string
+  highlightedCompiledJs: string
+}
 
 interface DocSection {
   id: string
@@ -8,6 +30,7 @@ interface DocSection {
   tip?: { title: string; body: string }
   code?: { lang: string; title: string; content: string; highlightedHtml?: string }
   table?: { headers: string[]; rows: string[][] }
+  demo?: DocDemo
 }
 
 interface DocArticle {
@@ -92,6 +115,28 @@ const {
             class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
             >{{ section.code.content }}</pre>
         </div>
+
+        <DemoBlock
+          v-if="section.demo"
+          :title="section.demo.title"
+          :description="section.demo.description"
+          :badge="section.demo.badge"
+          :code="section.demo.code"
+          :highlightedCode="section.demo.highlightedCode"
+          :compiledHtml="section.demo.compiledHtml"
+          :highlightedCompiledHtml="section.demo.highlightedCompiledHtml"
+          :compiledCss="section.demo.compiledCss"
+          :highlightedCompiledCss="section.demo.highlightedCompiledCss"
+          :compiledJs="section.demo.compiledJs"
+          :highlightedCompiledJs="section.demo.highlightedCompiledJs"
+          :defaultExpanded="section.demo.defaultExpanded"
+        >
+          <QuickStartCounterDemo v-if="section.demo.id === 'quick-start-counter'" />
+          <SyntaxDirectivesDemo v-else-if="section.demo.id === 'syntax-directives'" />
+          <UiPrimitivesDemo v-else-if="section.demo.id === 'ui-primitives'" />
+          <UiNativeOverlayDemo v-else-if="section.demo.id === 'ui-native-overlay'" />
+          <UiInteractiveDemo v-else-if="section.demo.id === 'ui-interactive'" />
+        </DemoBlock>
 
         <div v-if="section.table" class="overflow-x-auto rounded-xl border border-border">
           <table class="doc-table w-full min-w-[640px] text-left text-sm border-collapse">

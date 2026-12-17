@@ -20,7 +20,7 @@ const sourceTreeCode = `src/pages/
 ├── docs/
 │   ├── layout.vue          # 指南侧栏 + 移动端抽屉
 │   ├── [slug].paths.ts     # Node.js 原生 ESM 批量数据
-│   └── [slug].vue          # 5 篇文档共享 docs-slug.css
+│   └── [slug].vue          # 6 篇文档共享 docs-slug.css
 ├── api/
 │   ├── layout.vue          # API 侧栏 + 移动端抽屉
 │   ├── [slug].paths.ts     # 3 篇 API 参考批量数据
@@ -29,7 +29,7 @@ const sourceTreeCode = `src/pages/
 
 const distTreeCode = `dist/
 ├── index.html / 404.html
-├── docs/*.html                 # 5 篇指南页面（仅 HTML）
+├── docs/*.html                 # 6 篇指南页面（仅 HTML）
 ├── api/*.html                  # 3 篇 API 参考页面（仅 HTML）
 ├── playground/index.html       # 交互游乐场页面
 └── assets/

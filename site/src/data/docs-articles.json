@@ -87,6 +87,22 @@
           "title": "零 JS 保证",
           "body": "上面的页面未使用 ref() 或事件绑定，执行 vite build 后不会生成任何 .js 文件或 script 标签。"
         }
+      },
+      {
+        "id": "interactive-starter",
+        "heading": "体验轻响应式与真实编译产物",
+        "paragraphs": [
+          "当页面需要局部交互时，只需在 <script> 中声明 ref()、computed() 和事件函数。编译器会在构建期将模板、作用域 CSS 与最小化 DOM 更新逻辑拆分为可读的原生代码。",
+          "下方示例可直接点击操作，并在代码区切换查看 Vue SFC 源码以及构建期实时调用 compileSfc() 生成的 HTML、CSS 和 JS。"
+        ],
+        "demo": {
+          "id": "quick-start-counter",
+          "title": "交互示例：轻响应式计数器",
+          "description": "使用 defineProps、ref、computed、:disabled 和 <style scoped> 编写，切换标签可对照真实编译产物。",
+          "badge": "Live Demo",
+          "sourcePath": "components/demos/QuickStartCounterDemo.vue",
+          "defaultExpanded": true
+        }
       }
     ]
   },
@@ -137,6 +153,131 @@
         "tip": {
           "title": "明确非目标",
           "body": "不支持 reactive、watch、watchEffect、onMounted 等生命周期钩子，也不支持 KeepAlive、Transition 和 Teleport。编译期遇到这些写法会直接输出中文错误和替代建议。"
+        }
+      },
+      {
+        "id": "directives-demo",
+        "heading": "指令与首屏预渲染在线示例",
+        "paragraphs": [
+          "下面的示例同时演示 v-model、useId()、useTemplateRef()、v-show、动态 v-if / v-else 和动态 v-for。展开代码区后，可以在“编译后 HTML”中看到初始列表和默认分支已被直接写入静态 DOM，在“编译后 JS”中看到原生 DocumentFragment 渲染逻辑。"
+        ],
+        "demo": {
+          "id": "syntax-directives",
+          "title": "交互示例：v-model、v-show、动态 v-if 与 v-for",
+          "description": "输入文字添加条目、聚焦输入框或切换条件面板，对比 SFC 源码与编译后的 HTML、CSS 和 JS。",
+          "badge": "Directives Demo",
+          "sourcePath": "components/demos/SyntaxDirectivesDemo.vue",
+          "defaultExpanded": false
+        }
+      }
+    ]
+  },
+  {
+    "slug": "components",
+    "group": "核心规范",
+    "badgeClass": "bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+    "title": "零运行时 UI 组件库",
+    "summary": "基于 shadcn 语义 CSS 变量、UnoCSS 原子类与现代 HTML5 原生能力构建的 9 个 UI 组件，纯展示与原生交互组件均为 0 B JS。",
+    "sections": [
+      {
+        "id": "ui-overview",
+        "heading": "设计思路与组件一览",
+        "paragraphs": [
+          "静态站点与文档站的大多数 UI 组件并不需要前端框架运行时。通过语义 CSS 变量、具名插槽以及 HTML5 原生 popover 与 details[name]，可以覆盖按钮、卡片、提示框、气泡浮层和手风琴折叠等常见场景，且浏览器 JS 输出为 0 B。",
+          "对于模态弹窗、选项卡切换和受控开关等少量状态交互，组件也只编译为轻量的原生 ESM 初始化函数，并按需拆包去重。"
+        ],
+        "table": {
+          "headers": ["组件", "底层实现", "浏览器 JS", "说明"],
+          "rows": [
+            [
+              "UiButton / UiBadge",
+              "静态 props 映射 UnoCSS 类名",
+              "0 B",
+              "支持 5 种按钮变体与链接模式"
+            ],
+            [
+              "UiCard / UiAlert",
+              "具名插槽与语义 CSS 变量",
+              "0 B",
+              "支持 #header、#footer 与 3 种提示样式"
+            ],
+            [
+              "UiPopover",
+              "原生 popover=\"auto\" + useId()",
+              "0 B",
+              "浏览器顶层渲染层托管，支持 ESC 关闭"
+            ],
+            ["UiAccordion", "原生 details[name] 互斥折叠", "0 B", "编译期生成分组名，免脚本手风琴"],
+            [
+              "UiDialog",
+              "HTML5 <dialog> + showModal()",
+              "轻量 ESM",
+              "点击遮罩与 ESC 关闭，保留焦点管理"
+            ],
+            [
+              "UiTabs / UiSwitch",
+              "ref() + computed() + ARIA 属性",
+              "轻量 ESM",
+              "完整 role、aria-selected 与 aria-checked"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "ui-primitives",
+        "heading": "基础展示组件：UiButton、UiBadge、UiCard 和 UiAlert",
+        "paragraphs": [
+          "这 4 个基础组件完全依赖静态 props、具名插槽和语义 CSS 变量渲染，构建期直接展开为语义化 HTML 与确定性作用域 CSS，不会向页面注入任何 JavaScript。"
+        ],
+        "demo": {
+          "id": "ui-primitives",
+          "title": "交互示例：基础展示组件",
+          "description": "下方展示 5 种 UiButton 变体、UiBadge、带具名插槽的 UiCard 和 UiAlert；代码区附 UiButton.vue 的源码与真实编译产物。",
+          "badge": "0 B JS",
+          "sourcePath": "components/ui/UiButton.vue",
+          "compileProps": {
+            "variant": "default",
+            "size": "md"
+          },
+          "defaultExpanded": false
+        }
+      },
+      {
+        "id": "ui-native-overlay",
+        "heading": "原生 HTML5 交互：UiPopover 与 UiAccordion",
+        "paragraphs": [
+          "借助 HTML5 Popover API 与 details[name] 属性，气泡浮层和互斥手风琴无需一行浏览器 JS 即可响应点击、键盘 ESC 和外部点击收起。useId() 会在编译期自动生成唯一元素 ID，保证同一页面多次复用不冲突。"
+        ],
+        "demo": {
+          "id": "ui-native-overlay",
+          "title": "交互示例：原生 Popover 与互斥 Accordion",
+          "description": "点击体验原生顶层浮层与手风琴折叠；代码区附 UiPopover.vue 的源码与真实编译产物（0 B JS）。",
+          "badge": "0 B JS · HTML5 原生",
+          "sourcePath": "components/ui/controls/UiPopover.vue",
+          "compileProps": {
+            "triggerLabel": "打开零 JS Popover",
+            "title": "原生 Popover API"
+          },
+          "defaultExpanded": false
+        }
+      },
+      {
+        "id": "ui-light-reactive",
+        "heading": "轻响应式控件：UiDialog、UiTabs 和 UiSwitch",
+        "paragraphs": [
+          "当需要呼出模态 <dialog>、切换选项卡面板或向父组件派发 @change 事件时，编译器只为对应组件输出独立的原生 ESM 初始化函数，供多个实例复用并保持状态隔离。"
+        ],
+        "demo": {
+          "id": "ui-interactive",
+          "title": "交互示例：UiDialog、UiTabs 与 UiSwitch",
+          "description": "可打开原生弹窗、切换选项卡或点击开关查看回调状态；代码区附 UiSwitch.vue 的源码与真实 HTML、CSS 和 JS 编译产物。",
+          "badge": "轻量 ESM",
+          "sourcePath": "components/ui/controls/UiSwitch.vue",
+          "compileProps": {
+            "label": "启用自动保存",
+            "checked": true
+          },
+          "defaultExpanded": false
         }
       }
     ]

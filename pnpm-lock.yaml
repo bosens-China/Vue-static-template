@@ -110,6 +110,9 @@ importers:
       '@types/lodash-es':
         specifier: ^4.17.12
         version: 4.17.12
+      '@vue-static-template/core':
+        specifier: workspace:*
+        version: link:../packages/core
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
