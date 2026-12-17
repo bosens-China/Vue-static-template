@@ -1,0 +1,178 @@
+[
+  {
+    "slug": "core",
+    "group": "编译内核 API",
+    "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    "title": "@vue-static-template/core",
+    "summary": "独立的 Vue 3 SFC 静态编译器与轻响应式代码生成内核，基于 @vue/compiler-sfc、oxc-parser、oxc-transform 和 magic-string。",
+    "sections": [
+      {
+        "id": "compile-page",
+        "heading": "compilePage(options)",
+        "paragraphs": [
+          "compilePage 是编译完整页面的主入口，负责子组件展开、嵌套 layout.vue 包裹、scoped CSS 去重和轻响应式 JS 生成，返回可直接写入磁盘的 HTML、CSS、JS 和元数据。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "compilePage 函数签名",
+          "content": "import { compilePage } from '@vue-static-template/core'\n\nconst result = await compilePage({\n  entryFile: '/abs/src/pages/docs/[slug].vue',\n  layouts: ['/abs/src/pages/layout.vue', '/abs/src/pages/docs/layout.vue'],\n  pagePrefix: 'docs/introduction',\n  routePath: '/docs/introduction',\n  rootPrefix: '../',\n  styleFileName: 'assets/css/components/docs-slug.css',\n  metaOverride: { title: '简介 · 文档', description: '设计理念' },\n  props: { article },\n  resolver,\n  format: true,\n})"
+        },
+        "table": {
+          "headers": ["选项", "类型", "说明"],
+          "rows": [
+            ["entryFile", "string", "入口页面 .vue 文件的绝对路径"],
+            ["resolver", "StaticDataResolver", "文件读取、路径解析和静态数据模块加载器"],
+            ["layouts?", "string[]", "祖先 layout.vue 绝对路径数组（由外向内排序）"],
+            ["pagePrefix?", "string", "页面自有产物前缀，默认 'index'（如 'docs/syntax'）"],
+            ["routePath?", "string", "当前路由路径（如 '/docs/syntax'），注入布局 currentPath"],
+            [
+              "rootPrefix?",
+              "string",
+              "相对根路径前缀（如 './'、'../' 或 Vite base），注入布局和页面"
+            ],
+            [
+              "styleFileName?",
+              "string",
+              "共享样式文件名（如 'assets/css/components/docs-slug.css'），用于批量页去重"
+            ],
+            [
+              "metaOverride?",
+              "PageMeta",
+              "合并覆盖页面内静态 definePageMeta，同步传入布局 pageTitle"
+            ],
+            ["format?", "boolean", "是否使用 Prettier 格式化 HTML、CSS 和 JS，默认 true"]
+          ]
+        }
+      },
+      {
+        "id": "compile-sfc-and-format",
+        "heading": "compileSfc 与 formatCode",
+        "paragraphs": [
+          "compileSfc(source, filePath, options?) 用于对单个 SFC 字符串执行解析、规范校验和编译；formatCode(code, parser) 统一封装 Prettier 格式化，支持 'html'、'css' 和 'babel'。"
+        ],
+        "table": {
+          "headers": ["导出符号", "类型", "用途"],
+          "rows": [
+            ["compileSfc", "function", "编译单个 .vue 字符串，返回 CompiledComponent"],
+            ["formatCode", "function", "使用 Prettier 格式化 HTML、CSS 和 JS 产物"],
+            ["VueStaticCompileError", "class", "携带中文错误消息、错误码和源码行列号的编译异常"],
+            [
+              "PageMeta",
+              "interface",
+              "{ title?, description?, lang?, meta?: Record<string, string> }"
+            ],
+            ["StaticDataResolver", "interface", "{ resolveImport, readFile, loadStaticData }"]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "slug": "vite-plugin",
+    "group": "Vite 插件 API",
+    "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
+    "title": "vite-plugin-vue-static",
+    "summary": "负责 src/pages/ 目录路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、UnoCSS 样式归集、第三方 npm 拆包和开发热更新的 Vite 插件。",
+    "sections": [
+      {
+        "id": "plugin-options",
+        "heading": "vueStatic(options?)",
+        "paragraphs": [
+          "插件支持具名导出 vueStatic 和默认导出。配合 unocss/vite 使用时，无需额外配置即可支持开发热更新和纯静态构建。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts",
+          "content": "import { defineConfig } from 'vite'\nimport UnoCSS from 'unocss/vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      pagesDir: 'src/pages',\n      format: true,\n      target: 'es2023',\n      navigation: 'css',\n    }),\n  ],\n})"
+        },
+        "table": {
+          "headers": ["配置项", "默认值", "说明"],
+          "rows": [
+            ["pagesDir?", "'src/pages'", "规范页面目录（单页项目使用 src/pages/index.vue）"],
+            ["props?", "undefined", "注入到所有页面的全局静态 props"],
+            ["format?", "true", "构建产物是否经 Prettier 格式化输出"],
+            ["target?", "'es2023'", "输出与 vendor 拆包的目标 JS 版本，可按需覆盖"],
+            ["navigation?", "'css'", "多页 + layout 站点自动输出 transitions.css，设为 false 关闭"]
+          ]
+        }
+      },
+      {
+        "id": "batch-paths-contract",
+        "heading": "批量路由 .paths.{ts,js,json} 协议",
+        "paragraphs": [
+          "当页面路径或文件名包含 [param]（如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json，并支持原生 ESM 的 import.meta.dirname 和 import.meta.url。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "DynamicPagePathEntry 类型",
+          "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: {\n    title?: string\n    description?: string\n    lang?: string\n    meta?: Record<string, string>\n  }\n}"
+        },
+        "tip": {
+          "title": "资源路径与共享样式",
+          "body": "未显式设置 Vite base 时，所有资源链接均使用精确相对路径（./ 和 ../）；批量页面会自动复用同一个 assets/css/components/<dir>-<param>.css 与 assets/js/pages/<dir>-<param>.js，避免重复输出。"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "macros",
+    "group": "模板宏与内置注入",
+    "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
+    "title": "编译宏与布局内置 Props",
+    "summary": "整理所有受支持的 Vue 3.5+ 编译宏、轻响应式原语、布局内置 props 和全局类型声明接入方式。",
+    "sections": [
+      {
+        "id": "compiler-macros",
+        "heading": "编译期宏与轻响应式原语",
+        "paragraphs": [
+          "在项目中创建 src/env.d.ts 并引入 /// <reference types=\"vite-plugin-vue-static/client\" /> 后，即可在裸 <script> 和 <script setup lang=\"ts\"> 中获得完整的 TypeScript 类型提示。"
+        ],
+        "table": {
+          "headers": ["宏 / 原语", "阶段", "编译行为"],
+          "rows": [
+            [
+              "defineProps<{ ... }>()",
+              "编译期",
+              "Vue 3.5 类型 + 解构默认值写法，静态展开或透传至 initXxx"
+            ],
+            ["defineEmits<{ ... }>()", "编译期", "编译为组件 initXxx(root, { onEvent }) 回调参数"],
+            ["defineSlots<{ ... }>()", "编译期", "纯 TypeScript 插槽类型提示，编译期擦除"],
+            [
+              "definePageMeta({ ... })",
+              "编译期",
+              "静态提取 title、description、lang 和 meta 注入 <head>"
+            ],
+            ["useId()", "编译期", "生成稳定唯一 ID 字符串，直接写入静态 HTML"],
+            ["ref(initial)", "轻响应式", "剥去壳子转为 let 变量，并生成精准 DOM update()"],
+            ["computed(() => ...)", "轻响应式", "转为轻量 getter 函数，并在 update() 中同步 DOM"],
+            [
+              "useTemplateRef('name')",
+              "轻响应式",
+              "编译为 root.querySelector('[data-ref=\"name\"]')"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "layout-injected-props",
+        "heading": "layout.vue 自动注入的静态 Props",
+        "paragraphs": [
+          "每个 layout.vue 都可以通过 defineProps 声明以下只读静态 props，用于在构建期零 JS 渲染导航激活态、标题和跨层级相对链接。"
+        ],
+        "code": {
+          "lang": "vue",
+          "title": "src/pages/layout.vue",
+          "content": "<script>\nconst { currentPath = '/', pageTitle = '', rootPrefix = './' } = defineProps<{\n  currentPath?: string\n  pageTitle?: string\n  rootPrefix?: string\n}>()\n\nconst homeHref = `${rootPrefix}index.html`\n</script>"
+        },
+        "table": {
+          "headers": ["Prop 名称", "示例值", "说明"],
+          "rows": [
+            ["currentPath", "'/docs/syntax'", "当前页面的标准化路由路径"],
+            ["pageTitle", "'唯一规范语法清单'", "来自 definePageMeta 或 metaOverride 的页面标题"],
+            ["rootPrefix", "'./' / '../' / '/docs/'", "到站点根目录的精确相对前缀或显式 Vite base"]
+          ]
+        }
+      }
+    ]
+  }
+]

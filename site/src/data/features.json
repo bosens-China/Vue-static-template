@@ -1,0 +1,32 @@
+[
+  {
+    "icon": "01",
+    "title": "零运行时纯静态展开",
+    "description": "纯静态页面和静态组件只输出 HTML 和 CSS，不含框架运行时、水合注释和空 JS 文件。"
+  },
+  {
+    "icon": "02",
+    "title": "极简轻响应式编译",
+    "description": "显式使用 ref() 和 computed() 时，基于 oxc-parser 与 magic-string 编译出人类可读的原生 DOM 更新代码。"
+  },
+  {
+    "icon": "03",
+    "title": "src/pages 多页 SSG 与嵌套布局",
+    "description": "目录即路由，支持 layout.vue 嵌套布局、(group) 路由分组、404.vue 和 definePageMeta 页面元信息。"
+  },
+  {
+    "icon": "04",
+    "title": "UnoCSS 与原生 CSS 协同",
+    "description": "原子样式统一归集为格式化 assets/css/uno.css，组件 scoped 样式按需挂载可读 data-v-* 属性并跨页自动去重。"
+  },
+  {
+    "icon": "05",
+    "title": "第三方依赖独立拆包",
+    "description": "浏览器导入的 npm 包会自动 Tree-shaking，并独立输出到 assets/js/vendor/<pkg>.js，不混入业务代码。"
+  },
+  {
+    "icon": "06",
+    "title": "渐进式页面切换",
+    "description": "多页布局站点自动启用浏览器原生 @view-transition 过渡样式；单页项目不输出多余样式。"
+  }
+]

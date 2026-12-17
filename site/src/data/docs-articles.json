@@ -1,0 +1,214 @@
+[
+  {
+    "slug": "introduction",
+    "group": "开始使用",
+    "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    "title": "简介与设计理念",
+    "summary": "为什么需要面向静态出包（SSG）的 Vue 3 SFC 编译器：保留组件化开发体验，同时交付接近手写质量的 HTML、CSS 和原生 JS。",
+    "sections": [
+      {
+        "id": "why-static-compiler",
+        "heading": "为什么不做传统 SSR + Hydration？",
+        "paragraphs": [
+          "在活动页、官网、技术文档和静态托管（如 PHP、Nginx）场景中，直接手写 HTML、CSS 和 JS 难以组件化。而常规 Vue 3 SSR 打包产物通常包含压缩代码、水合注释和完整运行时框架。",
+          "Vue Static Template 采用“编译期静态展开 + 显式轻响应式”方案：纯静态组件和文档页只输出格式化后的 HTML 和 CSS，不含运行时、水合注释和空 JS。"
+        ],
+        "tip": {
+          "title": "设计原则",
+          "body": "本工具仅支持编译时构建，复用官方 @vue/compiler-sfc、oxc-parser 和 magic-string，绝不在 Node.js 构建期执行浏览器脚本。"
+        }
+      },
+      {
+        "id": "architecture",
+        "heading": "双层架构与产物分层",
+        "paragraphs": [
+          "项目分为编译内核 @vue-static-template/core 和 Vite 插件 vite-plugin-vue-static 两层。内核负责单文件语法校验、静态 DOM 展开和原生 JS 生成；Vite 插件负责多页路由、嵌套布局、UnoCSS 样式归集和第三方 npm 拆包。"
+        ],
+        "table": {
+          "headers": ["输出路径", "职责说明", "静态页是否生成"],
+          "rows": [
+            [
+              "dist/*.html / dist/docs/*.html",
+              "格式化后的语义化 HTML，根目录与路由目录只留 HTML",
+              "是"
+            ],
+            ["dist/assets/css/uno.css", "扫描全站 .vue 和展开后 HTML 生成的原子样式", "按需"],
+            [
+              "dist/assets/css/transitions.css",
+              "多页布局站点自动生成的 @view-transition 过渡样式",
+              "多页 + 布局时"
+            ],
+            [
+              "dist/assets/{css,js}/components/*",
+              "跨页去重的组件隔离样式和可复用 initXxx(root, props)",
+              "纯静态零 JS"
+            ],
+            [
+              "dist/assets/js/vendor/<pkg>.js",
+              "经 Tree-shaking 独立拆包的第三方 npm ESM 模块",
+              "按需"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "slug": "quick-start",
+    "group": "开始使用",
+    "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    "title": "快速上手",
+    "summary": "只需一个 Vite 配置文件和 src/pages/index.vue，即可在几分钟内构建纯静态单页或多页文档站。",
+    "sections": [
+      {
+        "id": "vite-config",
+        "heading": "配置 Vite 与 UnoCSS",
+        "paragraphs": [
+          "在项目根目录安装 vite、unocss 和 vite-plugin-vue-static，随后在 vite.config.ts 中注册插件。默认输出 ES2023 目标，并经 Prettier 格式化。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts",
+          "content": "import { defineConfig } from 'vite'\nimport UnoCSS from 'unocss/vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [UnoCSS(), vueStatic()],\n})"
+        }
+      },
+      {
+        "id": "first-page",
+        "heading": "编写第一个页面",
+        "paragraphs": [
+          "src/pages/ 是唯一规范的页面目录。单页项目只需创建 src/pages/index.vue；通过 definePageMeta 声明标题和描述后，编译期会自动注入到 index.html 壳文件中。"
+        ],
+        "code": {
+          "lang": "vue",
+          "title": "src/pages/index.vue",
+          "content": "<script>\ndefinePageMeta({\n  title: '你好，静态 Vue',\n  description: '零运行时纯静态页面示例',\n  lang: 'zh-CN',\n})\n\nconst highlights = ['零水合注释', '原生 CSS', '可读产物']\n</script>\n\n<template>\n  <main class=\"max-w-3xl mx-auto px-6 py-12\">\n    <h1 class=\"text-3xl font-bold\">你好，Vue Static Template</h1>\n    <ul>\n      <li v-for=\"item in highlights\">{{ item }}</li>\n    </ul>\n  </main>\n</template>"
+        },
+        "tip": {
+          "title": "零 JS 保证",
+          "body": "上面的页面未使用 ref() 或事件绑定，执行 vite build 后不会生成任何 .js 文件或 script 标签。"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "syntax",
+    "group": "核心规范",
+    "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
+    "title": "唯一规范语法清单",
+    "summary": "每项能力只保留唯一规范写法，不维护历史别名和兼容层，让代码风格与编译报错保持一致。",
+    "sections": [
+      {
+        "id": "sfc-blocks",
+        "heading": "SFC 块级约定",
+        "paragraphs": [
+          "为直接复用 VS Code 官方 Vue 插件（Volar）的高亮与类型检查，编译器默认将裸 <script> 按 setup + lang=\"ts\" 解析，并兼容显式 <script setup lang=\"ts\">。样式块统一使用现代原生 CSS，不支持 Less 和 Sass 预处理器。"
+        ],
+        "table": {
+          "headers": ["能力", "唯一规范写法", "禁止写法"],
+          "rows": [
+            [
+              "脚本块",
+              "<script> 或 <script setup lang=\"ts\">",
+              "export default { data(), methods }"
+            ],
+            ["样式块", "<style> / <style scoped>（现代原生 CSS）", "<style lang=\"less/scss\">"],
+            ["属性绑定", ":href=\"url\"、同名简写 :href、v-bind=\"obj\"", "v-bind:href=\"url\""],
+            [
+              "事件绑定",
+              "@click=\"handleClick\" / @click=\"select(id)\"",
+              "v-on:click、@click=\"count++\"、箭头函数"
+            ],
+            ["具名插槽", "#header / #header=\"{ item }\"", "v-slot:header / slot=\"header\""],
+            [
+              "Props / Emits",
+              "Vue 3.5 类型 + 解构默认值 defineProps<{ ... }>()",
+              "withDefaults() / 数组运行时声明"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "static-vs-dynamic",
+        "heading": "动静分离规则",
+        "paragraphs": [
+          "依赖 defineProps 或静态导入数据（JSON 或 TypeScript 常量）的 v-if 和 v-for 会在编译期直接展开为真实 HTML，不生成浏览器 JS。",
+          "只有显式依赖 ref() 或 computed() 的动态 v-if 和 v-for 会保留空挂载容器，并生成基于 DocumentFragment 的原生 ES2023 更新函数。"
+        ],
+        "tip": {
+          "title": "明确非目标",
+          "body": "不支持 reactive、watch、watchEffect、onMounted 等生命周期钩子，也不支持 KeepAlive、Transition 和 Teleport。编译期遇到这些写法会直接输出中文错误和替代建议。"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "layouts-and-routing",
+    "group": "核心规范",
+    "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
+    "title": "多页路由、嵌套布局与批量渲染",
+    "summary": "基于 src/pages/ 的目录路由支持多层 layout.vue、(group) 分组、404.vue，以及 [slug].vue + .paths.ts 批量静态页面生成。",
+    "sections": [
+      {
+        "id": "nested-layouts",
+        "heading": "目录路由与嵌套 layout.vue",
+        "paragraphs": [
+          "页面目录中的 layout.vue 会按祖先层级由外向内包裹子页面。编译器会自动向布局注入 currentPath、pageTitle 和 rootPrefix 三个静态 props，可在构建期直接渲染导航高亮与相对链接，无需浏览器 JS。"
+        ],
+        "table": {
+          "headers": ["源文件路径", "输出 HTML 路径", "路由地址"],
+          "rows": [
+            ["src/pages/index.vue", "dist/index.html", "/"],
+            ["src/pages/404.vue", "dist/404.html", "/404"],
+            ["src/pages/(marketing)/about.vue", "dist/about.html（剥离分组名）", "/about"],
+            [
+              "src/pages/docs/[slug].vue + .paths.ts",
+              "dist/docs/<slug>.html（批量生成）",
+              "/docs/<slug>"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "batch-paths",
+        "heading": "批量静态页面（[param].vue + .paths.ts）",
+        "paragraphs": [
+          "当页面文件名包含 [slug] 等参数占位符时，插件会自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。路径文件只在 Node.js 构建与开发期执行，不会泄露到浏览器产物或 vendor 目录。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "src/pages/docs/[slug].paths.ts",
+          "content": "import fs from 'node:fs'\nimport path from 'node:path'\n\nexport default function () {\n  const raw = fs.readFileSync(path.resolve(import.meta.dirname, '../../data/docs-articles.json'), 'utf-8')\n  const articles = JSON.parse(raw)\n  return articles.map((article) => ({\n    params: { slug: article.slug },\n    props: { article },\n    meta: { title: `${article.title} | 文档`, description: article.summary },\n  }))\n}"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "vite-and-unocss",
+    "group": "核心规范",
+    "badgeClass": "bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800",
+    "title": "Vite 插件、UnoCSS 与产物拆包",
+    "summary": "说明相对路径策略、UnoCSS 全站原子样式归集、渐进式 View Transition 和第三方 npm 拆包规则。",
+    "sections": [
+      {
+        "id": "paths-and-transitions",
+        "heading": "相对路径与渐进式页面过渡",
+        "paragraphs": [
+          "默认按页面目录深度生成相对资源路径（根目录为 ./assets/css/uno.css，子目录 docs/syntax.html 为 ../assets/css/uno.css），便于本地预览或子路径托管。若 Vite 显式配置了 base（如 '/docs/'），则切换为基于 base 的路径。",
+          "当站点包含多个页面和至少一个 layout.vue 时，插件会自动输出约 40 B 的 assets/css/transitions.css（@view-transition { navigation: auto; }），配合 view-transition-name 实现跨页过渡；单页项目不会输出该文件。"
+        ]
+      },
+      {
+        "id": "unocss-and-vendor",
+        "heading": "UnoCSS 归集与 vendor 独立拆包",
+        "paragraphs": [
+          "构建阶段，插件会同时扫描所有 .vue 源文件、展开后的全部 HTML 页面（含来自 JSON 或 props 的原子类名）和编译后的 JS。所需原子类会去重并格式化为单个 dist/assets/css/uno.css，不会为纯静态页面生成空 JS 入口。",
+          "浏览器脚本导入的第三方 npm 包（如 lodash-es）会经 Vite 和 Rollup 按实际导出做 Tree-shaking，再独立输出到 dist/assets/js/vendor/<pkg>.js，与业务代码隔离。"
+        ],
+        "tip": {
+          "title": "目标版本可配置",
+          "body": "默认输出目标为 ES2023（与现代原生 CSS 对齐）；如需兼容旧环境，可通过 vueStatic({ target: 'es2020' }) 覆盖。"
+        }
+      }
+    ]
+  }
+]
