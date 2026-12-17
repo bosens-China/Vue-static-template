@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import features from '@/data/features.json'
-import snippets from '@/data/demo-snippets.json'
-import { distTreeHtml, homeCounterHtml, sourceTreeHtml } from '@/data/highlighted-demos'
+import { distTreeHtml, homeCounterDemo, sourceTreeHtml } from '@/data/highlighted-demos'
 import FeatureCard from '@/components/FeatureCard.vue'
 import DemoBlock from '@/components/DemoBlock.vue'
 import Counter from '@/components/Counter.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 
 definePageMeta({
   title: 'Vue Static Template · 面向静态出包的 Vue 3 SFC 编译器',
@@ -79,32 +79,38 @@ function handlePreviewChange(nextValue: number) {
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <div class="rounded-2xl overflow-hidden border border-border bg-muted/30">
+        <UiCard flush rounded="2xl" class="overflow-hidden bg-muted/30 shadow-none">
           <div
             class="px-5 py-3 border-b border-border text-xs font-semibold uppercase tracking-wider text-primary"
           >
             源码 · src/pages/ 目录路由
           </div>
           <div v-html="sourceTreeHtml"></div>
-        </div>
+        </UiCard>
 
-        <div class="rounded-2xl overflow-hidden border border-border bg-muted/30">
+        <UiCard flush rounded="2xl" class="overflow-hidden bg-muted/30 shadow-none">
           <div
             class="px-5 py-3 border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground"
           >
             产物 · dist/ 清晰分层目录
           </div>
           <div v-html="distTreeHtml"></div>
-        </div>
+        </UiCard>
       </div>
     </section>
 
     <DemoBlock
       title="首页轻响应式即时预览"
-      description="下方 Counter 组件使用 ref、computed、defineEmits 和 lodash-es 的 debounce，点击右上角可查看或复制源码。"
+      description="下方 Counter 组件基于 UiButton 封装，使用 ref、computed、defineEmits 和 lodash-es 的 debounce；点击右上角可对比 Vue SFC 源码与编译后的 HTML、CSS 和 JS。"
       badge="Live Demo"
-      :code="snippets.homeCounter"
-      :highlightedCode="homeCounterHtml"
+      :code="homeCounterDemo.code"
+      :highlightedCode="homeCounterDemo.highlightedCode"
+      :compiledHtml="homeCounterDemo.compiledHtml"
+      :highlightedCompiledHtml="homeCounterDemo.highlightedCompiledHtml"
+      :compiledCss="homeCounterDemo.compiledCss"
+      :highlightedCompiledCss="homeCounterDemo.highlightedCompiledCss"
+      :compiledJs="homeCounterDemo.compiledJs"
+      :highlightedCompiledJs="homeCounterDemo.highlightedCompiledJs"
     >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Counter label="快速体验点赞" :start="1" @change="handlePreviewChange" />

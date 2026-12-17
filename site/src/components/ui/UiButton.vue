@@ -6,7 +6,7 @@ const {
   type = 'button',
 } = defineProps<{
   variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive'
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'icon'
   href?: string
   type?: 'button' | 'submit' | 'reset'
 }>()
@@ -24,6 +24,7 @@ const sizeClasses: Record<string, string> = {
   sm: 'h-8 px-3 text-xs rounded-md',
   md: 'h-9 px-4 text-sm rounded-md',
   lg: 'h-10 px-6 text-sm rounded-lg',
+  icon: 'h-9 w-9 p-0 rounded-lg',
 }
 
 const btnClass = `ui-btn inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap cursor-pointer no-underline ${variantClasses[variant] ?? variantClasses.default} ${sizeClasses[size] ?? sizeClasses.md}`
@@ -45,6 +46,15 @@ const btnClass = `ui-btn inline-flex items-center justify-center gap-2 font-medi
     color 0.15s ease,
     opacity 0.15s ease,
     border-color 0.15s ease;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 
   &:focus-visible {
     outline: 2px solid hsl(var(--ring));

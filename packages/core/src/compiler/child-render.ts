@@ -1,12 +1,7 @@
 import { VueStaticCompileError } from '../types.js'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../sfc/parse.js'
-import { toCamelCase, toPascalCase } from '../utils/html.js'
-import {
-  bindDestructuredPattern,
-  evaluateStaticExpression,
-  isDynamicExpression,
-  rewriteExpressionForRuntime,
-} from '../utils/expr.js'
+import { toCamelCase } from '../utils/html.js'
+import { bindDestructuredPattern, evaluateStaticExpression } from '../utils/expr.js'
 import {
   buildForEntries,
   buildInitialReactiveScope,
@@ -14,13 +9,9 @@ import {
   tryEvaluateInitialExpr,
 } from '../utils/initial-eval.js'
 import { createRenderBindings, type DynamicIfBranch } from './context.js'
-import {
-  buildStaticSubstitutions,
-  collectPropDerivedNames,
-  findDirective,
-  type ParsedForExpr,
-} from './render-helpers.js'
+import { findDirective, type ParsedForExpr } from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
+import { partitionChildProps } from './fallthrough/partition.js'
 
 export type NodesRenderer = (
   nodes: TemplateChildNode[],
@@ -96,6 +87,8 @@ export async function renderSlotElement(
       componentPrefix: provided.parentComponentPrefix,
       isRoot: provided.parentIsRoot,
       bindings: provided.parentBindings,
+      slots: provided.parentSlots,
+      fallthroughLayers: undefined,
     },
     new Set(),
     false,
@@ -108,6 +101,8 @@ export async function renderChildComponentTag(
   scope: Record<string, unknown>,
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
+  inheritParentScope = false,
+  forwardedInstanceAttr?: string,
 ): Promise<string> {
   if (!opts.pageCtx.resolver) {
     throw new VueStaticCompileError({
@@ -128,70 +123,16 @@ export async function renderChildComponentTag(
     })
   }
 
-  const passedProps: Record<string, unknown> = {}
-  const runtimeProps: Array<{ key: string; expr: string }> = []
-  const eventCallbacks: Array<{ callbackName: string; handlerExpr: string }> = []
-  const reactiveVars = opts.analyzed.reactiveVarNames
-  const computedNames = new Set(opts.analyzed.computeds.keys())
-  const templateRefNames = new Set(opts.analyzed.templateRefs.keys())
-  const excludedProps = opts.isRoot
-    ? undefined
-    : new Set([
-        ...opts.analyzed.props.map((p) => p.localName),
-        ...collectPropDerivedNames(opts.analyzed).propDerivedConsts.keys(),
-      ])
-  const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
-
-  for (const prop of el.props) {
-    if (prop.type === NODE_TYPES.ATTRIBUTE) {
-      if (prop.name === 'key') continue
-      const propKey = toCamelCase(prop.name)
-      const val = prop.value ? prop.value.content : true
-      passedProps[propKey] = val
-      runtimeProps.push({ key: propKey, expr: JSON.stringify(val) })
-    } else if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'bind') {
-      if (!prop.arg) {
-        const obj = evaluateStaticExpression(
-          prop.exp?.content.trim() ?? '{}',
-          scope,
-          opts.sfc.filePath,
-          prop.loc.start.line,
-        )
-        if (obj && typeof obj === 'object') {
-          for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-            const camel = toCamelCase(k)
-            passedProps[camel] = v
-            runtimeProps.push({ key: camel, expr: JSON.stringify(v) })
-          }
-        }
-      } else {
-        if (prop.arg.content === 'key') continue
-        const propKey = toCamelCase(prop.arg.content)
-        const expr = prop.exp?.content.trim() || propKey
-        if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
-          const val = evaluateStaticExpression(expr, scope, opts.sfc.filePath, prop.loc.start.line)
-          passedProps[propKey] = val
-          runtimeProps.push({ key: propKey, expr: JSON.stringify(val) })
-        } else {
-          runtimeProps.push({
-            key: propKey,
-            expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
-          })
-        }
-      }
-    } else if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'on' && prop.arg && prop.exp) {
-      eventCallbacks.push({
-        callbackName: `on${toPascalCase(prop.arg.content)}`,
-        handlerExpr: rewriteExpressionForRuntime(
-          prop.exp.content.trim(),
-          computedNames,
-          templateRefNames,
-          staticSubs,
-        ),
-      })
-    }
-  }
-
+  const { analyzed: childAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
+  const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } = partitionChildProps(
+    el,
+    childAnalyzed,
+    scope,
+    opts,
+    localStaticVars,
+    inheritParentScope,
+    forwardedInstanceAttr,
+  )
   const slots = collectSlots(el, scope, opts)
 
   return opts.compileChildComponent({
@@ -203,6 +144,8 @@ export async function renderChildComponentTag(
     parentScopeAttr: opts.scopeAttr,
     parentScopeMatcher: opts.scopeMatcher,
     parentBindings: opts.bindings,
+    fallthroughLayers,
+    forwardedInstanceAttr: inheritParentScope ? forwardedInstanceAttr : undefined,
   })
 }
 
@@ -227,6 +170,7 @@ function collectSlots(
     parentBindings: opts.bindings,
     parentSfc: opts.sfc,
     parentAnalyzed: opts.analyzed,
+    parentSlots: opts.slots,
   })
 
   if (tagSlotDir) {

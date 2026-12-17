@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import UiBadge from './ui/UiBadge.vue'
+import UiButton from './ui/UiButton.vue'
+import UiCard from './ui/UiCard.vue'
 
 const {
   title,
@@ -65,6 +67,31 @@ function selectJs() {
   activeTab.value = 'js'
 }
 
+function markCopied() {
+  copied.value = true
+  setTimeout(() => {
+    copied.value = false
+  }, 1600)
+}
+
+function copyWithFallback(text: string) {
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  try {
+    document.execCommand('copy')
+    markCopied()
+  } catch {
+    // Ignore clipboard fallback errors
+  } finally {
+    textarea.remove()
+  }
+}
+
 function copyCode() {
   const panel =
     activeTab.value === 'html'
@@ -75,23 +102,24 @@ function copyCode() {
           ? jsPanel.value
           : vuePanel.value
   const text = panel?.textContent ?? ''
-  if (!text || !navigator.clipboard) return
-  navigator.clipboard
-    .writeText(text)
-    .then(() => {
-      copied.value = true
-      setTimeout(() => {
-        copied.value = false
-      }, 1600)
-    })
-    .catch(() => undefined)
+  if (!text) return
+  if (navigator.clipboard) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        markCopied()
+      })
+      .catch(() => {
+        copyWithFallback(text)
+      })
+    return
+  }
+  copyWithFallback(text)
 }
 </script>
 
 <template>
-  <section
-    class="demo-block rounded-2xl border border-border bg-card text-card-foreground overflow-hidden shadow-sm"
-  >
+  <UiCard flush rounded="2xl" class="demo-block overflow-hidden">
     <header
       class="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-muted/40"
     >
@@ -106,29 +134,31 @@ function copyCode() {
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
+        <UiButton
+          variant="outline"
+          size="sm"
           :title="toggleLabel"
           :aria-label="toggleLabel"
           :aria-expanded="showCode ? 'true' : 'false'"
-          class="demo-icon-btn inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-input bg-background text-muted-foreground text-xs font-medium cursor-pointer"
+          class="demo-icon-btn gap-1.5 px-2.5 rounded-lg text-muted-foreground"
           :class="{ 'demo-icon-active': showCode }"
           @click="toggleCode"
         >
           <span class="i-lucide-code-2 text-base" aria-hidden="true"></span>
           <span class="hidden sm:inline">{{ toggleLabel }}</span>
-        </button>
-        <button
-          type="button"
+        </UiButton>
+        <UiButton
+          variant="outline"
+          size="icon"
           :title="copyLabel"
           :aria-label="copyLabel"
-          class="demo-icon-btn inline-flex items-center justify-center w-8 h-8 rounded-lg border border-input bg-background text-muted-foreground cursor-pointer"
+          class="demo-icon-btn demo-copy-btn text-muted-foreground"
           :class="{ 'demo-icon-active': copied }"
           @click="copyCode"
         >
           <span v-show="!copied" class="i-lucide-copy text-base" aria-hidden="true"></span>
           <span v-show="copied" class="i-lucide-check text-base" aria-hidden="true"></span>
-        </button>
+        </UiButton>
       </div>
     </header>
 
@@ -141,49 +171,53 @@ function copyCode() {
         class="px-3 sm:px-4 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2"
       >
         <div role="tablist" class="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
+          <UiButton
+            variant="ghost"
+            size="sm"
             role="tab"
             :aria-selected="activeTab === 'vue' ? 'true' : 'false'"
-            class="demo-tab-btn inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
+            class="demo-tab-btn"
             :class="{ 'demo-tab-active': activeTab === 'vue' }"
             @click="selectVue"
           >
             Vue SFC 源码
-          </button>
-          <button
-            type="button"
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
             role="tab"
             :hidden="!hasCompiledHtml"
             :aria-selected="activeTab === 'html' ? 'true' : 'false'"
-            class="demo-tab-btn inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
+            class="demo-tab-btn"
             :class="{ 'demo-tab-active': activeTab === 'html' }"
             @click="selectHtml"
           >
             编译后 HTML
-          </button>
-          <button
-            type="button"
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
             role="tab"
             :hidden="!hasCompiledCss"
             :aria-selected="activeTab === 'css' ? 'true' : 'false'"
-            class="demo-tab-btn inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
+            class="demo-tab-btn"
             :class="{ 'demo-tab-active': activeTab === 'css' }"
             @click="selectCss"
           >
             编译后 CSS
-          </button>
-          <button
-            type="button"
+          </UiButton>
+          <UiButton
+            variant="ghost"
+            size="sm"
             role="tab"
             :hidden="!hasCompiledJs"
             :aria-selected="activeTab === 'js' ? 'true' : 'false'"
-            class="demo-tab-btn inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer"
+            class="demo-tab-btn"
             :class="{ 'demo-tab-active': activeTab === 'js' }"
             @click="selectJs"
           >
             编译后 JS
-          </button>
+          </UiButton>
         </div>
         <span class="uppercase font-mono text-[11px] text-muted-foreground">{{ activeLang }}</span>
       </div>
@@ -220,16 +254,16 @@ function copyCode() {
           >{{ compiledJs }}</pre>
       </div>
     </div>
-  </section>
+  </UiCard>
 </template>
 
 <style scoped>
-.demo-icon-btn {
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    color 0.15s ease;
+.demo-copy-btn {
+  width: 2rem;
+  height: 2rem;
+}
 
+.demo-icon-btn {
   &:hover {
     border-color: hsl(var(--primary));
     color: hsl(var(--primary));
@@ -243,19 +277,18 @@ function copyCode() {
 }
 
 .demo-tab-btn {
+  height: 1.75rem;
+  padding-inline: 0.625rem;
   border: 1px solid transparent;
-  background: transparent;
+  background-color: transparent;
   color: hsl(var(--muted-foreground));
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
 
   &[hidden] {
     display: none;
   }
 
   &:hover {
+    background-color: hsl(var(--accent) / 0.65);
     color: hsl(var(--foreground));
   }
 
@@ -263,6 +296,7 @@ function copyCode() {
     background-color: hsl(var(--background));
     border-color: hsl(var(--border));
     color: hsl(var(--primary));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   }
 }
 </style>

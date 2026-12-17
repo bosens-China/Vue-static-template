@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiButton from './UiButton.vue'
+
 const {
   title,
   description = '',
@@ -32,12 +34,7 @@ function handleBackdropClick(event: MouseEvent) {
   <div class="inline-block">
     <span class="inline-flex" @click="openDialog">
       <slot name="trigger">
-        <button
-          type="button"
-          class="inline-flex items-center justify-center h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium cursor-pointer hover:opacity-90"
-        >
-          {{ triggerLabel }}
-        </button>
+        <UiButton>{{ triggerLabel }}</UiButton>
       </slot>
     </span>
 
@@ -52,15 +49,16 @@ function handleBackdropClick(event: MouseEvent) {
             <h3 class="text-lg font-semibold leading-none tracking-tight m-0">{{ title }}</h3>
             <p v-if="description" class="text-sm text-muted-foreground m-0">{{ description }}</p>
           </div>
-          <button
-            type="button"
+          <UiButton
+            variant="ghost"
+            size="icon"
             title="关闭弹窗"
             aria-label="关闭弹窗"
-            class="inline-flex items-center justify-center w-8 h-8 rounded-md bg-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer"
+            class="text-muted-foreground"
             @click="closeDialog"
           >
             <span class="i-lucide-x text-base" aria-hidden="true"></span>
-          </button>
+          </UiButton>
         </header>
 
         <div class="text-sm text-foreground leading-relaxed">
@@ -69,13 +67,9 @@ function handleBackdropClick(event: MouseEvent) {
 
         <footer class="flex items-center justify-end gap-2 pt-2">
           <slot name="footer">
-            <button
-              type="button"
-              class="inline-flex items-center justify-center h-9 px-4 rounded-md border border-input bg-background text-foreground text-sm font-medium cursor-pointer hover:bg-accent"
-              @click="closeDialog"
-            >
+            <UiButton variant="outline" @click="closeDialog">
               {{ closeLabel }}
-            </button>
+            </UiButton>
           </slot>
         </footer>
       </div>

@@ -28,6 +28,7 @@ import {
   type SlotEntry,
 } from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
+import type { FallthroughLayer } from './fallthrough/index.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const ctx = new CompilePageContext(options.resolver, options.runtime)
@@ -74,6 +75,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
           parentBindings: pageRendered.bindings,
           parentSfc: pageRendered.sfc,
           parentAnalyzed: pageRendered.analyzed,
+          parentSlots: new Map(),
         },
       ],
     ])
@@ -194,21 +196,12 @@ interface InternalCompileArgs {
   inlineSource?: string
   instanceAttr?: string
   preferredKebab?: string
+  fallthroughLayers?: FallthroughLayer[]
 }
 
 async function renderComponentStage(args: InternalCompileArgs) {
-  const {
-    ctx,
-    filePath,
-    passedProps,
-    slots,
-    parentScopeAttr,
-    parentScopeMatcher,
-    isRoot,
-    inlineSource,
-    instanceAttr,
-    preferredKebab,
-  } = args
+  const { ctx, filePath, passedProps, slots, parentScopeAttr, parentScopeMatcher, isRoot } = args
+  const { inlineSource, instanceAttr, preferredKebab, fallthroughLayers } = args
 
   const identity = ctx.getIdentity(filePath, preferredKebab)
   const { sfc, analyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
@@ -251,6 +244,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
           bindings,
           pageCtx: ctx,
           instanceAttr,
+          fallthroughLayers,
           compileChildComponent: (childArgs) => compileAndRegisterChild(ctx, childArgs),
         },
         new Set(),
@@ -276,16 +270,9 @@ async function compileAndRegisterChild(
   ctx: CompilePageContext,
   args: Parameters<ChildComponentCompiler>[0],
 ): Promise<string> {
-  const {
-    childFilePath,
-    passedProps,
-    runtimeProps,
-    eventCallbacks,
-    slots,
-    parentScopeAttr,
-    parentScopeMatcher,
-    parentBindings,
-  } = args
+  const { childFilePath, passedProps, runtimeProps, eventCallbacks, slots } = args
+  const { parentScopeAttr, parentScopeMatcher, parentBindings, fallthroughLayers } = args
+  const { forwardedInstanceAttr } = args
   const childId = ctx.getIdentity(childFilePath)
   const { analyzed: childAnalyzed, sfc: childSfc } = ctx.loadAndParseSfc(childFilePath)
   const childInstanceId = isComponentInteractiveStaticCheck(childAnalyzed, childSfc)
@@ -300,7 +287,8 @@ async function compileAndRegisterChild(
     parentScopeAttr,
     parentScopeMatcher,
     isRoot: false,
-    instanceAttr: childInstanceId,
+    instanceAttr: childInstanceId ?? forwardedInstanceAttr,
+    fallthroughLayers,
   })
 
   if (childCompiled.hasInteraction) {
@@ -312,9 +300,14 @@ async function compileAndRegisterChild(
       runtimeProps: runtimeProps.filter((p) => childCompiled.runtimePropNames.has(p.key)),
       eventCallbacks,
     })
+    let outHtml = childCompiled.html
     if (!childInstanceId) {
-      return `<div data-c="${finalInstanceId}" style="display: contents">${childCompiled.html}</div>`
+      outHtml = `<div data-c="${finalInstanceId}" style="display: contents">${outHtml}</div>`
     }
+    if (forwardedInstanceAttr && childInstanceId) {
+      return `<div data-c="${forwardedInstanceAttr}" style="display: contents">${outHtml}</div>`
+    }
+    return outHtml
   }
   return childCompiled.html
 }

@@ -1,13 +1,11 @@
 import {
   NODE_TYPES,
-  type ParsedSfc,
   type TemplateChildNode,
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { escapeHtml, escapeTextNode } from '../utils/html.js'
-import type { ScopedCssMatcher } from '../utils/css-match.js'
 import {
   bindDestructuredPattern,
   evaluateStaticExpression,
@@ -18,9 +16,10 @@ import { buildForEntries } from '../utils/initial-eval.js'
 import {
   nextScopedCounter,
   registerElementRef,
-  type CompilePageContext,
-  type ComponentRenderBindings,
+  type ChildComponentCompiler,
   type DynamicIfBranch,
+  type RenderComponentOptions,
+  type SlotEntry,
 } from './context.js'
 import { tryPrerenderDynamicFor, tryPrerenderDynamicIf } from './child-render.js'
 import {
@@ -34,62 +33,9 @@ import {
 } from './render-helpers.js'
 import { renderElement } from './element-render.js'
 
-const INLINE_IF_HOST_TAGS = new Set([
-  'a',
-  'b',
-  'code',
-  'em',
-  'i',
-  'img',
-  'label',
-  'small',
-  'span',
-  'strong',
-  'svg',
-])
+export type { ChildComponentCompiler, RenderComponentOptions, SlotEntry }
 
-export interface SlotEntry {
-  propsParam: string | null
-  nodes: TemplateChildNode[]
-  rawHtml?: string
-  parentScope: Record<string, unknown>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  parentComponentPrefix: string
-  parentIsRoot: boolean
-  parentReactiveVars: ReadonlySet<string>
-  parentBindings: ComponentRenderBindings
-  parentSfc: ParsedSfc
-  parentAnalyzed: AnalyzedScript
-}
-
-export interface RenderComponentOptions {
-  sfc: ParsedSfc
-  analyzed: AnalyzedScript
-  staticScope: Record<string, unknown>
-  scopeAttr: string | null
-  scopeMatcher: ScopedCssMatcher | null
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  componentPrefix: string
-  isRoot: boolean
-  slots: Map<string, SlotEntry>
-  bindings: ComponentRenderBindings
-  pageCtx: CompilePageContext
-  compileChildComponent: ChildComponentCompiler
-  instanceAttr?: string
-}
-
-export type ChildComponentCompiler = (args: {
-  childFilePath: string
-  passedProps: Record<string, unknown>
-  runtimeProps: Array<{ key: string; expr: string }>
-  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
-  slots: Map<string, SlotEntry>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  parentBindings: ComponentRenderBindings
-}) => Promise<string>
+const INLINE_IF_HOST_TAGS = new Set('a,b,code,em,i,img,label,small,span,strong,svg'.split(','))
 
 export async function renderTemplateNodes(
   nodes: TemplateChildNode[],
@@ -101,11 +47,20 @@ export async function renderTemplateNodes(
   let html = ''
   const reactiveVars = opts.analyzed.reactiveVarNames
 
-  const nonEmptyNodes = nodes.filter(
-    (n) => !(n.type === NODE_TYPES.TEXT && !n.content.trim()) && n.type !== NODE_TYPES.COMMENT,
-  )
+  const isMeaningful = (n: TemplateChildNode): boolean =>
+    !(n.type === NODE_TYPES.TEXT && !n.content.trim()) && n.type !== NODE_TYPES.COMMENT
+  const nonEmptyNodes = nodes.filter(isMeaningful)
   const isSingleElementRoot =
     nonEmptyNodes.length === 1 && nonEmptyNodes[0]!.type === NODE_TYPES.ELEMENT
+  const firstMeaningfulIdx = nodes.findIndex(isMeaningful)
+  let lastMeaningfulIdx = -1
+  for (let k = nodes.length - 1; k >= 0; k--) {
+    if (isMeaningful(nodes[k]!)) {
+      lastMeaningfulIdx = k
+      break
+    }
+  }
+  let handledRootInstance = isSingleElementRoot
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!
@@ -148,13 +103,16 @@ export async function renderTemplateNodes(
     if (node.type === NODE_TYPES.ELEMENT) {
       const ifDir = findDirective(node, 'if')
       if (ifDir) {
-        const { branchHtml, consumedTo } = await renderIfChain(
+        const { branchHtml, consumedTo, appliedRoot } = await renderIfChain(
           nodes,
           i,
           scope,
           opts,
           localStaticVars,
+          applyParentScope && i === firstMeaningfulIdx,
+          lastMeaningfulIdx,
         )
+        if (appliedRoot) handledRootInstance = true
         html += branchHtml
         i = consumedTo
         continue
@@ -167,23 +125,22 @@ export async function renderTemplateNodes(
       }
 
       const inheritParent = applyParentScope && isSingleElementRoot
-      const instanceAttr = applyParentScope && isSingleElementRoot ? opts.instanceAttr : undefined
+      const instAttr = inheritParent ? opts.instanceAttr : undefined
       html += await renderElement(
         node,
         scope,
         opts,
         localStaticVars,
         inheritParent,
-        instanceAttr,
+        instAttr,
         renderTemplateNodes,
       )
     }
   }
 
-  if (applyParentScope && opts.instanceAttr && !isSingleElementRoot) {
+  if (applyParentScope && opts.instanceAttr && !handledRootInstance) {
     return `<div data-c="${opts.instanceAttr}" style="display: contents">${html}</div>`
   }
-
   return html
 }
 
@@ -193,7 +150,9 @@ async function renderIfChain(
   scope: Record<string, unknown>,
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
-): Promise<{ branchHtml: string; consumedTo: number }> {
+  canInheritRoot = false,
+  lastMeaningfulIdx = -1,
+): Promise<{ branchHtml: string; consumedTo: number; appliedRoot: boolean }> {
   const firstEl = nodes[startIndex] as TemplateElementNode
   const firstIf = findDirective(firstEl, 'if')!
 
@@ -263,9 +222,11 @@ async function renderIfChain(
     return {
       branchHtml: `<${hostTag} data-if="${hostId}">${prerender.html}</${hostTag}>`,
       consumedTo: cursor,
+      appliedRoot: false,
     }
   }
 
+  const isSoleRootChain = canInheritRoot && cursor >= lastMeaningfulIdx
   for (const branch of chain) {
     const matches =
       branch.condition === null
@@ -281,6 +242,8 @@ async function renderIfChain(
     if (matches) {
       const stripped = stripDirectives(branch.el, new Set(['if', 'else-if', 'else']))
       const forDir = findDirective(stripped, 'for')
+      const applyRoot = isSoleRootChain && !forDir
+      const instAttr = applyRoot ? opts.instanceAttr : undefined
       const branchHtml = forDir
         ? await renderForElement(stripped, forDir, scope, opts, localStaticVars)
         : await renderElement(
@@ -288,15 +251,15 @@ async function renderIfChain(
             scope,
             opts,
             localStaticVars,
-            false,
-            undefined,
+            applyRoot,
+            instAttr,
             renderTemplateNodes,
           )
-      return { branchHtml, consumedTo: cursor }
+      return { branchHtml, consumedTo: cursor, appliedRoot: applyRoot }
     }
   }
 
-  return { branchHtml: '', consumedTo: cursor }
+  return { branchHtml: '', consumedTo: cursor, appliedRoot: false }
 }
 
 async function renderForElement(

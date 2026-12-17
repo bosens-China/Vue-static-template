@@ -13,7 +13,9 @@ import {
 import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { analyzeScript, type AnalyzedScript } from '../sfc/analyze-script.js'
+import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { componentBaseNameFromPath, toPascalCase } from '../utils/html.js'
+import type { FallthroughLayer } from './fallthrough/index.js'
 
 export interface ComponentIdentity {
   filePath: string
@@ -175,6 +177,53 @@ export function registerElementRef(
   })
   return candidate
 }
+
+export interface SlotEntry {
+  propsParam: string | null
+  nodes: TemplateChildNode[]
+  rawHtml?: string
+  parentScope: Record<string, unknown>
+  parentScopeAttr: string | null
+  parentScopeMatcher: ScopedCssMatcher | null
+  parentComponentPrefix: string
+  parentIsRoot: boolean
+  parentReactiveVars: ReadonlySet<string>
+  parentBindings: ComponentRenderBindings
+  parentSfc: ParsedSfc
+  parentAnalyzed: AnalyzedScript
+  parentSlots: Map<string, SlotEntry>
+}
+
+export interface RenderComponentOptions {
+  sfc: ParsedSfc
+  analyzed: AnalyzedScript
+  staticScope: Record<string, unknown>
+  scopeAttr: string | null
+  scopeMatcher: ScopedCssMatcher | null
+  parentScopeAttr: string | null
+  parentScopeMatcher: ScopedCssMatcher | null
+  componentPrefix: string
+  isRoot: boolean
+  slots: Map<string, SlotEntry>
+  bindings: ComponentRenderBindings
+  pageCtx: CompilePageContext
+  compileChildComponent: ChildComponentCompiler
+  instanceAttr?: string
+  fallthroughLayers?: FallthroughLayer[]
+}
+
+export type ChildComponentCompiler = (args: {
+  childFilePath: string
+  passedProps: Record<string, unknown>
+  runtimeProps: Array<{ key: string; expr: string }>
+  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
+  slots: Map<string, SlotEntry>
+  parentScopeAttr: string | null
+  parentScopeMatcher: ScopedCssMatcher | null
+  parentBindings: ComponentRenderBindings
+  fallthroughLayers?: FallthroughLayer[]
+  forwardedInstanceAttr?: string
+}) => Promise<string>
 
 export interface CompiledComponentCacheEntry {
   identity: ComponentIdentity

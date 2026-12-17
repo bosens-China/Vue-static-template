@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import UiBadge from './ui/UiBadge.vue'
+import UiCard from './ui/UiCard.vue'
+
 const {
   icon = '01',
   title,
@@ -11,15 +14,13 @@ const {
 </script>
 
 <template>
-  <article class="feature-card rounded-xl border border-border bg-card text-card-foreground p-6">
-    <span
-      class="feature-index inline-flex items-center justify-center w-9 h-9 rounded-lg text-xs font-bold mb-4"
-    >
+  <UiCard rounded="xl" class="feature-card">
+    <UiBadge variant="soft" class="feature-index justify-center w-9 h-9 rounded-lg p-0 mb-4">
       {{ icon }}
-    </span>
+    </UiBadge>
     <h3 class="text-base font-bold text-foreground mb-2 mt-0">{{ title }}</h3>
     <p class="text-sm leading-relaxed text-muted-foreground m-0">{{ description }}</p>
-  </article>
+  </UiCard>
 </template>
 
 <style scoped>
@@ -35,7 +36,6 @@ const {
 }
 
 .feature-index {
-  background-color: hsl(var(--primary-soft));
-  color: hsl(var(--primary));
+  border-radius: 0.5rem;
 }
 </style>

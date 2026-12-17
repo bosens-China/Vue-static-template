@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiButton from '../UiButton.vue'
+
 const {
   tab1Label = '概览',
   tab2Label = '代码',
@@ -30,38 +32,41 @@ function selectTab3() {
   <div class="space-y-3">
     <div
       role="tablist"
-      class="inline-flex items-center rounded-lg bg-muted p-1 text-muted-foreground"
+      class="inline-flex items-center gap-0.5 rounded-lg bg-muted p-1 text-muted-foreground"
     >
-      <button
-        type="button"
+      <UiButton
+        variant="ghost"
+        size="sm"
         role="tab"
         :aria-selected="activeTab === 1 ? 'true' : 'false'"
-        class="ui-tab-btn px-3 py-1.5 rounded-md text-sm font-medium cursor-pointer"
+        class="ui-tab-btn"
         :class="{ 'ui-tab-active': activeTab === 1 }"
         @click="selectTab1"
       >
         {{ tab1Label }}
-      </button>
-      <button
-        type="button"
+      </UiButton>
+      <UiButton
+        variant="ghost"
+        size="sm"
         role="tab"
         :aria-selected="activeTab === 2 ? 'true' : 'false'"
-        class="ui-tab-btn px-3 py-1.5 rounded-md text-sm font-medium cursor-pointer"
+        class="ui-tab-btn"
         :class="{ 'ui-tab-active': activeTab === 2 }"
         @click="selectTab2"
       >
         {{ tab2Label }}
-      </button>
-      <button
-        type="button"
+      </UiButton>
+      <UiButton
+        variant="ghost"
+        size="sm"
         role="tab"
         :aria-selected="activeTab === 3 ? 'true' : 'false'"
-        class="ui-tab-btn px-3 py-1.5 rounded-md text-sm font-medium cursor-pointer"
+        class="ui-tab-btn"
         :class="{ 'ui-tab-active': activeTab === 3 }"
         @click="selectTab3"
       >
         {{ tab3Label }}
-      </button>
+      </UiButton>
     </div>
 
     <div
@@ -90,12 +95,16 @@ function selectTab3() {
 
 <style scoped>
 .ui-tab-btn {
-  background: transparent;
+  background-color: transparent;
   color: hsl(var(--muted-foreground));
   transition:
     background-color 0.15s ease,
     color 0.15s ease,
     box-shadow 0.15s ease;
+
+  &:hover {
+    color: hsl(var(--foreground));
+  }
 
   &.ui-tab-active {
     background-color: hsl(var(--background));

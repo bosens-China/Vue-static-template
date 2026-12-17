@@ -34,6 +34,7 @@ import {
   type NodesRenderer,
 } from './child-render.js'
 import { renderForEntriesHtml, type RenderComponentOptions } from './static-render.js'
+import { applyFallthroughLayers, applyFallthroughScopedCss } from './fallthrough/index.js'
 
 export async function renderElement(
   el: TemplateElementNode,
@@ -54,7 +55,15 @@ export async function renderElement(
 
   const childComp = resolveImportedComponent(el.tag, opts.analyzed)
   if (childComp) {
-    return renderChildComponentTag(el, childComp.specifier, scope, opts, localStaticVars)
+    return renderChildComponentTag(
+      el,
+      childComp.specifier,
+      scope,
+      opts,
+      localStaticVars,
+      inheritParentScope,
+      instanceAttr,
+    )
   }
 
   const attrs = new Map<string, string | boolean>()
@@ -259,6 +268,23 @@ export async function renderElement(
     }
   }
 
+  if (inheritParentScope && opts.fallthroughLayers?.length) {
+    const attrState = {
+      attrs,
+      staticClass,
+      staticStyle,
+      hasDynamicClass,
+      hasDynamicId,
+      hasDynamicAttr,
+    }
+    applyFallthroughLayers(el.tag, opts.fallthroughLayers, attrState)
+    staticClass = attrState.staticClass
+    staticStyle = attrState.staticStyle
+    hasDynamicClass = attrState.hasDynamicClass
+    hasDynamicId = attrState.hasDynamicId
+    hasDynamicAttr = attrState.hasDynamicAttr
+  }
+
   if (staticClass) attrs.set('class', staticClass)
   if (staticStyle) attrs.set('style', staticStyle)
 
@@ -280,6 +306,9 @@ export async function renderElement(
     elementMatchesScopedCss(opts.parentScopeMatcher, matchInput)
   ) {
     attrs.set(opts.parentScopeAttr, true)
+  }
+  if (inheritParentScope && opts.fallthroughLayers?.length) {
+    applyFallthroughScopedCss(opts.fallthroughLayers, attrs, matchInput)
   }
   if (instanceAttr) attrs.set('data-c', instanceAttr)
 
