@@ -58,25 +58,26 @@
 
 ### 2. `v-if` 与 `v-for` 的动静分工
 
-| 场景                                     | 触发条件                                       | 初始 HTML 产物                                                   | 浏览器 JS 产物                                                           |
-| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **静态 `v-if`、`v-else-if` 和 `v-else`** | 条件仅依赖 `props` 或静态常量                  | 编译期直接决定保留或省略该段 DOM                                 | 零 JS                                                                    |
-| **静态 `v-for`**                         | 数据源仅依赖 `props` 或静态常量（无需 `:key`） | 编译期直接展开为多段真实 DOM                                     | 零 JS                                                                    |
-| **动态 `v-if`**                          | 条件依赖 `ref()` 或 `computed()`               | **不预编译内部节点**，仅留极简挂载占位                           | 生成清晰原生渲染函数，状态变化时按需创建或移除 DOM                       |
-| **动态 `v-for`**                         | 数据源依赖 `ref()` 或 `computed()`             | **不预编译列表项**，仅留空容器（如 `<ul data-list="..."></ul>`） | 生成清晰原生渲染函数，页面加载及数据变更时用 `DocumentFragment` 填充 DOM |
+| 场景                                     | 触发条件                                       | 初始 HTML 产物                                                                                       | 浏览器 JS 产物                                                               |
+| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **静态 `v-if`、`v-else-if` 和 `v-else`** | 条件仅依赖 `props` 或静态常量                  | 编译期直接决定保留或省略该段 DOM                                                                     | 零 JS                                                                        |
+| **静态 `v-for`**                         | 数据源仅依赖 `props` 或静态常量（无需 `:key`） | 编译期直接展开为多段真实 DOM                                                                         | 零 JS                                                                        |
+| **动态 `v-if`**                          | 条件依赖 `ref()` 或 `computed()`               | 初始值可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏分支 HTML**；依赖浏览器运行时时留空挂载容器 | 仅在状态变化时按需创建或移除 DOM（已预渲染时跳过首屏冗余调用）               |
+| **动态 `v-for`**                         | 数据源依赖 `ref()` 或 `computed()`             | 初始数组可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏列表项**；依赖浏览器运行时时留空容器      | 状态变化时通过 `DocumentFragment` 增量重建列表（已预渲染时跳过首屏冗余调用） |
 
 ---
 
 ## 四、多页路由与嵌套布局约定（`src/pages/`）
 
-| 文件约定                                                   | 编译输出与行为                                                                                                                                                  |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/pages/index.vue`                                      | 唯一入口目录约定（无 `src/App.vue` 回退）；输出 `dist/index.html`（`routePath: '/'`）                                                                           |
-| `src/pages/404.vue`                                        | 输出 `dist/404.html`（`routePath: '/404'`）                                                                                                                     |
-| `src/pages/guide/syntax.vue`                               | 输出 `dist/guide/syntax.html`（`routePath: '/guide/syntax'`），资源与 JS 导入自动按层级计算 `../` 深度                                                          |
-| `src/pages/(marketing)/hero.vue`                           | `(group)/` 分组段从输出 URL 中剥离，但组内 `layout.vue` 仍对该组页面生效                                                                                        |
-| `src/pages/docs/[slug].vue` 与 `[slug].paths.{ts,js,json}` | 批量静态页面模板：由同级 `.paths.*`（仅在 Node.js 中执行）提供 `{ params, props?, meta? }` 批量生成静态 HTML（支持 `metaOverride` 和纯静态零 JS）；缺文件时报错 |
-| `src/pages/**/layout.vue`                                  | 不生成独立 HTML，按祖先到同级顺序由内而外包裹 `<slot />`；若声明 `defineProps`，自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`                             |
+| 文件约定                                                   | 编译输出与行为                                                                                                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/index.vue`                                      | 唯一入口目录约定（无 `src/App.vue` 回退）；输出 `dist/index.html`（`routePath: '/'`）                                                                                           |
+| `src/pages/404.vue`                                        | 输出 `dist/404.html`（`routePath: '/404'`）                                                                                                                                     |
+| `src/pages/guide/syntax.vue`                               | 默认输出 `dist/guide/syntax.html`（开启 `cleanUrls: true` 时输出 `dist/guide/syntax/index.html`），资源与 JS 导入自动按层级计算 `../` 深度                                      |
+| `src/pages/(marketing)/hero.vue`                           | `(group)/` 分组段从输出 URL 中剥离，但组内 `layout.vue` 仍对该组页面生效                                                                                                        |
+| `src/pages/docs/[slug].vue` 与 `[slug].paths.{ts,js,json}` | 批量静态页面模板：由同级 `.paths.*`（经 `esbuild` 在 Node.js 中执行，支持链式本地 `.ts` 导入）提供 `{ params, props?, meta? }`，支持 `metaOverride` 和纯静态零 JS；缺文件时报错 |
+| `src/pages/**/layout.vue`                                  | 不生成独立 HTML，按祖先到同级顺序由内而外包裹 `<slot />`；若声明 `defineProps`，自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`                                             |
+| `staticFiles` 插件选项                                     | 统一在构建期输出并由开发服务器提供非 HTML 静态文件（如 `rss.xml`、`sitemap.xml` 和 `assets/search-index.json`），自动推断 `Content-Type`                                        |
 
 ---
 
@@ -148,14 +149,14 @@ dist/
 │   └── index.html                       # 交互页面
 └── assets/
     ├── css/
-    │   ├── uno.css                      # 若启用 UnoCSS，跨页去重输出按需原子样式
+    │   ├── uno.css                      # unoStrategy: 'split'（默认）下全站共享原子样式（含 preflights 和 safelist）
     │   ├── transitions.css              # 多页 + 布局站点自动输出的 @view-transition 过渡样式
-    │   ├── pages/
-    │   │   └── index.css                # 页面自有样式（为空时不生成）
-    │   └── components/
-    │       ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
-    │       ├── docs-slug.css            # 批量模板共享样式（多页去重）
-    │       └── counter.css
+    │   ├── components/
+    │   │   ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
+    │   │   ├── docs-slug.css            # 批量模板共享样式（多页去重）
+    │   │   └── counter.css
+    │   └── pages/
+    │       └── index.css                # 页面独占原子样式与页面私有样式（按 4 层固定顺序最后加载）
     ├── js/
     │   ├── pages/
     │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按模板去重）
