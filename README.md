@@ -96,4 +96,4 @@ button {
 
 ## License
 
-[MIT](./LICENSE) © yliu
+[MIT](./LICENSE)
