@@ -62,6 +62,7 @@
 - **Layout A 目录规范**：HTML 页面位于 `dist/` 根目录及路由子目录，所有非 HTML 资源统一归口到 `assets/{css,js,images,fonts}/`：
   - 页面自有样式和脚本输出至 `assets/css/pages/<page>.css` 与 `assets/js/pages/<page>.js`（为空时不生成；同模板批量页面共享单份入口 JS 与样式，如 `assets/js/pages/docs-slug.js`）。
   - 复用组件和布局按需拆至 `assets/css/components/<name>.css` 与 `assets/js/components/<name>.js`，多页共享并自动去重；纯静态组件零 JS，交互组件编译为 `init<Name>(root, props)`，通过 `data-c` 和组件前缀选择器隔离多实例状态。
+  - 单根子组件（含静态 `v-if` 和 `v-else` 单根，如 `UiButton`）支持 Vue 3 透传属性与原生 DOM 事件自动转发至根元素，纯静态子组件透传后仍输出 0 B JS。
   - `<style scoped>` 按需向被选择器实际命中的元素挂载 `data-v-<component>` 属性（不污染 `<svg>` 等未命中节点）并自动去重。
 - **第三方依赖与 UnoCSS 分层策略**：浏览器用到的 npm 包按包名 Tree-shaking 拆分为 `assets/js/vendor/<pkg>.js`。启用 `unocss/vite` 时，通过 `unoStrategy?: 'split' | 'shared'`（默认 `'split'`）控制样式输出：`'split'` 模式下按四层固定 `<link>` 顺序加载——全站共享原子样式 `assets/css/uno.css`（含 `preflights` 和 `safelist`）→ `assets/css/transitions.css` → 组件样式 `assets/css/components/*.css` → 页面独占原子样式与页面私有样式合并的 `assets/css/pages/<page>.css`，同时剥离 `<pre>` 代码体避免扫描误报；`'shared'` 模式将全站原子样式合并输出为单份 `assets/css/uno.css`。纯静态页不生成多余空 JS。
 - **相对路径与 Vite `base`**：默认生成精准的相对资源路径，根目录使用 `./`，嵌套页自动计算 `../` 深度；嵌套页面 JS 对 `components/` 和 `vendor/` 的导入同样按深度相对引用。当 Vite 显式配置根路径或子路径 `base`（如 `'/'` 或 `'/docs/'`）时，HTML 链接自动遵循 `${base}`。
