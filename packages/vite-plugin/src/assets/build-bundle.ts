@@ -10,6 +10,7 @@ import type {
   VueStaticPluginOptions,
 } from '../types.js'
 import {
+  collectTransitiveJsPreloads,
   processCssWithPostcss,
   rebaseRelativeJsImports,
   transformJsToTarget,
@@ -264,14 +265,18 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   }
 
   const vendorBindings = collectVendorBindings(emittedScripts, Array.from(allNpmImports))
+  const emittedVendorFiles = new Set<string>()
   for (const binding of vendorBindings) {
     const vendorCode = await bundleVendorPackage(binding, resolvedConfig.root, target)
+    const vendorFileName = `${VENDOR_JS_DIR}/${binding.fileName}`
+    emittedVendorFiles.add(vendorFileName)
     emitter.emitFile({
       type: 'asset',
-      fileName: `${VENDOR_JS_DIR}/${binding.fileName}`,
+      fileName: vendorFileName,
       source: vendorCode,
     })
   }
+  const emittedScriptMap = new Map(emittedScripts.map((script) => [script.fileName, script.code]))
 
   let emittedRootIndex = false
   for (const { route, result } of compiledList) {
@@ -297,6 +302,11 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const entryScripts = sharedScript
       ? [sharedScript]
       : getPageEntryScripts(result.scripts, route.pagePrefix)
+    const modulePreloadHrefs = collectTransitiveJsPreloads(
+      entryScripts,
+      emittedScriptMap,
+      emittedVendorFiles,
+    ).map((fileName) => resolveAssetHref(fileName, route.htmlFileName, explicitBase))
     const scriptSrcs = entryScripts.map((fileName) =>
       resolveAssetHref(fileName, route.htmlFileName, explicitBase),
     )
@@ -305,6 +315,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const injected = injectIntoHtmlShell(sourceHtml, {
       bodyHtml: result.html,
       styleHrefs,
+      modulePreloadHrefs,
       scriptSrcs,
       speculationRules: enableTransitions,
       meta: result.meta,

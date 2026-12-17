@@ -14,10 +14,21 @@ const HREF_ATTR_RE = /(\bhref\s*=\s*)(["'])([^"']*)\2/i
 export const TRANSITIONS_CSS = `@view-transition {
   navigation: auto;
 }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 120ms;
+}
 `
 
 export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">
   {
+    "prefetch": [
+      {
+        "where": { "selector_matches": "a[data-prefetch=\\"eager\\"]" },
+        "eagerness": "eager"
+      }
+    ],
     "prerender": [
       {
         "where": {
@@ -113,6 +124,7 @@ export function applyPageMeta(shellHtml: string, meta?: PageMeta): string {
 export interface InjectHtmlParams {
   bodyHtml: string
   styleHrefs: string[]
+  modulePreloadHrefs?: string[]
   scriptSrcs: string[]
   speculationRules?: boolean
   meta?: PageMeta
@@ -171,9 +183,17 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
     .map((href) => `  <link rel="stylesheet" href="${href}" />`)
     .join('\n')
 
+  const modulePreloadTags = (params.modulePreloadHrefs ?? [])
+    .filter((href, idx, arr) => href.length > 0 && arr.indexOf(href) === idx)
+    .map((href) => `  <link rel="modulepreload" href="${href}" />`)
+    .join('\n')
+
   const headAdditions: string[] = []
   if (styleTags.length > 0) {
     headAdditions.push(styleTags)
+  }
+  if (modulePreloadTags.length > 0) {
+    headAdditions.push(modulePreloadTags)
   }
   if (
     params.speculationRules &&

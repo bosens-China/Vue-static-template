@@ -118,6 +118,7 @@ function toggleMobileMenu() {
           <nav class="hidden md:flex items-center gap-1 text-sm font-medium mr-1">
             <a
               :href="homeHref"
+              data-prefetch="eager"
               class="nav-link px-3 py-1.5 rounded-lg no-underline"
               :class="{ 'nav-active': isHome }"
             >
@@ -125,6 +126,7 @@ function toggleMobileMenu() {
             </a>
             <a
               :href="docsHref"
+              data-prefetch="eager"
               class="nav-link px-3 py-1.5 rounded-lg no-underline"
               :class="{ 'nav-active': isDocs }"
             >
@@ -132,6 +134,7 @@ function toggleMobileMenu() {
             </a>
             <a
               :href="apiHref"
+              data-prefetch="eager"
               class="nav-link px-3 py-1.5 rounded-lg no-underline"
               :class="{ 'nav-active': isApi }"
             >

@@ -91,6 +91,7 @@ function toggleSidebar() {
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
                 href="./core.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isCore }"
               >
@@ -98,6 +99,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./vite-plugin.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isVitePlugin }"
               >
@@ -105,6 +107,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./macros.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isMacros }"
               >
@@ -118,7 +121,11 @@ function toggleSidebar() {
               相关入口
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
-              <a :href="docsHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
+              <a
+                :href="docsHref"
+                data-prefetch="eager"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              >
                 指南文档 →
               </a>
               <a :href="playgroundHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">

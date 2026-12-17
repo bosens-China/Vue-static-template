@@ -106,6 +106,8 @@ export function resolveLayoutAssetFileName(assetInfo: { names?: string[]; name?:
 }
 
 const RELATIVE_IMPORT_RE = /(\b(?:import|export)\s+[\s\S]*?\s+from\s+['"])(\.\.?\/[^'"]+)(['"])/g
+const STATIC_RELATIVE_IMPORT_RE =
+  /^\s*(?:(?:import|export)\s+(?:(?!\bfrom\b)[^;])*?\s+from\s+|import\s+)['"](\.\.?\/[^'"]+)['"]/gm
 
 export function rebaseRelativeJsImports(
   code: string,
@@ -127,4 +129,46 @@ export function rebaseRelativeJsImports(
       return `${prefix}${normalized}${suffix}`
     },
   )
+}
+
+export function collectTransitiveJsPreloads(
+  entryFiles: string[],
+  scriptCodeByFile: ReadonlyMap<string, string>,
+  vendorFiles: ReadonlySet<string> = new Set(),
+): string[] {
+  const entrySet = new Set(entryFiles)
+  const visited = new Set<string>(entryFiles)
+  const preloads: string[] = []
+  const queue = [...entryFiles]
+
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (!current) continue
+    const code = scriptCodeByFile.get(current)
+    if (!code) continue
+
+    const currentDir = path.posix.dirname(current)
+    STATIC_RELATIVE_IMPORT_RE.lastIndex = 0
+    let match = STATIC_RELATIVE_IMPORT_RE.exec(code)
+    while (match !== null) {
+      const specifier = match[1]
+      if (specifier) {
+        const resolved = path.posix.normalize(path.posix.join(currentDir, specifier))
+        const isKnownScript = scriptCodeByFile.has(resolved)
+        const isKnownVendor = vendorFiles.has(resolved)
+        if ((isKnownScript || isKnownVendor) && !visited.has(resolved)) {
+          visited.add(resolved)
+          if (!entrySet.has(resolved)) {
+            preloads.push(resolved)
+          }
+          if (isKnownScript) {
+            queue.push(resolved)
+          }
+        }
+      }
+      match = STATIC_RELATIVE_IMPORT_RE.exec(code)
+    }
+  }
+
+  return preloads
 }

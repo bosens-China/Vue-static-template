@@ -139,6 +139,7 @@ function toggleSidebar() {
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
                 href="./introduction.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isIntro }"
               >
@@ -146,6 +147,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./quick-start.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isQuickStart }"
               >
@@ -161,6 +163,7 @@ function toggleSidebar() {
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
                 href="./syntax.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isSyntax }"
               >
@@ -168,6 +171,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./layouts-and-routing.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isRouting }"
               >
@@ -175,6 +179,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./best-practices.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isBestPractices }"
               >
@@ -190,6 +195,7 @@ function toggleSidebar() {
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
                 href="./vite-and-unocss.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isVite }"
               >
@@ -197,6 +203,7 @@ function toggleSidebar() {
               </a>
               <a
                 href="./components.html"
+                data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isComponents }"
               >
@@ -210,7 +217,11 @@ function toggleSidebar() {
               更多
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
-              <a :href="apiHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
+              <a
+                :href="apiHref"
+                data-prefetch="eager"
+                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
+              >
                 API 参考 →
               </a>
               <a :href="playgroundHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">

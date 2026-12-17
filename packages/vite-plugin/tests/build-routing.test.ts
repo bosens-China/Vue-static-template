@@ -3,6 +3,8 @@ import http from 'node:http'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { build, createServer } from 'vite'
+import { collectTransitiveJsPreloads } from '../src/assets/post-process.js'
+import { injectIntoHtmlShell } from '../src/html.js'
 import { vueStatic } from '../src/index.js'
 import { createTempTracker, listFilesRecursive } from './helpers.js'
 
@@ -236,5 +238,55 @@ const { heading } = defineProps<{ heading: string }>()
       await new Promise<void>((resolve) => httpServer.close(() => resolve()))
       await server.close()
     }
+  })
+
+  it('collects transitive JS preloads across components + vendor and injects modulepreload right after stylesheets', () => {
+    const scripts = new Map<string, string>([
+      [
+        'assets/js/pages/docs/demo.js',
+        `import { a } from '../../components/layout.js'\nimport { b } from '../../components/demo.js'\n`,
+      ],
+      ['assets/js/components/layout.js', `import { c } from './theme.js'\n`],
+      ['assets/js/components/theme.js', `import './layout.js'\n`],
+      [
+        'assets/js/components/demo.js',
+        `import { c } from './theme.js'\nimport { debounce } from '../vendor/lodash-es.js'\n`,
+      ],
+    ])
+    const preloads = collectTransitiveJsPreloads(
+      ['assets/js/pages/docs/demo.js'],
+      scripts,
+      new Set(['assets/js/vendor/lodash-es.js']),
+    )
+    expect(preloads).toEqual([
+      'assets/js/components/layout.js',
+      'assets/js/components/demo.js',
+      'assets/js/components/theme.js',
+      'assets/js/vendor/lodash-es.js',
+    ])
+    expect(collectTransitiveJsPreloads([], scripts)).toEqual([])
+
+    const html = injectIntoHtmlShell(
+      `<!doctype html><html><head><title>Preload</title></head><body></body></html>`,
+      {
+        bodyHtml: '<main>Hi</main>',
+        styleHrefs: ['/base/assets/css/uno.css'],
+        modulePreloadHrefs: [
+          '/base/assets/js/components/layout.js',
+          '/base/assets/js/components/layout.js',
+        ],
+        scriptSrcs: ['/base/assets/js/pages/docs/demo.js'],
+        speculationRules: true,
+      },
+    )
+    const cssIdx = html.indexOf('<link rel="stylesheet" href="/base/assets/css/uno.css" />')
+    const preloadIdx = html.indexOf(
+      '<link rel="modulepreload" href="/base/assets/js/components/layout.js" />',
+    )
+    const specIdx = html.indexOf('<script type="speculationrules">')
+    expect(cssIdx).toBeGreaterThan(-1)
+    expect(preloadIdx).toBeGreaterThan(cssIdx)
+    expect(specIdx).toBeGreaterThan(preloadIdx)
+    expect(html.match(/rel="modulepreload"/g)?.length).toBe(1)
   })
 })

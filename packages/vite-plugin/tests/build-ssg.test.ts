@@ -93,6 +93,7 @@ definePageMeta({
     expect(html).toContain('./assets/css/uno.css')
     expect(html).toContain('./assets/css/components/badge-card.css')
     expect(html).not.toContain('<script')
+    expect(html).not.toContain('modulepreload')
     expect(html).not.toContain('<!--[-->')
   })
 
@@ -358,9 +359,17 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     })
 
     const enabledHtml = fs.readFileSync(path.join(enabledOut, 'index.html'), 'utf-8')
+    const transitionsCss = fs.readFileSync(
+      path.join(enabledOut, 'assets/css/transitions.css'),
+      'utf-8',
+    )
+    expect(transitionsCss).toContain('animation-duration: 120ms')
     const match = /<script type="speculationrules">([\s\S]*?)<\/script>/.exec(enabledHtml)
     expect(match).not.toBeNull()
-    const rules = JSON.parse(match?.[1] ?? '{}') as { prerender?: unknown[] }
+    const rules = JSON.parse(match?.[1] ?? '{}') as { prefetch?: unknown[]; prerender?: unknown[] }
+    expect(rules.prefetch).toEqual([
+      { where: { selector_matches: 'a[data-prefetch="eager"]' }, eagerness: 'eager' },
+    ])
     expect(rules.prerender).toEqual([
       {
         where: {

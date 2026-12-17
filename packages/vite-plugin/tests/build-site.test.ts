@@ -78,37 +78,43 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     const llmsFull = fs.readFileSync(path.join(outDir, 'llms-full.txt'), 'utf-8')
     expect(llmsFull.startsWith('# Vue Static Template 完整文档\n\n> ')).toBe(true)
 
-    expect(files).toContain('index.html')
-    expect(files).toContain('404.html')
-    expect(files).toContain('playground/index.html')
-    expect(files).toContain('assets/css/uno.css')
-    expect(files).toContain('assets/css/transitions.css')
-    expect(files).toContain('assets/css/components/docs-slug.css')
-    expect(files).toContain('assets/css/components/api-slug.css')
-    expect(files).toContain('assets/js/pages/api-slug.js')
-    expect(files).toContain('assets/js/pages/playground/index.js')
-    expect(files).toContain('assets/js/components/demo-block.js')
-    expect(files).toContain('assets/js/components/quick-start-counter-demo.js')
-    expect(files).toContain('assets/js/components/syntax-directives-demo.js')
-    expect(files).toContain('assets/js/components/ui-interactive-demo.js')
-    expect(files).not.toContain('assets/js/components/ui-primitives-demo.js')
-    expect(files).not.toContain('assets/js/components/ui-native-overlay-demo.js')
-    expect(files).toContain('assets/js/components/theme-toggle.js')
-    expect(files).not.toContain('assets/js/components/accent-picker.js')
-    expect(files).toContain('assets/js/components/ui-dialog.js')
-    expect(files).toContain('assets/js/components/ui-tabs.js')
-    expect(files).toContain('assets/js/components/ui-switch.js')
-    expect(files).toContain('assets/js/components/counter.js')
-    expect(files).toContain('assets/js/vendor/lodash-es.js')
-    expect(files).toContain('assets/js/vendor/@vue-static-template/core/browser.js')
-    expect(files).toContain('assets/js/vendor/site/playground/editor.js')
-    expect(files).not.toContain('assets/js/components/feature-card.js')
-    expect(files).not.toContain('assets/js/components/ui-button.js')
-    expect(files).not.toContain('assets/js/components/ui-badge.js')
-    expect(files).not.toContain('assets/js/components/ui-card.js')
-    expect(files).not.toContain('assets/js/components/ui-alert.js')
-    expect(files).not.toContain('assets/js/components/ui-accordion.js')
-    expect(files).not.toContain('assets/js/components/ui-popover.js')
+    const requiredAssets = [
+      'index.html',
+      '404.html',
+      'playground/index.html',
+      'assets/css/uno.css',
+      'assets/css/transitions.css',
+      'assets/css/components/docs-slug.css',
+      'assets/css/components/api-slug.css',
+      'assets/js/pages/api-slug.js',
+      'assets/js/pages/playground/index.js',
+      'assets/js/components/demo-block.js',
+      'assets/js/components/quick-start-counter-demo.js',
+      'assets/js/components/syntax-directives-demo.js',
+      'assets/js/components/ui-interactive-demo.js',
+      'assets/js/components/theme-toggle.js',
+      'assets/js/components/ui-dialog.js',
+      'assets/js/components/ui-tabs.js',
+      'assets/js/components/ui-switch.js',
+      'assets/js/components/counter.js',
+      'assets/js/vendor/lodash-es.js',
+      'assets/js/vendor/@vue-static-template/core/browser.js',
+      'assets/js/vendor/site/playground/editor.js',
+    ]
+    for (const asset of requiredAssets) expect(files).toContain(asset)
+    const omittedJs = [
+      'ui-primitives-demo',
+      'ui-native-overlay-demo',
+      'accent-picker',
+      'feature-card',
+      'ui-button',
+      'ui-badge',
+      'ui-card',
+      'ui-alert',
+      'ui-accordion',
+      'ui-popover',
+    ]
+    for (const name of omittedJs) expect(files).not.toContain(`assets/js/components/${name}.js`)
 
     // Deduplicated batch entry JS for uniform api/*.html; docs/*.html splits per-page so demo-free pages stay lean
     expect(files.filter((f) => f.startsWith('assets/js/pages/api/'))).toEqual([])
@@ -132,118 +138,134 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(html).not.toContain('<!--[-->')
     }
 
-    const homeHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
-    expect(homeHtml).toContain('<script type="speculationrules">')
+    const read = (rel: string) => fs.readFileSync(path.join(outDir, rel), 'utf-8')
+    const expectAll = (text: string, tokens: string[]) => {
+      for (const token of tokens) expect(text).toContain(token)
+    }
+
+    const homeHtml = read('index.html')
+    expectAll(homeHtml, [
+      '<script type="speculationrules">',
+      'i-lucide-sun',
+      'i-lucide-moon',
+      'class="shiki',
+      '--shiki-light:',
+      '--shiki-dark:',
+      'data-prefetch="eager"',
+    ])
     expect(homeHtml).not.toContain('data-accent=')
     expect(homeHtml).not.toContain('vst-accent')
-    expect(homeHtml).toContain('i-lucide-sun')
-    expect(homeHtml).toContain('i-lucide-moon')
-    expect(homeHtml).toContain('class="shiki')
-    expect(homeHtml).toContain('--shiki-light:')
-    expect(homeHtml).toContain('--shiki-dark:')
     expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
+    expect(homeHtml).not.toMatch(/href="[^"]*playground\/index\.html"[^>]*data-prefetch="eager"/)
 
-    const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
+    const playgroundHtml = read('playground/index.html')
     expect(playgroundHtml).not.toContain('<textarea')
-    expect(playgroundHtml).toContain('data-ref="editorHost"')
-    expect(playgroundHtml).toContain('max-w-[1440px]')
-    expect(playgroundHtml).toContain('lg:grid-cols-2')
-    expect(playgroundHtml).toContain('<iframe')
-    expect(playgroundHtml).toContain('sandbox="allow-scripts"')
-    expect(playgroundHtml).toContain('计数器')
-    expect(playgroundHtml).toContain('纯静态卡片')
-    expect(playgroundHtml).toContain('动态列表')
-    expect(playgroundHtml).toContain('报错体验')
-    expect(playgroundHtml).toContain('实时预览')
-    expect(playgroundHtml).toContain('HTML 产物')
-    expect(playgroundHtml).toContain('CSS 产物')
-    expect(playgroundHtml).toContain('JS 产物')
+    expectAll(playgroundHtml, [
+      'data-ref="editorHost"',
+      'max-w-[1440px]',
+      'lg:grid-cols-2',
+      '<iframe',
+      'sandbox="allow-scripts"',
+      '计数器',
+      '纯静态卡片',
+      '动态列表',
+      '报错体验',
+      '实时预览',
+      'HTML 产物',
+      'CSS 产物',
+      'JS 产物',
+    ])
 
-    const playgroundJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/pages/playground/index.js'),
-      'utf-8',
-    )
-    expect(playgroundJs).toContain('../../vendor/@vue-static-template/core/browser.js')
-    expect(playgroundJs).toContain('../../vendor/site/playground/editor.js')
-    expect(playgroundJs).toContain('compileSfcBrowser')
-    expect(playgroundJs).toContain('VueStaticCompileError')
-    expect(playgroundJs).toContain('createPlaygroundEditor')
-    expect(playgroundJs).toContain('MutationObserver')
+    const playgroundJs = read('assets/js/pages/playground/index.js')
+    expectAll(playgroundJs, [
+      '../../vendor/@vue-static-template/core/browser.js',
+      '../../vendor/site/playground/editor.js',
+      'compileSfcBrowser',
+      'VueStaticCompileError',
+      'createPlaygroundEditor',
+      'MutationObserver',
+    ])
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
-    const editorVendorJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/vendor/site/playground/editor.js'),
-      'utf-8',
-    )
+    const editorVendorJs = read('assets/js/vendor/site/playground/editor.js')
     expect(editorVendorJs).toContain('createPlaygroundEditor')
     expect(editorVendorJs).not.toMatch(/from\s+['"]node:/)
 
-    const browserCoreVendorJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/vendor/@vue-static-template/core/browser.js'),
-      'utf-8',
-    )
-    expect(browserCoreVendorJs).toContain('compileSfcBrowser')
-    expect(browserCoreVendorJs).toContain('VueStaticCompileError')
+    const browserCoreVendorJs = read('assets/js/vendor/@vue-static-template/core/browser.js')
+    expectAll(browserCoreVendorJs, ['compileSfcBrowser', 'VueStaticCompileError'])
     expect(browserCoreVendorJs).not.toMatch(/from\s+['"]node:/)
 
-    const demoBlockJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/components/demo-block.js'),
-      'utf-8',
-    )
-    expect(demoBlockJs).toContain('收起源码')
-    expect(demoBlockJs).toContain('selectHtml')
-    expect(demoBlockJs).toContain('selectCss')
-    expect(demoBlockJs).toContain('selectJs')
-    expect(demoBlockJs).toContain('navigator.clipboard')
-    expect(demoBlockJs).toContain('.then(')
+    const demoBlockJs = read('assets/js/components/demo-block.js')
+    expectAll(demoBlockJs, [
+      '收起源码',
+      'selectHtml',
+      'selectCss',
+      'selectJs',
+      'navigator.clipboard',
+      '.then(',
+    ])
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
-    const introDocJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/pages/docs/introduction.js'),
-      'utf-8',
-    )
-    expect(introDocJs).toContain('../../components/docs-layout.js')
-    expect(introDocJs).toContain('../../components/layout.js')
+    const introDocJs = read('assets/js/pages/docs/introduction.js')
+    expectAll(introDocJs, ['../../components/docs-layout.js', '../../components/layout.js'])
     expect(introDocJs).not.toContain('demo-block.js')
     expect(introDocJs).not.toContain('quick-start-counter-demo.js')
 
-    const quickStartDocJs = fs.readFileSync(
-      path.join(outDir, 'assets/js/pages/docs/quick-start.js'),
-      'utf-8',
-    )
-    expect(quickStartDocJs).toContain('../../components/demo-block.js')
-    expect(quickStartDocJs).toContain('../../components/quick-start-counter-demo.js')
+    const quickStartDocJs = read('assets/js/pages/docs/quick-start.js')
+    expectAll(quickStartDocJs, [
+      '../../components/demo-block.js',
+      '../../components/quick-start-counter-demo.js',
+    ])
     expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
 
-    const introDocHtml = fs.readFileSync(path.join(outDir, 'docs/introduction.html'), 'utf-8')
-    expect(introDocHtml).toContain('data-prerender="eager"')
+    expect(read('docs/introduction.html')).toContain('data-prerender="eager"')
+    expectAll(read('docs/quick-start.html'), [
+      'Vue SFC 源码',
+      '编译后 HTML',
+      '编译后 CSS',
+      '编译后 JS',
+      'class="shiki',
+    ])
 
-    const quickStartHtml = fs.readFileSync(path.join(outDir, 'docs/quick-start.html'), 'utf-8')
-    expect(quickStartHtml).toContain('Vue SFC 源码')
-    expect(quickStartHtml).toContain('编译后 HTML')
-    expect(quickStartHtml).toContain('编译后 CSS')
-    expect(quickStartHtml).toContain('编译后 JS')
-    expect(quickStartHtml).toContain('class="shiki')
-
-    const componentsDocHtml = fs.readFileSync(path.join(outDir, 'docs/components.html'), 'utf-8')
-    expect(componentsDocHtml).toContain('零运行时 UI 组件库')
-    expect(componentsDocHtml).toContain('popover="auto"')
-    expect(componentsDocHtml).toContain('<dialog')
-    expect(componentsDocHtml).toContain('role="switch"')
-    expect(componentsDocHtml).toContain('<details')
-
-    const bestPracticesHtml = fs.readFileSync(
-      path.join(outDir, 'docs/best-practices.html'),
-      'utf-8',
+    const componentsDocHtml = read('docs/components.html')
+    expectAll(componentsDocHtml, [
+      '零运行时 UI 组件库',
+      'popover="auto"',
+      '<dialog',
+      'role="switch"',
+      '<details',
+      ...[
+        'demo-block.js',
+        'ui-interactive-demo.js',
+        'ui-dialog.js',
+        'ui-tabs.js',
+        'ui-switch.js',
+        'docs-layout.js',
+        'layout.js',
+        'theme-toggle.js',
+      ].map((dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`),
+    ])
+    expect(componentsDocHtml).not.toContain(
+      'rel="modulepreload" href="../assets/js/pages/docs/components.js"',
     )
-    expect(bestPracticesHtml).toContain('最佳实践、工程化和 AI 接入')
-    expect(bestPracticesHtml).toContain('eslint.config.mjs')
-    expect(bestPracticesHtml).toContain('llms.txt')
 
-    const apiCoreHtml = fs.readFileSync(path.join(outDir, 'api/core.html'), 'utf-8')
-    expect(apiCoreHtml).toContain('类型签名')
-    expect(apiCoreHtml).toContain('compileSfcBrowser')
-    expect(apiCoreHtml).toContain('CompilerRuntime')
+    expectAll(read('docs/best-practices.html'), [
+      '最佳实践、工程化和 AI 接入',
+      '多页切换性能优化建议',
+      'eslint.config.mjs',
+      'llms.txt',
+    ])
+
+    const apiCoreHtml = read('api/core.html')
+    expectAll(apiCoreHtml, [
+      '类型签名',
+      'compileSfcBrowser',
+      'CompilerRuntime',
+      ...['api-layout.js', 'layout.js', 'theme-toggle.js'].map(
+        (dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`,
+      ),
+    ])
+    expect(apiCoreHtml).not.toContain('rel="modulepreload" href="../assets/js/pages/api-slug.js"')
 
     const unoCss = fs.readFileSync(path.join(outDir, 'assets/css/uno.css'), 'utf-8')
     expect(unoCss).toContain('.bg-emerald-50')

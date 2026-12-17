@@ -69,7 +69,8 @@
   - `'shared'` 模式：将全站原子样式合并输出为单份 `assets/css/uno.css`。
 - **相对路径与 Vite `base`**：默认生成精准的相对资源路径，根目录使用 `./`，嵌套页自动计算 `../` 深度；嵌套页面 JS 对 `components/` 和 `vendor/` 的导入同样按深度相对引用。当 Vite 显式配置根路径或子路径 `base`（如 `'/'` 或 `'/docs/'`）时，HTML 链接自动遵循 `${base}`。
 - **编译期高亮与 Markdown 辅助**：`vite-plugin-vue-static` 内置导出 `highlightCode`（基于 Shiki 双主题 CSS 变量）和 `renderMarkdown`（解析 YAML frontmatter、标题锚点 TOC 和高亮代码块），供 `.paths.ts` 和静态数据模块在 Node.js 构建期调用，绝不泄漏至浏览器 JS 或 `assets/js/vendor/`。
-- **渐进式 CSS 页面过渡**：插件提供 `navigation?: 'css' | false` 选项（默认 `'css'`）。仅在多页且存在 `layout.vue` 的站点中自动生成 `assets/css/transitions.css`（`@view-transition { navigation: auto; }`）并注入 `<head>`，单页项目零开销。
+- **渐进式页面过渡与预热**：插件提供 `navigation?: 'css' | false` 选项（默认 `'css'`）。仅在多页且存在 `layout.vue` 的站点中自动生成 `assets/css/transitions.css`（`@view-transition { navigation: auto; }` 与 `120 ms` 根视图过渡时长）并注入 `Speculation Rules`（含 `moderate` 悬停预渲染、`a[data-prerender="eager"]` 立即预渲染和 `a[data-prefetch="eager"]` 轻量 HTML 预取）；单页项目零开销。
+- **自动 `<link rel="modulepreload">` 依赖扁平化**：构建期自动递归收集页面入口脚本直接或间接导入的 `components/*.js` 和 `vendor/*.js`，在 `<head>` 样式表之后按 `resolveAssetHref` 规则注入 `<link rel="modulepreload">`，消除多层 ESM 瀑布流；纯静态零 JS 页面不输出任何预加载标签。
 
 ## 明确非目标
 
