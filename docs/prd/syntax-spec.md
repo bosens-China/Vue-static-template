@@ -1,0 +1,197 @@
+# 支持语法清单（单一规范版）
+
+本清单遵循**“每项能力只保留唯一规范写法”**原则：不维护 Vue 历史兼容别名，降低心智与编译器负担，便于后续沉淀 ESLint 规则。
+
+---
+
+## 一、单文件结构（SFC）
+
+| 块标签                                        | 支持状态 | 规范说明                                                                                                                                                     |
+| --------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<template>`                                  | 支持     | 允许多个根节点（Fragments）；不写 `<!DOCTYPE html>` 和 `<html>`，由外部 `index.html` 壳提供                                                                  |
+| `<script>`（兼容 `<script setup lang="ts">`） | 支持     | 写 `<script>` 默认按 `setup + lang="ts"` 解析（纯 JS 和 TS 均合法）；兼容显式 `<script setup lang="ts">`，以直接复用 Volar 等 IDE 插件；**禁止 Options API** |
+| `<style>`                                     | 支持     | 固定现代原生 CSS（支持原生嵌套、`var()`、`calc()`、`clamp()` 和 `color-mix()` 等）；**禁止 `lang` 属性**                                                     |
+| `<style scoped>`                              | 支持     | 固定现代原生 CSS；仅对被选择器命中的元素按需添加可读的 `data-v-<component>` 属性，同类组件样式自动去重；支持 Vite PostCSS 管线                               |
+
+---
+
+## 二、`<script>` 语法（默认 `setup + lang="ts"`）
+
+### 1. 模块导入与编译期宏
+
+| 语法                                                           | 支持状态         | 编译行为                                                                                                                   |
+| -------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `import Comp from './Comp.vue'`                                | 支持             | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js` |
+| `import data from './data.json'` 或静态常量模块                | 支持             | 构建期静态解析；仅用于静态 HTML 展开时不进入浏览器产物 JS                                                                  |
+| `import { debounce } from 'lodash-es'`（npm 包）               | 支持             | 浏览器用到的第三方包独立导出到 `assets/js/vendor/<pkg>.js`（含 Tree-shaking），与业务代码清晰分离                          |
+| `const { title = '默认' } = defineProps<{ title?: string }>()` | 支持（唯一写法） | 仅支持 Vue 3.5 类型加解构默认值写法；禁止运行时数组或对象写法，以及 `withDefaults()`                                       |
+| `const emit = defineEmits<{ close: [] }>()`                    | 支持（唯一写法） | 仅支持类型声明写法；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                     |
+| `defineSlots<{ ... }>()`                                       | 支持             | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                   |
+| `definePageMeta({ title, description, lang, meta })`           | 支持             | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                      |
+| `useId()`                                                      | 支持             | Vue 3.5 唯一 ID 宏，编译期直接生成稳定 ID 并写入静态 HTML                                                                  |
+
+### 2. 浏览器轻响应式与 DOM 交互
+
+| 语法                                                  | 支持状态 | 编译行为                                                                                        |
+| ----------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `const count = ref(0)`                                | 支持     | 显式响应式标记；编译期去除 `ref` 包装，生成 `let count = 0` 和按 `ref` 拆分的细粒度局部更新函数 |
+| `const double = computed(() => count.value * 2)`      | 支持     | 编译为依赖 `ref` 变化时自动重算的普通表达式或函数                                               |
+| `useTemplateRef('box')`                               | 支持     | 编译为 `root.querySelector('[data-ref="box"]')`，便于接入 Swiper 和 ECharts 等库                |
+| 顶层浏览器逻辑（事件函数、`setInterval`、`fetch` 等） | 支持     | 构建期不执行，原样保留到格式化后的产物 JS 中随页面加载直接运行（零生命周期）                    |
+
+---
+
+## 三、`<template>` 唯一规范写法
+
+### 1. 基础与静态展开语法
+
+| 能力         | 唯一规范写法                                                                                  | 禁止的旧写法或冗余写法                                                       | 说明                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 文本插值     | `{{ expr }}`                                                                                  | `v-text`                                                                     | 自动 HTML 转义，防范 XSS                                                 |
+| 原始 HTML    | `v-html="htmlStr"`                                                                            | —                                                                            | 插入原始 HTML 字符串                                                     |
+| 属性绑定     | `:href="url"`、同名简写 `:href`、`v-bind="obj"`                                               | `v-bind:href="url"`                                                          | 支持全部 HTML 属性，以及 `:class` 和 `:style`                            |
+| 事件绑定     | `@click="handleClick"`、`@click="handleSelect(item.id)"`（含 `.prevent`、`.stop` 和 `.once`） | `v-on:click`、内联赋值 `@click="count++"`、匿名箭头函数 `@click="() => ..."` | 必须绑定具名事件处理函数；支持传参，需原生事件对象时传 `$event`          |
+| 显隐控制     | `v-show="visible"`                                                                            | —                                                                            | 静态直接输出 `style="display: none"`；动态编译为 `el.style.display` 切换 |
+| 表单双向绑定 | `v-model="phone"`                                                                             | —                                                                            | 支持原生 `input`、`textarea` 和 `select`，编译为 `.value` 同步与事件监听 |
+| 逻辑分组     | `<template>`                                                                                  | —                                                                            | 不产生多余外层 DOM                                                       |
+| 插槽         | `<slot>`、`<slot name="header">`、`#header`、`#header="{ item }"`                             | `v-slot:header`、`slot="header"`                                             | 支持默认、具名和作用域插槽                                               |
+
+### 2. `v-if` 与 `v-for` 的动静分工
+
+| 场景                                     | 触发条件                                       | 初始 HTML 产物                                                   | 浏览器 JS 产物                                                           |
+| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **静态 `v-if`、`v-else-if` 和 `v-else`** | 条件仅依赖 `props` 或静态常量                  | 编译期直接决定保留或省略该段 DOM                                 | 零 JS                                                                    |
+| **静态 `v-for`**                         | 数据源仅依赖 `props` 或静态常量（无需 `:key`） | 编译期直接展开为多段真实 DOM                                     | 零 JS                                                                    |
+| **动态 `v-if`**                          | 条件依赖 `ref()` 或 `computed()`               | **不预编译内部节点**，仅留极简挂载占位                           | 生成清晰原生渲染函数，状态变化时按需创建或移除 DOM                       |
+| **动态 `v-for`**                         | 数据源依赖 `ref()` 或 `computed()`             | **不预编译列表项**，仅留空容器（如 `<ul data-list="..."></ul>`） | 生成清晰原生渲染函数，页面加载及数据变更时用 `DocumentFragment` 填充 DOM |
+
+---
+
+## 四、多页路由与嵌套布局约定（`src/pages/`）
+
+| 文件约定                                                   | 编译输出与行为                                                                                                                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/index.vue`                                      | 唯一入口目录约定（无 `src/App.vue` 回退）；输出 `dist/index.html`（`routePath: '/'`）                                                                           |
+| `src/pages/404.vue`                                        | 输出 `dist/404.html`（`routePath: '/404'`）                                                                                                                     |
+| `src/pages/guide/syntax.vue`                               | 输出 `dist/guide/syntax.html`（`routePath: '/guide/syntax'`），资源与 JS 导入自动按层级计算 `../` 深度                                                          |
+| `src/pages/(marketing)/hero.vue`                           | `(group)/` 分组段从输出 URL 中剥离，但组内 `layout.vue` 仍对该组页面生效                                                                                        |
+| `src/pages/docs/[slug].vue` 与 `[slug].paths.{ts,js,json}` | 批量静态页面模板：由同级 `.paths.*`（仅在 Node.js 中执行）提供 `{ params, props?, meta? }` 批量生成静态 HTML（支持 `metaOverride` 和纯静态零 JS）；缺文件时报错 |
+| `src/pages/**/layout.vue`                                  | 不生成独立 HTML，按祖先到同级顺序由内而外包裹 `<slot />`；若声明 `defineProps`，自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`                             |
+
+---
+
+## 五、明确不支持的 Vue 特性（编译期报错）
+
+遇到以下语法时，编译器中止构建并输出中文错误位置和替代指引：
+
+- **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
+- **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
+- **非静态页面元数据**：向 `definePageMeta()` 传入动态变量、函数调用或不支持的字段。
+- **复杂响应式与生命周期**：`reactive`、`shallowRef`、`watch`、`watchEffect`、`toRefs`、`onMounted` 及其他生命周期钩子。
+- **内置运行时组件**：`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`。
+- **其他高级特性**：`provide` 和 `inject`、自定义指令（`v-xxx`）、动态指令名和动态事件名（`@[evt]`）、`v-memo` 和 `v-once`。
+
+---
+
+## 六、编译产物结构与代码对照示意
+
+### 源码：`src/components/Counter.vue`
+
+```vue
+<script>
+import { debounce } from 'lodash-es'
+
+const { label = '点赞', start = 0 } = defineProps<{
+  label?: string
+  start?: number
+}>()
+
+const emit = defineEmits<{
+  change: [value: number]
+}>()
+
+const count = ref(start)
+const double = computed(() => count.value * 2)
+
+const handleAdd = debounce(() => {
+  count.value++
+  emit('change', count.value)
+}, 200)
+</script>
+
+<template>
+  <div class="counter">
+    <button @click="handleAdd">{{ label }}：{{ count }}（双倍 {{ double }}）</button>
+  </div>
+</template>
+
+<style scoped>
+.counter {
+  display: inline-block;
+
+  button {
+    padding: 6px 12px;
+  }
+}
+</style>
+```
+
+### 编译后产物目录（Layout A · 统一格式化）
+
+```text
+dist/
+├── index.html                           # 注入展开后的干净 DOM、页面元数据与资源引用
+├── 404.html                             # 纯静态页面（零 <script>、零 JS）
+├── docs/
+│   └── syntax.html                      # 批量静态页（自动使用 ../ 相对路径，共享样式与入口）
+├── playground/
+│   └── index.html                       # 交互页面
+└── assets/
+    ├── css/
+    │   ├── uno.css                      # 若启用 UnoCSS，跨页去重输出按需原子样式
+    │   ├── transitions.css              # 多页 + 布局站点自动输出的 @view-transition 过渡样式
+    │   ├── pages/
+    │   │   └── index.css                # 页面自有样式（为空时不生成）
+    │   └── components/
+    │       ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
+    │       ├── docs-slug.css            # 批量模板共享样式（多页去重）
+    │       └── counter.css
+    ├── js/
+    │   ├── pages/
+    │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按模板去重）
+    │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数
+    │   ├── components/
+    │   │   └── counter.js               # 可复用的 initCounter(root, props)
+    │   └── vendor/
+    │       └── lodash-es.js             # 第三方 npm 依赖独立导出（Tree-shaken，与业务代码隔离）
+    ├── images/                          # 图片静态资源（按需输出）
+    └── fonts/                           # 字体静态资源（按需输出）
+```
+
+其中 `dist/assets/js/components/counter.js` 示意：
+
+```js
+import { debounce } from '../vendor/lodash-es.js'
+
+export function initCounter(root, { start = 0, onChange } = {}) {
+  let count = start
+  const getDouble = () => count * 2
+
+  const btn = root.querySelector('[data-ref="counter-button-1"]')
+  const countEl = root.querySelector('[data-bind="counter-t-1"]')
+  const doubleEl = root.querySelector('[data-bind="counter-t-2"]')
+
+  function updateCount() {
+    countEl.textContent = count
+    doubleEl.textContent = getDouble()
+  }
+
+  const handleAdd = debounce(() => {
+    count++
+    updateCount()
+    onChange?.(count)
+  }, 200)
+
+  btn.addEventListener('click', handleAdd)
+}
+```
