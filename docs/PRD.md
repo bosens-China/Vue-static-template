@@ -20,8 +20,8 @@
 - 模板和 SFC 切分复用官方 `@vue/compiler-sfc`；JS 和 TS 的语法树（AST）解析、类型擦除和源码改写采用 **`oxc-parser`、`oxc-transform` 和 `magic-string`**，兼顾性能并尽量保留用户原始代码风格和注释。
 - **默认产物目标与后处理管线**：内核先输出可读的现代 ESNext JS，再由 Vite 插件按 `target` 选项（默认 `es2023`，保留 UTF-8 中文字符串不转义为 `\uXXXX`）通过 esbuild 转换；CSS 产物支持接入 Vite 配置的 PostCSS 插件管线。
 - **pnpm Workspace Monorepo**：
-  - `packages/core`（`@vue-static-template/core`）：纯编译内核，负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需 `data-v-*` scoped CSS 隔离和 Prettier 格式化。另提供无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser`（`compileSfcBrowser` 和 `compilePageBrowser`），支持在浏览器内实时编译 SFC。
-  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 插件层，负责 `src/pages/` 多页路由、开发热更新、静态数据加载、UnoCSS 原子样式提取和第三方 npm 包拆包。同时提供 PostCSS 与 `target` 后处理、渐进式 `transitions.css`、编译期 `highlightCode` 和 `renderMarkdown` 辅助函数，以及 Layout A 静态产物输出。
+  - `packages/core`（`@vue-static-template/core`）：纯编译内核，负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需 `data-v-*` scoped CSS 隔离和 Prettier 格式化。Node.js 入口同时提供面向邮件模板与离线导出的 `renderHtmlDocument` 和 `createNodeResolver`（自动内联 CSS、支持自定义 `alias` 与 `node_modules` 源码 `.vue` 包）；另提供无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser`（`compileSfcBrowser` 和 `compilePageBrowser`），支持在浏览器内实时编译 SFC。
+  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 插件层，负责 `src/pages/` 多页路由、开发热更新、遵循 Vite `resolve.alias` 与 `node_modules` `.vue` 源码包的静态解析、UnoCSS 原子样式提取和第三方 npm 包拆包。同时提供 PostCSS 与 `target` 后处理、渐进式 `transitions.css`、按需加载可选依赖 `shiki` / `marked` 的编译期 `highlightCode` 和 `renderMarkdown` 辅助函数，以及 Layout A 静态产物输出。
   - `site`：使用 `vite-plugin-vue-static` 和 UnoCSS 构建的 Vue.js 官方风格多页文档站与验证站，不依赖 VitePress 或 Rspress，配备几何 SVG 品牌图标和站点 favicon。通过 `docs/[slug].vue` 和 `docs/[slug].paths.ts` 批量渲染内嵌真实编译产物的交互式文档 DemoBlock，并在 `/playground/` 提供基于浏览器编译入口的在线游乐场。
 
 ### 2. 单一规范语法约束

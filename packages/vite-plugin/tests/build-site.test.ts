@@ -229,7 +229,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
 
     const componentsDocHtml = read('docs/components.html')
     expectAll(componentsDocHtml, [
-      '零运行时 UI 组件库',
+      'Vue 生态改造与组件库接入',
       'popover="auto"',
       '<dialog',
       'role="switch"',
@@ -353,7 +353,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(docRouteHtml).toContain('编译后 HTML')
 
       const componentsRouteHtml = await server.transformIndexHtml('/docs/components', rawHtml)
-      expect(componentsRouteHtml).toContain('零运行时 UI 组件库')
+      expect(componentsRouteHtml).toContain('Vue 生态改造与组件库接入')
 
       const apiRouteHtml = await server.transformIndexHtml('/api/core', rawHtml)
       expect(apiRouteHtml).toContain('compilePage(options)')

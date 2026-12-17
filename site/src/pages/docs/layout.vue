@@ -111,7 +111,7 @@ function toggleSidebar() {
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isComponents }"
             >
-              零运行时 UI 组件库
+              Vue 生态改造与组件库接入
             </a>
           </nav>
         </div>
@@ -207,7 +207,7 @@ function toggleSidebar() {
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isComponents }"
               >
-                零运行时 UI 组件库
+                Vue 生态改造与组件库接入
               </a>
             </nav>
           </div>

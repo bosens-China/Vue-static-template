@@ -7,7 +7,7 @@
 - 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，交付接近手写质量、经 Prettier 格式化可读的原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
 - **明确不做**：
   - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本；
-  - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染；
+  - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由 `@vue-static-template/core` 的 `renderHtmlDocument()` 进行邮件 HTML 模板、报表导出等 Node.js 离线/低频渲染）；
   - 不另造自定义 ESLint 插件（框架语法红线由编译器报错负责，不重复维护两套规则）。
 
 ## 2. 单一规范 SFC 语法

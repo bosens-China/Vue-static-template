@@ -98,6 +98,55 @@
         }
       },
       {
+        "id": "render-html-document",
+        "heading": "renderHtmlDocument(options) 与 createNodeResolver(options?)",
+        "badge": "Node.js · 邮件/离线渲染",
+        "signature": {
+          "lang": "ts",
+          "title": "@vue-static-template/core",
+          "content": "function createNodeResolver(options?: NodeResolverOptions): StaticDataResolver\n\nfunction renderHtmlDocument(\n  options: RenderHtmlDocumentOptions,\n): Promise<RenderHtmlDocumentResult>\n\ninterface NodeResolverOptions {\n  rootDir?: string\n  alias?: Record<string, string>\n}\n\ninterface RenderHtmlDocumentOptions {\n  entryFile: string\n  props?: Record<string, unknown>\n  layouts?: string[]\n  resolver?: StaticDataResolver\n  rootDir?: string\n  alias?: Record<string, string>\n  metaOverride?: PageMeta\n  lang?: string\n  title?: string\n  extraHead?: string\n  inlineStyles?: boolean\n  format?: boolean\n}"
+        },
+        "paragraphs": [
+          "面向非实时 Node.js 场景（邮件 HTML 模板、账单/报表导出和离线脚本生成）的一站式文档渲染入口。默认使用 createNodeResolver() 解析相对路径、自定义 alias 和符合规范的 node_modules .vue 源码组件，并将页面和组件 CSS 自动内联至 <head> 中的 <style> 标签。"
+        ],
+        "table": {
+          "headers": ["选项", "类型与默认值", "说明"],
+          "rows": [
+            ["entryFile", "string", "必填；入口 .vue 模板路径（支持相对 rootDir 或绝对路径）"],
+            [
+              "props?",
+              "Record<string, unknown>",
+              "传递给模板的静态数据（如收件人、链接和订单明细）"
+            ],
+            [
+              "rootDir? / alias?",
+              "string / Record<string, string>",
+              "默认 resolver 的根目录和自定义路径别名映射"
+            ],
+            [
+              "inlineStyles?",
+              "boolean（默认 true）",
+              "是否将全部编译后的样式合并内联进 <head> 的 <style> 标签"
+            ],
+            ["extraHead?", "string", "附加到 <head> 末尾的自定义标签（如邮件客户端兼容 meta）"],
+            [
+              "format?",
+              "boolean（默认 false）",
+              "离线批渲染默认关闭 Prettier 格式化以减少耗时，按需可开启"
+            ]
+          ]
+        },
+        "code": {
+          "lang": "ts",
+          "title": "示例：在 Node.js 中渲染自包含邮件 HTML",
+          "content": "import { renderHtmlDocument } from '@vue-static-template/core'\n\nconst { html } = await renderHtmlDocument({\n  rootDir: process.cwd(),\n  entryFile: 'emails/welcome.vue',\n  alias: { '#ui': 'emails/components' },\n  props: { userName: '小明', verifyUrl: 'https://example.com/verify' },\n})"
+        },
+        "tip": {
+          "title": "适用边界",
+          "body": "renderHtmlDocument() 面向离线、异步任务和邮件发送等低频场景，不对标高并发 HTTP 请求级服务端渲染；若需构建完整多页站点请使用 vite-plugin-vue-static。"
+        }
+      },
+      {
         "id": "browser-entry",
         "heading": "@vue-static-template/core/browser",
         "badge": "Browser",
@@ -329,7 +378,7 @@
           "content": "export interface HighlightOptions {\n  lang?: string\n  lightTheme?: string\n  darkTheme?: string\n}\n\nexport function highlightCode(\n  code: string,\n  options?: string | HighlightOptions,\n): Promise<string>"
         },
         "paragraphs": [
-          "基于 Shiki 的编译期语法高亮函数，直接在 Node.js 构建期生成带 --shiki-light 和 --shiki-dark 双主题 CSS 变量的 <pre class=\"shiki\"> HTML，不向浏览器输出任何高亮运行时脚本。遇到未知语言标识时自动回退为纯文本高亮。"
+          "基于 Shiki 的编译期语法高亮函数，直接在 Node.js 构建期生成带 --shiki-light 和 --shiki-dark 双主题 CSS 变量的 <pre class=\"shiki\"> HTML，不向浏览器输出任何高亮运行时脚本。shiki 为可选 peerDependencies，使用前需安装 pnpm add -D shiki；遇到未知语言标识时自动回退为纯文本高亮。"
         ],
         "table": {
           "headers": ["参数 / 字段", "类型与默认值", "说明"],
@@ -357,7 +406,7 @@
           "content": "export interface MarkdownTocItem {\n  id: string\n  text: string\n  level: 2 | 3\n}\n\nexport interface RenderMarkdownResult {\n  html: string\n  frontmatter: Record<string, unknown>\n  toc: MarkdownTocItem[]\n}\n\nexport function renderMarkdown(source: string): Promise<RenderMarkdownResult>"
         },
         "paragraphs": [
-          "基于 marked 与 Shiki 的编译期 Markdown 渲染器，支持顶部 YAML frontmatter 与 GFM 语法，自动为所有 h2 和 h3 标题生成稳定锚点并提取目录数组 toc，同时对围栏代码块自动执行双主题高亮。"
+          "基于 marked 与 Shiki 的编译期 Markdown 渲染器，支持顶部 YAML frontmatter 与 GFM 语法，自动为所有 h2 和 h3 标题生成稳定锚点并提取目录数组 toc，同时对围栏代码块自动执行双主题高亮。marked 和 shiki 为可选 peerDependencies，使用前需安装 pnpm add -D marked shiki。"
         ],
         "table": {
           "headers": ["返回字段", "类型", "说明"],

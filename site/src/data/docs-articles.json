@@ -627,13 +627,26 @@
         "id": "compile-time-shiki-markdown",
         "heading": "编译期 Shiki 代码高亮与 Markdown 渲染",
         "paragraphs": [
-          "vite-plugin-vue-static 内置导出了基于 Shiki 和 marked 的编译期辅助函数 highlightCode() 与 renderMarkdown()，适合在 .paths.ts 或静态数据模块中预处理代码块与技术文档。",
-          "所有词法高亮和 Markdown 解析都在 Node.js 构建期完成，输出带 --shiki-light / --shiki-dark 双主题 CSS 变量的纯静态 HTML，不向浏览器输出任何高亮运行时。"
+          "vite-plugin-vue-static 导出了基于 Shiki 和 marked 的编译期辅助函数 highlightCode() 与 renderMarkdown()，适合在 .paths.ts 或静态数据模块中预处理代码块与技术文档。",
+          "为了避免纯展示站点被迫安装体量较大的语法高亮依赖，shiki 和 marked 作为可选 peerDependencies 按需加载；只有调用这两个辅助函数时才需要执行 pnpm add -D shiki marked。所有词法高亮和 Markdown 解析均在 Node.js 构建期完成，输出带 --shiki-light 和 --shiki-dark 双主题 CSS 变量的纯静态 HTML，不向浏览器输出任何高亮运行时。"
         ],
         "code": {
           "lang": "ts",
-          "title": "在构建期预处理代码块与 Markdown",
-          "content": "import { highlightCode, renderMarkdown } from 'vite-plugin-vue-static'\n\nconst snippetHtml = await highlightCode('const count = ref(0)', {\n  lang: 'ts',\n  lightTheme: 'github-light',\n  darkTheme: 'github-dark',\n})\n\nconst { html, frontmatter, toc } = await renderMarkdown(markdownText)"
+          "title": "按需安装后在构建期预处理代码块与 Markdown",
+          "content": "// 如需高亮或 Markdown 能力，先执行：pnpm add -D shiki marked\nimport { highlightCode, renderMarkdown } from 'vite-plugin-vue-static'\n\nconst snippetHtml = await highlightCode('const count = ref(0)', {\n  lang: 'ts',\n  lightTheme: 'github-light',\n  darkTheme: 'github-dark',\n})\n\nconst { html, frontmatter, toc } = await renderMarkdown(markdownText)"
+        }
+      },
+      {
+        "id": "nodejs-email-offline",
+        "heading": "脱离 Vite：Node.js 邮件模板与离线 HTML 渲染",
+        "paragraphs": [
+          "除 Vite 静态站构建外，@vue-static-template/core 的 Node.js 主入口还提供 renderHtmlDocument() 和 createNodeResolver()，面向邮件 HTML 模板、账单/报表导出和离线脚本批量生成等非实时场景。",
+          "它会自动解析相对路径、自定义 alias 和符合规范的 node_modules .vue 源码组件，并将页面与组件 CSS 内联至 <head> 中的 <style> 标签，直接输出自包含的完整 HTML 文档。高并发 HTTP 请求级服务端模板渲染（如 Express 搭配 EJS）仍不在设计目标内。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "在 Node.js 脚本或发信服务中渲染邮件 HTML 模板",
+          "content": "import { renderHtmlDocument } from '@vue-static-template/core'\n\nconst { html } = await renderHtmlDocument({\n  rootDir: process.cwd(),\n  entryFile: 'emails/welcome.vue',\n  alias: { '#ui': 'emails/components' },\n  props: {\n    userName: '小明',\n    verifyUrl: 'https://example.com/verify?token=abc',\n  },\n  inlineStyles: true,\n})"
         }
       }
     ]
@@ -642,68 +655,127 @@
     "slug": "components",
     "group": "生态与构建",
     "badgeClass": "bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-    "title": "零运行时 UI 组件库",
-    "summary": "基于 shadcn-vue 设计语义、HSL CSS 变量、UnoCSS 原子类和现代 HTML5 原生能力构建的 9 个 UI 组件，纯展示与原生交互组件均输出 0 B JS。",
+    "title": "Vue 生态改造与组件库接入",
+    "summary": "说明现有 Vue 3 组件库和工具链的兼容边界，给出把常规 Vue 组件改造成静态模板组件的对照步骤，以及源码引入、.vue 源码包和 Web Components 三种落地接入方案。",
     "sections": [
       {
-        "id": "ui-overview",
-        "heading": "shadcn-vue 风格如何编译为零运行时静态产物",
+        "id": "ecosystem-boundaries",
+        "heading": "现有 Vue 生态哪些能直接用、哪些需要改造",
         "paragraphs": [
-          "静态站点与技术文档的大多数 UI 控件并不需要前端框架运行时。结合语义 HSL CSS 变量（--background、--foreground、--primary 和 --border）、类型化 defineProps 变体映射和具名插槽，即可构建按钮、徽章、卡片和提示框等纯展示控件。搭配 HTML5 原生 popover 与 details[name]，还能零脚本覆盖气泡浮层和互斥手风琴等高频交互场景。",
-          "在编译期，上述纯展示与原生交互组件会直接展开为语义化 HTML 与去重后的作用域 CSS，浏览器 JS 输出严格为 0 B。只有需要管理状态或派发回调的控件（UiDialog、UiTabs 和 UiSwitch）才会编译为可复用的轻量原生 ESM 初始化函数。"
+          "Vue Static Template 在构建期直接把 .vue 模板展开为原生 HTML、CSS 和轻响应式 JS，不向浏览器交付 Vue 运行时或虚拟 DOM（VDOM）。因此，接入现有生态前需要先区分组件或工具包是否依赖 Vue 运行时。",
+          "预编译好的重运行时组件库（如 Element Plus、Ant Design Vue、Naive UI 和 Reka UI）在打包产物里直接调用了 Vue 的渲染函数（h()、createVNode()）、reactive、watch、生命周期和 Teleport，无法在本项目中直接引入。相反，纯 JS 算法工具库、Web Components 和源码分发的 SFC 组件则可以直接接入或按规范轻量化改造。"
         ],
         "table": {
-          "headers": ["组件", "底层实现", "浏览器 JS", "说明"],
+          "headers": ["生态类型", "代表库", "支持方式", "说明"],
           "rows": [
             [
-              "UiButton / UiBadge",
-              "静态 props 映射 UnoCSS 类名",
-              "0 B",
-              "支持 5 种按钮变体、尺寸和链接模式"
+              "纯 JS 工具与无头算法库",
+              "@floating-ui/dom、lodash-es、dayjs 和图标集",
+              "直接安装使用",
+              "自动按实际导出 Tree-shaking 并拆至 assets/js/vendor/<pkg>.js"
             ],
             [
-              "UiCard / UiAlert",
-              "具名插槽与语义 CSS 变量",
-              "0 B",
-              "支持 #header、#footer 和 3 种提示变体"
+              "原生 Web Components",
+              "Shoelace、Lit 和自研 Custom Elements",
+              "直接安装使用",
+              "与前端框架无关，适合富文本、日期选择器、图表和播放器等重交互控件"
             ],
             [
-              "UiPopover",
-              "原生 popover=\"auto\" + useId()",
-              "0 B",
-              "浏览器顶层渲染层托管，自带 ESC 与外部点击关闭"
+              "源码分发式 Vue 组件",
+              "shadcn-vue 风格组件与团队内部 .vue 源码库",
+              "按规范改造后接入",
+              "去掉运行时依赖后可静态展开为 0 B JS 或轻量原生 ESM"
             ],
             [
-              "UiAccordion",
-              "原生 details[name] 互斥折叠",
-              "0 B",
-              "编译期生成分组名，免脚本实现手风琴"
-            ],
-            [
-              "UiDialog",
-              "HTML5 <dialog> + showModal()",
-              "轻量 ESM",
-              "点击遮罩与 ESC 关闭，保留原生焦点管理"
-            ],
-            [
-              "UiTabs / UiSwitch",
-              "ref() + computed() + ARIA 属性",
-              "轻量 ESM",
-              "完整 role、aria-selected 和 aria-checked 语义"
+              "预编译 VDOM 组件库",
+              "Element Plus、Ant Design Vue、Naive UI 和 PrimeVue",
+              "不支持直接引入",
+              "强依赖 Vue VDOM 运行时、provide/inject 和 Teleport，需替换为原生 HTML5 或改造源码"
             ]
           ]
         }
       },
       {
-        "id": "ui-primitives",
-        "heading": "基础展示组件：UiButton、UiBadge、UiCard 和 UiAlert",
+        "id": "migrating-vue-components",
+        "heading": "把现有 Vue 3 组件改造成静态组件的 5 个步骤",
         "paragraphs": [
-          "这 4 个基础组件完全依赖静态 props、具名插槽和语义 CSS 变量渲染，构建期直接展开为语义化 HTML 与确定性作用域 CSS，不会向页面注入任何 JavaScript。"
+          "迁移 shadcn-vue 或团队原有 Vue 3 组件时，核心思路是先分离“纯样式与结构展示”和“真实浏览器交互”，再把多余的框架运行时语法替换成编译期静态写法或现代 HTML5 原生能力。",
+          "完成改造后，纯展示组件和原生 HTML5 交互组件会直接展开为语义化 HTML 与去重后的作用域 CSS，浏览器 JS 输出严格为 0 B；仅保留状态的控件会编译为可复用的 initXxx(root, props) 初始化函数。"
+        ],
+        "table": {
+          "headers": ["常规 Vue 3 写法", "改造后写法", "改造收益"],
+          "rows": [
+            [
+              "withDefaults(defineProps<...>(), {...})",
+              "Vue 3.5 解构默认值 const { size = 'md' } = defineProps<...>()",
+              "静态 props 直接在构建期求值展开，纯展示组件 0 B JS"
+            ],
+            [
+              "class-variance-authority / 复杂 computed 拼类名",
+              "静态映射对象（variantClasses[variant]）配合单根属性透传",
+              "移除运行时类名计算与包装层，UnoCSS 可在构建期完整提取"
+            ],
+            [
+              "Reka UI / Radix Vue 气泡与折叠面板",
+              "HTML5 原生 popover=\"auto\"、details[name] 和编译期 useId()",
+              "由浏览器顶层渲染层接管 ESC 与外部点击收起，0 B JS"
+            ],
+            [
+              "Teleport + 自定义模态遮罩",
+              "HTML5 原生 <dialog> + useTemplateRef() 调用 showModal()",
+              "自带顶层遮罩与原生焦点管理，无需 Teleport 运行时"
+            ],
+            [
+              "reactive / watch / onMounted / SCSS",
+              "ref() + computed() + 具名事件函数 + 顶层初始化 + 原生嵌套 CSS",
+              "生成按 ref 拆分的细粒度原生更新脚本，零额外框架运行时"
+            ]
+          ]
+        },
+        "codes": [
+          {
+            "lang": "vue",
+            "title": "改造前：依赖 Reka UI、withDefaults 和运行时工具函数的常规按钮",
+            "content": "<script setup lang=\"ts\">\nimport { Primitive } from 'reka-ui'\nimport { buttonVariants } from './variants'\n\nconst props = withDefaults(\n  defineProps<{ variant?: 'default' | 'outline'; as?: string }>(),\n  { variant: 'default', as: 'button' },\n)\n</script>\n\n<template>\n  <Primitive :as=\"props.as\" :class=\"buttonVariants({ variant: props.variant })\">\n    <slot />\n  </Primitive>\n</template>"
+          },
+          {
+            "lang": "vue",
+            "title": "改造后：零运行时单根 SFC（自动支持透传属性与原生事件，输出 0 B JS）",
+            "content": "<script setup lang=\"ts\">\nconst { variant = 'default', href = '' } = defineProps<{\n  variant?: 'default' | 'outline'\n  href?: string\n}>()\n\nconst variantClasses: Record<string, string> = {\n  default: 'bg-primary text-primary-foreground',\n  outline: 'border border-input bg-background text-foreground',\n}\nconst btnClass = `inline-flex items-center px-4 h-9 rounded-md ${variantClasses[variant]}`\n</script>\n\n<template>\n  <a v-if=\"href\" :href=\"href\" :class=\"btnClass\"><slot /></a>\n  <button v-else type=\"button\" :class=\"btnClass\"><slot /></button>\n</template>"
+          }
+        ]
+      },
+      {
+        "id": "integration-paths",
+        "heading": "将组件库引入项目的 3 种落地路径",
+        "paragraphs": [
+          "根据团队协作方式和控件复杂度，可以选择以下 3 种方式把组件库接到 Vue Static Template 项目中。插件会自动读取 vite.config.ts 中的 resolve.alias，并支持直接解析 node_modules 里以 .vue 结尾的源码组件包。"
+        ],
+        "bullets": [
+          "路径 1（推荐）：源码拷贝进项目目录（如 src/components/ui/）。类似 shadcn-vue 的管理方式，配合语义 HSL CSS 变量（--background、--primary 和 --border）与 UnoCSS 主题映射，可随时按业务定制，且 UnoCSS 能完整扫描样式类名。",
+          "路径 2：发布或复用团队内部 .vue 源码 npm 包。只要包内通过 exports 暴露符合本框架语法的 .vue 源文件（例如 import UiCard from '@acme/static-ui/Card.vue'），插件和 createNodeResolver() 都会直接定位源码并执行静态编译，不会把它当成运行时 JS 打进 vendor/。",
+          "路径 3：复杂交互引入 Web Components 或无头 JS 引擎。面对日期选择、浮层定位或代码编辑器等重交互需求，直接在 <script setup lang=\"ts\"> 中配合 useTemplateRef() 引入 @floating-ui/dom、CodeMirror 或 Web Components，依赖会自动经 Tree-shaking 拆至 assets/js/vendor/。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts：配置自定义别名并同时支持源码目录与 .vue 源码包",
+          "content": "import path from 'node:path'\nimport UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  resolve: {\n    alias: {\n      '@': path.resolve(import.meta.dirname, 'src'),\n      '#ui': path.resolve(import.meta.dirname, 'src/components/ui'),\n    },\n  },\n  plugins: [UnoCSS(), vueStatic()],\n})"
+        },
+        "tip": {
+          "title": "关于 .vue 源码 npm 包与 UnoCSS 扫描",
+          "body": "如果第三方 .vue 源码包内使用了 UnoCSS 原子类，插件在构建期会自动把所有编译用到的 usedFiles（包括解析自 node_modules 的 .vue 源文件）交给 UnoCSS 提取器扫描，无需手工配置 safelist。"
+        }
+      },
+      {
+        "id": "reference-samples-primitives",
+        "heading": "改造样板 1：纯展示基础组件（0 B JS）",
+        "paragraphs": [
+          "下面以本文档站改造后的本地组件目录（site/src/components/ui/）作为参考样板。UiButton、UiBadge、UiCard 和 UiAlert 仅依赖静态 props、具名插槽和语义 CSS 变量，构建期全部展开为纯 HTML 与作用域 CSS，不生成任何 JS 文件。"
         ],
         "demo": {
           "id": "ui-primitives",
-          "title": "交互示例：基础展示组件",
-          "description": "下方展示 5 种 UiButton 变体、UiBadge、带具名插槽的 UiCard 和 UiAlert；代码区附 UiButton.vue 的源码与真实编译产物。",
+          "title": "改造样板：基础展示组件",
+          "description": "展示改造后的按钮、徽章、卡片和提示框；展开代码区可查看 UiButton.vue 源码与编译后的 0 B JS 产物。",
           "badge": "0 B JS",
           "sourcePath": "components/ui/UiButton.vue",
           "compileProps": {
@@ -714,15 +786,15 @@
         }
       },
       {
-        "id": "ui-native-overlay",
-        "heading": "原生 HTML5 交互：UiPopover 与 UiAccordion",
+        "id": "reference-samples-native",
+        "heading": "改造样板 2：用原生 HTML5 替代无头浮层与手风琴（0 B JS）",
         "paragraphs": [
-          "借助 HTML5 Popover API 与 details[name] 属性，气泡浮层和互斥手风琴无需一行浏览器 JS 即可响应点击、键盘 ESC 和外部点击收起。useId() 会在编译期自动生成唯一元素 ID，保证同一页面多次复用互不冲突。"
+          "原本需要无头运行时库驱动的气泡浮层和互斥手风琴，改造为 HTML5 Popover API 与 details[name] 后无需一行浏览器脚本即可响应点击、ESC 和外部点击收起；useId() 在编译期生成唯一元素 ID，保证多实例互不冲突。"
         ],
         "demo": {
           "id": "ui-native-overlay",
-          "title": "交互示例：原生 Popover 与互斥 Accordion",
-          "description": "点击体验原生顶层浮层与手风琴折叠；代码区附 UiPopover.vue 的源码与真实编译产物（0 B JS）。",
+          "title": "改造样板：原生 Popover 与互斥 Accordion",
+          "description": "体验零 JS 的顶层气泡浮层与互斥折叠；代码区附 UiPopover.vue 源码与真实编译产物。",
           "badge": "0 B JS · HTML5 原生",
           "sourcePath": "components/ui/controls/UiPopover.vue",
           "compileProps": {
@@ -733,15 +805,15 @@
         }
       },
       {
-        "id": "ui-light-reactive",
-        "heading": "轻响应式控件：UiDialog、UiTabs 和 UiSwitch",
+        "id": "reference-samples-interactive",
+        "heading": "改造样板 3：保留状态的轻响应式控件（轻量 ESM）",
         "paragraphs": [
-          "当需要呼出模态 <dialog>、切换选项卡面板或向父组件派发 @change 事件时，编译器只为对应组件输出独立的原生 ESM 初始化函数，供多个实例复用并保持状态隔离。"
+          "对于确实需要维护交互状态或派发回调的组件（模态 <dialog>、选项卡和开关），只需保留 ref()、computed()、defineEmits() 和具名事件函数。编译器会为组件生成独立可复用的原生 ESM 初始化函数，多实例之间通过 data-c 隔离状态。"
         ],
         "demo": {
           "id": "ui-interactive",
-          "title": "交互示例：UiDialog、UiTabs 和 UiSwitch",
-          "description": "可打开原生弹窗、切换选项卡或点击开关查看回调状态；代码区附 UiSwitch.vue 的源码与真实 HTML、CSS 和 JS 编译产物。",
+          "title": "改造样板：UiDialog、UiTabs 和 UiSwitch",
+          "description": "点击操作弹窗、选项卡和开关；代码区附 UiSwitch.vue 的源码与真实 HTML、CSS 和 JS 编译产物。",
           "badge": "轻量 ESM",
           "sourcePath": "components/ui/controls/UiSwitch.vue",
           "compileProps": {
