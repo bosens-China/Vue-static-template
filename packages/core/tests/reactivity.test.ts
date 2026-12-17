@@ -80,7 +80,7 @@ function handleToggle(step: number, e: Event) {
     expect(res.js).toContain('handleToggle(2, event)')
   })
 
-  it('leaves empty mount containers for dynamic v-if and v-for and renders via DocumentFragment', async () => {
+  it('pre-renders statically known initial dynamic v-if and v-for into HTML and renders updates via DocumentFragment', async () => {
     const res = await compileSfc(
       `<script>
 const loggedIn = ref(false)
@@ -101,19 +101,21 @@ function addItem() {
       '/src/DynamicLists.vue',
     )
 
-    // Initial HTML must NOT pre-render dynamic v-if or v-for inner nodes
+    // Initial HTML pre-renders the matched v-else branch and initial list items directly inside containers
     expect(res.html).not.toContain('欢迎回来')
-    expect(res.html).not.toContain('请先登录')
-    expect(res.html).not.toContain('苹果')
-    expect(res.html).toContain('data-if="dynamic-lists-if-1"')
-    expect(res.html).toContain('<ul class="fruits" data-list="dynamic-lists-list-1"></ul>')
+    expect(res.html).toContain('<div data-if="dynamic-lists-if-1"><p>请先登录</p></div>')
+    expect(res.html).toContain('data-list="dynamic-lists-list-1"')
+    expect(res.html).toContain('<li>1. 苹果</li>')
+    expect(res.html).toContain('<li>2. 香蕉</li>')
 
-    // Generated JS renders both with DocumentFragment and updates on push
+    // Generated JS renders both with DocumentFragment and updates on push (skipping redundant initial calls)
     expect(res.js).toContain('document.createDocumentFragment()')
     expect(res.js).toContain('renderIf1()')
     expect(res.js).toContain('renderList1()')
     expect(res.js).toContain("items.push('橘子')")
     expect(res.js).toContain('updateItems()')
+    expect(res.js).not.toMatch(/\nupdateItems\(\)\n/)
+    expect(res.js).not.toMatch(/\nupdateLoggedIn\(\)\n/)
   })
 
   it('preserves top-level browser statements (setInterval, fetch) without executing them in Node', async () => {

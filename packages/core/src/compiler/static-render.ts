@@ -14,6 +14,7 @@ import {
   isDynamicExpression,
   rewriteExpressionForRuntime,
 } from '../utils/expr.js'
+import { buildForEntries } from '../utils/initial-eval.js'
 import {
   nextScopedCounter,
   registerElementRef,
@@ -21,9 +22,11 @@ import {
   type ComponentRenderBindings,
   type DynamicIfBranch,
 } from './context.js'
+import { tryPrerenderDynamicFor, tryPrerenderDynamicIf } from './child-render.js'
 import {
   buildStaticSubstitutions,
   checkDynamicTreeHelpers,
+  collectPropDerivedNames,
   findDirective,
   parseForExpression,
   stripDirectives,
@@ -53,6 +56,7 @@ export interface SlotEntry {
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null
   parentComponentPrefix: string
+  parentIsRoot: boolean
   parentReactiveVars: ReadonlySet<string>
   parentBindings: ComponentRenderBindings
   parentSfc: ParsedSfc
@@ -68,6 +72,7 @@ export interface RenderComponentOptions {
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null
   componentPrefix: string
+  isRoot: boolean
   slots: Map<string, SlotEntry>
   bindings: ComponentRenderBindings
   pageCtx: CompilePageContext
@@ -120,7 +125,8 @@ export async function renderTemplateNodes(
       } else {
         const bindId = `${opts.componentPrefix}-t-${nextScopedCounter(opts.bindings, 't')}`
         const varName = registerElementRef(opts.bindings, 'data-bind', bindId, expr)
-        const staticSubs = buildStaticSubstitutions(scope, reactiveVars)
+        const excludedProps = opts.isRoot ? undefined : getChildRuntimeExcluded(opts.analyzed)
+        const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
         const runtimeExpr = rewriteExpressionForRuntime(
           expr,
           new Set(opts.analyzed.computeds.keys()),
@@ -236,13 +242,28 @@ async function renderIfChain(
       nodes: [stripDirectives(b.el, new Set(['if', 'else-if', 'else']))],
       staticScope: { ...scope },
     }))
-    opts.bindings.dynamicIfBlocks.push({ hostId, varName, branches })
+    const prerender = await tryPrerenderDynamicIf(
+      branches,
+      scope,
+      opts,
+      localStaticVars,
+      renderTemplateNodes,
+    )
+    opts.bindings.dynamicIfBlocks.push({
+      hostId,
+      varName,
+      branches,
+      prerendered: prerender.ok,
+    })
     checkDynamicTreeHelpers(
       chain.map((c) => c.el),
       opts.bindings,
     )
     const hostTag = INLINE_IF_HOST_TAGS.has(firstEl.tag.toLowerCase()) ? 'span' : 'div'
-    return { branchHtml: `<${hostTag} data-if="${hostId}"></${hostTag}>`, consumedTo: cursor }
+    return {
+      branchHtml: `<${hostTag} data-if="${hostId}">${prerender.html}</${hostTag}>`,
+      consumedTo: cursor,
+    }
   }
 
   for (const branch of chain) {
@@ -292,6 +313,15 @@ async function renderForElement(
   if (isDynamicExpression(parsed.sourceExpr, opts.analyzed.reactiveVarNames, localStaticVars)) {
     const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
     const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
+    const prerender = await tryPrerenderDynamicFor(
+      strippedEl,
+      parsed,
+      scope,
+      opts,
+      localStaticVars,
+      renderForEntriesHtml,
+      forDir.loc.start.line,
+    )
     opts.bindings.dynamicForBlocks.push({
       listId,
       varName,
@@ -301,9 +331,10 @@ async function renderForElement(
       keyVar: parsed.keyVar,
       templateNode: strippedEl,
       staticScope: { ...scope },
+      prerendered: prerender.ok,
     })
     checkDynamicTreeHelpers([strippedEl], opts.bindings)
-    return `<div data-list="${listId}"></div>`
+    return `<div data-list="${listId}">${prerender.html}</div>`
   }
 
   const sourceVal = evaluateStaticExpression(
@@ -313,26 +344,30 @@ async function renderForElement(
     forDir.loc.start.line,
   )
 
-  const entries: Array<{ val: unknown; idx: unknown; third: unknown }> = []
-  if (typeof sourceVal === 'number') {
-    for (let n = 1; n <= sourceVal; n++) entries.push({ val: n, idx: n - 1, third: n - 1 })
-  } else if (Array.isArray(sourceVal)) {
-    sourceVal.forEach((v, i) => entries.push({ val: v, idx: i, third: i }))
-  } else if (sourceVal && typeof sourceVal === 'object') {
-    Object.entries(sourceVal as Record<string, unknown>).forEach(([k, v], i) => {
-      entries.push({ val: v, idx: k, third: i })
-    })
-  }
+  return renderForEntriesHtml(
+    strippedEl,
+    buildForEntries(sourceVal),
+    parsed,
+    scope,
+    opts,
+    localStaticVars,
+    forDir.loc.start.line,
+  )
+}
 
+export async function renderForEntriesHtml(
+  strippedEl: TemplateElementNode,
+  entries: ReturnType<typeof buildForEntries>,
+  parsed: ReturnType<typeof parseForExpression>,
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string>,
+  line?: number,
+): Promise<string> {
   let out = ''
   for (const entry of entries) {
     const itemScope: Record<string, unknown> = { ...scope }
-    const bound = bindDestructuredPattern(
-      parsed.valuePattern,
-      entry.val,
-      opts.sfc.filePath,
-      forDir.loc.start.line,
-    )
+    const bound = bindDestructuredPattern(parsed.valuePattern, entry.val, opts.sfc.filePath, line)
     Object.assign(itemScope, bound)
     const nextLocals = new Set(localStaticVars)
     for (const k of Object.keys(bound)) nextLocals.add(k)
@@ -354,6 +389,10 @@ async function renderForElement(
       renderTemplateNodes,
     )
   }
-
   return out
+}
+
+function getChildRuntimeExcluded(analyzed: AnalyzedScript): Set<string> {
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
+  return new Set([...propNames, ...propDerivedConsts.keys()])
 }

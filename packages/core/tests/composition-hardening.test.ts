@@ -257,4 +257,64 @@ function togglePanel() {
     expect(pageJs).toContain('document.querySelector(\'[data-if="index-if-1"]\')')
     expect(pageJs).toContain('document.querySelector(\'[data-list="index-list-1"]\')')
   })
+
+  it('binds directly to root when a child component root element itself carries v-show, @click, :class, or useTemplateRef', async () => {
+    const resolver = createMemoryResolver({
+      '/src/components/BackToTop.vue': `<script>
+const visible = ref(false)
+const btnEl = useTemplateRef('topBtn')
+function handleScroll() {
+  visible.value = window.scrollY > 200
+}
+function scrollTop() {
+  btnEl.value?.blur()
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+window.addEventListener('scroll', handleScroll)
+</script>
+<template>
+  <button ref="topBtn" v-show="visible" :class="{ active: visible }" @click="scrollTop">
+    回到顶部
+  </button>
+</template>`,
+      '/src/components/SimpleToggle.vue': `<script>
+const on = ref(false)
+function toggle() {
+  on.value = !on.value
+}
+</script>
+<template>
+  <button v-show="true" @click="toggle">{{ on ? '开' : '关' }}</button>
+</template>`,
+      '/src/pages/index.vue': `<script>
+import BackToTop from '../components/BackToTop.vue'
+import SimpleToggle from '../components/SimpleToggle.vue'
+</script>
+<template>
+  <main>
+    <BackToTop />
+    <SimpleToggle />
+  </main>
+</template>`,
+    })
+
+    const result = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      pagePrefix: 'index',
+      resolver,
+    })
+
+    const backJs = result.scripts.find(
+      (s) => s.fileName === 'assets/js/components/back-to-top.js',
+    )!.code
+    expect(backJs).toContain('const btnEl = root')
+    expect(backJs).not.toContain('root.querySelector(\'[data-ref="topBtn"]\')')
+    expect(backJs).toContain("btnEl.addEventListener('click', scrollTop)")
+
+    const toggleJs = result.scripts.find(
+      (s) => s.fileName === 'assets/js/components/simple-toggle.js',
+    )!.code
+    expect(toggleJs).toContain('= root')
+    expect(toggleJs).not.toContain('root.querySelector(\'[data-ref="simple-toggle-button-1"]\')')
+  })
 })

@@ -3,10 +3,11 @@ import {
   findReferencedIdentifiersInBrowserScript,
   type AnalyzedScript,
 } from '../sfc/analyze-script.js'
+import { extractFreeIdentifiers } from '../utils/ast.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { toPascalCase } from '../utils/html.js'
 import type { ComponentRenderBindings } from '../compiler/context.js'
-import { computeJsImportPrefixes } from '../compiler/render-helpers.js'
+import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
 import { CLASS_HELPER_CODE, STYLE_HELPER_CODE, buildEventListenerStatement } from './dom-helpers.js'
 import { generateDynamicForFunction, generateDynamicIfFunction } from './dynamic-render.js'
 import { buildRefUpdatePlan } from './ref-deps.js'
@@ -66,6 +67,24 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
 
   const browserReferencedIds = findReferencedIdentifiersInBrowserScript(sfc, analyzed)
+  const addBindingIds = (expr: string): void => {
+    for (const id of extractFreeIdentifiers(expr)) browserReferencedIds.add(id)
+  }
+  for (const b of bindings.textBindings) addBindingIds(b.expr)
+  for (const b of bindings.htmlBindings) addBindingIds(b.expr)
+  for (const b of bindings.attrBindings) addBindingIds(b.expr)
+  for (const b of bindings.showBindings) addBindingIds(b.expr)
+  for (const b of bindings.eventBindings) addBindingIds(b.handlerExpr)
+  for (const b of bindings.dynamicIfBlocks) {
+    for (const br of b.branches) if (br.condition) addBindingIds(br.condition)
+  }
+  for (const b of bindings.dynamicForBlocks) addBindingIds(b.sourceExpr)
+
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
+  const excludedStaticNames = isRoot
+    ? new Set<string>()
+    : new Set<string>([...propNames, ...propDerivedConsts.keys()])
+
   const staticVarNames = new Set<string>()
   for (const imp of analyzed.staticDataImports) {
     for (const b of imp.bindings) staticVarNames.add(b.localName)
@@ -74,7 +93,10 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   for (const u of analyzed.useIdVars) staticVarNames.add(u.name)
 
   for (const name of staticVarNames) {
-    if (browserReferencedIds.has(name) && !runtimePropNames.has(name) && name in staticScope) {
+    if (!browserReferencedIds.has(name) || runtimePropNames.has(name)) continue
+    if (!isRoot && propDerivedConsts.has(name)) {
+      bodyChunks.push(`const ${name} = ${propDerivedConsts.get(name)!}`)
+    } else if (name in staticScope) {
       bodyChunks.push(`const ${name} = ${JSON.stringify(staticScope[name])}`)
     }
   }
@@ -86,13 +108,19 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
 
   const varRenames = new Map<string, string>()
   const queryLines: string[] = []
-  for (const { varName, attrName, attrValue } of bindings.elementVarBySelector.values()) {
+  for (const [selectorKey, { varName, attrName, attrValue }] of bindings.elementVarBySelector) {
     if (attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
       const existingName = userTemplateRefByKey.get(attrValue)!
       if (existingName !== varName) varRenames.set(varName, existingName)
       continue
     }
-    queryLines.push(`const ${varName} = ${queryRoot}.querySelector('[${attrName}="${attrValue}"]')`)
+    if (!isRoot && bindings.rootElementSelectors.has(selectorKey)) {
+      queryLines.push(`const ${varName} = root`)
+    } else {
+      queryLines.push(
+        `const ${varName} = ${queryRoot}.querySelector('[${attrName}="${attrValue}"]')`,
+      )
+    }
   }
   const resolveElVar = (name: string): string => varRenames.get(name) ?? name
 
@@ -108,6 +136,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     templateRefNames,
     emitVarName: analyzed.emitVarName,
     refUpdateFnMap: updatePlan.refUpdateFnMap,
+    rootElementSelectors: bindings.rootElementSelectors,
     topImports,
     usedNpmPackages,
   })
@@ -122,6 +151,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     scopeAttr,
     scopeMatcher,
     reactiveVarNames: analyzed.reactiveVarNames,
+    excludedStaticNames,
   }
   const dynamicFnLines: string[] = []
   bindings.dynamicIfBlocks.forEach((block, i) => {

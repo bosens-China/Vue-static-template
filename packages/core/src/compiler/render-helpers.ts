@@ -13,6 +13,8 @@ import {
   type AnalyzedScript,
 } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
+import { collectPropDerivedNames } from '../utils/initial-eval.js'
+export { collectPropDerivedNames }
 import { toKebabCase, toPascalCase } from '../utils/html.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import { CompilePageContext, type ComponentRenderBindings } from './context.js'
@@ -88,10 +90,11 @@ export function stripDirectives(el: TemplateElementNode, names: Set<string>): Te
 export function buildStaticSubstitutions(
   scope: Record<string, unknown>,
   reactiveVars: ReadonlySet<string>,
+  excludedNames?: ReadonlySet<string>,
 ): Map<string, unknown> {
   const map = new Map<string, unknown>()
   for (const [k, v] of Object.entries(scope)) {
-    if (!reactiveVars.has(k) && typeof v !== 'function') {
+    if (!reactiveVars.has(k) && !excludedNames?.has(k) && typeof v !== 'function') {
       map.set(k, v)
     }
   }
@@ -113,7 +116,10 @@ export function tryEvalInitialValue(
   }
   for (const [name, compDef] of analyzed.computeds) {
     try {
-      const unwrapped = compDef.getterExpr.replace(/\.value\b/g, '')
+      const unwrapped = compDef.getterExpr.replace(
+        /\b([A-Za-z_$][\w$]*)\.value\b/g,
+        (m, id: string) => (analyzed.reactiveVarNames.has(id) ? id : m),
+      )
       const fn = evaluateStaticExpression(unwrapped, evalScope, '<initial>')
       if (typeof fn === 'function') {
         evalScope[name] = (fn as () => unknown)()
@@ -262,6 +268,16 @@ export function collectRuntimePropNames(
     for (const br of b.branches) if (br.condition) addIds(br.condition)
   }
   for (const b of bindings.dynamicForBlocks) addIds(b.sourceExpr)
+
+  // Transitively include props referenced by any prop-derived static consts used in runtime expressions
+  const { propDerivedConsts } = collectPropDerivedNames(analyzed)
+  for (let pass = 0; pass < propDerivedConsts.size; pass++) {
+    for (const [constName, initExpr] of propDerivedConsts) {
+      if (referenced.has(constName)) {
+        addIds(initExpr)
+      }
+    }
+  }
 
   const runtimeProps = new Set<string>()
   for (const prop of analyzed.props) {

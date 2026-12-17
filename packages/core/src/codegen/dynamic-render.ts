@@ -18,6 +18,7 @@ export interface DynamicRenderCodegenContext {
   scopeAttr: string | null
   scopeMatcher: ScopedCssMatcher | null
   reactiveVarNames: ReadonlySet<string>
+  excludedStaticNames: ReadonlySet<string>
 }
 
 export function generateDynamicIfFunction(
@@ -31,7 +32,11 @@ export function generateDynamicIfFunction(
   lines.push(`  const frag = document.createDocumentFragment()`)
 
   block.branches.forEach((branch, index) => {
-    const staticSubs = buildStaticSubs(branch.staticScope, ctx.reactiveVarNames)
+    const staticSubs = buildStaticSubs(
+      branch.staticScope,
+      ctx.reactiveVarNames,
+      ctx.excludedStaticNames,
+    )
     const keyword = index === 0 ? 'if' : branch.condition !== null ? 'else if' : 'else'
     const cond =
       branch.condition !== null
@@ -52,7 +57,11 @@ export function generateDynamicForFunction(
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
-  const staticSubs = buildStaticSubs(block.staticScope, ctx.reactiveVarNames)
+  const staticSubs = buildStaticSubs(
+    block.staticScope,
+    ctx.reactiveVarNames,
+    ctx.excludedStaticNames,
+  )
   const sourceCode = rewriteExpressionForRuntime(
     block.sourceExpr,
     ctx.computedNames,
@@ -95,10 +104,13 @@ export function generateDynamicForFunction(
 function buildStaticSubs(
   staticScope: Record<string, unknown>,
   reactiveVarNames: ReadonlySet<string>,
+  excludedStaticNames: ReadonlySet<string>,
 ): Map<string, unknown> {
   const subs = new Map<string, unknown>()
   for (const [k, v] of Object.entries(staticScope)) {
-    if (!reactiveVarNames.has(k) && typeof v !== 'function') subs.set(k, v)
+    if (!reactiveVarNames.has(k) && !excludedStaticNames.has(k) && typeof v !== 'function') {
+      subs.set(k, v)
+    }
   }
   return subs
 }

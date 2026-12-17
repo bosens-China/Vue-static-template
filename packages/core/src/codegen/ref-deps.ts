@@ -12,6 +12,7 @@ import type {
 export interface TrackedUpdateEntry {
   line: string
   deps: Set<string>
+  skipInitial?: boolean
 }
 
 export interface RefUpdatePlan {
@@ -214,12 +215,14 @@ export function buildRefUpdatePlan(
     entries.push({
       line: `renderIf${i + 1}()`,
       deps: collectIfBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+      skipInitial: Boolean(block.prerendered),
     })
   })
   bindings.dynamicForBlocks.forEach((block, i) => {
     entries.push({
       line: `renderList${i + 1}()`,
       deps: collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+      skipInitial: Boolean(block.prerendered),
     })
   })
 
@@ -246,23 +249,21 @@ export function buildRefUpdatePlan(
     updateFunctions.push({ name: 'update', lines: uncovered })
   }
 
-  // Build deduplicated initial render/hydration calls
+  // Build deduplicated initial render/hydration calls (skipping pre-rendered v-if/v-for blocks)
+  const skippedInitLines = new Set(entries.filter((e) => e.skipInitial).map((e) => e.line))
   const initLines: string[] = []
-  if (updateFunctions.length === 1) {
-    initLines.push(`${updateFunctions[0]!.name}()`)
-  } else {
-    const seenInit = new Set<string>()
-    for (const fn of updateFunctions) {
-      const hasOverlap = fn.lines.some((l) => seenInit.has(l))
-      if (!hasOverlap) {
-        initLines.push(`${fn.name}()`)
-        for (const l of fn.lines) seenInit.add(l)
-      } else {
-        for (const l of fn.lines) {
-          if (!seenInit.has(l)) {
-            initLines.push(l)
-            seenInit.add(l)
-          }
+  const seenInit = new Set<string>()
+  for (const fn of updateFunctions) {
+    const canCallWholeFn =
+      fn.lines.length > 0 && fn.lines.every((l) => !skippedInitLines.has(l) && !seenInit.has(l))
+    if (canCallWholeFn) {
+      initLines.push(`${fn.name}()`)
+      for (const l of fn.lines) seenInit.add(l)
+    } else {
+      for (const l of fn.lines) {
+        if (!skippedInitLines.has(l) && !seenInit.has(l)) {
+          initLines.push(l)
+          seenInit.add(l)
         }
       }
     }

@@ -77,6 +77,7 @@ export interface DynamicIfBlock {
   hostId: string
   varName: string
   branches: DynamicIfBranch[]
+  prerendered?: boolean
 }
 
 export interface DynamicForBlock {
@@ -88,6 +89,7 @@ export interface DynamicForBlock {
   keyVar: string | null
   templateNode: TemplateElementNode
   staticScope: Record<string, unknown>
+  prerendered?: boolean
 }
 
 export interface ChildInitCall {
@@ -109,6 +111,7 @@ export interface ComponentRenderBindings {
   dynamicForBlocks: DynamicForBlock[]
   childInits: ChildInitCall[]
   elementVarBySelector: Map<string, { varName: string; attrName: string; attrValue: string }>
+  rootElementSelectors: Set<string>
   usedRefCounters: Map<string, number>
   needsClassHelper: boolean
   needsStyleHelper: boolean
@@ -126,6 +129,7 @@ export function createRenderBindings(): ComponentRenderBindings {
     dynamicForBlocks: [],
     childInits: [],
     elementVarBySelector: new Map(),
+    rootElementSelectors: new Set(),
     usedRefCounters: new Map(),
     needsClassHelper: false,
     needsStyleHelper: false,

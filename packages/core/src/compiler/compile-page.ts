@@ -47,7 +47,6 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   let finalHtml = pageRendered.html
   const mergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
   const layouts = options.layouts ?? []
-
   for (let i = layouts.length - 1; i >= 0; i--) {
     const layoutPath = layouts[i]!
     const layoutIdentity = ctx.getIdentity(layoutPath)
@@ -55,13 +54,11 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     const layoutInstanceId = isComponentInteractiveStaticCheck(layoutAnalyzed, layoutSfc)
       ? ctx.nextInstanceId(layoutIdentity.kebabName)
       : undefined
-
     const { passed: layoutProps, runtime: layoutRuntimeProps } = buildLayoutProps(
       rootPrefix,
       options.routePath,
       mergedMeta?.title,
     )
-
     const layoutSlots = new Map<string, SlotEntry>([
       [
         'default',
@@ -73,6 +70,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
           parentScopeAttr: pageRendered.scopeAttr,
           parentScopeMatcher: pageRendered.scopeMatcher,
           parentComponentPrefix: pageRendered.identity.kebabName,
+          parentIsRoot: true,
           parentReactiveVars: pageRendered.analyzed.reactiveVarNames,
           parentBindings: pageRendered.bindings,
           parentSfc: pageRendered.sfc,
@@ -80,7 +78,6 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
         },
       ],
     ])
-
     const layoutCompiled = await compileComponentInternal({
       ctx,
       filePath: layoutPath,
@@ -135,8 +132,8 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
 
   const styles = await formatCompiledAssets(
     [
-      ...(pageRendered.css.trim() ? [{ fileName: pageStyleFileName, code: pageRendered.css }] : []),
       ...ctx.componentStyles.values(),
+      ...(pageRendered.css.trim() ? [{ fileName: pageStyleFileName, code: pageRendered.css }] : []),
     ],
     'css',
     shouldFormat,
@@ -253,6 +250,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
           parentScopeAttr,
           parentScopeMatcher,
           componentPrefix: identity.kebabName,
+          isRoot,
           slots,
           bindings,
           pageCtx: ctx,

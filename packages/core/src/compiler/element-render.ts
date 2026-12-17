@@ -20,14 +20,20 @@ import { nextScopedCounter, registerElementRef } from './context.js'
 import {
   buildStaticSubstitutions,
   checkDynamicTreeHelpers,
+  collectPropDerivedNames,
   findDirective,
   parseForExpression,
   resolveImportedComponent,
   stripDirectives,
   tryEvalInitialValue,
 } from './render-helpers.js'
-import { renderChildComponentTag, renderSlotElement, type NodesRenderer } from './child-render.js'
-import type { RenderComponentOptions } from './static-render.js'
+import {
+  renderChildComponentTag,
+  renderSlotElement,
+  tryPrerenderDynamicFor,
+  type NodesRenderer,
+} from './child-render.js'
+import { renderForEntriesHtml, type RenderComponentOptions } from './static-render.js'
 
 export async function renderElement(
   el: TemplateElementNode,
@@ -55,7 +61,13 @@ export async function renderElement(
   const reactiveVars = opts.analyzed.reactiveVarNames
   const computedNames = new Set(opts.analyzed.computeds.keys())
   const templateRefNames = new Set(opts.analyzed.templateRefs.keys())
-  const staticSubs = buildStaticSubstitutions(scope, reactiveVars)
+  const excludedProps = opts.isRoot
+    ? undefined
+    : new Set([
+        ...opts.analyzed.props.map((p) => p.localName),
+        ...collectPropDerivedNames(opts.analyzed).propDerivedConsts.keys(),
+      ])
+  const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
   let staticClass = ''
   let staticStyle = ''
@@ -75,6 +87,9 @@ export async function renderElement(
       } else if (prop.name === 'ref') {
         explicitRefValue = prop.value?.content ?? ''
         attrs.set('data-ref', explicitRefValue)
+        if (instanceAttr) {
+          opts.bindings.rootElementSelectors.add(`data-ref=${explicitRefValue}`)
+        }
       } else {
         if (prop.name === 'type' && prop.value) inputType = prop.value.content
         attrs.set(prop.name, prop.value ? prop.value.content : true)
@@ -92,15 +107,18 @@ export async function renderElement(
         explicitRefValue,
         explicitRefValue,
       )
+      if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${explicitRefValue}`)
       return { attrName: 'data-ref', attrValue: explicitRefValue, varName }
     }
     const existingRef = attrs.get('data-ref')
     if (typeof existingRef === 'string') {
       const varName = registerElementRef(opts.bindings, 'data-ref', existingRef, preferred)
+      if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${existingRef}`)
       return { attrName: 'data-ref', attrValue: existingRef, varName }
     }
     const id = `${opts.componentPrefix}-${el.tag}-${nextScopedCounter(opts.bindings, el.tag)}`
     attrs.set('data-ref', id)
+    if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${id}`)
     const varName = registerElementRef(opts.bindings, 'data-ref', id, preferred)
     return { attrName: 'data-ref', attrValue: id, varName }
   }
@@ -285,8 +303,18 @@ export async function renderElement(
         if (isDynamicExpression(parsed.sourceExpr, reactiveVars, localStaticVars)) {
           const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
           attrs.set('data-list', listId)
+          if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-list=${listId}`)
           const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
           const stripped = stripDirectives(only, new Set(['for']))
+          const prerender = await tryPrerenderDynamicFor(
+            stripped,
+            parsed,
+            scope,
+            opts,
+            localStaticVars,
+            renderForEntriesHtml,
+            childFor.loc.start.line,
+          )
           opts.bindings.dynamicForBlocks.push({
             listId,
             varName,
@@ -296,9 +324,10 @@ export async function renderElement(
             keyVar: parsed.keyVar,
             templateNode: stripped,
             staticScope: { ...scope },
+            prerendered: prerender.ok,
           })
           checkDynamicTreeHelpers([stripped], opts.bindings)
-          return `<${el.tag}${serializeAttributes(attrs)}></${el.tag}>`
+          return `<${el.tag}${serializeAttributes(attrs)}>${prerender.html}</${el.tag}>`
         }
       }
     } else if (only.type === NODE_TYPES.INTERPOLATION) {

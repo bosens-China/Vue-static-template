@@ -7,7 +7,19 @@ import {
   isDynamicExpression,
   rewriteExpressionForRuntime,
 } from '../utils/expr.js'
-import { buildStaticSubstitutions, findDirective } from './render-helpers.js'
+import {
+  buildForEntries,
+  buildInitialReactiveScope,
+  templateHasInteractiveNodes,
+  tryEvaluateInitialExpr,
+} from '../utils/initial-eval.js'
+import { createRenderBindings, type DynamicIfBranch } from './context.js'
+import {
+  buildStaticSubstitutions,
+  collectPropDerivedNames,
+  findDirective,
+  type ParsedForExpr,
+} from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
 
 export type NodesRenderer = (
@@ -82,6 +94,7 @@ export async function renderSlotElement(
       parentScopeAttr: null,
       parentScopeMatcher: null,
       componentPrefix: provided.parentComponentPrefix,
+      isRoot: provided.parentIsRoot,
       bindings: provided.parentBindings,
     },
     new Set(),
@@ -121,7 +134,13 @@ export async function renderChildComponentTag(
   const reactiveVars = opts.analyzed.reactiveVarNames
   const computedNames = new Set(opts.analyzed.computeds.keys())
   const templateRefNames = new Set(opts.analyzed.templateRefs.keys())
-  const staticSubs = buildStaticSubstitutions(scope, reactiveVars)
+  const excludedProps = opts.isRoot
+    ? undefined
+    : new Set([
+        ...opts.analyzed.props.map((p) => p.localName),
+        ...collectPropDerivedNames(opts.analyzed).propDerivedConsts.keys(),
+      ])
+  const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
   for (const prop of el.props) {
     if (prop.type === NODE_TYPES.ATTRIBUTE) {
@@ -201,6 +220,7 @@ function collectSlots(
     parentScopeAttr: opts.scopeAttr,
     parentScopeMatcher: opts.scopeMatcher,
     parentComponentPrefix: opts.componentPrefix,
+    parentIsRoot: opts.isRoot,
     parentReactiveVars: opts.analyzed.reactiveVarNames,
     parentBindings: opts.bindings,
     parentSfc: opts.sfc,
@@ -234,4 +254,99 @@ function collectSlots(
     slots.set('default', makeSlot(null, defaultSlotNodes))
   }
   return slots
+}
+
+function makeStaticPrerenderOpts(opts: RenderComponentOptions): RenderComponentOptions {
+  return {
+    ...opts,
+    analyzed: { ...opts.analyzed, reactiveVarNames: new Set() },
+    bindings: createRenderBindings(),
+    instanceAttr: undefined,
+  }
+}
+
+export async function tryPrerenderDynamicIf(
+  branches: DynamicIfBranch[],
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string>,
+  renderNodes: NodesRenderer,
+): Promise<{ ok: boolean; html: string }> {
+  const initial = buildInitialReactiveScope(scope, opts.analyzed)
+  for (const branch of branches) {
+    if (branch.condition !== null) {
+      const evaluated = tryEvaluateInitialExpr(
+        branch.condition,
+        initial,
+        opts.analyzed.reactiveVarNames,
+        localStaticVars,
+      )
+      if (!evaluated.ok) return { ok: false, html: '' }
+      if (!evaluated.value) continue
+    }
+    if (templateHasInteractiveNodes(branch.nodes, opts.analyzed)) {
+      return { ok: false, html: '' }
+    }
+    try {
+      const html = await renderNodes(
+        branch.nodes,
+        initial.scope,
+        makeStaticPrerenderOpts(opts),
+        localStaticVars,
+        false,
+      )
+      return { ok: true, html }
+    } catch {
+      return { ok: false, html: '' }
+    }
+  }
+  return { ok: true, html: '' }
+}
+
+export async function tryPrerenderDynamicFor(
+  strippedEl: TemplateElementNode,
+  parsed: ParsedForExpr,
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string>,
+  renderForEntries: (
+    el: TemplateElementNode,
+    entries: ReturnType<typeof buildForEntries>,
+    parsedFor: ParsedForExpr,
+    itemBaseScope: Record<string, unknown>,
+    renderOpts: RenderComponentOptions,
+    locals: ReadonlySet<string>,
+    line?: number,
+  ) => Promise<string>,
+  line?: number,
+): Promise<{ ok: boolean; html: string }> {
+  const initial = buildInitialReactiveScope(scope, opts.analyzed)
+  const evaluated = tryEvaluateInitialExpr(
+    parsed.sourceExpr,
+    initial,
+    opts.analyzed.reactiveVarNames,
+    localStaticVars,
+  )
+  if (!evaluated.ok) return { ok: false, html: '' }
+
+  const entries = buildForEntries(evaluated.value)
+  if (entries.length === 0) return { ok: true, html: '' }
+  if (templateHasInteractiveNodes([strippedEl], opts.analyzed)) {
+    return { ok: false, html: '' }
+  }
+
+  try {
+    const html = await renderForEntries(
+      strippedEl,
+      entries,
+      parsed,
+      initial.scope,
+      makeStaticPrerenderOpts(opts),
+      localStaticVars,
+      line,
+    )
+    return { ok: true, html }
+  } catch {
+    return { ok: false, html: '' }
+  }
 }

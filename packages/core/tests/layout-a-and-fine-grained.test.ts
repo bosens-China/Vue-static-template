@@ -79,8 +79,8 @@ const stamp = ref(dayjs().format('YYYY'))
       resolver,
     })
     expect(rootRes.styles.map((s) => s.fileName)).toEqual([
-      'assets/css/pages/index.css',
       'assets/css/components/counter.css',
+      'assets/css/pages/index.css',
     ])
     expect(rootRes.scripts.map((s) => s.fileName)).toEqual([
       'assets/js/pages/index.js',
@@ -340,5 +340,201 @@ function applyAction(action: string) {
     expect(js).toContain('if (!review_case_list_1El) return')
     expect(js).toContain('for (const [{ label, id }] of __entries)')
     expect(js).not.toContain('来自别名的静态标签')
+  })
+
+  it('pre-renders static-initial v-if/v-for with scoped CSS, skips redundant initial JS calls, and falls back safely for browser-only or interactive branches', async () => {
+    // 1. Static initial list + v-if/v-else + empty static list
+    const staticInit = await compileSfc(
+      `<script>
+const tasks = ref<string[]>(['A', 'B'])
+const empty = ref<string[]>([])
+const show = ref(false)
+
+function addTask() {
+  tasks.value.push('C')
+}
+function toggleShow() {
+  show.value = !show.value
+}
+</script>
+<template>
+  <ul class="task-list">
+    <li v-for="t in tasks" class="task-item">{{ t }}</li>
+  </ul>
+  <ul class="empty-list">
+    <li v-for="e in empty">{{ e }}</li>
+  </ul>
+  <p v-if="show">已展开</p>
+  <p v-else class="collapsed-tip">已折叠</p>
+  <button @click="addTask">加任务</button>
+  <button @click="toggleShow">切换</button>
+</template>
+<style scoped>
+.task-item {
+  color: green;
+}
+</style>`,
+      '/src/PrerenderDemo.vue',
+    )
+
+    // Pre-rendered HTML includes initial items with scoped CSS and the matched v-else branch
+    expect(staticInit.html).toContain('<li class="task-item" data-v-prerender-demo>A</li>')
+    expect(staticInit.html).toContain('<li class="task-item" data-v-prerender-demo>B</li>')
+    expect(staticInit.html).toContain('<p class="collapsed-tip">已折叠</p>')
+    expect(staticInit.html).not.toContain('已展开')
+    expect(staticInit.html).toContain('class="empty-list" data-list="prerender-demo-list-2"></ul>')
+
+    // Per-ref updaters still call renderList1 / renderIf1 on mutation, but ZERO initial calls on load
+    expect(staticInit.js).toMatch(/function updateTasks\(\) \{\s*renderList1\(\)\s*\}/)
+    expect(staticInit.js).toMatch(/function updateShow\(\) \{\s*renderIf1\(\)\s*\}/)
+    expect(staticInit.js).not.toMatch(/\nupdateTasks\(\)\n/)
+    expect(staticInit.js).not.toMatch(/\nupdateEmpty\(\)\n/)
+    expect(staticInit.js).not.toMatch(/\nupdateShow\(\)\n/)
+    expect(staticInit.js).not.toMatch(/\nrenderList1\(\)\n/)
+    expect(staticInit.js).not.toMatch(/\nrenderList2\(\)\n/)
+    expect(staticInit.js).not.toMatch(/\nrenderIf1\(\)\n/)
+
+    // 2. Browser-dependent ref (document.documentElement...) keeps empty container and calls initial renderIf1
+    const browserInit = await compileSfc(
+      `<script>
+const isDark = ref(document.documentElement.classList.contains('dark'))
+function toggle() {
+  isDark.value = !isDark.value
+}
+</script>
+<template>
+  <button @click="toggle">
+    <span v-if="isDark">暗色</span>
+    <span v-else>亮色</span>
+  </button>
+</template>`,
+      '/src/BrowserTheme.vue',
+    )
+    expect(browserInit.html).toContain('<span data-if="browser-theme-if-1"></span>')
+    expect(browserInit.html).not.toContain('暗色')
+    expect(browserInit.html).not.toContain('亮色')
+    expect(browserInit.js).toMatch(/\nupdateIsDark\(\)\n/)
+
+    // 3. Dynamic v-for item containing @click listener falls back to empty container + initial renderList1
+    const interactiveItem = await compileSfc(
+      `<script>
+const tags = ref<string[]>(['Vue', 'Static'])
+function removeTag(i: number) {
+  tags.value.splice(i, 1)
+}
+</script>
+<template>
+  <ul>
+    <li v-for="(tag, idx) in tags">
+      <button @click="removeTag(idx)">{{ tag }}</button>
+    </li>
+  </ul>
+</template>`,
+      '/src/InteractiveList.vue',
+    )
+    expect(interactiveItem.html).toContain('<ul data-list="interactive-list-list-1"></ul>')
+    expect(interactiveItem.js).toMatch(/\nupdateTags\(\)\n/)
+  })
+
+  it('preserves non-ref .value property accesses in computed() static pre-rendering (audit Medium #1)', async () => {
+    const res = await compileSfc(
+      `<script>
+const options = ref([
+  { value: 'a', label: '选项 A' },
+  { value: 'b', label: '选项 B' },
+])
+const selected = ref('b')
+const matched = computed(() => options.value.filter((opt) => opt.value === selected.value))
+const activeLabel = computed(() => matched.value[0]?.label ?? '')
+
+function selectA() {
+  selected.value = 'a'
+}
+</script>
+<template>
+  <div>
+    <p class="active">{{ activeLabel }}</p>
+    <ul>
+      <li v-for="item in matched">{{ item.label }}</li>
+    </ul>
+    <button @click="selectA">选 A</button>
+  </div>
+</template>`,
+      '/src/OptionFilter.vue',
+    )
+
+    // Must NOT strip `opt.value` -> must pre-render 选项 B accurately!
+    expect(res.html).toContain('<li>选项 B</li>')
+    expect(res.html).not.toContain('<li>选项 A</li>')
+    expect(res.html).toContain('>选项 B</p>')
+    // Pre-rendered dynamic v-for skips redundant initial renderList1()
+    expect(res.js).not.toMatch(/\nrenderList1\(\)\n/)
+    expect(res.js).toContain('opt.value === selected')
+  })
+
+  it('preserves runtime defineProps in reusable interactive child components across multiple instances (audit Medium #2)', async () => {
+    const resolver = createMemoryResolver({
+      '/src/components/StepCounter.vue': `<script>
+const { step = 1 } = defineProps<{ step?: number }>()
+const count = ref(1)
+const doubleStep = step * 2
+
+function inc() {
+  count.value++
+}
+</script>
+<template>
+  <div class="step-box">
+    <button @click="inc">{{ count * step + doubleStep }}</button>
+  </div>
+</template>
+<style scoped>
+.step-box {
+  padding: 4px;
+}
+</style>`,
+      '/src/pages/index.vue': `<script>
+import StepCounter from '../components/StepCounter.vue'
+</script>
+<template>
+  <main class="page">
+    <StepCounter :step="2" />
+    <StepCounter :step="5" />
+  </main>
+</template>
+<style scoped>
+.page {
+  margin: 0;
+}
+</style>`,
+    })
+
+    const res = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      pagePrefix: 'index',
+      resolver,
+    })
+
+    // Hint #1: component CSS precedes page CSS in CompilePageResult.styles
+    expect(res.styles.map((s) => s.fileName)).toEqual([
+      'assets/css/components/step-counter.css',
+      'assets/css/pages/index.css',
+    ])
+
+    // Shared component JS must receive `step` as runtime prop instead of baking literal `2`
+    const compJs = res.scripts.find(
+      (s) => s.fileName === 'assets/js/components/step-counter.js',
+    )!.code
+    expect(compJs).toContain('export function initStepCounter(root, { step = 1 } = {})')
+    expect(compJs).toContain('count * step + doubleStep')
+    expect(compJs).toContain('const doubleStep = step * 2')
+
+    const pageJs = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
+    expect(pageJs).toContain(
+      'initStepCounter(document.querySelector(\'[data-c="step-counter-1"]\'), { step: 2 })',
+    )
+    expect(pageJs).toContain(
+      'initStepCounter(document.querySelector(\'[data-c="step-counter-2"]\'), { step: 5 })',
+    )
   })
 })

@@ -29,6 +29,7 @@ export interface ScriptTransformArgs {
   templateRefNames: ReadonlySet<string>
   emitVarName: string | null
   refUpdateFnMap: ReadonlyMap<string, string>
+  rootElementSelectors: ReadonlySet<string>
   topImports: string[]
   usedNpmPackages: string[]
 }
@@ -53,6 +54,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
     templateRefNames,
     emitVarName,
     refUpdateFnMap,
+    rootElementSelectors,
     topImports,
     usedNpmPackages,
   } = args
@@ -123,10 +125,12 @@ export function transformUserScript(args: ScriptTransformArgs): string {
 
         const tplRef = analyzed.templateRefs.get(varName)
         if (tplRef && decl.init) {
+          const isRootSelf =
+            queryRoot === 'root' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
           ms.overwrite(
             decl.init.start,
             decl.init.end,
-            `${queryRoot}.querySelector('[data-ref="${tplRef.refKey}"]')`,
+            isRootSelf ? 'root' : `${queryRoot}.querySelector('[data-ref="${tplRef.refKey}"]')`,
           )
           return
         }
