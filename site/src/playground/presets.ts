@@ -154,7 +154,7 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     id: 'counter',
     label: '计数器',
     badge: '轻响应式',
-    summary: 'ref、computed、@click 与 <style scoped> 编译为轻量原生 ESM。',
+    summary: 'ref、computed、@click 和 <style scoped> 编译为轻量原生 ESM。',
     code: COUNTER_PRESET_CODE,
   },
   {
@@ -168,7 +168,7 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     id: 'dynamic-list',
     label: '动态列表',
     badge: 'v-model + v-for',
-    summary: '综合体验 v-model、v-for、v-if / v-else 与 v-show。',
+    summary: '综合体验 v-model、v-for、v-if / v-else 和 v-show。',
     code: DYNAMIC_LIST_PRESET_CODE,
   },
   {

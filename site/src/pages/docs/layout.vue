@@ -106,7 +106,7 @@ function toggleSidebar() {
               API 参考 →
             </a>
             <a :href="playgroundHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
-              交互游乐场 →
+              在线游乐场 →
             </a>
           </nav>
         </div>
@@ -183,7 +183,7 @@ function toggleSidebar() {
                 API 参考 →
               </a>
               <a :href="playgroundHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
-                交互游乐场 →
+                在线游乐场 →
               </a>
             </nav>
           </div>

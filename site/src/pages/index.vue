@@ -45,7 +45,7 @@ function handlePreviewChange(nextValue: number) {
         <UiButton size="lg" href="./docs/introduction.html">开始阅读文档 →</UiButton>
         <UiButton size="lg" variant="outline" href="./api/core.html">浏览 API 参考</UiButton>
         <UiButton size="lg" variant="secondary" href="./playground/index.html">
-          进入交互游乐场
+          进入在线游乐场
         </UiButton>
       </div>
     </section>

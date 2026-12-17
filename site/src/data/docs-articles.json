@@ -163,7 +163,7 @@
         ],
         "demo": {
           "id": "syntax-directives",
-          "title": "交互示例：v-model、v-show、动态 v-if 与 v-for",
+          "title": "交互示例：v-model、v-show、动态 v-if 和 v-for",
           "description": "输入文字添加条目、聚焦输入框或切换条件面板，对比 SFC 源码与编译后的 HTML、CSS 和 JS。",
           "badge": "Directives Demo",
           "sourcePath": "components/demos/SyntaxDirectivesDemo.vue",
@@ -269,7 +269,7 @@
         ],
         "demo": {
           "id": "ui-interactive",
-          "title": "交互示例：UiDialog、UiTabs 与 UiSwitch",
+          "title": "交互示例：UiDialog、UiTabs 和 UiSwitch",
           "description": "可打开原生弹窗、切换选项卡或点击开关查看回调状态；代码区附 UiSwitch.vue 的源码与真实 HTML、CSS 和 JS 编译产物。",
           "badge": "轻量 ESM",
           "sourcePath": "components/ui/controls/UiSwitch.vue",
