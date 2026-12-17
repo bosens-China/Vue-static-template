@@ -34,6 +34,13 @@ export {
 } from './runtime/adapter.js'
 
 export { nodeRuntime } from './runtime/node.js'
+export {
+  createNodeResolver,
+  renderHtmlDocument,
+  type NodeResolverOptions,
+  type RenderHtmlDocumentOptions,
+  type RenderHtmlDocumentResult,
+} from './node-render.js'
 
 export function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   return compilePageCore({ ...options, runtime: options.runtime ?? nodeRuntime })
