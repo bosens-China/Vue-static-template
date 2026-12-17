@@ -1,0 +1,120 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import type { StaticFileEntry } from 'vite-plugin-vue-static'
+
+interface DocSection {
+  id: string
+  heading: string
+  paragraphs: string[]
+  tip?: { title: string; body: string }
+  code?: { lang: string; title: string; content: string }
+  table?: { headers: string[]; rows: string[][] }
+}
+
+interface DocEntry {
+  slug: string
+  group: string
+  title: string
+  summary: string
+  sections: DocSection[]
+}
+
+const DEFAULT_SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template/'
+
+function escapeCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+}
+
+function renderSectionMarkdown(section: DocSection): string {
+  const blocks: string[] = [`## ${section.heading}`]
+
+  for (const paragraph of section.paragraphs) {
+    blocks.push(paragraph)
+  }
+
+  if (section.tip) {
+    blocks.push(`> **${section.tip.title}**：${section.tip.body}`)
+  }
+
+  if (section.code) {
+    const titleLine = section.code.title ? `<!-- ${section.code.title} -->\n` : ''
+    blocks.push(`${titleLine}\`\`\`${section.code.lang}\n${section.code.content}\n\`\`\``)
+  }
+
+  if (section.table) {
+    const header = `| ${section.table.headers.map(escapeCell).join(' | ')} |`
+    const divider = `| ${section.table.headers.map(() => '---').join(' | ')} |`
+    const rows = section.table.rows.map((row) => `| ${row.map(escapeCell).join(' | ')} |`)
+    blocks.push([header, divider, ...rows].join('\n'))
+  }
+
+  return blocks.join('\n\n')
+}
+
+function renderEntryMarkdown(entry: DocEntry): string {
+  const parts: string[] = [`# ${entry.title}`, `> ${entry.summary}`]
+  for (const section of entry.sections) {
+    parts.push(renderSectionMarkdown(section))
+  }
+  return `${parts.join('\n\n')}\n`
+}
+
+function loadJsonEntries(fileName: string): DocEntry[] {
+  const filePath = path.resolve(import.meta.dirname, fileName)
+  return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as DocEntry[]
+}
+
+export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFileEntry[] {
+  const baseUrl = siteOrigin.endsWith('/') ? siteOrigin : `${siteOrigin}/`
+  const docs = loadJsonEntries('docs-articles.json')
+  const apis = loadJsonEntries('api-reference.json')
+
+  const entries: StaticFileEntry[] = []
+  const docLinks: string[] = []
+  const apiLinks: string[] = []
+  const fullParts: string[] = [
+    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 SFC 编译器，默认输出格式化、可读、零运行时的纯 HTML、CSS 和轻响应式 JS。',
+  ]
+
+  for (const doc of docs) {
+    const relPath = `docs/${doc.slug}.md`
+    const markdown = renderEntryMarkdown(doc)
+    entries.push({ fileName: relPath, content: markdown })
+    docLinks.push(`- [${doc.title}](${baseUrl}${relPath}): ${doc.summary}`)
+    fullParts.push(markdown.trim())
+  }
+
+  for (const api of apis) {
+    const relPath = `api/${api.slug}.md`
+    const markdown = renderEntryMarkdown(api)
+    entries.push({ fileName: relPath, content: markdown })
+    apiLinks.push(`- [${api.title}](${baseUrl}${relPath}): ${api.summary}`)
+    fullParts.push(markdown.trim())
+  }
+
+  const llmsIndex = [
+    '# Vue Static Template',
+    '',
+    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core` 和 `vite-plugin-vue-static` 组成。构建输出经 Prettier 格式化的原生 HTML、CSS 和轻响应式 JS，无 VDOM 与水合注释。',
+    '',
+    '## 完整上下文',
+    '',
+    `- [完整文档合并版（llms-full.txt）](${baseUrl}llms-full.txt): 包含全部指南、语法清单与 API 参考的单一纯文本 Markdown。`,
+    '',
+    '## 文档指南',
+    '',
+    ...docLinks,
+    '',
+    '## API 参考',
+    '',
+    ...apiLinks,
+    '',
+  ].join('\n')
+
+  entries.unshift(
+    { fileName: 'llms.txt', content: llmsIndex },
+    { fileName: 'llms-full.txt', content: `${fullParts.join('\n\n---\n\n')}\n` },
+  )
+
+  return entries
+}

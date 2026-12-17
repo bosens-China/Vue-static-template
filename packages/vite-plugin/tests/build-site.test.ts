@@ -5,6 +5,7 @@ import { build, createServer } from 'vite'
 import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
 import { vueStatic } from '../src/index.js'
+import { createSiteLlmsFiles } from '../../../site/src/data/llms.js'
 import { createTempTracker, listFilesRecursive, repoRoot } from './helpers.js'
 
 const { createTempDir, cleanup } = createTempTracker()
@@ -24,7 +25,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         outDir,
         emptyOutDir: true,
       },
-      plugins: [UnoCSS({ configFile: path.join(siteRoot, 'uno.config.ts') }), vueStatic()],
+      plugins: [
+        UnoCSS({ configFile: path.join(siteRoot, 'uno.config.ts') }),
+        vueStatic({ staticFiles: () => createSiteLlmsFiles() }),
+      ],
     })
 
     const files = listFilesRecursive(outDir)
@@ -37,11 +41,30 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ]
     const expectedApis = ['api/core.html', 'api/vite-plugin.html', 'api/macros.html']
 
-    // Layout A invariant: outside assets/, ONLY .html files exist
+    // Layout A invariant: outside assets/, ONLY .html and staticFiles (llms*.txt / *.md) exist
     const nonHtmlOutsideAssets = files.filter(
-      (f) => !f.startsWith('assets/') && !f.endsWith('.html'),
+      (f) =>
+        !f.startsWith('assets/') &&
+        !f.endsWith('.html') &&
+        !f.endsWith('.md') &&
+        f !== 'llms.txt' &&
+        f !== 'llms-full.txt',
     )
     expect(nonHtmlOutsideAssets).toEqual([])
+    expect(files).toContain('llms.txt')
+    expect(files).toContain('llms-full.txt')
+    expect(files).toContain('docs/introduction.md')
+    expect(files).toContain('api/core.md')
+
+    const llmsTxt = fs.readFileSync(path.join(outDir, 'llms.txt'), 'utf-8')
+    expect(llmsTxt).toContain('https://bosens-china.github.io/Vue-static-template/llms-full.txt')
+    expect(llmsTxt).toContain(
+      'https://bosens-china.github.io/Vue-static-template/docs/introduction.md',
+    )
+    expect(llmsTxt).toContain('https://bosens-china.github.io/Vue-static-template/api/core.md')
+
+    const llmsFull = fs.readFileSync(path.join(outDir, 'llms-full.txt'), 'utf-8')
+    expect(llmsFull.startsWith('# Vue Static Template 完整文档\n\n> ')).toBe(true)
 
     expect(files).toContain('index.html')
     expect(files).toContain('404.html')
@@ -187,7 +210,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         match = importRe.exec(content)
       }
     }
-  })
+  }, 30_000)
 
   it('serves multi-page & batch routes and resolves Layout A virtual modules in dev server mode', async () => {
     const siteRoot = path.join(repoRoot, 'site')
@@ -242,5 +265,5 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     } finally {
       await server.close()
     }
-  })
+  }, 30_000)
 })

@@ -12,6 +12,7 @@ const homeHref = `${rootPrefix}index.html`
 const docsHref = `${rootPrefix}docs/introduction.html`
 const apiHref = `${rootPrefix}api/core.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
+const llmsHref = `${rootPrefix}llms.txt`
 
 const isHome = currentPath === '/'
 const isDocs = currentPath.startsWith('/docs/')
@@ -143,7 +144,10 @@ function toggleMobileMenu() {
         class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-muted-foreground text-center sm:text-left"
       >
         <p class="m-0">由 vite-plugin-vue-static 与 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
-        <p class="m-0">MIT License · ES2023 · 原生 CSS · Light / Dark</p>
+        <p class="m-0">
+          MIT License · ES2023 · 原生 CSS · Light / Dark ·
+          <a :href="llmsHref" class="text-primary no-underline hover:underline">llms.txt</a>
+        </p>
       </div>
     </footer>
   </div>
