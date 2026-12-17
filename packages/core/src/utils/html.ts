@@ -1,0 +1,186 @@
+import path from 'node:path'
+
+export const VOID_HTML_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+])
+
+export const BOOLEAN_HTML_ATTRS = new Set([
+  'allowfullscreen',
+  'async',
+  'autofocus',
+  'autoplay',
+  'checked',
+  'controls',
+  'default',
+  'defer',
+  'disabled',
+  'formnovalidate',
+  'hidden',
+  'inert',
+  'ismap',
+  'itemscope',
+  'loop',
+  'multiple',
+  'muted',
+  'nomodule',
+  'novalidate',
+  'open',
+  'playsinline',
+  'readonly',
+  'required',
+  'reversed',
+  'selected',
+])
+
+export function escapeHtml(value: unknown): string {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function escapeTextNode(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+export function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
+
+export function toKebabCase(input: string): string {
+  return input
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase()
+}
+
+export function toPascalCase(input: string): string {
+  return input
+    .split(/[-_\s.]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+}
+
+export function toCamelCase(input: string): string {
+  const pascal = toPascalCase(input)
+  return pascal ? pascal.charAt(0).toLowerCase() + pascal.slice(1) : ''
+}
+
+const GENERIC_LAYOUT_PARENTS = new Set(['pages', 'src', 'layouts', '', '.', '/'])
+
+export function componentBaseNameFromPath(filePath: string): string {
+  const base = path.basename(filePath, path.extname(filePath))
+  const isDynamicSegment = /\[.+\]/.test(base)
+  const kebab = toKebabCase(base) || 'component'
+  if (kebab === 'layout' || isDynamicSegment) {
+    const rawParent = path.basename(path.dirname(filePath))
+    const cleanParent = rawParent.replace(/^\((.+)\)$/, '$1')
+    if (cleanParent && !GENERIC_LAYOUT_PARENTS.has(cleanParent.toLowerCase())) {
+      const parentKebab = toKebabCase(cleanParent)
+      if (parentKebab) {
+        return `${parentKebab}-${kebab}`
+      }
+    }
+  }
+  return kebab
+}
+
+export function normalizeClass(value: unknown): string {
+  if (!value) {
+    return ''
+  }
+  if (typeof value === 'string') {
+    return value.trim()
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => normalizeClass(item))
+      .filter(Boolean)
+      .join(' ')
+  }
+  if (typeof value === 'object') {
+    const classes: string[] = []
+    for (const [key, active] of Object.entries(value as Record<string, unknown>)) {
+      if (active) {
+        classes.push(key)
+      }
+    }
+    return classes.join(' ')
+  }
+  return ''
+}
+
+export function normalizeStyle(value: unknown): string {
+  if (!value) {
+    return ''
+  }
+  if (typeof value === 'string') {
+    return value.trim().replace(/;$/, '')
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => normalizeStyle(item))
+      .filter(Boolean)
+      .join('; ')
+  }
+  if (typeof value === 'object') {
+    const declarations: string[] = []
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (val === null || val === undefined || val === '' || val === false) {
+        continue
+      }
+      const prop = key.startsWith('--') ? key : toKebabCase(key)
+      declarations.push(`${prop}: ${String(val)}`)
+    }
+    return declarations.join('; ')
+  }
+  return ''
+}
+
+export function mergeClassStrings(a: string | undefined, b: string | undefined): string {
+  const list = [a?.trim(), b?.trim()].filter(Boolean)
+  return list.join(' ')
+}
+
+export function mergeStyleStrings(a: string | undefined, b: string | undefined): string {
+  const clean = (s?: string): string => (s ? s.trim().replace(/;+$/, '') : '')
+  const parts = [clean(a), clean(b)].filter(Boolean)
+  return parts.join('; ')
+}
+
+export function serializeAttributes(attrs: Map<string, string | boolean>): string {
+  const parts: string[] = []
+  for (const [name, value] of attrs.entries()) {
+    if (value === false) {
+      continue
+    }
+    if (value === true) {
+      parts.push(name)
+    } else {
+      parts.push(`${name}="${escapeAttr(value)}"`)
+    }
+  }
+  return parts.length > 0 ? ' ' + parts.join(' ') : ''
+}

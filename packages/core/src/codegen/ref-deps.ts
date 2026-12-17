@@ -1,0 +1,272 @@
+import { NODE_TYPES, type TemplateChildNode } from '../sfc/parse.js'
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
+import { extractFreeIdentifiers } from '../utils/ast.js'
+import { computedGetterName } from '../utils/expr.js'
+import { toPascalCase } from '../utils/html.js'
+import type {
+  ComponentRenderBindings,
+  DynamicForBlock,
+  DynamicIfBlock,
+} from '../compiler/context.js'
+
+export interface TrackedUpdateEntry {
+  line: string
+  deps: Set<string>
+}
+
+export interface RefUpdatePlan {
+  refUpdateFnMap: Map<string, string>
+  updateFunctions: Array<{ name: string; lines: string[] }>
+  initLines: string[]
+  hasAnyUpdates: boolean
+}
+
+export function refUpdateFnName(refName: string): string {
+  return `update${toPascalCase(refName)}`
+}
+
+export function buildComputedRefDeps(analyzed: AnalyzedScript): Map<string, Set<string>> {
+  const refNames = new Set(analyzed.refs.keys())
+  const computedNames = new Set(analyzed.computeds.keys())
+  const directDeps = new Map<string, Set<string>>()
+
+  for (const [name, def] of analyzed.computeds) {
+    const ids = extractFreeIdentifiers(def.getterExpr)
+    directDeps.set(name, ids)
+  }
+
+  const resolved = new Map<string, Set<string>>()
+  const resolve = (compName: string, visiting: Set<string>): Set<string> => {
+    const cached = resolved.get(compName)
+    if (cached) return cached
+    if (visiting.has(compName)) return new Set()
+    visiting.add(compName)
+
+    const out = new Set<string>()
+    for (const id of directDeps.get(compName) ?? []) {
+      if (refNames.has(id)) {
+        out.add(id)
+      } else if (computedNames.has(id)) {
+        for (const dep of resolve(id, visiting)) out.add(dep)
+      }
+    }
+    visiting.delete(compName)
+    resolved.set(compName, out)
+    return out
+  }
+
+  for (const name of computedNames) {
+    resolve(name, new Set())
+  }
+  return resolved
+}
+
+export function collectExprRefDeps(
+  expr: string,
+  refNames: ReadonlySet<string>,
+  getterToComp: ReadonlyMap<string, string>,
+  computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const deps = new Set<string>()
+  for (const id of extractFreeIdentifiers(expr)) {
+    if (refNames.has(id)) {
+      deps.add(id)
+    } else if (getterToComp.has(id)) {
+      const compName = getterToComp.get(id)!
+      for (const r of computedRefDeps.get(compName) ?? []) deps.add(r)
+    }
+  }
+  return deps
+}
+
+export function collectIfBlockRefDeps(
+  block: DynamicIfBlock,
+  refNames: ReadonlySet<string>,
+  computedNames: ReadonlySet<string>,
+  computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const deps = new Set<string>()
+  const addFromRawExpr = (raw: string): void => {
+    for (const id of extractFreeIdentifiers(raw)) {
+      if (refNames.has(id)) deps.add(id)
+      else if (computedNames.has(id)) {
+        for (const r of computedRefDeps.get(id) ?? []) deps.add(r)
+      }
+    }
+  }
+
+  for (const br of block.branches) {
+    if (br.condition) addFromRawExpr(br.condition)
+    collectTemplateNodeExprDeps(br.nodes, addFromRawExpr)
+  }
+  return deps
+}
+
+export function collectForBlockRefDeps(
+  block: DynamicForBlock,
+  refNames: ReadonlySet<string>,
+  computedNames: ReadonlySet<string>,
+  computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const deps = new Set<string>()
+  const addFromRawExpr = (raw: string): void => {
+    for (const id of extractFreeIdentifiers(raw)) {
+      if (refNames.has(id)) deps.add(id)
+      else if (computedNames.has(id)) {
+        for (const r of computedRefDeps.get(id) ?? []) deps.add(r)
+      }
+    }
+  }
+
+  addFromRawExpr(block.sourceExpr)
+  collectTemplateNodeExprDeps([block.templateNode], addFromRawExpr)
+  return deps
+}
+
+function collectTemplateNodeExprDeps(
+  nodes: TemplateChildNode[],
+  onExpr: (raw: string) => void,
+): void {
+  for (const node of nodes) {
+    if (node.type === NODE_TYPES.INTERPOLATION) {
+      onExpr(node.content.content.trim())
+    } else if (node.type === NODE_TYPES.ELEMENT) {
+      for (const prop of node.props) {
+        if (prop.type === NODE_TYPES.DIRECTIVE && prop.name !== 'on' && prop.exp) {
+          onExpr(prop.exp.content.trim())
+        }
+      }
+      collectTemplateNodeExprDeps(node.children, onExpr)
+    }
+  }
+}
+
+export function buildRefUpdatePlan(
+  analyzed: AnalyzedScript,
+  bindings: ComponentRenderBindings,
+  resolveElVar: (name: string) => string,
+): RefUpdatePlan {
+  const refNames = new Set(analyzed.refs.keys())
+  const computedNames = new Set(analyzed.computeds.keys())
+  const computedRefDeps = buildComputedRefDeps(analyzed)
+  const getterToComp = new Map<string, string>()
+  for (const comp of computedNames) {
+    getterToComp.set(computedGetterName(comp), comp)
+  }
+
+  const exprDeps = (expr: string): Set<string> =>
+    collectExprRefDeps(expr, refNames, getterToComp, computedRefDeps)
+
+  const entries: TrackedUpdateEntry[] = []
+
+  for (const tb of bindings.textBindings) {
+    const el = resolveElVar(tb.varName)
+    entries.push({
+      line: `if (${el}) ${el}.textContent = String(${tb.expr} ?? '')`,
+      deps: exprDeps(tb.expr),
+    })
+  }
+  for (const hb of bindings.htmlBindings) {
+    const el = resolveElVar(hb.varName)
+    entries.push({
+      line: `if (${el}) ${el}.innerHTML = String(${hb.expr} ?? '')`,
+      deps: exprDeps(hb.expr),
+    })
+  }
+  for (const sb of bindings.showBindings) {
+    const el = resolveElVar(sb.varName)
+    entries.push({
+      line: `if (${el}) ${el}.style.display = (${sb.expr}) ? '' : 'none'`,
+      deps: exprDeps(sb.expr),
+    })
+  }
+  for (const ab of bindings.attrBindings) {
+    const el = resolveElVar(ab.varName)
+    let line = ''
+    if (ab.targetAttr === 'class') {
+      const base = ab.staticClass ? `${JSON.stringify(ab.staticClass)} + ' ' + ` : ''
+      line = `if (${el}) ${el}.className = (${base}__toClass(${ab.expr})).trim()`
+    } else if (ab.targetAttr === 'style') {
+      const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
+      line = `if (${el}) ${el}.setAttribute('style', (${base}__toStyle(${ab.expr})).trim())`
+    } else if (ab.targetAttr === '*') {
+      line = `if (${el}) { for (const [__k, __v] of Object.entries(${ab.expr} ?? {})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
+    } else if (ab.isBoolean) {
+      line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
+    } else {
+      line = `if (${el}) { const __v = ${ab.expr}; if (__v == null || __v === false) ${el}.removeAttribute(${JSON.stringify(ab.targetAttr)}); else ${el}.setAttribute(${JSON.stringify(ab.targetAttr)}, String(__v)) }`
+    }
+    entries.push({ line, deps: exprDeps(ab.expr) })
+  }
+  for (const mb of bindings.modelBindings) {
+    const el = resolveElVar(mb.varName)
+    let line = ''
+    if (mb.tag === 'input' && mb.inputType === 'checkbox') {
+      line = `if (${el}) ${el}.checked = Boolean(${mb.targetVar})`
+    } else if (mb.tag === 'input' && mb.inputType === 'radio') {
+      line = `if (${el}) ${el}.checked = ${el}.value === String(${mb.targetVar} ?? '')`
+    } else {
+      line = `if (${el} && ${el}.value !== String(${mb.targetVar} ?? '')) ${el}.value = String(${mb.targetVar} ?? '')`
+    }
+    entries.push({ line, deps: new Set(refNames.has(mb.targetVar) ? [mb.targetVar] : []) })
+  }
+  bindings.dynamicIfBlocks.forEach((block, i) => {
+    entries.push({
+      line: `renderIf${i + 1}()`,
+      deps: collectIfBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+    })
+  })
+  bindings.dynamicForBlocks.forEach((block, i) => {
+    entries.push({
+      line: `renderList${i + 1}()`,
+      deps: collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+    })
+  })
+
+  if (entries.length === 0) {
+    return { refUpdateFnMap: new Map(), updateFunctions: [], initLines: [], hasAnyUpdates: false }
+  }
+
+  const refUpdateFnMap = new Map<string, string>()
+  const updateFunctions: Array<{ name: string; lines: string[] }> = []
+  const coveredLines = new Set<string>()
+
+  for (const refName of refNames) {
+    const lines = entries.filter((e) => e.deps.has(refName)).map((e) => e.line)
+    if (lines.length === 0) continue
+    const fnName = refUpdateFnName(refName)
+    refUpdateFnMap.set(refName, fnName)
+    updateFunctions.push({ name: fnName, lines })
+    for (const l of lines) coveredLines.add(l)
+  }
+
+  // Fallback for any dynamic binding not tied to a `ref` (e.g. mutated `let` var)
+  const uncovered = entries.filter((e) => !coveredLines.has(e.line)).map((e) => e.line)
+  if (uncovered.length > 0) {
+    updateFunctions.push({ name: 'update', lines: uncovered })
+  }
+
+  // Build deduplicated initial render/hydration calls
+  const initLines: string[] = []
+  if (updateFunctions.length === 1) {
+    initLines.push(`${updateFunctions[0]!.name}()`)
+  } else {
+    const seenInit = new Set<string>()
+    for (const fn of updateFunctions) {
+      const hasOverlap = fn.lines.some((l) => seenInit.has(l))
+      if (!hasOverlap) {
+        initLines.push(`${fn.name}()`)
+        for (const l of fn.lines) seenInit.add(l)
+      } else {
+        for (const l of fn.lines) {
+          if (!seenInit.has(l)) {
+            initLines.push(l)
+            seenInit.add(l)
+          }
+        }
+      }
+    }
+  }
+
+  return { refUpdateFnMap, updateFunctions, initLines, hasAnyUpdates: true }
+}

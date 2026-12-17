@@ -1,0 +1,79 @@
+export interface CompileDiagnostic {
+  code: string
+  message: string
+  file: string
+  line?: number
+  column?: number
+}
+
+export class VueStaticCompileError extends Error {
+  readonly diagnostic: CompileDiagnostic
+
+  constructor(diagnostic: CompileDiagnostic) {
+    const loc =
+      diagnostic.line !== undefined
+        ? `:${diagnostic.line}${diagnostic.column !== undefined ? `:${diagnostic.column}` : ''}`
+        : ''
+    super(`[${diagnostic.code}] ${diagnostic.file}${loc}\n${diagnostic.message}`)
+    this.name = 'VueStaticCompileError'
+    this.diagnostic = diagnostic
+  }
+}
+
+export interface StaticDataResolver {
+  resolveImport(specifier: string, importer: string): string | null
+  readFile(filePath: string): string
+  loadStaticData(filePath: string): Promise<Record<string, unknown>>
+}
+
+export interface CompiledComponent {
+  id: string
+  name: string
+  filePath: string
+  html: string
+  css: string
+  js: string
+  hasInteraction: boolean
+  usedNpmPackages: string[]
+  initCall?: string
+}
+
+export interface CompiledAsset {
+  fileName: string
+  code: string
+}
+
+export interface PageMeta {
+  title?: string
+  description?: string
+  lang?: string
+  meta?: Record<string, string>
+}
+
+export interface CompilePageOptions {
+  entryFile: string
+  props?: Record<string, unknown>
+  resolver: StaticDataResolver
+  format?: boolean
+  layouts?: string[]
+  pagePrefix?: string
+  routePath?: string
+  metaOverride?: PageMeta
+  styleFileName?: string
+  scriptFileName?: string
+  rootPrefix?: string
+}
+
+export interface CompilePageResult {
+  html: string
+  styles: CompiledAsset[]
+  scripts: CompiledAsset[]
+  npmImports: string[]
+  usedFiles: string[]
+  meta?: PageMeta
+}
+
+export interface CompileSfcOptions {
+  props?: Record<string, unknown>
+  format?: boolean
+}
