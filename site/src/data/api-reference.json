@@ -4,7 +4,7 @@
     "group": "编译内核 API",
     "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
     "title": "@vue-static-template/core",
-    "summary": "独立的 Vue 3 SFC 静态编译器与轻响应式代码生成内核，同时提供 Node.js 默认入口与零 Node 依赖的浏览器入口（@vue-static-template/core/browser）。",
+    "summary": "独立的 Vue 3 SFC 静态编译器与轻响应式代码生成内核，同时提供 Node.js 默认入口与零 Node.js 依赖的浏览器入口（@vue-static-template/core/browser）。",
     "sections": [
       {
         "id": "compile-page",
@@ -16,7 +16,7 @@
           "content": "function compilePage(options: CompilePageOptions): Promise<CompilePageResult>\n\ninterface CompilePageOptions {\n  entryFile: string\n  resolver: StaticDataResolver\n  props?: Record<string, unknown>\n  layouts?: string[]\n  pagePrefix?: string\n  routePath?: string\n  rootPrefix?: string\n  styleFileName?: string\n  scriptFileName?: string\n  metaOverride?: PageMeta\n  format?: boolean\n  runtime?: CompilerRuntime\n}\n\ninterface CompilePageResult {\n  html: string\n  styles: CompiledAsset[]\n  scripts: CompiledAsset[]\n  npmImports: string[]\n  usedFiles: string[]\n  meta?: PageMeta\n}"
         },
         "paragraphs": [
-          "compilePage 是编译完整页面的主入口，负责子组件递归展开、嵌套 layout.vue 由外向内包裹、scoped CSS 去重和轻响应式 JS 模块生成，返回可直接写入磁盘的 HTML、样式、脚本与页面元数据。"
+          "compilePage 是编译完整页面的主入口，负责子组件递归展开、嵌套 layout.vue 按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 <slot />）、scoped CSS 去重和轻响应式 JS 模块生成。调用后返回可直接写入磁盘的 HTML、样式、脚本和页面元数据。"
         ],
         "table": {
           "headers": ["选项", "类型", "默认值 / 说明"],
@@ -107,7 +107,7 @@
           "content": "export function compileSfcBrowser(\n  source: string,\n  filePath?: string,\n  options?: CompileSfcOptions,\n): Promise<CompiledComponent>\n\nexport function compilePageBrowser(\n  options: CompilePageOptions,\n): Promise<CompilePageResult>\n\nexport const compileSfc: typeof compileSfcBrowser\nexport const compilePage: typeof compilePageBrowser\nexport function formatCode(code: string, parser: FormatParser): Promise<string>\nexport const browserRuntime: CompilerRuntime"
         },
         "paragraphs": [
-          "浏览器专用子路径入口，不含任何 node:* 内置模块、本地二进制（oxc-*）或 Node 版 Prettier，可直接打包运行在纯静态托管页面（如 GitHub Pages 在线游乐场）中。",
+          "浏览器专用子路径入口，不含任何 node:* 内置模块、本地二进制（oxc-*）或 Node.js 版 Prettier，可直接打包运行在纯静态托管页面（如 GitHub Pages 在线游乐场）中。",
           "内部复用 @vue/compiler-sfc 浏览器版 babelParse 解析脚本，通过 AST 驱动的 MagicString 擦除 TypeScript 类型，并内置轻量 HTML、CSS 和 JS 格式化器。"
         ],
         "table": {
@@ -125,17 +125,17 @@
             ],
             ["formatCode", "function", "调用内置轻量格式化器整理 HTML、CSS 和 JS 输出"],
             ["browserRuntime", "CompilerRuntime", "默认绑定的浏览器端编译器运行时实例"],
-            ["VueStaticCompileError", "class", "与 Node 入口完全一致的结构化中文编译异常类"]
+            ["VueStaticCompileError", "class", "与 Node.js 入口完全一致的结构化中文编译异常类"]
           ]
         },
         "code": {
           "lang": "ts",
-          "title": "示例：在浏览器 Playground 中实时编译并捕获诊断错误",
+          "title": "示例：在浏览器在线游乐场中实时编译并捕获诊断错误",
           "content": "import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'\n\ntry {\n  const compiled = await compileSfcBrowser(editorCode, 'Playground.vue', { format: true })\n  renderPreview(compiled.html, compiled.css, compiled.js)\n} catch (err) {\n  if (err instanceof VueStaticCompileError) {\n    const { code, message, line, column } = err.diagnostic\n    showBanner(`[${code}] 第 ${line ?? 1} 行第 ${column ?? 1} 列：${message}`)\n  }\n}"
         },
         "tip": {
           "title": "注意事项",
-          "body": "在浏览器项目中请始终导入 @vue-static-template/core/browser，不要直接导入主入口 @vue-static-template/core（主入口依赖 Node 版 oxc 与 Prettier）。"
+          "body": "在浏览器项目中请始终导入 @vue-static-template/core/browser，不要直接导入主入口 @vue-static-template/core（主入口依赖 Node.js 版 oxc 与 Prettier）。"
         }
       },
       {
@@ -164,7 +164,7 @@
       },
       {
         "id": "errors-and-types",
-        "heading": "VueStaticCompileError、formatCode 与核心类型",
+        "heading": "VueStaticCompileError、formatCode 和核心类型",
         "badge": "Shared",
         "signature": {
           "lang": "ts",
@@ -208,7 +208,7 @@
     "group": "Vite 插件 API",
     "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
     "title": "vite-plugin-vue-static",
-    "summary": "负责 src/pages/ 目录路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、UnoCSS 分层归集、第三方 npm 拆包、静态端点生成以及编译期高亮与 Markdown 的 Vite 插件。",
+    "summary": "官方 Vite 插件，负责 src/pages/ 目录路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、UnoCSS 分层归集和第三方 npm 拆包。同时内置静态端点生成，以及编译期代码高亮与 Markdown 渲染能力。",
     "sections": [
       {
         "id": "plugin-options",
@@ -279,8 +279,8 @@
           "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: PageMeta\n}\n\nexport interface StaticFileEntry {\n  fileName: string\n  content: string | Uint8Array\n  contentType?: string\n}"
         },
         "paragraphs": [
-          "当页面路径或文件名包含 [param]（例如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json，默认导出一个同步或异步函数（.json 则直接导出数组）返回 DynamicPagePathEntry[]。",
-          "静态 .ts 模块与 .paths.ts 均通过 esbuild 打包本地链式 .ts 导入（支持省略扩展名和 @/ 别名），同时保留准确的 import.meta.dirname 与 import.meta.url，并将 node:* 和第三方 npm 包标记为 external 由 Node.js 原生解析。"
+          "当页面路径或文件名包含 [param]（例如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。其中脚本模块需默认导出同步或异步函数，.json 文件则直接导出数组，统一返回 DynamicPagePathEntry[]。",
+          "静态 .ts 模块与 .paths.ts 均通过 esbuild 打包本地链式 .ts 导入，支持省略扩展名与 @/ 别名，并保留准确的 import.meta.dirname 和 import.meta.url。同时，node:* 内置模块和第三方 npm 包会标记为 external，交由 Node.js 原生解析。"
         ],
         "table": {
           "headers": ["字段", "所属接口", "说明"],
@@ -379,7 +379,7 @@
     "slug": "macros",
     "group": "模板宏与内置注入",
     "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-    "title": "编译宏、原语与内置 Props",
+    "title": "编译宏、原语和内置 Props",
     "summary": "汇总全部受支持的 Vue 3.5+ 编译宏、轻响应式原语、布局自动注入的静态 props，以及全局 client.d.ts 类型声明接入方式。",
     "sections": [
       {
@@ -392,7 +392,7 @@
           "content": "/// <reference types=\"vite-plugin-vue-static/client\" />\n// 若仅独立使用核心包：\n/// <reference types=\"@vue-static-template/core/client\" />"
         },
         "paragraphs": [
-          "在项目 src/env.d.ts 中引入上述三斜线指令后，全部编译宏与轻响应式原语（ref、computed、defineProps、defineEmits、defineSlots、definePageMeta、useTemplateRef 和 useId）均会在全局作用域获得完整的 TypeScript 类型声明，Volar 和 tsc 均无需手动导入。"
+          "在项目 src/env.d.ts 中引入上述三斜线指令后，全部编译宏与轻响应式原语都会在全局作用域获得完整的 TypeScript 类型声明，Volar 和 tsc 均无需手动导入。涵盖的全局符号包括 ref、computed、defineProps、defineEmits、defineSlots、definePageMeta、useTemplateRef 和 useId。"
         ],
         "table": {
           "headers": ["导出接口 / 全局声明", "类型定义", "用途"],
@@ -414,7 +414,7 @@
       },
       {
         "id": "define-props-emits-slots",
-        "heading": "defineProps<...>()、defineEmits<...>() 与 defineSlots<...>()",
+        "heading": "defineProps<...>()、defineEmits<...>() 和 defineSlots<...>()",
         "badge": "编译期宏",
         "signature": {
           "lang": "ts",
@@ -447,7 +447,7 @@
         },
         "code": {
           "lang": "vue",
-          "title": "示例：类型化 Props 解构、Emits 与 Slots",
+          "title": "示例：类型化 Props 解构、Emits 和 Slots",
           "content": "<script setup lang=\"ts\">\nconst { label, checked = false } = defineProps<{\n  label: string\n  checked?: boolean\n}>()\n\nconst emit = defineEmits<{\n  change: [value: boolean]\n}>()\n\ndefineSlots<{\n  default?: () => unknown\n}>()\n\nconst isOn = ref(checked)\n\nfunction handleToggle() {\n  isOn.value = !isOn.value\n  emit('change', isOn.value)\n}\n</script>\n\n<template>\n  <button type=\"button\" role=\"switch\" :aria-checked=\"isOn\" @click=\"handleToggle\">\n    <span>{{ label }}</span>\n    <slot />\n  </button>\n</template>"
         }
       },

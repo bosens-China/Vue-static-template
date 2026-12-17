@@ -33,7 +33,7 @@ function toggleMobileMenu() {
       class="site-header sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur"
     >
       <div
-        class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4"
+        class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4"
       >
         <a :href="homeHref" class="brand-link inline-flex items-center gap-2 no-underline shrink-0">
           <svg
@@ -206,7 +206,7 @@ function toggleMobileMenu() {
 
     <footer class="border-t border-border bg-muted/40 py-8 mt-16">
       <div
-        class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-muted-foreground text-center sm:text-left"
+        class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-muted-foreground text-center sm:text-left"
       >
         <p class="m-0">由 vite-plugin-vue-static 与 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
         <p class="m-0">

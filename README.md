@@ -28,7 +28,7 @@
 | **零 VDOM 轻响应** | 对 `ref()` 和 `computed()` 编译按 `ref` 拆分的细粒度原生 DOM 更新；初始值可静态求值的动态 `v-if` 和 `v-for` 预渲染首屏 HTML，消除首屏布局偏移                            |
 | **多页与批量 SSG** | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量生成页面、`cleanUrls`、`staticFiles`（RSS、JSON 和 `llms.txt`）以及渐进过渡 |
 | **UnoCSS 与拆包**  | 协同 `unocss/vite` 默认按 `unoStrategy: 'split'` 分层拆分样式（`uno.css` + 页面独占 CSS）；第三方 npm 包经 Tree-shaking 拆至 `assets/js/vendor/<pkg>.js`                 |
-| **高亮与双端内核** | 内置编译期 `highlightCode`（Shiki 双主题）和 `renderMarkdown`（零浏览器 JS），并提供零 Node 依赖的 `@vue-static-template/core/browser` 浏览器编译入口                    |
+| **高亮与双端内核** | 内置编译期 `highlightCode`（Shiki 双主题）和 `renderMarkdown`（零浏览器 JS），并提供零 Node.js 依赖的 `@vue-static-template/core/browser` 浏览器编译入口                 |
 
 ## 快速上手
 

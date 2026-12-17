@@ -11,13 +11,13 @@
   },
   {
     "icon": "03",
-    "title": "src/pages 多页 SSG 与嵌套布局",
-    "description": "目录即路由，支持 layout.vue 嵌套布局、(group) 路由分组、404.vue 和 definePageMeta 页面元信息。"
+    "title": "src/pages/ 多页 SSG 与嵌套布局",
+    "description": "目录即路由，支持 layout.vue 嵌套布局、(group)/ 路由分组、404.vue 和 definePageMeta 页面元数据。"
   },
   {
     "icon": "04",
     "title": "UnoCSS 与原生 CSS 协同",
-    "description": "原子样式统一归集为格式化 assets/css/uno.css，组件 scoped 样式按需挂载可读 data-v-* 属性并跨页自动去重。"
+    "description": "默认按 unoStrategy: 'split' 分层输出共享 assets/css/uno.css 与单页独占 CSS，组件 scoped 样式按需挂载可读 data-v-* 属性并跨页自动去重。"
   },
   {
     "icon": "05",

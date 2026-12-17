@@ -146,7 +146,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     const playgroundHtml = fs.readFileSync(path.join(outDir, 'playground/index.html'), 'utf-8')
     expect(playgroundHtml).not.toContain('<textarea')
     expect(playgroundHtml).toContain('data-ref="editorHost"')
-    expect(playgroundHtml).toContain('max-w-[1680px]')
+    expect(playgroundHtml).toContain('max-w-[1440px]')
     expect(playgroundHtml).toContain('lg:grid-cols-2')
     expect(playgroundHtml).toContain('<iframe')
     expect(playgroundHtml).toContain('sandbox="allow-scripts"')
@@ -215,6 +215,9 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(quickStartDocJs).toContain('../../components/quick-start-counter-demo.js')
     expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
 
+    const introDocHtml = fs.readFileSync(path.join(outDir, 'docs/introduction.html'), 'utf-8')
+    expect(introDocHtml).toContain('data-prerender="eager"')
+
     const quickStartHtml = fs.readFileSync(path.join(outDir, 'docs/quick-start.html'), 'utf-8')
     expect(quickStartHtml).toContain('Vue SFC 源码')
     expect(quickStartHtml).toContain('编译后 HTML')
@@ -233,7 +236,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       path.join(outDir, 'docs/best-practices.html'),
       'utf-8',
     )
-    expect(bestPracticesHtml).toContain('最佳实践、工程化与 AI 接入')
+    expect(bestPracticesHtml).toContain('最佳实践、工程化和 AI 接入')
     expect(bestPracticesHtml).toContain('eslint.config.mjs')
     expect(bestPracticesHtml).toContain('llms.txt')
 

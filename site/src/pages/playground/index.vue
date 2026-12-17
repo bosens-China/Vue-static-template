@@ -177,7 +177,7 @@ void runCompile()
 </script>
 
 <template>
-  <main class="w-full max-w-[1680px] mx-auto px-4 lg:px-6 py-4 lg:py-5 flex flex-col gap-3">
+  <main class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-5 flex flex-col gap-3">
     <header
       class="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border border-border bg-card shadow-sm"
     >

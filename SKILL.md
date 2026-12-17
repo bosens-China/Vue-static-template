@@ -5,7 +5,7 @@ description: 'Build static sites, landing pages, and docs with Vue Static Templa
 
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 SFC 编译器，构建输出格式化可读的纯 HTML、CSS 和原生轻响应式 JS（零 VDOM、零水合注释），并额外提供零 Node 依赖的浏览器端编译入口 `@vue-static-template/core/browser`。
+面向静态出包（SSG）的 Vue 3 SFC 编译器，构建输出格式化可读的纯 HTML、CSS 和原生轻响应式 JS（零 VDOM、零水合注释），并额外提供零 Node.js 依赖的浏览器端编译入口 `@vue-static-template/core/browser`。
 
 ## 查阅最新文档（权威入口）
 
@@ -24,5 +24,9 @@ description: 'Build static sites, landing pages, and docs with Vue Static Templa
    - 事件只用 `@event="handler"` 或 `@event="handler(args)"`（修饰符仅支持 `.prevent`、`.stop` 和 `.once`），禁止 `v-on:`、内联赋值和匿名箭头函数。
    - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`。
    - 插槽只用 `#name`，禁止 `v-slot:` 和 `slot="..."`；插值只用 `{{ expr }}`，禁止 `v-text`。
-4. **轻响应式与零生命周期**：仅支持显式 `ref()`、`computed()`、`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()`、`defineSlots<...>()`、`definePageMeta({...})`、`useTemplateRef()` 和 `useId()`；禁止 `reactive`、`watch`、`watchEffect`、`onMounted` 等生命周期、自定义指令以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
-5. **页面与路由**：唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）；动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`；非 HTML 静态端点（如 `rss.xml`、`llms.txt`）通过插件的 `staticFiles` 选项生成。
+4. **轻响应式与零生命周期**：
+   - 仅支持显式 `ref()`、`computed()`、`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()`、`defineSlots<...>()`、`definePageMeta({...})`、`useTemplateRef()` 和 `useId()`。
+   - 禁止 `reactive`、`watch`、`watchEffect`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
+5. **页面与路由**：
+   - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）。
+   - 动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`；非 HTML 静态端点（如 `rss.xml`、`llms.txt`）通过插件的 `staticFiles` 选项生成。

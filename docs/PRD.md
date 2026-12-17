@@ -1,7 +1,7 @@
 # Vue Static Template 产品基线（PRD）
 
 - 状态：长期基线（已交付静态编译内核、轻响应式生成、Vite 多页和批量 SSG 插件，以及 Vue 风格的 `site/` 官方文档站）
-- 子文档：[支持语法清单](./prd/syntax-spec.md) · [狗食体验与改进反馈](./dogfooding-feedback.md)
+- 子文档：[支持语法清单](./prd/syntax-spec.md) · [自用体验与改进反馈](./dogfooding-feedback.md)
 
 ## 产品定位与目标
 
@@ -17,12 +17,12 @@
 ### 1. 编译层与工具链选型
 
 - 仅支持**编译时使用**，不做运行时模板字符串解析。
-- 模板和 SFC 切分复用官方 `@vue/compiler-sfc`；JS 和 TS 的语法树（AST）解析、类型擦除与源码改写采用 **`oxc-parser`、`oxc-transform` 和 `magic-string`**，兼顾性能并尽量保留用户原始代码风格和注释。
+- 模板和 SFC 切分复用官方 `@vue/compiler-sfc`；JS 和 TS 的语法树（AST）解析、类型擦除和源码改写采用 **`oxc-parser`、`oxc-transform` 和 `magic-string`**，兼顾性能并尽量保留用户原始代码风格和注释。
 - **默认产物目标与后处理管线**：内核先输出可读的现代 ESNext JS，再由 Vite 插件按 `target` 选项（默认 `es2023`，保留 UTF-8 中文字符串不转义为 `\uXXXX`）通过 esbuild 转换；CSS 产物支持接入 Vite 配置的 PostCSS 插件管线。
 - **pnpm Workspace Monorepo**：
-  - `packages/core`（`@vue-static-template/core`）：纯编译内核，负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需 `data-v-*` scoped CSS 隔离和 Prettier 格式化；另提供无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser`（`compileSfcBrowser` 和 `compilePageBrowser`），支持在浏览器内实时编译 SFC。
-  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 插件层，负责 `src/pages/` 多页路由、开发热更新、静态数据加载、UnoCSS 原子样式提取、第三方 npm 包拆包、PostCSS 与 `target` 后处理、渐进式 `transitions.css`、编译期 `highlightCode` 和 `renderMarkdown` 辅助函数，以及 Layout A 静态产物输出。
-  - `site`：使用 `vite-plugin-vue-static` 和 UnoCSS 构建的 Vue.js 官方风格多页文档站与验证站，不依赖 VitePress 或 Rspress，配备几何 SVG 品牌图标和站点 favicon，通过 `docs/[slug].vue` 和 `docs/[slug].paths.ts` 批量渲染内嵌真实编译产物的交互式文档 DemoBlock，并在 `/playground/` 提供基于浏览器编译入口的在线游乐场。
+  - `packages/core`（`@vue-static-template/core`）：纯编译内核，负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需 `data-v-*` scoped CSS 隔离和 Prettier 格式化。另提供无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser`（`compileSfcBrowser` 和 `compilePageBrowser`），支持在浏览器内实时编译 SFC。
+  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 插件层，负责 `src/pages/` 多页路由、开发热更新、静态数据加载、UnoCSS 原子样式提取和第三方 npm 包拆包。同时提供 PostCSS 与 `target` 后处理、渐进式 `transitions.css`、编译期 `highlightCode` 和 `renderMarkdown` 辅助函数，以及 Layout A 静态产物输出。
+  - `site`：使用 `vite-plugin-vue-static` 和 UnoCSS 构建的 Vue.js 官方风格多页文档站与验证站，不依赖 VitePress 或 Rspress，配备几何 SVG 品牌图标和站点 favicon。通过 `docs/[slug].vue` 和 `docs/[slug].paths.ts` 批量渲染内嵌真实编译产物的交互式文档 DemoBlock，并在 `/playground/` 提供基于浏览器编译入口的在线游乐场。
 
 ### 2. 单一规范语法约束
 
@@ -41,30 +41,32 @@
 - **静态数据来源**：来自 `defineProps<...>()`（Vue 3.5 类型加解构默认值），以及跨文件导入的 JSON 和静态常量模块。静态 `.ts` 数据模块与 `.paths.ts` 通过 `esbuild` 在 Node.js 构建期按需打包执行，支持链式导入本地 `.ts` 模块，且不会将 Node.js 依赖泄漏进浏览器产物。
 - **动静分工与细粒度更新**：
   - 依赖静态数据的 `v-if` 和 `v-for` 在编译期直接展开为真实 HTML，产出零 JS。
-  - 依赖 `ref()` 和 `computed()` 的动态 `v-if` 和 `v-for` 若初始值可在编译期静态求值（且不含待绑定的首屏事件监听或嵌套 `ref`），则直接预渲染首屏 HTML 并跳过首屏冗余 JS 渲染，兼顾首屏 0 ms 呈现、零布局偏移和完整 SEO；依赖浏览器运行时环境（如 `document` 或 `localStorage`）时则回退为空挂载容器，由原生 JS 在加载时通过 `DocumentFragment` 和原生 DOM 操作按需渲染。
+  - 依赖 `ref()` 和 `computed()` 的动态 `v-if` 和 `v-for`，若初始值可在编译期静态求值（且不含待绑定的首屏事件监听或嵌套 `ref`），则直接预渲染首屏 HTML 并跳过首屏冗余 JS 渲染，兼顾首屏 0 ms 呈现、零布局偏移和完整 SEO。若依赖浏览器运行时环境（如 `document` 或 `localStorage`），则回退为空挂载容器，由原生 JS 在加载时通过 `DocumentFragment` 和原生 DOM 操作按需渲染。
   - 每个 `ref` 生成独立的细粒度局部更新函数（如 `updateDraft()`、`updateTasks()`），修改单个 `ref` 时只刷新对应绑定，不触发无关的 `v-if` 或 `v-for` 重渲染。
 
-### 4. 路由、嵌套布局与页面元数据
+### 4. 路由、嵌套布局和页面元数据
 
 - **唯一页面根目录（`src/pages/`）**：`pagesDir` 默认为 `src/pages`，不提供 `src/App.vue` 回退；单页项目只需放置 `src/pages/index.vue`。目录缺失或无页面时，编译期抛出中文报错指引。
-- **路径映射、Clean URLs 与分组**：
+- **路径映射、Clean URLs 和分组**：
   - 默认输出 `index.html`（`/`）、`404.html`（`/404`）、`guide/index.html`（`/guide/`）和 `guide/syntax.html`（`/guide/syntax`）。
   - 插件支持 `cleanUrls?: boolean`（默认 `false`）：开启后非 `index` 和非 `404` 路由统一输出为 `<route>/index.html`（如 `about/index.html`、`articles/123/index.html`），并自动同步 `rootPrefix` 和开发服务器路由匹配。
   - `(group)/` 目录段会从输出路径和 `routePath` 中剥离，但分组内的 `layout.vue` 仍对组内页面生效。
-- **嵌套 `layout.vue`**：`layout.vue` 作为布局容器，不生成独立页面。每个页面自顶向下收集祖先至同级的所有 `layout.vue`，由内而外通过默认 `<slot />` 包裹。布局样式和脚本拆至 `assets/css/components/<layout-id>.css` 和 `assets/js/components/<layout-id>.js`（按路径生成唯一可读 ID，如 `layout` 和 `docs-layout`），并向声明了对应 props 的布局静态注入 `currentPath`、`pageTitle` 和 `rootPrefix`。
+- **嵌套 `layout.vue`**：`layout.vue` 作为布局容器，不生成独立页面。每个页面自顶向下收集祖先至同级的所有 `layout.vue`，按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 `<slot />`）。布局样式和脚本拆至 `assets/css/components/<layout-id>.css` 和 `assets/js/components/<layout-id>.js`（按路径生成唯一可读 ID，如 `layout` 和 `docs-layout`），并向声明了对应 props 的布局静态注入 `currentPath`、`pageTitle` 和 `rootPrefix`。
 - **批量静态页面与非 HTML 静态端点**：
   - `[param].vue` 搭配同级 `[param].paths.ts`、`.paths.js` 或 `.paths.json` 伴生文件展开为多份静态页；缺失伴生文件时编译期抛出中文报错。`.paths.ts` 和 `.paths.js` 经 `esbuild` 打包并在 Node.js 构建与开发期执行（支持链式本地 `.ts` 导入），绝不泄漏至浏览器 JS 或 `assets/js/vendor/`。每条 `{ params, props?, meta? }` 继承完整 `layout.vue` 链和 `(group)/` 剥离规则，通过 `metaOverride` 与静态 `definePageMeta` 合并，并共享同模板样式与入口 JS。
   - 插件提供 `staticFiles?: () => Promise<StaticFileEntry[]> | StaticFileEntry[]` 选项，用于在构建期与开发期统一输出非 HTML 静态资源（如 `rss.xml`、`sitemap.xml`、`assets/search-index.json` 或独立沙盒页），并在开发服务器中按扩展名自动设置 `Content-Type`。
 - **页面元数据宏**：`definePageMeta({ title?, description?, lang?, meta? })` 仅接收静态纯对象字面量，编译期擦除并注入对应页面的 `<html lang>`、`<title>` 和 `<meta>` 标签。批量路由可通过 `CompilePageOptions.metaOverride` 按页覆写。
 
-### 5. Layout A 产物结构、路径策略与渐进式过渡
+### 5. Layout A 产物结构、路径策略和渐进式过渡
 
 - **Layout A 目录规范**：HTML 页面位于 `dist/` 根目录及路由子目录，所有非 HTML 资源统一归口到 `assets/{css,js,images,fonts}/`：
   - 页面自有样式和脚本输出至 `assets/css/pages/<page>.css` 与 `assets/js/pages/<page>.js`（为空时不生成；同模板批量页面共享单份入口 JS 与样式，如 `assets/js/pages/docs-slug.js`）。
   - 复用组件和布局按需拆至 `assets/css/components/<name>.css` 与 `assets/js/components/<name>.js`，多页共享并自动去重；纯静态组件零 JS，交互组件编译为 `init<Name>(root, props)`，通过 `data-c` 和组件前缀选择器隔离多实例状态。
   - 单根子组件（含静态 `v-if` 和 `v-else` 单根，如 `UiButton`）支持 Vue 3 透传属性与原生 DOM 事件自动转发至根元素，纯静态子组件透传后仍输出 0 B JS。
   - `<style scoped>` 按需向被选择器实际命中的元素挂载 `data-v-<component>` 属性（不污染 `<svg>` 等未命中节点）并自动去重。
-- **第三方依赖与 UnoCSS 分层策略**：浏览器用到的 npm 包按包名 Tree-shaking 拆分为 `assets/js/vendor/<pkg>.js`。启用 `unocss/vite` 时，通过 `unoStrategy?: 'split' | 'shared'`（默认 `'split'`）控制样式输出：`'split'` 模式下按四层固定 `<link>` 顺序加载——全站共享原子样式 `assets/css/uno.css`（含 `preflights` 和 `safelist`）→ `assets/css/transitions.css` → 组件样式 `assets/css/components/*.css` → 页面独占原子样式与页面私有样式合并的 `assets/css/pages/<page>.css`，同时剥离 `<pre>` 代码体避免扫描误报；`'shared'` 模式将全站原子样式合并输出为单份 `assets/css/uno.css`。纯静态页不生成多余空 JS。
+- **第三方依赖与 UnoCSS 分层策略**：浏览器用到的 npm 包按包名 Tree-shaking 拆分为 `assets/js/vendor/<pkg>.js`，纯静态页不生成多余空 JS。启用 `unocss/vite` 时，通过 `unoStrategy?: 'split' | 'shared'`（默认 `'split'`）控制样式输出：
+  - `'split'` 模式：按四层固定 `<link>` 顺序加载——全站共享原子样式 `assets/css/uno.css`（含 `preflights` 和 `safelist`）→ `assets/css/transitions.css` → 组件样式 `assets/css/components/*.css` → 页面独占原子样式与页面私有样式合并的 `assets/css/pages/<page>.css`，同时剥离 `<pre>` 代码体避免扫描误报。
+  - `'shared'` 模式：将全站原子样式合并输出为单份 `assets/css/uno.css`。
 - **相对路径与 Vite `base`**：默认生成精准的相对资源路径，根目录使用 `./`，嵌套页自动计算 `../` 深度；嵌套页面 JS 对 `components/` 和 `vendor/` 的导入同样按深度相对引用。当 Vite 显式配置根路径或子路径 `base`（如 `'/'` 或 `'/docs/'`）时，HTML 链接自动遵循 `${base}`。
 - **编译期高亮与 Markdown 辅助**：`vite-plugin-vue-static` 内置导出 `highlightCode`（基于 Shiki 双主题 CSS 变量）和 `renderMarkdown`（解析 YAML frontmatter、标题锚点 TOC 和高亮代码块），供 `.paths.ts` 和静态数据模块在 Node.js 构建期调用，绝不泄漏至浏览器 JS 或 `assets/js/vendor/`。
 - **渐进式 CSS 页面过渡**：插件提供 `navigation?: 'css' | false` 选项（默认 `'css'`）。仅在多页且存在 `layout.vue` 的站点中自动生成 `assets/css/transitions.css`（`@view-transition { navigation: auto; }`）并注入 `<head>`，单页项目零开销。

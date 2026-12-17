@@ -27,7 +27,7 @@ function handlePreviewChange(nextValue: number) {
 </script>
 
 <template>
-  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-16 sm:space-y-20">
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16 sm:space-y-20">
     <section class="hero-section text-center max-w-3xl mx-auto space-y-6">
       <div>
         <UiBadge variant="soft">零 VDOM · oxc-parser + magic-string · 多页 SSG 与批量渲染</UiBadge>

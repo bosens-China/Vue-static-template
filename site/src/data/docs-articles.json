@@ -10,7 +10,7 @@
         "id": "why-static-compiler",
         "heading": "为什么需要面向静态出包的 Vue 编译器",
         "paragraphs": [
-          "在官网、产品着陆页、技术文档和传统静态托管（Nginx、PHP 和 GitHub Pages）场景里，前端团队常常面临两难：直接手写 HTML、CSS 和 JS 难以复用组件与维护多页布局；使用常规 Vue 3 SSR 或 SPA 框架打包，又会把压缩后的运行时、水合注释（<!--[-->）和路由代码一并交付给浏览器，即使页面只是纯展示内容。",
+          "在官网、产品着陆页、技术文档和传统静态托管（Nginx、PHP 和 GitHub Pages）场景里，前端团队常常面临两难。直接手写 HTML、CSS 和 JS 难以复用组件与维护多页布局；而使用常规 Vue 3 SSR 或 SPA 框架打包，即使页面只是纯展示内容，也会把压缩后的运行时、水合注释（<!--[-->）和路由代码一并交付给浏览器。",
           "Vue Static Template 采用“编译期静态展开 + 显式轻响应式”的架构。你依然用标准的 Vue 3 单文件组件组织页面和复用组件，构建产物则是经 Prettier 格式化的原生 HTML、CSS 和 ES Module 脚本。纯静态页面输出 0 B JavaScript，交付给后端、CMS 或第三方团队时可以直接打开阅读和二次维护。"
         ],
         "tip": {
@@ -22,7 +22,7 @@
         "id": "vue3-mental-model",
         "heading": "写给 Vue 3 开发者：保留什么、刻意移除什么",
         "paragraphs": [
-          "如果你熟悉 Vue 3 的组合式 API，上手本项目几乎没有语法迁移成本。以下日常肌肉记忆可以直接沿用："
+          "如果你熟悉 Vue 3 的组合式 API，上手本项目几乎没有语法迁移成本。以下常用写法可以直接沿用："
         ],
         "bullets": [
           "标准三段式 SFC 结构：<script setup lang=\"ts\">、<template> 和 <style scoped>。",
@@ -54,7 +54,7 @@
               "多页目录路由 + 原生 MPA 过渡（@view-transition）；弹窗浮层用 HTML5 <dialog> 和 popover"
             ],
             [
-              "Options API / JSX / Less / Sass",
+              "Options API / JSX / Less / SCSS",
               "刻意移除",
               "唯一规范 <script setup lang=\"ts\"> + 现代原生 CSS（支持嵌套和 CSS 变量）+ UnoCSS"
             ]
@@ -180,7 +180,7 @@
         "heading": "脚本块与样式块唯一规范",
         "paragraphs": [
           "有脚本逻辑的组件必须使用 <script setup lang=\"ts\">（纯展示模板组件可省略脚本块）。统一单一写法可以 100% 复用 VS Code 官方 Vue 插件（Volar）、TypeScript 类型检查、Prettier 和 eslint-plugin-vue，无需维护历史语法兼容层。",
-          "样式块只支持现代原生 CSS（<style> 与 <style scoped>），原生支持 CSS 嵌套与 CSS 变量，并自动接入 Vite 的 PostCSS 管线。不支持 Less、Sass 等预处理器以及 <style module>。"
+          "样式块只支持现代原生 CSS（<style> 与 <style scoped>），原生支持 CSS 嵌套与 CSS 变量，并自动接入 Vite 的 PostCSS 管线。不支持 Less、SCSS 等预处理器以及 <style module>。"
         ],
         "code": {
           "lang": "vue",
@@ -217,7 +217,7 @@
         ],
         "code": {
           "lang": "vue",
-          "title": "插值、同名简写与 v-bind 对象展开",
+          "title": "插值、同名简写和 v-bind 对象展开",
           "content": "<script setup lang=\"ts\">\nconst href = 'https://vuejs.org'\nconst isActive = true\nconst linkAttrs = { target: '_blank', rel: 'noopener' }\n</script>\n\n<template>\n  <a :href :class=\"{ 'text-primary': isActive }\" v-bind=\"linkAttrs\">\n    访问 Vue 3 官网\n  </a>\n</template>"
         },
         "table": {
@@ -256,7 +256,7 @@
         "paragraphs": [
           "v-if、v-else-if、v-else 和 v-for 根据数据来源自动区分“编译期静态展开”与“运行时动态渲染”两条路径。",
           "当条件或列表仅依赖 defineProps 或静态导入数据（.json / .ts 常量）时，编译器会在构建期直接展开为真实 HTML，不输出浏览器 JS；静态 v-if 为假的分支连同其中的子组件 CSS 和 JS 会被完全剪枝。",
-          "当条件或列表依赖 ref() 或 computed() 时，只要初始值可在编译期静态求值且分支内部不含需运行时绑定的事件或子组件，编译器会把初始分支或初始列表直接预渲染进静态 HTML，运行时跳过首次重复渲染，彻底消除首屏闪烁与布局偏移（CLS）。"
+          "当条件或列表依赖 ref() 或 computed() 时，若初始值可在编译期静态求值，且分支内不含需运行时绑定的事件或子组件，编译器会把初始内容直接预渲染进静态 HTML。运行时随后跳过首次重复渲染，从而消除首屏闪烁与布局偏移（CLS）。"
         ],
         "code": {
           "lang": "vue",
@@ -302,7 +302,7 @@
       },
       {
         "id": "forms-refs-and-slots",
-        "heading": "表单双向绑定、模板引用与插槽",
+        "heading": "表单双向绑定、模板引用和插槽",
         "paragraphs": [
           "表单控件支持 v-model 双向绑定（文本输入、多行文本、复选框和下拉框）。访问原生 DOM 实例时使用 Vue 3.5 的 useTemplateRef<T>('name')，编译后映射为 root.querySelector('[data-ref=\"name\"]')。",
           "需要为 <label for>、ARIA 属性或 HTML5 popovertarget 生成唯一 ID 时，直接调用 useId()——它会在编译期生成稳定的唯一字符串，0 B JS。组件插槽统一使用 #header 和 #default=\"{ item }\" 简写。"
@@ -385,7 +385,7 @@
     "group": "核心指南",
     "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
     "title": "多页路由与嵌套布局",
-    "summary": "基于 src/pages/ 的约定式目录路由，支持多层嵌套 layout.vue、(group) 分组、404.vue、[param].vue + .paths 批量渲染、cleanUrls 和 staticFiles。",
+    "summary": "基于 src/pages/ 的约定式目录路由，支持多层嵌套 layout.vue、(group)/ 分组、404.vue、[param].vue + .paths 批量渲染、cleanUrls 和 staticFiles。",
     "sections": [
       {
         "id": "file-based-routing",
@@ -418,8 +418,8 @@
         "id": "nested-layouts",
         "heading": "多层嵌套 layout.vue 与内置 Props",
         "paragraphs": [
-          "任意目录中的 layout.vue 会按祖先层级由外向内依次包裹子页面（例如先经过 src/pages/layout.vue 顶部导航栏，再经过 src/pages/docs/layout.vue 左侧文档目录）。",
-          "编译器会自动向每一层 layout.vue 注入 currentPath、pageTitle 和 rootPrefix 三个只读静态 props，让你在构建期零 JS 渲染导航激活态、面包屑和跨目录深度的相对链接。"
+          "任意目录中的 layout.vue 会按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 <slot />），例如先经过 src/pages/layout.vue 顶部导航栏，再经过 src/pages/docs/layout.vue 左侧文档目录。",
+          "编译器会自动向每一层 layout.vue 注入 currentPath、pageTitle 和 rootPrefix 3 个只读静态 props，让你在构建期零 JS 渲染导航激活态、面包屑和跨目录深度的相对链接。"
         ],
         "code": {
           "lang": "vue",
@@ -431,7 +431,7 @@
         "id": "batch-paths",
         "heading": "批量静态页面（[param].vue + .paths.{ts,js,json}）",
         "paragraphs": [
-          "当文件名包含 [slug] 等参数占位符时，插件会自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json，将返回的数组展开为多张静态页面。",
+          "当文件名包含 [slug] 等参数占位符时，插件会自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json，将返回的数组展开为多份静态页面。",
           "路径模块仅在 Node.js 构建和开发期运行，绝不会打包进浏览器产物或 vendor 目录。静态 .ts 数据模块与 .paths.ts 会经 esbuild 打包本地相对依赖和 @/ 别名，同时保持 node:* 与 npm 包由 Node.js 原生解析。"
         ],
         "code": {
@@ -441,7 +441,7 @@
         },
         "tip": {
           "title": "批量页资源自动去重",
-          "body": "同一套 [slug].vue 批量生成的数十张页面会自动复用同一份 assets/css/components/<dir>-<param>.css；若页面结构一致，入口 JS 也会自动去重为单一脚本文件。"
+          "body": "同一套 [slug].vue 批量生成的数十个页面会自动复用同一份 assets/css/components/<dir>-<param>.css；若页面结构一致，入口 JS 也会自动去重为单一脚本文件。"
         }
       },
       {
@@ -463,7 +463,7 @@
     "slug": "best-practices",
     "group": "核心指南",
     "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    "title": "最佳实践、工程化与 AI 接入",
+    "title": "最佳实践、工程化和 AI 接入",
     "summary": "掌握动静孤岛拆分与零运行时核查清单，一键接入克制版 ESLint 和 Prettier，并通过 SKILL.md 与 llms.txt 让 AI 写出的 .vue 一次过编译。",
     "sections": [
       {
@@ -506,7 +506,7 @@
         ],
         "tip": {
           "title": "为什么只关闭这 3 条规则？",
-          "body": "页面文件如 index.vue、layout.vue 和 404.vue 天然是单词命名；静态 v-for 在构建期直接展开无需 :key；编译期 Shiki 高亮与 renderMarkdown 需要使用 v-html 注入可信 HTML。"
+          "body": "页面文件如 index.vue、layout.vue 和 404.vue 本身为单词命名；静态 v-for 在构建期直接展开无需 :key；编译期 Shiki 高亮与 renderMarkdown 需要使用 v-html 注入可信 HTML。"
         }
       },
       {
@@ -553,12 +553,12 @@
     "slug": "vite-and-unocss",
     "group": "生态与构建",
     "badgeClass": "bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800",
-    "title": "Vite 插件、UnoCSS 与产物拆包",
+    "title": "Vite 插件、UnoCSS 和产物拆包",
     "summary": "深入说明 Layout A 目录结构、相对路径与渐进式过渡、UnoCSS split / shared 分层策略、PostCSS、target、npm 拆包以及编译期 Shiki / Markdown 辅助能力。",
     "sections": [
       {
         "id": "paths-and-transitions",
-        "heading": "Layout A、相对路径与渐进式页面过渡",
+        "heading": "Layout A、相对路径和渐进式页面过渡",
         "paragraphs": [
           "默认情况下，插件会按页面目录深度生成精确的相对资源路径（根目录为 ./assets/css/uno.css，子目录 docs/syntax.html 为 ../assets/css/uno.css），无需配置服务器路由即可本地双击或子路径托管。若 Vite 显式配置了 base（如 '/Vue-static-template/'），则统一切换为基于 base 的绝对路径。",
           "当站点包含多个页面且存在至少一个 layout.vue 时，插件会自动输出约 40 B 的 assets/css/transitions.css（@view-transition { navigation: auto; }），配合 CSS view-transition-name 实现流畅的跨页过渡；单页项目或设置 navigation: false 时不会输出该文件。"
@@ -576,7 +576,7 @@
           "rows": [
             [
               "'split'（默认）",
-              "多页文档站、官网与组件展示站",
+              "多页文档站、官网和组件展示站",
               "preflights 与跨页共享原子类（>= 2 页使用）归入 assets/css/uno.css；单页独占原子类合并到 assets/css/pages/<page>.css 并排在页面自有 <style> 之前，保持层叠优先级稳定"
             ],
             [
@@ -591,7 +591,7 @@
         "id": "vendor-and-target",
         "heading": "第三方 npm 独立拆包与构建目标（target）",
         "paragraphs": [
-          "在交互组件 <script setup lang=\"ts\"> 中导入的浏览器端第三方 npm 包（如 lodash-es、@floating-ui/dom 或 @vue-static-template/core/browser），会经 Vite 与 Rollup 按实际使用的导出做 Tree-shaking，独立输出到 dist/assets/js/vendor/<pkg>.js，与业务模块清晰解耦。",
+          "交互组件在 <script setup lang=\"ts\"> 中导入的浏览器端第三方 npm 包（如 lodash-es、@floating-ui/dom 或 @vue-static-template/core/browser），会由 Vite 与 Rollup 按实际使用的导出做 Tree-shaking。这些依赖随后独立输出到 dist/assets/js/vendor/<pkg>.js，与业务模块清晰解耦。",
           "默认输出目标为 target: 'es2023'，与现代原生 CSS 能力对齐。如需兼容更旧的浏览器环境，可在插件选项中通过 target 覆盖。"
         ],
         "code": {
@@ -601,7 +601,7 @@
         },
         "tip": {
           "title": "严格隔离构建期依赖",
-          "body": "仅在浏览器交互脚本中被保留的 npm 导入才会进入 assets/js/vendor/；.paths.ts 和静态数据模块中使用的 Node 依赖绝不会进入浏览器产物。"
+          "body": "仅在浏览器交互脚本中被保留的 npm 导入才会进入 assets/js/vendor/；.paths.ts 和静态数据模块中使用的 Node.js 依赖绝不会进入浏览器产物。"
         }
       },
       {
@@ -630,7 +630,7 @@
         "id": "ui-overview",
         "heading": "shadcn-vue 风格如何编译为零运行时静态产物",
         "paragraphs": [
-          "静态站点与技术文档的大多数 UI 控件并不需要前端框架运行时。通过语义 HSL CSS 变量（--background、--foreground、--primary 和 --border）、类型化 defineProps 变体映射、具名插槽以及 HTML5 原生 popover 与 details[name]，可以完整覆盖按钮、徽章、卡片、提示框、气泡浮层和互斥手风琴等高频场景。",
+          "静态站点与技术文档的大多数 UI 控件并不需要前端框架运行时。结合语义 HSL CSS 变量（--background、--foreground、--primary 和 --border）、类型化 defineProps 变体映射和具名插槽，即可构建按钮、徽章、卡片和提示框等纯展示控件。搭配 HTML5 原生 popover 与 details[name]，还能零脚本覆盖气泡浮层和互斥手风琴等高频交互场景。",
           "在编译期，上述纯展示与原生交互组件会直接展开为语义化 HTML 与去重后的作用域 CSS，浏览器 JS 输出严格为 0 B。只有需要管理状态或派发回调的控件（UiDialog、UiTabs 和 UiSwitch）才会编译为可复用的轻量原生 ESM 初始化函数。"
         ],
         "table": {
@@ -640,7 +640,7 @@
               "UiButton / UiBadge",
               "静态 props 映射 UnoCSS 类名",
               "0 B",
-              "支持 5 种按钮变体、尺寸与链接模式"
+              "支持 5 种按钮变体、尺寸和链接模式"
             ],
             [
               "UiCard / UiAlert",

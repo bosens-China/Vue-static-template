@@ -52,8 +52,8 @@ const {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_220px] gap-10 items-start">
-    <article class="doc-article min-w-0 space-y-12">
+  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_232px] gap-10 xl:gap-12 items-start">
+    <article class="doc-article min-w-0 w-full max-w-[840px] space-y-12">
       <header class="space-y-3 pb-6 border-b border-border">
         <span
           class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
@@ -190,6 +190,7 @@ const {
         <a
           v-if="next"
           :href="next.href"
+          data-prerender="eager"
           class="pager-link rounded-xl border border-border bg-card p-4 no-underline text-right block"
         >
           <span class="block text-xs text-muted-foreground mb-1">下一篇 →</span>

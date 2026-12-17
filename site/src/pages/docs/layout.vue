@@ -23,7 +23,7 @@ function toggleSidebar() {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
     <div class="lg:hidden mb-6">
       <button
         type="button"
@@ -104,7 +104,7 @@ function toggleSidebar() {
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': isVite }"
             >
-              Vite、UnoCSS 与拆包
+              Vite、UnoCSS 和拆包
             </a>
             <a
               href="./components.html"
@@ -129,7 +129,7 @@ function toggleSidebar() {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10">
+    <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10 xl:gap-12">
       <aside class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start">
         <div class="space-y-6 border-r border-border pr-5">
           <div class="space-y-1.5">
@@ -193,7 +193,7 @@ function toggleSidebar() {
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
                 :class="{ 'sidebar-active': isVite }"
               >
-                Vite、UnoCSS 与拆包
+                Vite、UnoCSS 和拆包
               </a>
               <a
                 href="./components.html"
