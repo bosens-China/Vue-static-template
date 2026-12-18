@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/bosens-China/Vue-static-template/compare/v0.4.3...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **core:** add CompilePageCache and macro type resolution via @vue/compiler-sfc ([10f06ca](https://github.com/bosens-China/Vue-static-template/commit/10f06ca7f0049070cee9e5fdbb10b5c8580065f1))
+* **core:** support component v-model, reactive parent-to-child props, and static slot names ([5083e0b](https://github.com/bosens-China/Vue-static-template/commit/5083e0b90fa9945d32c5425113dd02f3ec497ec5))
+* **vite-plugin:** wire CompilePageCache and cross-page component script variant deduplication ([4727045](https://github.com/bosens-China/Vue-static-template/commit/4727045037ca42ab53a473043d3285a5b83d3ca9))
+
 ## [0.4.3](https://github.com/bosens-China/Vue-static-template/compare/v0.4.2...v0.4.3) (2026-12-18)
 
 
