@@ -24,6 +24,13 @@ export default tseslint.config(
       'vue/multi-word-component-names': 'off',
       'vue/require-v-for-key': 'off',
       'vue/no-v-html': 'off',
+      'vue/no-textarea-mustache': 'off',
+    },
+  },
+  {
+    files: ['packages/core/**/*.ts'],
+    rules: {
+      'vue/prefer-import-from-vue': 'off',
     },
   },
   {

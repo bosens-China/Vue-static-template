@@ -25,8 +25,9 @@
 | ------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `import { ref, computed, watch, definePageMeta } from 'vite-plugin-vue-static'` | 支持（推荐默认）   | 简单本地 `ref` / `computed` 编译期彻底擦除（0 B 运行时）；搭配外部 `use*` Hook 或 `watch` / `watchEffect` 时按需引入单份共享 `vendor/reactivity-[hash].js`（兼容 `'vue'` 与各安装包） |
 | `import { useDark } from '@/composables/useDark'`                               | 支持（Composable） | 构建期不在 Node.js 执行，保留为浏览器模块并跨组件去重输出至 `assets/js/composables/<name>.js`；支持传入本地 `ref` 与 `useTemplateRef`，模板内自动拆包订阅 DOM 更新                    |
-| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`                                                            |
-| `import data from './data.json'` 或静态常量模块                                 | 支持               | 构建期静态解析；仅用于静态 HTML 展开时不进入浏览器产物 JS                                                                                                                             |
+| `import { clamp } from '@/utils/range'`（本地工具函数）                         | 支持（工具模块）   | 仅用于静态常量或静态模板的同步纯函数在编译期直接求值（0 B JS）；被事件或浏览器逻辑引用的函数保留原生 ESM 导入并输出至 `assets/js/utils/<name>.js`，不开启信号内核                     |
+| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`（静态分支产出不同 JS 时自动加内容哈希变体）                |
+| `import data from './data.json'` 或静态常量模块                                 | 支持               | 构建期静态解析；仅用于静态 HTML 展开或 `ref(data.length)` 折叠为常量时不进入浏览器产物 JS                                                                                             |
 | `import { debounce } from 'lodash-es'`（npm 包）                                | 支持               | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离                                                                   |
 | `const { title = '默认' } = defineProps<{ title?: string }>()`                  | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法；禁止运行时数组或对象写法，以及 `withDefaults()`                                                                                                  |
 | `const emit = defineEmits<{ close: [] }>()`                                     | 支持（全局免导入） | 仅支持类型声明写法；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                                                                                |
@@ -91,7 +92,7 @@
 
 遇到以下语法时，编译器中止构建并输出带行列号的英文错误与替代指引：
 
-- **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
+- **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、顶层 `await`（异步数据加载请放入 `.ts` 数据模块或 `[param].paths.ts`）、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
 - **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
 - **非静态页面元数据**：向 `definePageMeta()` 传入动态变量、函数调用或不支持的字段。
 - **复杂响应式与生命周期**：`reactive`、`shallowRef`、`toRefs`、`toRef`、`watchPostEffect`、`watchSyncEffect`、`onMounted` 及其他生命周期钩子。
