@@ -50,12 +50,14 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   })
 
   const getResolver = () =>
-    createStaticDataResolver({
-      root: resolvedConfig.root,
-      aliases: resolvedConfig.resolve.alias,
-      getServer: () => devServer,
-      moduleCache: session.moduleCache,
-    })
+    session.getResolver(() =>
+      createStaticDataResolver({
+        root: resolvedConfig.root,
+        aliases: resolvedConfig.resolve.alias,
+        getServer: () => devServer,
+        moduleCache: session.moduleCache,
+      }),
+    )
 
   const getPagesRoot = (): string => path.resolve(resolvedConfig.root, pagesDirOption)
 
@@ -88,6 +90,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       metaOverride: route.meta,
       styleFileName: route.styleFileName,
       identityRegistry: session.identityRegistry ?? undefined,
+      compileCache: session.compileCache,
     })
     return session.recordCompiledPage({ compiled: { route, result }, resolvedConfig, devServer })
   }

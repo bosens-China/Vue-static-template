@@ -1,6 +1,9 @@
 import {
+  createCompilePageCache,
   createComponentIdentityRegistry,
+  type CompilePageCache,
   type ComponentIdentityRegistry,
+  type StaticDataResolver,
 } from '@vue-static-template/core'
 import type { ResolvedConfig, ViteDevServer } from 'vite'
 import type { CachedPageCompilation, PageRoute, StaticFileEntry } from '../../types.js'
@@ -41,12 +44,14 @@ export class SiteCompileSession {
   readonly knownVendorByPath = new Map<string, string>()
   readonly localModuleNameByPath = new Map<string, string>()
   readonly emittedWarnings = new Set<string>()
+  readonly compileCache: CompilePageCache = createCompilePageCache()
 
   buildState: PreparedBuildState | null = null
   identityRegistry: ComponentIdentityRegistry | null = null
 
   private cachedRoutes: PageRoute[] | null = null
   private cachedStaticFiles: Map<string, StaticFileEntry> | null = null
+  private cachedResolver: StaticDataResolver | null = null
 
   constructor(options: SiteCompileSessionOptions) {
     this.virtualPrefix = options.virtualPrefix
@@ -61,6 +66,11 @@ export class SiteCompileSession {
   async getRoutes(loader: () => Promise<PageRoute[]>): Promise<PageRoute[]> {
     this.cachedRoutes ??= await loader()
     return this.cachedRoutes
+  }
+
+  getResolver(factory: () => StaticDataResolver): StaticDataResolver {
+    this.cachedResolver ??= factory()
+    return this.cachedResolver
   }
 
   async getStaticFiles(
@@ -92,9 +102,11 @@ export class SiteCompileSession {
   resetSharedCaches(): void {
     this.cachedRoutes = null
     this.cachedStaticFiles = null
+    this.cachedResolver = null
     this.cachedPages.clear()
     this.moduleCache.clear()
     this.emittedWarnings.clear()
+    this.compileCache.clear()
     this.identityRegistry?.clear()
   }
 

@@ -31,12 +31,20 @@ function rewriteCodeWithRemaps(
 function applyScriptRemaps(
   compiled: CachedPageCompilation,
   remaps: ReadonlyMap<string, string>,
+  origBaseByIdx?: ReadonlyMap<number, string>,
 ): void {
   if (remaps.size === 0) return
-  compiled.result.scripts = compiled.result.scripts.map((script) => {
+  compiled.result.scripts = compiled.result.scripts.map((script, idx) => {
     const fileName = remaps.get(script.fileName) ?? script.fileName
     const code = rewriteCodeWithRemaps(script.code, script.fileName, fileName, remaps)
-    return { ...script, fileName, code }
+    const origBase = origBaseByIdx?.get(idx) ?? script.baseFileName
+    const baseFileName = origBase && origBase !== fileName ? origBase : undefined
+    return {
+      fileName,
+      code,
+      ...(script.sourceFile ? { sourceFile: script.sourceFile } : {}),
+      ...(baseFileName ? { baseFileName } : {}),
+    }
   })
 }
 
@@ -123,7 +131,8 @@ function resolvePageComponentVariants(
   const origBaseByIdx = new Map<number, string>()
   const ordered = orderComponentScriptsLeafFirst(compiled)
   for (const idx of ordered) {
-    origBaseByIdx.set(idx, compiled.result.scripts[idx]!.fileName)
+    const script = compiled.result.scripts[idx]!
+    origBaseByIdx.set(idx, script.baseFileName ?? script.fileName)
   }
 
   const maxPasses = Math.max(2, ordered.length + 1)
@@ -149,7 +158,7 @@ function resolvePageComponentVariants(
       }
     }
     if (remaps.size === 0) break
-    applyScriptRemaps(compiled, remaps)
+    applyScriptRemaps(compiled, remaps, origBaseByIdx)
   }
 }
 
@@ -187,7 +196,7 @@ export function resolveDevComponentScriptVariants(
       if (!codeByFileName.has(script.fileName)) {
         codeByFileName.set(script.fileName, script.code)
       }
-      const baseName = script.fileName.replace(/-[0-9a-f]{8}(?:-\d+)?\.js$/, '.js')
+      const baseName = script.baseFileName ?? script.fileName
       let variants = variantByBaseAndCode.get(baseName)
       if (!variants) {
         variants = new Map()
