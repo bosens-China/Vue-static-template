@@ -1,8 +1,10 @@
 # @vue-static-template/node
 
-面向 Node.js 的独立编程式 Vue 3 静态编译器：零 Vite 依赖、纯内存编译不强制落盘，原生支持 `.ts`/`.mts`/`.json` 静态数据导入、灵活的 HTML 文档壳组装与属性/标签注入，并输出标准裸 ESM 模块规范。
+面向 Node.js 的独立编程式 Vue 3 静态编译器。零 Vite 依赖、纯内存编译不强制落盘，原生支持 `.ts`、`.mts` 和 `.json` 静态数据导入、灵活的 HTML 文档壳组装和属性/标签注入，并输出标准裸 ESM 模块规范。
 
-在线文档与游乐场：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/)
+文档指南：[Node.js 编程式编译](https://bosens-china.github.io/Vue-static-template/docs/node-compiler.html) · API 参考：[`@vue-static-template/node`](https://bosens-china.github.io/Vue-static-template/api/node.html)
+
+> 若需要构建完整的单页或多页 Web 静态站点（路由、UnoCSS、Rolldown 拆包和热更新），请使用 [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)。
 
 ## 安装
 
@@ -12,16 +14,16 @@ pnpm add @vue-static-template/node
 
 ## 核心能力
 
-- **`compileFile(entryFile, options?)`**：编译磁盘上的 `.vue` 文件（支持嵌套组件、布局、`.ts`/`.json` 静态数据和 `node_modules` 中的 `.vue` 组件包），返回纯内存产物对象 `NodeCompileResult`。
-- **`compileSource(source, options?)`**：直接编译内存中的 `.vue` 字符串，同时仍可相对于 `rootDir` 解析本地组件和静态数据导入。
-- **`createCompiler(options?)`**：创建可复用的编译器实例，内置磁盘文件与静态数据模块缓存，提供 `compile()`、`compileSource()` 和 `clearCache()`，适合批量渲染邮件、报表和自定义静态生成脚本。
-- **`createNodeResolver(options?)`**：内置 Node.js 解析器，支持 `.vue`、`.ts`、`.mts`、`.json`、`.js`、`.mjs`、`.cjs`、自定义 `alias`、默认 `@/` 别名及 `node_modules` `.vue` 包。
+- **`compileFile(entryFile, options?)`**：编译磁盘上的 `.vue` 文件（支持嵌套组件、布局、`.ts` 和 `.json` 静态数据及 `node_modules` `.vue` 组件包），返回纯内存产物对象 `NodeCompileResult`。
+- **`compileSource(source, options?)`**：直接编译内存中的 `.vue` 字符串，仍可相对于 `rootDir` 解析本地组件和静态数据导入。
+- **`createCompiler(options?)`**：创建可复用的编译器实例，内置磁盘文件和静态数据模块缓存，提供 `compile()`、`compileSource()` 和 `clearCache()`，适合批量渲染邮件、报表和自定义静态生成脚本。
+- **`createNodeResolver(options?)`**：内置 Node.js 解析器，支持 `.vue`、`.ts`、`.mts`、`.json`、`.js`、`.mjs`、`.cjs`、自定义 `alias`、默认 `@/` 别名和 `node_modules` `.vue` 包。
 - **`injectHtmlShell(shellHtml, params)`**：灵活组装 HTML5 文档壳，支持 `definePageMeta` 合并、`htmlAttrs`、`head` 和 `body` 注入（`attrs`、`metas`、`links`、`styles`、`scripts`、`tags` 及 `prepend`/`append` 位置控制）。
-- **标准裸 ESM 产物**：默认保留裸包名（如 `import { debounce } from 'lodash-es'`），可直接搭配浏览器 `<script type="importmap">` 或交给 `tsdown`、`esbuild`、`vite` 二次打包，也支持通过 `resolveImport` 自定义映射（如 CDN URL）。
+- **标准裸 ESM 产物**：默认保留裸包名（如 `import { debounce } from 'lodash-es'`），可搭配浏览器 `<script type="importmap">` 或交给 `tsdown`、`esbuild` 和 `vite` 二次打包，也支持通过 `resolveImport` 自定义映射。
 
 ## 快速示例
 
-### 1. 默认模式：输出纯 HTML 片段与内存产物映射
+### 1. 默认模式：输出纯 HTML 片段和内存产物映射
 
 ```ts
 import { compileFile } from '@vue-static-template/node'
@@ -35,7 +37,7 @@ console.log(result.html) // 纯 HTML 片段（无 <!doctype html>）
 console.log(Object.keys(result.files)) // ['assets/css/pages/index.css', ...]
 ```
 
-### 2. 完整 HTML 文档与邮件内联样式
+### 2. 完整 HTML 文档和邮件内联样式
 
 ```ts
 import { compileFile } from '@vue-static-template/node'
@@ -53,7 +55,7 @@ const { html } = await compileFile('emails/welcome.vue', {
 })
 ```
 
-### 3. 批量编译与缓存复用
+### 3. 批量编译和缓存复用
 
 ```ts
 import { createCompiler } from '@vue-static-template/node'
