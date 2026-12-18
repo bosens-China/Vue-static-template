@@ -36,7 +36,13 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "browser": "./dist/reactivity.js",
       "import": "./dist/index.js"
+    },
+    "./reactivity": {
+      "types": "./dist/reactivity.d.ts",
+      "browser": "./dist/reactivity.js",
+      "import": "./dist/reactivity.js"
     },
     "./client": {
       "types": "./client.d.ts"

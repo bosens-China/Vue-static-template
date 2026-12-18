@@ -9,7 +9,11 @@ import {
 } from '@vue-static-template/core'
 import { createDefaultHtmlShell, injectHtmlShell } from './html-shell.js'
 import { createNodeResolverWithCaches, type NodeResolverCaches } from './resolver.js'
-import { collectModulePreloads, rewriteScriptAssets } from './rewrite-imports.js'
+import {
+  collectModulePreloads,
+  compileLocalModulesForNode,
+  rewriteScriptAssets,
+} from './rewrite-imports.js'
 import type {
   CreateCompilerOptions,
   NodeCompileOptions,
@@ -121,7 +125,9 @@ function resolvePageEntryScripts(
     .map((s) => normalizeOutputPath(s.fileName))
     .filter(
       (fileName) =>
-        fileName === expectedPageScript || !fileName.startsWith('assets/js/components/'),
+        fileName === expectedPageScript ||
+        (!fileName.startsWith('assets/js/components/') &&
+          !fileName.startsWith('assets/js/composables/')),
     )
   if (matched.length > 0) {
     return matched
@@ -164,9 +170,21 @@ async function compileInternal(
     rootPrefix,
   })
 
+  const npmImports = [...compiled.npmImports]
+  const usedFiles =
+    inlineSource !== undefined
+      ? compiled.usedFiles.filter((fp) => path.resolve(fp) !== absEntry || fs.existsSync(fp))
+      : [...compiled.usedFiles]
+  const localModuleScripts = compileLocalModulesForNode(
+    compiled.localModules,
+    resolver,
+    npmImports,
+    usedFiles,
+    options.resolveImport,
+  )
   const { scripts: rewrittenScripts, localDeps } = rewriteScriptAssets(
-    compiled.scripts,
-    compiled.npmImports,
+    [...compiled.scripts, ...localModuleScripts],
+    npmImports,
     options.resolveImport,
   )
 
@@ -192,11 +210,6 @@ async function compileInternal(
   const body = await formatCode(compiled.html, 'html', formatOption)
   const templateInfo = resolveTemplate(options.template, rootDir, caches)
   const files: Record<string, string> = {}
-
-  const usedFiles =
-    inlineSource !== undefined
-      ? compiled.usedFiles.filter((fp) => path.resolve(fp) !== absEntry || fs.existsSync(fp))
-      : [...compiled.usedFiles]
 
   let html: string
   if (templateInfo) {
@@ -255,7 +268,7 @@ async function compileInternal(
     styles,
     scripts,
     files,
-    npmImports: compiled.npmImports,
+    npmImports,
     usedFiles,
     ...(compiled.meta ? { meta: compiled.meta } : {}),
   }

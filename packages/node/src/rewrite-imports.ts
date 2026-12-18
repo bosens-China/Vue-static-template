@@ -1,7 +1,22 @@
 import path from 'node:path'
-import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
+import {
+  nodeRuntime,
+  type CompiledAsset,
+  type CompiledLocalModule,
+  type StaticDataResolver,
+} from '@vue-static-template/core'
 
 const VENDOR_DIR_PREFIX = 'assets/js/vendor/'
+const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
+const REACTIVITY_ALIAS_SOURCES = new Set([
+  'vite-plugin-vue-static',
+  'vite-plugin-vue-static/reactivity',
+  '@vue-static-template/node',
+  '@vue-static-template/node/reactivity',
+  '@vue-static-template/core',
+  REACTIVITY_PKG,
+  'vue',
+])
 
 interface SpanReplacement {
   start: number
@@ -55,6 +70,111 @@ function applyReplacements(code: string, replacements: SpanReplacement[]): strin
     output = `${output.slice(0, rep.start)}${rep.text}${output.slice(rep.end)}`
   }
   return output
+}
+
+function toComposableFileName(sourcePath: string, usedFileNames: ReadonlySet<string>): string {
+  const base = path.basename(sourcePath, path.extname(sourcePath))
+  const kebab =
+    base
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase() || 'composable'
+  let candidate = `assets/js/composables/${kebab}.js`
+  let suffix = 2
+  while (usedFileNames.has(candidate)) {
+    candidate = `assets/js/composables/${kebab}-${suffix++}.js`
+  }
+  return candidate
+}
+
+export function compileLocalModulesForNode(
+  localModules: readonly CompiledLocalModule[] | undefined,
+  resolver: StaticDataResolver,
+  npmImports: string[],
+  usedFiles: string[],
+  resolveImport?: (specifier: string) => string,
+): CompiledAsset[] {
+  if (!localModules || localModules.length === 0) return []
+
+  const queue: CompiledLocalModule[] = []
+  const sourceToFile = new Map<string, string>()
+  const usedFileNames = new Set<string>()
+  const out: CompiledAsset[] = []
+
+  for (const mod of localModules) {
+    const fileName = normalizePosixPath(mod.fileName)
+    sourceToFile.set(mod.sourcePath, fileName)
+    usedFileNames.add(fileName)
+    queue.push({ fileName, sourcePath: mod.sourcePath })
+  }
+
+  while (queue.length > 0) {
+    const mod = queue.shift()!
+    if (!usedFiles.includes(mod.sourcePath)) usedFiles.push(mod.sourcePath)
+    const raw = resolver.readFile(mod.sourcePath)
+    const js = nodeRuntime.stripTypeScript(raw, mod.sourcePath)
+    const parsed = nodeRuntime.parseScriptAst(js, false)
+    const replacements: SpanReplacement[] = []
+    if (!parsed.error) {
+      const modDir = path.posix.dirname(mod.fileName)
+      for (const stmt of parsed.program.body) {
+        let sourceNode: { value: string; start: number; end: number } | null = null
+        if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') {
+          sourceNode = stmt.source
+        } else if (stmt.type === 'ExportNamedDeclaration' && stmt.source) {
+          sourceNode = stmt.source
+        }
+        if (!sourceNode) continue
+
+        const spec = sourceNode.value
+        if (REACTIVITY_ALIAS_SOURCES.has(spec)) {
+          if (!npmImports.includes(REACTIVITY_PKG)) npmImports.push(REACTIVITY_PKG)
+          const target = resolveImport ? resolveImport(REACTIVITY_PKG) : REACTIVITY_PKG
+          replacements.push({
+            start: sourceNode.start,
+            end: sourceNode.end,
+            text: formatSingleQuotedString(target),
+          })
+          continue
+        }
+
+        const resolvedLocal = resolver.resolveImport(spec, mod.sourcePath)
+        if (resolvedLocal && !resolvedLocal.endsWith('.vue')) {
+          let targetFile = sourceToFile.get(resolvedLocal)
+          if (!targetFile) {
+            targetFile = toComposableFileName(resolvedLocal, usedFileNames)
+            sourceToFile.set(resolvedLocal, targetFile)
+            usedFileNames.add(targetFile)
+            queue.push({ fileName: targetFile, sourcePath: resolvedLocal })
+          }
+          const rel = path.posix.relative(modDir, targetFile)
+          replacements.push({
+            start: sourceNode.start,
+            end: sourceNode.end,
+            text: formatSingleQuotedString(rel.startsWith('.') ? rel : `./${rel}`),
+          })
+          continue
+        }
+
+        if (!spec.startsWith('.') && !spec.startsWith('/') && !spec.startsWith('virtual:')) {
+          if (!npmImports.includes(spec)) npmImports.push(spec)
+          if (resolveImport) {
+            replacements.push({
+              start: sourceNode.start,
+              end: sourceNode.end,
+              text: formatSingleQuotedString(resolveImport(spec)),
+            })
+          }
+        }
+      }
+    }
+    out.push({
+      fileName: mod.fileName,
+      code: applyReplacements(js, replacements),
+    })
+  }
+  return out
 }
 
 export function rewriteScriptAssets(

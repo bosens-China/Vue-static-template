@@ -344,8 +344,8 @@ async function run() {
     )
     expect(mixedJs).not.toMatch(/import\s*\{[^}]*\bref\b/)
 
-    expect(() => ref(0)).toThrow(/compile-time primitive\/macro/)
-    expect(() => computed(() => 1)).toThrow(/compile-time primitive\/macro/)
+    const count = ref(1)
+    expect(computed(() => count.value * 2).value).toBe(2)
     expect(() => useTemplateRef('el')).toThrow(/compile-time primitive\/macro/)
     expect(() => useId()).toThrow(/compile-time primitive\/macro/)
     expect(() => definePageMeta({ title: 'x' })).toThrow(/compile-time primitive\/macro/)

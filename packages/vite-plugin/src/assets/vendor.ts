@@ -1,9 +1,133 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
 import type { UserConfig } from 'vite'
+import { resolveRelativeVirtualId } from '../pages.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
 
 const VENDOR_PATH_RE = /^(?:\.\.?\/)+(?:assets\/js\/)?vendor\/(.+?)\.js$/
+const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
+const DIRECT_REACTIVITY_IDS = new Set([
+  REACTIVITY_PKG,
+  'vite-plugin-vue-static/reactivity',
+  '@vue-static-template/node/reactivity',
+])
+const BROWSER_FRAMEWORK_IDS = new Set([
+  'vite-plugin-vue-static',
+  '@vue-static-template/core',
+  '@vue-static-template/node',
+  'vue',
+])
+
+let cachedReactivityPath: string | null = null
+
+export function getReactivityRuntimePath(): string {
+  return (cachedReactivityPath ??= fileURLToPath(import.meta.resolve(REACTIVITY_PKG)))
+}
+
+export function resolveReactivityRedirect(
+  id: string,
+  importer: string | undefined,
+  root: string,
+  virtualPrefix: string,
+  isSsr?: boolean,
+): string | null {
+  if (DIRECT_REACTIVITY_IDS.has(id)) {
+    return getReactivityRuntimePath()
+  }
+  if (!isSsr && BROWSER_FRAMEWORK_IDS.has(id) && importer) {
+    const cleanImporter = importer.split('?')[0] ?? importer
+    const resolvedImporter = path.resolve(cleanImporter)
+    const resolvedRoot = path.resolve(root)
+    if (
+      importer.startsWith(virtualPrefix) ||
+      resolvedImporter === resolvedRoot ||
+      resolvedImporter.startsWith(`${resolvedRoot}${path.sep}`)
+    ) {
+      return getReactivityRuntimePath()
+    }
+  }
+  return null
+}
+
+export async function resolvePluginModuleId(params: {
+  id: string
+  importer: string | undefined
+  isSsr?: boolean
+  command: 'build' | 'serve'
+  root: string
+  devPrefix: string
+  virtualPrefix: string
+  buildLocalModules?: ReadonlyMap<string, string>
+  cachedPages: Iterable<CachedPageCompilation>
+  knownVendorByPath: Map<string, string>
+  resolveExternal: (id: string, fakeImporter: string) => Promise<{ id: string } | null>
+}): Promise<string | null> {
+  const { id, importer, command, root, devPrefix, virtualPrefix, knownVendorByPath } = params
+  if (id.startsWith(virtualPrefix)) return id
+  if (id.startsWith(devPrefix) && id.endsWith('.js')) {
+    return `${virtualPrefix}${id.slice(devPrefix.length)}`
+  }
+  const reactivityTarget = resolveReactivityRedirect(
+    id,
+    importer,
+    root,
+    virtualPrefix,
+    params.isSsr,
+  )
+  if (reactivityTarget) {
+    knownVendorByPath.set(reactivityTarget, 'reactivity')
+    return reactivityTarget
+  }
+  if (importer?.startsWith(virtualPrefix)) {
+    if (id.startsWith('./') || id.startsWith('../')) {
+      const virtualId = resolveRelativeVirtualId(id, importer, virtualPrefix)
+      if (!virtualId) return null
+      const localSource = findLocalModuleSourcePath(
+        virtualId.slice(virtualPrefix.length),
+        params.buildLocalModules,
+        params.cachedPages,
+        importer.slice(virtualPrefix.length),
+      )
+      return localSource ?? virtualId
+    }
+    if (command === 'build') {
+      const fakeImporter = path.join(root, 'index.html')
+      const resolved = await params.resolveExternal(id, fakeImporter)
+      const targetId =
+        resolved?.id ??
+        (id === '@vue-static-template/core/browser'
+          ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
+          : null)
+      if (targetId) {
+        knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
+        return targetId
+      }
+    }
+  }
+  return null
+}
+
+export function findLocalModuleSourcePath(
+  relName: string,
+  buildLocalModules: ReadonlyMap<string, string> | undefined,
+  cachedPages: Iterable<CachedPageCompilation>,
+  importerRelName?: string,
+): string | null {
+  const fromBuild = buildLocalModules?.get(relName)
+  if (fromBuild) return fromBuild
+  let fallback: string | null = null
+  for (const entry of cachedPages) {
+    const matched = entry.result.localModules?.find((m) => m.fileName === relName)
+    if (!matched) continue
+    if (importerRelName && entry.result.scripts.some((s) => s.fileName === importerRelName)) {
+      return matched.sourcePath
+    }
+    fallback = matched.sourcePath
+  }
+  return fallback
+}
 
 const NODE_MODULES_PKG_RE =
   /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
@@ -110,7 +234,7 @@ export function resolveVendorChunkName(
   }
   const known = knownVendorByPath.get(cleanId)
   if (known) {
-    return known
+    return known === REACTIVITY_PKG ? 'reactivity' : known
   }
   const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
   if (nmMatch?.[1]) {
@@ -147,8 +271,16 @@ export function createBuildRolldownConfig(params: {
   vendorJsDir: string
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
+  localModuleNameByPath: ReadonlyMap<string, string>
 }): UserConfig {
-  const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
+  const {
+    userConfig,
+    hashStrategy,
+    vendorJsDir,
+    virtualPrefix,
+    knownVendorByPath,
+    localModuleNameByPath,
+  } = params
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOutputObj =
     existingOutput !== undefined && !Array.isArray(existingOutput) ? existingOutput : undefined
@@ -200,6 +332,15 @@ export function createBuildRolldownConfig(params: {
                           return moduleId.slice(virtualPrefix.length).replace(/\.js$/, '')
                         }
                         return null
+                      },
+                    },
+                    {
+                      debugName: 'vue-static-composable',
+                      minSize: 0,
+                      includeDependenciesRecursively: false,
+                      name: (moduleId) => {
+                        const cleanId = moduleId.split('?')[0] ?? moduleId
+                        return localModuleNameByPath.get(cleanId) ?? null
                       },
                     },
                     {

@@ -346,3 +346,53 @@ export function collectTransitiveJsPreloads(
 
   return preloads
 }
+
+export function collectDeduplicatedLocalModules(compiledList: readonly CachedPageCompilation[]): {
+  rawScripts: Map<string, string>
+  localModuleByFile: Map<string, string>
+  localModuleNameByPath: Map<string, string>
+} {
+  const rawScripts = new Map<string, string>()
+  const localModuleByFile = new Map<string, string>()
+  const localModuleNameByPath = new Map<string, string>()
+  const sourceToLogicalFile = new Map<string, string>()
+
+  const allocate = (preferred: string, sourcePath: string): string => {
+    const existing = sourceToLogicalFile.get(sourcePath)
+    if (existing) return existing
+    let candidate = preferred
+    let suffix = 2
+    while (localModuleByFile.has(candidate) && localModuleByFile.get(candidate) !== sourcePath) {
+      candidate = preferred.replace(/\.js$/, `-${suffix++}.js`)
+    }
+    sourceToLogicalFile.set(sourcePath, candidate)
+    localModuleByFile.set(candidate, sourcePath)
+    localModuleNameByPath.set(sourcePath, candidate.replace(/\.js$/, ''))
+    return candidate
+  }
+
+  for (const compiled of compiledList) {
+    const pageRemaps = new Map<string, string>()
+    for (const mod of compiled.result.localModules ?? []) {
+      const assigned = allocate(mod.fileName, mod.sourcePath)
+      if (assigned !== mod.fileName) pageRemaps.set(mod.fileName, assigned)
+    }
+    for (const script of compiled.result.scripts) {
+      if (script.code.trim().length === 0) continue
+      const code =
+        pageRemaps.size > 0
+          ? rewriteStaticModuleSources(script.code, (spec) => {
+              if (!spec.startsWith('./') && !spec.startsWith('../')) return null
+              const dir = path.posix.dirname(script.fileName)
+              const remapped = pageRemaps.get(path.posix.normalize(path.posix.join(dir, spec)))
+              if (!remapped) return null
+              const rel = path.posix.relative(dir, remapped)
+              return rel.startsWith('.') ? rel : `./${rel}`
+            })
+          : script.code
+      rawScripts.set(script.fileName, code)
+    }
+  }
+
+  return { rawScripts, localModuleByFile, localModuleNameByPath }
+}

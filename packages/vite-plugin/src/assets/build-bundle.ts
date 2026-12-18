@@ -10,6 +10,7 @@ import type {
 } from '../types.js'
 import {
   applyContentHash,
+  collectDeduplicatedLocalModules,
   collectTransitiveJsPreloads,
   deduplicateBatchEntryScripts,
   minifyVendorChunk,
@@ -43,6 +44,8 @@ export interface PreparedBuildState {
   entryScripts: Set<string>
   virtualScripts: Map<string, string>
   allNpmImports: string[]
+  localModuleByFile: Map<string, string>
+  localModuleNameByPath: Map<string, string>
 }
 
 export interface EmitSiteBundleParams {
@@ -94,14 +97,12 @@ export async function prepareBuildState(params: {
   }
 
   const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)
-  const rawScripts = new Map<string, string>()
+  const { rawScripts, localModuleByFile, localModuleNameByPath } =
+    collectDeduplicatedLocalModules(compiledList)
   const entryScripts = new Set<string>()
   const npmImportSet = new Set<string>()
 
   for (const compiled of compiledList) {
-    for (const script of compiled.result.scripts) {
-      if (script.code.trim().length > 0) rawScripts.set(script.fileName, script.code)
-    }
     const sharedEntry = sharedBatchScripts.get(compiled.route.htmlFileName)
     const pageEntries = sharedEntry
       ? [sharedEntry]
@@ -116,7 +117,16 @@ export async function prepareBuildState(params: {
     virtualScripts.set(fileName, rewriteVendorImportsToBare(code, allNpmImports))
   }
 
-  return { routes, compiledList, sharedBatchScripts, entryScripts, virtualScripts, allNpmImports }
+  return {
+    routes,
+    compiledList,
+    sharedBatchScripts,
+    entryScripts,
+    virtualScripts,
+    allNpmImports,
+    localModuleByFile,
+    localModuleNameByPath,
+  }
 }
 
 export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void> {
@@ -158,7 +168,8 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const isBusinessChunk =
       facade.startsWith(virtualPrefix) ||
       key.startsWith('assets/js/pages/') ||
-      key.startsWith('assets/js/components/')
+      key.startsWith('assets/js/components/') ||
+      key.startsWith('assets/js/composables/')
 
     if (isBusinessChunk) {
       if (facade.startsWith(virtualPrefix)) {

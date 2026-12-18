@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { compilePage } from '@vue-static-template/core'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
@@ -15,7 +14,11 @@ import {
 } from './assets/build-bundle.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './assets/unocss.js'
-import { createBuildRolldownConfig, loadDevVendorModule } from './assets/vendor.js'
+import {
+  createBuildRolldownConfig,
+  loadDevVendorModule,
+  resolvePluginModuleId,
+} from './assets/vendor.js'
 import {
   createFallbackHtmlShell,
   injectIntoHtmlShell,
@@ -28,7 +31,6 @@ import {
   isTrackedDevFile,
   matchDevRoute,
   normalizeExplicitBase,
-  resolveRelativeVirtualId,
   scanPages,
   stripDevBase,
 } from './pages.js'
@@ -61,6 +63,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const cachedPages = new Map<string, CachedPageCompilation>()
   const moduleCache = new Map<string, Record<string, unknown>>()
   const knownVendorByPath = new Map<string, string>()
+  const localModuleNameByPath = new Map<string, string>()
 
   const getResolver = () =>
     createStaticDataResolver({
@@ -131,6 +134,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         vendorJsDir: VENDOR_JS_DIR,
         virtualPrefix: VIRTUAL_PREFIX,
         knownVendorByPath,
+        localModuleNameByPath,
       })
     },
 
@@ -144,6 +148,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       cachedPages.clear()
       moduleCache.clear()
       knownVendorByPath.clear()
+      localModuleNameByPath.clear()
       buildState = null
 
       if (resolvedConfig.command !== 'build') return
@@ -155,6 +160,10 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         aliases: resolvedConfig.resolve.alias,
         compileRoute,
       })
+
+      for (const [srcPath, chunkName] of buildState.localModuleNameByPath) {
+        localModuleNameByPath.set(srcPath, chunkName)
+      }
 
       for (const fileName of buildState.entryScripts) {
         this.emitFile({
@@ -235,30 +244,21 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     resolveId: {
       order: 'pre',
-      async handler(id, importer, opts) {
-        if (id.startsWith(VIRTUAL_PREFIX)) return id
-        if (id.startsWith(DEV_PREFIX) && id.endsWith('.js')) {
-          return `${VIRTUAL_PREFIX}${id.slice(DEV_PREFIX.length)}`
-        }
-        if (importer?.startsWith(VIRTUAL_PREFIX)) {
-          if (id.startsWith('./') || id.startsWith('../')) {
-            return resolveRelativeVirtualId(id, importer, VIRTUAL_PREFIX)
-          }
-          if (resolvedConfig.command === 'build') {
-            const fakeImporter = path.join(resolvedConfig.root, 'index.html')
-            const resolved = await this.resolve(id, fakeImporter, { ...opts, skipSelf: true })
-            const targetId =
-              resolved?.id ??
-              (id === '@vue-static-template/core/browser'
-                ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
-                : null)
-            if (targetId) {
-              knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
-              return targetId
-            }
-          }
-        }
-        return null
+      handler(id, importer, opts) {
+        return resolvePluginModuleId({
+          id,
+          importer,
+          isSsr: opts?.ssr,
+          command: resolvedConfig.command,
+          root: resolvedConfig.root,
+          devPrefix: DEV_PREFIX,
+          virtualPrefix: VIRTUAL_PREFIX,
+          buildLocalModules: buildState?.localModuleByFile,
+          cachedPages: cachedPages.values(),
+          knownVendorByPath,
+          resolveExternal: (spec, fakeImporter) =>
+            this.resolve(spec, fakeImporter, { ...opts, skipSelf: true }),
+        })
       },
     },
 
@@ -372,18 +372,15 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 export default vueStatic
 export { highlightCode, renderMarkdown } from './markdown.js'
 export type { HighlightOptions, MarkdownTocItem, RenderMarkdownResult } from './markdown.js'
+export * from './reactivity/index.js'
 export {
-  computed,
   definePageMeta,
-  ref,
   useId,
   useTemplateRef,
   type CodeFormatter,
-  type ComputedRef,
   type FormatOption,
   type FormatParser,
   type PageMeta,
-  type Ref,
   type TemplateRef,
 } from '@vue-static-template/core'
 export type {

@@ -207,8 +207,8 @@ function inc() {
     expect(outJs).not.toContain('vite-plugin-vue-static')
     expect(fs.existsSync(path.join(distDir, 'assets/js/vendor'))).toBe(false)
 
-    expect(() => ref(0)).toThrow(/compile-time primitive\/macro/)
-    expect(() => computed(() => 1)).toThrow(/compile-time primitive\/macro/)
+    const count = ref(2)
+    expect(computed(() => count.value * 3).value).toBe(6)
     expect(() => useTemplateRef('btn')).toThrow(/compile-time primitive\/macro/)
     expect(() => useId()).toThrow(/compile-time primitive\/macro/)
     expect(() => definePageMeta({ title: 'x' })).toThrow(/compile-time primitive\/macro/)
