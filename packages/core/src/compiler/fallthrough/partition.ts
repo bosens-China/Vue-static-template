@@ -1,6 +1,6 @@
 import { NODE_TYPES, type TemplateElementNode, type TemplatePropNode } from '../../sfc/parse.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
-import { toCamelCase, toKebabCase, toPascalCase } from '../../utils/html.js'
+import { toCamelCase, toEmitCallbackName, toKebabCase } from '../../utils/html.js'
 import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import {
@@ -39,6 +39,7 @@ export function partitionChildProps(
     declaredEmitKeys.add(evt)
     declaredEmitKeys.add(toCamelCase(evt))
     declaredEmitKeys.add(toKebabCase(evt))
+    declaredEmitKeys.add(toEmitCallbackName(evt))
   }
 
   const passedProps: Record<string, unknown> = {}
@@ -119,10 +120,11 @@ export function partitionChildProps(
 
     if (prop.name === 'on' && prop.arg && prop.exp) {
       const evtName = prop.arg.content
-      const callbackName = `on${toPascalCase(evtName)}`
+      const callbackName = toEmitCallbackName(evtName)
       if (
         declaredEmitKeys.has(evtName) ||
         declaredEmitKeys.has(toCamelCase(evtName)) ||
+        declaredEmitKeys.has(callbackName) ||
         declaredPropKeys.has(callbackName)
       ) {
         eventCallbacks.push({

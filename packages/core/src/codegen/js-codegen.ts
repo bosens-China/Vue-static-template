@@ -2,7 +2,7 @@ import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
-import { toPascalCase } from '../utils/html.js'
+import { toEmitCallbackName } from '../utils/html.js'
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
 import { CLASS_HELPER_CODE, STYLE_HELPER_CODE } from './dom-helpers.js'
@@ -324,6 +324,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
 
   const params: string[] = []
+  const seenParamNames = new Set<string>()
   for (const prop of analyzed.props) {
     if (runtimePropNames.has(prop.localName)) {
       const def = prop.defaultExpr ? ` = ${prop.defaultExpr}` : ''
@@ -332,9 +333,16 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
           ? `${prop.localName}${def}`
           : `${prop.propName}: ${prop.localName}${def}`,
       )
+      seenParamNames.add(prop.localName)
     }
   }
-  for (const evt of analyzed.emitEvents) params.push(`on${toPascalCase(evt)}`)
+  for (const evt of analyzed.emitEvents) {
+    const cbName = toEmitCallbackName(evt)
+    if (!seenParamNames.has(cbName)) {
+      seenParamNames.add(cbName)
+      params.push(cbName)
+    }
+  }
   const secondParam = params.length > 0 ? `, { ${params.join(', ')} } = {}` : ''
   const fnBlock = `export function init${componentPascalName}(root${secondParam}) {\n  if (!root) return\n\n${indentBlock(bodyText, 2)}\n}`
 

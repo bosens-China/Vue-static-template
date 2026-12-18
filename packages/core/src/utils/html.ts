@@ -88,6 +88,15 @@ export function toCamelCase(input: string): string {
   return pascal ? pascal.charAt(0).toLowerCase() + pascal.slice(1) : ''
 }
 
+export function toEmitCallbackName(eventName: string): string {
+  const pascal = eventName
+    .split(/[^a-zA-Z0-9$]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+  return pascal ? `on${pascal}` : 'onEvent'
+}
+
 const GENERIC_LAYOUT_PARENTS = new Set(['pages', 'src', 'layouts', '', '.', '/'])
 
 export function componentBaseNameFromPath(filePath: string): string {

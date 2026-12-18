@@ -6,7 +6,7 @@ import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { getStringLiteralValue, isAstNode, parseScriptAst } from '../utils/ast.js'
 import { computedGetterName } from '../utils/expr.js'
-import { toPascalCase } from '../utils/html.js'
+import { toEmitCallbackName } from '../utils/html.js'
 
 const ARRAY_MUTATION_METHODS = new Set([
   'push',
@@ -259,7 +259,7 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
     ) {
       const evtName = getStringLiteralValue(node.arguments[0])
       if (evtName !== null) {
-        const cbName = `on${toPascalCase(evtName)}`
+        const cbName = toEmitCallbackName(evtName)
         if (node.arguments.length === 1) {
           ms.overwrite(node.start, node.end, `${cbName}?.()`)
         } else {

@@ -12,7 +12,7 @@ import {
   parseScriptAst,
 } from '../utils/ast.js'
 import { applyPatches, rewriteExpressionForRuntime } from '../utils/expr.js'
-import { toPascalCase } from '../utils/html.js'
+import { toEmitCallbackName } from '../utils/html.js'
 import type { TrackedUpdateEntry } from './ref-deps.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -312,7 +312,7 @@ function rewriteEmitCalls(root: Node, ms: MagicString, emitVarName: string): voi
     ) {
       const evtName = getStringLiteralValue(node.arguments[0])
       if (evtName !== null) {
-        const cbName = `on${toPascalCase(evtName)}`
+        const cbName = toEmitCallbackName(evtName)
         if (node.arguments.length === 1) {
           ms.overwrite(node.start, node.end, `${cbName}?.()`)
         } else {
