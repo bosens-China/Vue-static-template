@@ -1,7 +1,7 @@
 import { babelParse } from '@vue/compiler-sfc'
 import type { Expression, Program } from 'oxc-parser'
 import type { CompilerRuntime, JsExpressionParseResult, ScriptParseResult } from './adapter.js'
-import { formatCodeBrowser } from './browser-format.js'
+import { formatCodeLight } from './light-format.js'
 import { stripTypeScriptBrowser } from './ts-strip.js'
 
 interface MutableAstNode {
@@ -115,5 +115,5 @@ export const browserRuntime: CompilerRuntime = {
   parseScriptAst: parseScriptAstBrowser,
   parseJsExpression: parseJsExpressionBrowser,
   stripTypeScript: stripTypeScriptBrowser,
-  formatCode: formatCodeBrowser,
+  formatCode: formatCodeLight,
 }

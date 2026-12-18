@@ -107,7 +107,7 @@ export async function renderChildComponentTag(
   if (!opts.pageCtx.resolver) {
     throw new VueStaticCompileError({
       code: 'RESOLVER_REQUIRED',
-      message: `组件 \`${el.tag}\`（\`${specifier}\`）需要通过 \`compilePage\` 的 \`resolver\` 解析。`,
+      message: `Component \`${el.tag}\` (\`${specifier}\`) requires a \`resolver\` option in \`compilePage()\`.`,
       file: opts.sfc.filePath,
       line: el.loc.start.line,
     })
@@ -117,7 +117,7 @@ export async function renderChildComponentTag(
   if (!childFilePath) {
     throw new VueStaticCompileError({
       code: 'COMPONENT_NOT_FOUND',
-      message: `找不到子组件 \`${specifier}\`（在 ${opts.sfc.filePath} 中导入）。`,
+      message: `Cannot find child component \`${specifier}\` imported from ${opts.sfc.filePath}.`,
       file: opts.sfc.filePath,
       line: el.loc.start.line,
     })

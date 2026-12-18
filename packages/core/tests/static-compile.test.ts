@@ -252,7 +252,7 @@ import CardB from './b/Card.vue'
     expect(result.html).toContain('data-v-card-2')
   })
 
-  it('re-escapes HTML entities in static text nodes without breaking Prettier or v-html', async () => {
+  it('re-escapes HTML entities in static text nodes without breaking formatting or v-html', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
 const raw = '<em>raw html</em>'

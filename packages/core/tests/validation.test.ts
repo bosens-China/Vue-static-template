@@ -21,8 +21,9 @@ async function expectCompileError(
       expect(compileErr.diagnostic.code).toBe(expectedCode)
     }
     expect(compileErr.diagnostic.file).toBe('/virtual/Test.vue')
-    // Must contain Chinese explanation
-    expect(/[\u4e00-\u9fa5]/.test(compileErr.diagnostic.message)).toBe(true)
+    // Must contain clear English explanation (no Chinese characters)
+    expect(/[A-Za-z]/.test(compileErr.diagnostic.message)).toBe(true)
+    expect(/[\u4e00-\u9fa5]/.test(compileErr.diagnostic.message)).toBe(false)
     return compileErr
   }
 }

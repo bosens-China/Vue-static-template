@@ -308,7 +308,7 @@ export class CompilePageContext {
 
     const source = inlineSource ?? this.resolver?.readFile(filePath)
     if (source === undefined) {
-      throw new Error(`无法读取组件文件：${filePath}`)
+      throw new Error(`Failed to read component file: ${filePath}`)
     }
 
     this.usedFiles.add(filePath)

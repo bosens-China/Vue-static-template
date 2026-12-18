@@ -253,7 +253,8 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
             const pos = offsetToLineCol(source, init.start)
             throw new VueStaticCompileError({
               code: 'INVALID_COMPUTED',
-              message: '`computed()` 需要传入计算函数，例如 `computed(() => count.value * 2)`。',
+              message:
+                '`computed()` requires a getter function, e.g. `computed(() => count.value * 2)`.',
               file: sfc.filePath,
               line: sfc.scriptLineOffset + pos.line,
               column: pos.column,
@@ -275,7 +276,8 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
             const pos = offsetToLineCol(source, init.start)
             throw new VueStaticCompileError({
               code: 'INVALID_TEMPLATE_REF',
-              message: "`useTemplateRef()` 必须传入静态字符串名称，例如 `useTemplateRef('box')`。",
+              message:
+                "`useTemplateRef()` requires a static string literal, e.g. `useTemplateRef('box')`.",
               file: sfc.filePath,
               line: sfc.scriptLineOffset + pos.line,
               column: pos.column,

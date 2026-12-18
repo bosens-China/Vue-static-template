@@ -39,7 +39,7 @@ definePageMeta({
     expect(result.html).toContain('<h1>欢迎使用</h1>')
   })
 
-  it('rejects non-static expressions in definePageMeta with clear Chinese error', async () => {
+  it('rejects non-static expressions in definePageMeta with clear English error', async () => {
     const resolver = createMemoryResolver({
       '/src/pages/bad.vue': `<script setup lang="ts">
 const dynamicTitle = '动态标题'
@@ -61,7 +61,9 @@ definePageMeta({
       await compilePage({ entryFile: '/src/pages/bad.vue', resolver })
     } catch (err) {
       expect(err).toBeInstanceOf(VueStaticCompileError)
-      expect(/[\u4e00-\u9fa5]/.test((err as VueStaticCompileError).diagnostic.message)).toBe(true)
+      const msg = (err as VueStaticCompileError).diagnostic.message
+      expect(msg).toContain('static string literal')
+      expect(/[\u4e00-\u9fa5]/.test(msg)).toBe(false)
     }
   })
 

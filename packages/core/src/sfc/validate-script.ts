@@ -19,24 +19,30 @@ const BANNED_LIFECYCLES = new Set([
 ])
 
 const BANNED_REACTIVITY_APIS: Record<string, string> = {
-  reactive: '不支持 `reactive()`，请改用显式的 `ref()` 声明轻量响应式状态。',
-  shallowRef: '不支持 `shallowRef()`，请统一使用 `ref()`。',
-  shallowReactive: '不支持 `shallowReactive()`，请统一使用 `ref()`。',
-  readonly: '不支持 `readonly()`，静态数据请直接用 `const` 声明。',
-  shallowReadonly: '不支持 `shallowReadonly()`，请直接用 `const` 声明。',
-  toRefs: '不支持 `toRefs()`，请直接使用 `ref()` 或 Vue 3.5 的 `defineProps` 解构。',
-  toRef: '不支持 `toRef()`，请直接使用 `ref()` 或 Vue 3.5 的 `defineProps` 解构。',
-  watch: '不支持 `watch()`，请在事件处理函数中直接执行更新逻辑，或使用 `computed()`。',
-  watchEffect: '不支持 `watchEffect()`，请在事件处理函数中直接执行更新逻辑，或使用 `computed()`。',
-  watchPostEffect: '不支持 `watchPostEffect()`，请改用显式事件处理函数。',
-  watchSyncEffect: '不支持 `watchSyncEffect()`，请改用显式事件处理函数。',
-  provide: '不支持 `provide()`，请通过组件 props 显式传递数据。',
-  inject: '不支持 `inject()`，请通过组件 props 显式接收数据。',
-  defineComponent: '不支持 `defineComponent()`，请直接使用 `<script setup lang="ts">` 写法。',
-  defineAsyncComponent: '不支持 `defineAsyncComponent()`，静态编译需要显式 `import` 子组件。',
-  defineOptions: '不支持 `defineOptions()`。',
-  defineExpose: '不支持 `defineExpose()`。',
-  defineModel: '不支持 `defineModel()`，请使用 `defineProps` + `defineEmits` 组合。',
+  reactive: 'Unsupported `reactive()`. Use explicit `ref()` for lightweight reactive state.',
+  shallowRef: 'Unsupported `shallowRef()`. Use `ref()` instead.',
+  shallowReactive: 'Unsupported `shallowReactive()`. Use `ref()` instead.',
+  readonly: 'Unsupported `readonly()`. Declare static values with `const` instead.',
+  shallowReadonly: 'Unsupported `shallowReadonly()`. Declare static values with `const` instead.',
+  toRefs: 'Unsupported `toRefs()`. Use `ref()` or Vue 3.5 `defineProps` destructuring instead.',
+  toRef: 'Unsupported `toRef()`. Use `ref()` or Vue 3.5 `defineProps` destructuring instead.',
+  watch:
+    'Unsupported `watch()`. Run side effects inside named event handlers or derive values with `computed()`.',
+  watchEffect:
+    'Unsupported `watchEffect()`. Run side effects inside named event handlers or derive values with `computed()`.',
+  watchPostEffect: 'Unsupported `watchPostEffect()`. Use named event handlers instead.',
+  watchSyncEffect: 'Unsupported `watchSyncEffect()`. Use named event handlers instead.',
+  provide: 'Unsupported `provide()`. Pass data explicitly through component props.',
+  inject: 'Unsupported `inject()`. Receive data explicitly through component props.',
+  defineComponent: 'Unsupported `defineComponent()`. Use `<script setup lang="ts">` directly.',
+  defineAsyncComponent:
+    'Unsupported `defineAsyncComponent()`. Import child components statically with `import`.',
+  defineOptions:
+    'Unsupported `defineOptions()`. Use `definePageMeta()` for page metadata or standard attributes instead.',
+  defineExpose:
+    'Unsupported `defineExpose()`. Communicate via props and `defineEmits()`, or use `useTemplateRef()` for DOM access.',
+  defineModel:
+    'Unsupported `defineModel()`. Use `defineProps` together with `defineEmits` instead.',
 }
 
 const ALLOWED_VUE_IMPORTS = new Set([
@@ -75,7 +81,7 @@ export function validateScript(sfc: ParsedSfc): void {
     if (stmt.type === 'ExportDefaultDeclaration') {
       raise(
         'NO_OPTIONS_API',
-        '不支持 Vue 2 / Options API（`export default { ... }`）。请直接编写顶层 setup 语句，例如 `const { title } = defineProps<{ title: string }>()` 与 `const count = ref(0)`。',
+        'Options API (`export default { ... }`) is not supported. Write top-level setup statements directly, e.g. `const { title } = defineProps<{ title: string }>()` and `const count = ref(0)`.',
         stmt,
       )
     }
@@ -92,7 +98,7 @@ export function validateScript(sfc: ParsedSfc): void {
           if (BANNED_LIFECYCLES.has(importedName)) {
             raise(
               'NO_LIFECYCLE_HOOK',
-              `不支持生命周期钩子 \`${importedName}\`。本编译器采用零生命周期模型，请将浏览器初始化逻辑直接写在 \`<script setup lang="ts">\` 顶层。`,
+              `Lifecycle hook \`${importedName}\` is not supported. Place browser initialization logic directly at the top level of \`<script setup lang="ts">\`.`,
               spec,
             )
           }
@@ -102,7 +108,7 @@ export function validateScript(sfc: ParsedSfc): void {
           if (!ALLOWED_VUE_IMPORTS.has(importedName)) {
             raise(
               'UNSUPPORTED_VUE_API',
-              `不支持从 'vue' 导入 \`${importedName}\`。仅支持：ref、computed、useTemplateRef、useId、defineProps、defineEmits、defineSlots、definePageMeta。`,
+              `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
               spec,
             )
           }
@@ -113,7 +119,7 @@ export function validateScript(sfc: ParsedSfc): void {
 
   walkAst(sfc.scriptAst, (node) => {
     if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
-      raise('NO_JSX', '不支持 JSX/TSX 语法。请将视图结构写在 `<template>` 块中。', node)
+      raise('NO_JSX', 'JSX/TSX is not supported. Write markup inside `<template>`.', node)
     }
 
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
@@ -122,7 +128,7 @@ export function validateScript(sfc: ParsedSfc): void {
       if (name === 'withDefaults') {
         raise(
           'NO_WITH_DEFAULTS',
-          "不支持 `withDefaults()`。请改用 Vue 3.5 原生解构默认值写法：`const { title = '默认' } = defineProps<{ title?: string }>()`。",
+          "Unsupported `withDefaults()`. Use Vue 3.5 destructuring defaults instead: `const { title = 'Default' } = defineProps<{ title?: string }>()`.",
           node,
         )
       }
@@ -131,7 +137,7 @@ export function validateScript(sfc: ParsedSfc): void {
         if (node.arguments.length > 0 || !node.typeArguments) {
           raise(
             'INVALID_DEFINE_PROPS',
-            "禁止运行时写法 `defineProps([...])` / `defineProps({...})`。唯一规范写法为类型声明加解构：`const { title = '默认' } = defineProps<{ title?: string }>()`。",
+            "Runtime `defineProps([...])` / `defineProps({...})` is not supported. Use type-based destructuring: `const { title = 'Default' } = defineProps<{ title?: string }>()`.",
             node,
           )
         }
@@ -141,7 +147,7 @@ export function validateScript(sfc: ParsedSfc): void {
         if (node.arguments.length > 0 || !node.typeArguments) {
           raise(
             'INVALID_DEFINE_EMITS',
-            '禁止运行时写法 `defineEmits([...])` / `defineEmits({...})`。唯一规范写法为类型声明：`const emit = defineEmits<{ change: [value: number] }>()`。',
+            'Runtime `defineEmits([...])` / `defineEmits({...})` is not supported. Use type-based syntax: `const emit = defineEmits<{ change: [value: number] }>()`',
             node,
           )
         }
@@ -154,7 +160,7 @@ export function validateScript(sfc: ParsedSfc): void {
       if (BANNED_LIFECYCLES.has(name)) {
         raise(
           'NO_LIFECYCLE_HOOK',
-          `不支持生命周期钩子 \`${name}()\`。本编译器采用零生命周期模型，请将浏览器逻辑直接写在 \`<script setup lang="ts">\` 顶层。`,
+          `Lifecycle hook \`${name}()\` is not supported. Place browser initialization logic directly at the top level of \`<script setup lang="ts">\`.`,
           node,
         )
       }
@@ -175,7 +181,7 @@ function validateDefinePageMetaCall(
   if (node.arguments.length !== 1 || node.arguments[0]?.type !== 'ObjectExpression') {
     raise(
       'INVALID_PAGE_META',
-      "`definePageMeta()` 必须传入静态对象字面量，例如 `definePageMeta({ title: '首页', description: '...' })`。",
+      "`definePageMeta()` requires a static object literal, e.g. `definePageMeta({ title: 'Home', description: '...' })`.",
       node,
     )
   }
@@ -187,7 +193,7 @@ function validateDefinePageMetaCall(
     if (prop.type !== 'Property' || prop.computed) {
       raise(
         'INVALID_PAGE_META',
-        '`definePageMeta()` 仅支持静态键值对（不支持展开运算符或计算属性名）。',
+        '`definePageMeta()` only accepts static key-value properties (spread and computed keys are not supported).',
         prop,
       )
       return
@@ -201,7 +207,7 @@ function validateDefinePageMetaCall(
     if (!key || !ALLOWED_PAGE_META_KEYS.has(key)) {
       raise(
         'INVALID_PAGE_META',
-        `\`definePageMeta()\` 不支持字段 \`${key ?? ''}\`，仅支持：title、description、lang、meta。`,
+        `Unsupported field \`${key ?? ''}\` in \`definePageMeta()\`. Allowed fields: title, description, lang, meta.`,
         prop,
       )
       return
@@ -210,7 +216,7 @@ function validateDefinePageMetaCall(
       if (prop.value.type !== 'ObjectExpression') {
         raise(
           'INVALID_PAGE_META',
-          '`definePageMeta({ meta })` 的 `meta` 字段必须是静态对象字面量（键值对均为字符串字面量）。',
+          '`definePageMeta({ meta })` expects `meta` to be a static object literal with string literal values.',
           prop.value,
         )
         return
@@ -223,7 +229,7 @@ function validateDefinePageMetaCall(
         ) {
           raise(
             'INVALID_PAGE_META',
-            '`definePageMeta({ meta })` 中的每个字段值必须是静态字符串字面量，不支持动态表达式。',
+            'Every value inside `definePageMeta({ meta })` must be a static string literal.',
             mProp,
           )
         }
@@ -231,7 +237,7 @@ function validateDefinePageMetaCall(
     } else if (!(prop.value.type === 'Literal' && typeof prop.value.value === 'string')) {
       raise(
         'INVALID_PAGE_META',
-        `\`definePageMeta({ ${key} })\` 的值必须是静态字符串字面量，不支持动态变量或表达式。`,
+        `\`definePageMeta({ ${key} })\` must be a static string literal (dynamic expressions are not supported).`,
         prop.value,
       )
     }

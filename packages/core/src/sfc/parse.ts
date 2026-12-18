@@ -127,7 +127,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
         : undefined
     throw new VueStaticCompileError({
       code: 'SFC_PARSE_ERROR',
-      message: `SFC 语法解析失败：${first instanceof Error ? first.message : String(first)}`,
+      message: `Failed to parse SFC: ${first instanceof Error ? first.message : String(first)}`,
       file: filePath,
       line: loc?.line,
       column: loc?.column,
@@ -138,7 +138,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     throw new VueStaticCompileError({
       code: 'DUPLICATE_SCRIPT_BLOCK',
       message:
-        '不支持同时编写 `<script>` 与 `<script setup>` 两个脚本块。请合并为单个 `<script setup lang="ts">` 块。',
+        'Cannot combine `<script>` and `<script setup>` in the same SFC. Merge them into a single `<script setup lang="ts">` block.',
       file: filePath,
       line: descriptor.scriptSetup.loc.start.line,
       column: descriptor.scriptSetup.loc.start.column,
@@ -150,7 +150,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     if (lang === 'jsx' || lang === 'tsx') {
       throw new VueStaticCompileError({
         code: 'NO_JSX',
-        message: `不支持 \`lang="${descriptor.script.lang}"\`（JSX/TSX）。请使用标准的 \`<template>\` 与 \`<script setup lang="ts">\`。`,
+        message: `Unsupported \`lang="${descriptor.script.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
         file: filePath,
         line: descriptor.script.loc.start.line,
         column: descriptor.script.loc.start.column,
@@ -159,7 +159,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     const rawTag = descriptor.script.lang ? `<script lang="${descriptor.script.lang}">` : '<script>'
     throw new VueStaticCompileError({
       code: 'REQUIRE_SCRIPT_SETUP_TS',
-      message: `不支持 \`${rawTag}\` 写法。本编译器唯一支持的脚本块写法为 \`<script setup lang="ts">\`，请改写为 \`<script setup lang="ts">\`。`,
+      message: `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
       file: filePath,
       line: descriptor.script.loc.start.line,
       column: descriptor.script.loc.start.column,
@@ -171,7 +171,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     if (style.lang) {
       throw new VueStaticCompileError({
         code: 'NO_STYLE_PREPROCESSOR',
-        message: `不支持 \`<style lang="${style.lang}">\` 预处理器。请直接使用原生 CSS（\`<style>\` 或 \`<style scoped>\`，支持原生 CSS 嵌套与变量）。`,
+        message: `Unsupported \`<style lang="${style.lang}">\` preprocessor. Use native CSS (\`<style>\` or \`<style scoped>\`, which supports CSS nesting and custom properties).`,
         file: filePath,
         line: style.loc.start.line,
         column: style.loc.start.column,
@@ -180,7 +180,8 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     if (style.module) {
       throw new VueStaticCompileError({
         code: 'NO_STYLE_MODULE',
-        message: '不支持 `<style module>`，请改用 `<style scoped>` 进行组件样式隔离。',
+        message:
+          'Unsupported `<style module>`. Use `<style scoped>` for component-scoped styles instead.',
         file: filePath,
         line: style.loc.start.line,
         column: style.loc.start.column,
@@ -203,7 +204,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     if (lang === 'jsx' || lang === 'tsx') {
       throw new VueStaticCompileError({
         code: 'NO_JSX',
-        message: `不支持 \`lang="${scriptBlock.lang}"\`（JSX/TSX）。请使用标准的 \`<template>\` 与 \`<script setup lang="ts">\`。`,
+        message: `Unsupported \`lang="${scriptBlock.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
         file: filePath,
         line: scriptBlock.loc.start.line,
         column: scriptBlock.loc.start.column,
@@ -215,7 +216,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
         : '<script setup>'
       throw new VueStaticCompileError({
         code: 'REQUIRE_SCRIPT_SETUP_TS',
-        message: `不支持 \`${rawTag}\` 写法。本编译器唯一支持的脚本块写法为 \`<script setup lang="ts">\`，请改写为 \`<script setup lang="ts">\`。`,
+        message: `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
         file: filePath,
         line: scriptBlock.loc.start.line,
         column: scriptBlock.loc.start.column,
@@ -234,7 +235,7 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
         const pos = offsetToLineCol(scriptContent, tsParsed.error.offset)
         throw new VueStaticCompileError({
           code: 'SCRIPT_PARSE_ERROR',
-          message: `脚本语法解析失败：${tsParsed.error.message}`,
+          message: `Failed to parse script block: ${tsParsed.error.message}`,
           file: filePath,
           line: scriptLineOffset + pos.line,
           column: pos.column,

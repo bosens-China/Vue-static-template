@@ -1,7 +1,7 @@
 import { posixBasename, posixDirname, posixRelative } from '../utils/path.js'
-import type { CompilerRuntime } from '../runtime/adapter.js'
+import type { CompilerRuntime, FormatOption } from '../runtime/adapter.js'
 import { VueStaticCompileError, type CompiledAsset, type PageMeta } from '../types.js'
-import { formatCode } from '../format.js'
+import { applyFormatOption } from '../format.js'
 import {
   NODE_TYPES,
   type ParsedSfc,
@@ -32,7 +32,7 @@ export function parseForExpression(raw: string, file: string, line?: number): Pa
   if (!match) {
     throw new VueStaticCompileError({
       code: 'INVALID_V_FOR',
-      message: `无法解析 \`v-for="${raw}"\`，规范格式如 \`item in list\` 或 \`(item, index) in list\`。`,
+      message: `Invalid \`v-for="${raw}"\` expression. Use \`item in list\` or \`(item, index) in list\`.`,
       file,
       line,
     })
@@ -300,7 +300,7 @@ export async function loadComponentStaticData(
     if (!ctx.resolver) {
       throw new VueStaticCompileError({
         code: 'RESOLVER_REQUIRED',
-        message: `静态数据导入 \`${dataImp.specifier}\` 需要通过 \`compilePage\` 的 \`resolver\` 加载。`,
+        message: `Static data import \`${dataImp.specifier}\` requires a \`resolver\` option in \`compilePage()\`.`,
         file: filePath,
       })
     }
@@ -308,7 +308,7 @@ export async function loadComponentStaticData(
     if (!resolved) {
       throw new VueStaticCompileError({
         code: 'STATIC_DATA_NOT_FOUND',
-        message: `找不到静态数据模块 \`${dataImp.specifier}\`（在 ${filePath} 中导入）。`,
+        message: `Cannot find static data module \`${dataImp.specifier}\` imported from ${filePath}.`,
         file: filePath,
       })
     }
@@ -367,8 +367,8 @@ export function buildLayoutProps(
 
 export async function formatCompiledAssets(
   items: CompiledAsset[],
-  parser: 'css' | 'babel',
-  shouldFormat: boolean,
+  parser: 'css' | 'js',
+  format: FormatOption,
   runtime?: CompilerRuntime,
 ): Promise<CompiledAsset[]> {
   const out: CompiledAsset[] = []
@@ -376,7 +376,7 @@ export async function formatCompiledAssets(
     if (!item.code.trim()) continue
     out.push({
       fileName: item.fileName,
-      code: shouldFormat ? await formatCode(item.code, parser, runtime) : item.code,
+      code: await applyFormatOption(item.code, parser, format, runtime),
     })
   }
   return out

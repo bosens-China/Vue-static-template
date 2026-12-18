@@ -99,8 +99,12 @@ const { title } = defineProps<{ title: string }>()
       (s) => s.fileName === 'assets/js/components/theme-toggle.js',
     )!.code
     expect(toggleJs).toContain('export function initThemeToggle(root)')
-    expect(toggleJs).toContain("document.createElementNS('http://www.w3.org/2000/svg', 'svg')")
-    expect(toggleJs).toContain("document.createElementNS('http://www.w3.org/2000/svg', 'circle')")
+    expect(toggleJs).toMatch(
+      /document\.createElementNS\(['"]http:\/\/www\.w3\.org\/2000\/svg['"],\s*['"]svg['"]\)/,
+    )
+    expect(toggleJs).toMatch(
+      /document\.createElementNS\(['"]http:\/\/www\.w3\.org\/2000\/svg['"],\s*['"]circle['"]\)/,
+    )
     expect(docPage.html).toContain('<span data-if="theme-toggle-if-1"></span>')
 
     // 2. 404.vue wrapped in the same interactive layout also initializes cleanly
@@ -309,7 +313,7 @@ import SimpleToggle from '../components/SimpleToggle.vue'
     )!.code
     expect(backJs).toContain('const btnEl = root')
     expect(backJs).not.toContain('root.querySelector(\'[data-ref="topBtn"]\')')
-    expect(backJs).toContain("btnEl.addEventListener('click', scrollTop)")
+    expect(backJs).toMatch(/btnEl\.addEventListener\(['"]click['"],\s*scrollTop\)/)
 
     const toggleJs = result.scripts.find(
       (s) => s.fileName === 'assets/js/components/simple-toggle.js',

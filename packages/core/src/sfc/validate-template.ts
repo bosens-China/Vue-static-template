@@ -26,14 +26,19 @@ const ALLOWED_DIRECTIVES = new Set([
 const ALLOWED_EVENT_MODIFIERS = new Set(['prevent', 'stop', 'once'])
 
 const BANNED_BUILTIN_COMPONENTS: Record<string, string> = {
-  keepalive: '不支持 `<KeepAlive>`（无路由与 VDOM），状态保活请直接使用 `v-show`。',
-  'keep-alive': '不支持 `<keep-alive>`（无路由与 VDOM），状态保活请直接使用 `v-show`。',
-  transition: '不支持 `<Transition>`，请改用原生 CSS `transition` / `@starting-style`。',
-  transitiongroup: '不支持 `<TransitionGroup>`，请改用原生 CSS `transition` 动画。',
-  'transition-group': '不支持 `<transition-group>`，请改用原生 CSS `transition` 动画。',
-  teleport: '不支持 `<Teleport>`，弹窗与浮层请改用原生 `<dialog>` 或 Popover API。',
-  suspense: '不支持 `<Suspense>`，静态编译场景请直接展开或用动态 `v-if` 控制。',
-  component: '不支持动态组件 `<component :is>`，请使用显式子组件加 `v-if` 分支。',
+  keepalive:
+    'Unsupported `<KeepAlive>` (no SPA router or VDOM). Use `v-show` to preserve DOM state.',
+  'keep-alive':
+    'Unsupported `<keep-alive>` (no SPA router or VDOM). Use `v-show` to preserve DOM state.',
+  transition:
+    'Unsupported `<Transition>`. Use native CSS `transition` or `@starting-style` instead.',
+  transitiongroup: 'Unsupported `<TransitionGroup>`. Use native CSS `transition` instead.',
+  'transition-group': 'Unsupported `<transition-group>`. Use native CSS `transition` instead.',
+  teleport: 'Unsupported `<Teleport>`. Use native `<dialog>` or the HTML Popover API instead.',
+  suspense:
+    'Unsupported `<Suspense>`. Render static content directly or toggle with `v-if` instead.',
+  component:
+    'Dynamic `<component :is>` is not supported. Use explicit child components with `v-if` branches.',
 }
 
 export function validateTemplate(sfc: ParsedSfc): void {
@@ -74,7 +79,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         if (prop.name === 'slot') {
           raise(
             'NO_V_SLOT_ALIAS',
-            '不支持旧版 `slot="..."` 写法，请改用 `#插槽名`（例如 `<template #header>`）。',
+            'Legacy `slot="..."` attribute is not supported. Use `#name` shorthand (e.g. `<template #header>`).',
             prop.loc,
           )
         }
@@ -89,21 +94,29 @@ export function validateTemplate(sfc: ParsedSfc): void {
     const rawName = dir.rawName ?? `v-${dir.name}`
 
     if (dir.name === 'text') {
-      raise('NO_V_TEXT', '不支持 `v-text`，请统一使用文本插值 `{{ expr }}`。', dir.loc)
+      raise(
+        'NO_V_TEXT',
+        'Unsupported `v-text`. Use mustache interpolation `{{ expr }}` instead.',
+        dir.loc,
+      )
     }
 
     if (dir.name === 'memo') {
-      raise('NO_V_MEMO', '不支持 `v-memo`（无虚拟 DOM 缓存机制）。', dir.loc)
+      raise('NO_V_MEMO', 'Unsupported `v-memo` (no VDOM memoization).', dir.loc)
     }
 
     if (dir.name === 'once') {
-      raise('NO_V_ONCE', '不支持 `v-once`。静态数据默认在编译期展开，无需使用 `v-once`。', dir.loc)
+      raise(
+        'NO_V_ONCE',
+        'Unsupported `v-once`. Static data is expanded at compile time automatically.',
+        dir.loc,
+      )
     }
 
     if (!ALLOWED_DIRECTIVES.has(dir.name)) {
       raise(
         'NO_CUSTOM_DIRECTIVE',
-        `不支持指令 \`${rawName}\`（禁止自定义指令及未收录内置指令）。`,
+        `Unsupported directive \`${rawName}\` (custom and unlisted directives are not supported).`,
         dir.loc,
       )
     }
@@ -111,7 +124,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (dir.arg && !dir.arg.isStatic) {
       raise(
         'NO_DYNAMIC_DIRECTIVE_ARG',
-        `不支持动态指令/事件参数 \`${rawName}\`，请使用静态属性名或事件名。`,
+        `Dynamic directive or event argument \`${rawName}\` is not supported. Use a static attribute or event name.`,
         dir.loc,
       )
     }
@@ -120,7 +133,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
       if (dir.arg && rawName.startsWith('v-bind:')) {
         raise(
           'NO_V_BIND_ALIAS',
-          `不支持冗余写法 \`${rawName}\`，请改用简写 \`:${dir.arg.content}\`。`,
+          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`:${dir.arg.content}\` instead.`,
           dir.loc,
         )
       }
@@ -132,7 +145,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         const slotName = dir.arg ? dir.arg.content : 'default'
         raise(
           'NO_V_SLOT_ALIAS',
-          `不支持冗余写法 \`${rawName}\`，请改用简写 \`#${slotName}\`。`,
+          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`#${slotName}\` instead.`,
           dir.loc,
         )
       }
@@ -144,7 +157,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         const evt = dir.arg ? dir.arg.content : 'click'
         raise(
           'NO_V_ON_ALIAS',
-          `不支持冗余写法 \`${rawName}\`，请改用简写 \`@${evt}="handler"\`。`,
+          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`@${evt}="handler"\` instead.`,
           dir.loc,
         )
       }
@@ -152,7 +165,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
       if (!dir.arg) {
         raise(
           'NO_V_ON_ALIAS',
-          '不支持无事件名的 `v-on="obj"` 绑定，请显式使用 `@event="handler"`。',
+          'Object syntax `v-on="obj"` is not supported. Bind explicit events with `@event="handler"`.',
           dir.loc,
         )
         return
@@ -165,7 +178,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         if (!ALLOWED_EVENT_MODIFIERS.has(modName)) {
           raise(
             'UNSUPPORTED_EVENT_MODIFIER',
-            `不支持事件修饰符 \`.${modName}\`，当前仅支持 \`.prevent\`、\`.stop\`、\`.once\`。`,
+            `Unsupported event modifier \`.${modName}\`. Supported modifiers: \`.prevent\`, \`.stop\`, \`.once\`.`,
             dir.loc,
           )
         }
@@ -175,7 +188,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
       if (!expText) {
         raise(
           'INVALID_EVENT_HANDLER',
-          `事件 \`@${eventName}\` 必须绑定具名处理函数，例如 \`@${eventName}="handleClick"\`。`,
+          `Event \`@${eventName}\` must bind a named handler, e.g. \`@${eventName}="handleClick"\`.`,
           dir.loc,
         )
       }
@@ -189,7 +202,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (parsed.error) {
       raise(
         'INVALID_EVENT_HANDLER',
-        `事件 \`@${eventName}="${expText}"\` 语法无效，请绑定具名函数名或函数调用。`,
+        `Invalid syntax in \`@${eventName}="${expText}"\`. Bind a named handler or function call.`,
         loc,
       )
       return
@@ -198,7 +211,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (parsed.program.body.length !== 1) {
       raise(
         'NO_INLINE_EVENT_ASSIGNMENT',
-        `事件 \`@${eventName}\` 不支持多语句内联表达式，请提取为具名函数（如 \`@${eventName}="handleAction"\`）。`,
+        `Multi-statement inline expressions are not supported in \`@${eventName}\`. Extract a named handler (e.g. \`@${eventName}="handleAction"\`).`,
         loc,
       )
       return
@@ -208,7 +221,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (stmt.type !== 'ExpressionStatement') {
       raise(
         'NO_INLINE_EVENT_ASSIGNMENT',
-        `事件 \`@${eventName}\` 仅支持具名函数或函数调用，请提取为具名处理函数。`,
+        `Event \`@${eventName}\` only supports a named handler or function call.`,
         loc,
       )
       return
@@ -218,7 +231,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (expr.type === 'ArrowFunctionExpression' || expr.type === 'FunctionExpression') {
       raise(
         'NO_ANONYMOUS_EVENT_HANDLER',
-        `事件 \`@${eventName}\` 禁止内联匿名箭头函数或函数表达式，请改用具名处理函数（如 \`@${eventName}="handleClick"\`）。`,
+        `Inline arrow or function expressions are not supported in \`@${eventName}\`. Use a named handler (e.g. \`@${eventName}="handleClick"\`).`,
         loc,
       )
     }
@@ -226,7 +239,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (expr.type === 'AssignmentExpression' || expr.type === 'UpdateExpression') {
       raise(
         'NO_INLINE_EVENT_ASSIGNMENT',
-        `事件 \`@${eventName}="${expText}"\` 禁止内联赋值或自增语句，请提取为具名函数（如 \`@${eventName}="handleAdd"\`）。`,
+        `Inline assignment or update in \`@${eventName}="${expText}"\` is not supported. Extract a named handler (e.g. \`@${eventName}="handleAdd"\`).`,
         loc,
       )
     }
@@ -241,14 +254,14 @@ export function validateTemplate(sfc: ParsedSfc): void {
       }
       raise(
         'NO_ANONYMOUS_EVENT_HANDLER',
-        `事件 \`@${eventName}\` 的调用目标必须是具名函数，不支持匿名函数调用。`,
+        `Event \`@${eventName}\` must invoke a named function (anonymous calls are not supported).`,
         loc,
       )
     }
 
     raise(
       'NO_INLINE_EVENT_ASSIGNMENT',
-      `事件 \`@${eventName}="${expText}"\` 仅支持绑定具名函数（\`@${eventName}="handler"\`）或具名函数调用（\`@${eventName}="handler(arg)"\`）。`,
+      `Event \`@${eventName}="${expText}"\` only supports a named handler (\`@${eventName}="handler"\`) or a named call (\`@${eventName}="handler(arg)"\`).`,
       loc,
     )
   }

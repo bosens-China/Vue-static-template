@@ -1,12 +1,7 @@
 import { parseSync } from 'oxc-parser'
 import { transform as oxcTransform } from 'oxc-transform'
-import prettier from 'prettier'
-import type {
-  CompilerRuntime,
-  FormatParser,
-  JsExpressionParseResult,
-  ScriptParseResult,
-} from './adapter.js'
+import type { CompilerRuntime, JsExpressionParseResult, ScriptParseResult } from './adapter.js'
+import { formatCodeLight } from './light-format.js'
 
 function parseScriptAstNode(code: string, enableJsx = false): ScriptParseResult {
   const filename = enableJsx ? 'script.tsx' : 'script.ts'
@@ -49,26 +44,9 @@ function stripTypeScriptNode(code: string, filename = 'component.ts'): string {
   }).code.trim()
 }
 
-async function formatCodeNode(code: string, parser: FormatParser): Promise<string> {
-  const trimmed = code.trim()
-  if (!trimmed) {
-    return ''
-  }
-
-  return prettier.format(trimmed, {
-    parser,
-    semi: false,
-    singleQuote: true,
-    tabWidth: 2,
-    printWidth: 100,
-    trailingComma: 'es5',
-    htmlWhitespaceSensitivity: 'ignore',
-  })
-}
-
 export const nodeRuntime: CompilerRuntime = {
   parseScriptAst: parseScriptAstNode,
   parseJsExpression: parseJsExpressionNode,
   stripTypeScript: stripTypeScriptNode,
-  formatCode: formatCodeNode,
+  formatCode: formatCodeLight,
 }

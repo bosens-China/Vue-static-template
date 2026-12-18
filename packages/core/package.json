@@ -1,7 +1,7 @@
 {
   "name": "@vue-static-template/core",
   "version": "0.1.0",
-  "description": "Zero-VDOM Vue 3 SFC static compiler core (Node.js and Browser) with readable HTML/CSS/JS output and offline HTML/email rendering.",
+  "description": "Pure zero-VDOM Vue 3 SFC static compiler core (Node.js and Browser) with readable HTML, CSS, and light reactive JS output.",
   "type": "module",
   "author": "yliu",
   "license": "MIT",
@@ -21,11 +21,10 @@
     "ssg",
     "static",
     "compiler",
-    "zero-runtime",
-    "email-template"
+    "zero-runtime"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "publishConfig": {
     "access": "public",
@@ -59,14 +58,14 @@
   },
   "dependencies": {
     "@vue/compiler-sfc": "^3.5.13",
+    "htmlparser2": "^12.0.0",
     "magic-string": "^0.30.17",
     "oxc-parser": "^0.61.0",
-    "oxc-transform": "^0.61.0",
-    "prettier": "^3.5.3"
+    "oxc-transform": "^0.61.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
     "typescript": "^5.8.2",
-    "vitest": "^3.0.9"
+    "vitest": "^5.1.2"
   }
 }

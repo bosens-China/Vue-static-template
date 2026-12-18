@@ -65,8 +65,8 @@ function applyAction(action: string) {
 
     const js = res.scripts.find((s) => s.fileName === 'assets/js/pages/review.js')!.code
 
-    expect(js).toMatch(/case 'inc':[\s\S]*?count\+\+[\s\S]*?updateCount\(\)/)
-    expect(js).toMatch(/case 'reset':[\s\S]*?count = 0[\s\S]*?updateCount\(\)/)
+    expect(js).toMatch(/case ['"]inc['"]:[\s\S]*?count\+\+;?[\s\S]*?updateCount\(\)/)
+    expect(js).toMatch(/case ['"]reset['"]:[\s\S]*?count = 0;?[\s\S]*?updateCount\(\)/)
     expect(js).toMatch(
       /for \(let i = 0; i < 2; i\+\+\) \{[\s\S]*?count \+= i[\s\S]*?updateCount\(\)/,
     )

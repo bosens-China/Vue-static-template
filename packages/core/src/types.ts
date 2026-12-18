@@ -1,4 +1,4 @@
-import type { CompilerRuntime } from './runtime/adapter.js'
+import type { CompilerRuntime, FormatOption } from './runtime/adapter.js'
 
 export interface CompileDiagnostic {
   code: string
@@ -37,7 +37,6 @@ export interface CompiledComponent {
   js: string
   hasInteraction: boolean
   usedNpmPackages: string[]
-  initCall?: string
 }
 
 export interface CompiledAsset {
@@ -56,7 +55,7 @@ export interface CompilePageOptions {
   entryFile: string
   props?: Record<string, unknown>
   resolver: StaticDataResolver
-  format?: boolean
+  format?: FormatOption
   layouts?: string[]
   pagePrefix?: string
   routePath?: string
@@ -78,6 +77,6 @@ export interface CompilePageResult {
 
 export interface CompileSfcOptions {
   props?: Record<string, unknown>
-  format?: boolean
+  format?: FormatOption
   runtime?: CompilerRuntime
 }

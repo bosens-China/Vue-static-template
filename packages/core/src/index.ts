@@ -2,8 +2,12 @@ import {
   compilePage as compilePageCore,
   compileSfc as compileSfcCore,
 } from './compiler/compile-page.js'
-import { formatCode as formatCodeCore } from './format.js'
-import { setDefaultCompilerRuntime, type FormatParser } from './runtime/adapter.js'
+import { applyFormatOption } from './format.js'
+import {
+  setDefaultCompilerRuntime,
+  type FormatOption,
+  type FormatParser,
+} from './runtime/adapter.js'
 import { nodeRuntime } from './runtime/node.js'
 import type {
   CompilePageOptions,
@@ -27,20 +31,15 @@ export {
 } from './types.js'
 
 export {
+  type CodeFormatter,
   type CompilerRuntime,
+  type FormatOption,
   type FormatParser,
   type JsExpressionParseResult,
   type ScriptParseResult,
 } from './runtime/adapter.js'
 
 export { nodeRuntime } from './runtime/node.js'
-export {
-  createNodeResolver,
-  renderHtmlDocument,
-  type NodeResolverOptions,
-  type RenderHtmlDocumentOptions,
-  type RenderHtmlDocumentResult,
-} from './node-render.js'
 
 export function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   return compilePageCore({ ...options, runtime: options.runtime ?? nodeRuntime })
@@ -54,6 +53,10 @@ export function compileSfc(
   return compileSfcCore(source, filePath, { ...options, runtime: options.runtime ?? nodeRuntime })
 }
 
-export function formatCode(code: string, parser: FormatParser): Promise<string> {
-  return formatCodeCore(code, parser, nodeRuntime)
+export function formatCode(
+  code: string,
+  parser: FormatParser,
+  format?: FormatOption,
+): Promise<string> {
+  return applyFormatOption(code, parser, format ?? true, nodeRuntime)
 }

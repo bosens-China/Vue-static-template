@@ -224,4 +224,30 @@ import Badge from '../components/Badge.vue'
     expect(res.styles.some((s) => s.fileName === 'assets/css/components/badge.css')).toBe(true)
     expect(res.scripts).toEqual([])
   })
+
+  it('produces identical lightweight-formatted HTML/CSS in Node and Browser and supports custom format callbacks', async () => {
+    const sfc = `
+<template><section class="box"><h2>Hi</h2><p><span>A</span> <span>B</span></p></section></template>
+<style scoped>.box { padding: 8px; background: url(data:image/svg+xml;utf8,<svg/>); }</style>
+`
+    const [nodeRes, browserRes] = await Promise.all([
+      compileSfcNode(sfc, 'Parity.vue'),
+      compileSfcBrowser(sfc, 'Parity.vue'),
+    ])
+    expect(nodeRes.html).toBe(browserRes.html)
+    expect(nodeRes.css).toBe(browserRes.css)
+    expect(nodeRes.html).toContain('<span>A</span> <span>B</span>')
+    expect(nodeRes.css).toContain('url(data:image/svg+xml;utf8,<svg/>);')
+
+    const seenParsers: string[] = []
+    const customRes = await compileSfcNode(sfc, 'Parity.vue', {
+      format: (code, parser) => {
+        seenParsers.push(parser)
+        return `/*custom:${parser}*/${code}`
+      },
+    })
+    expect(seenParsers).toEqual(['html', 'css'])
+    expect(customRes.html.startsWith('/*custom:html*/')).toBe(true)
+    expect(customRes.css.startsWith('/*custom:css*/')).toBe(true)
+  })
 })

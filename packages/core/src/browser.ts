@@ -2,8 +2,12 @@ import {
   compilePage as compilePageCore,
   compileSfc as compileSfcCore,
 } from './compiler/compile-page.js'
-import { formatCode as formatCodeCore } from './format.js'
-import { setDefaultCompilerRuntime, type FormatParser } from './runtime/adapter.js'
+import { applyFormatOption } from './format.js'
+import {
+  setDefaultCompilerRuntime,
+  type FormatOption,
+  type FormatParser,
+} from './runtime/adapter.js'
 import { browserRuntime } from './runtime/browser.js'
 import type {
   CompilePageOptions,
@@ -27,7 +31,9 @@ export {
 } from './types.js'
 
 export {
+  type CodeFormatter,
   type CompilerRuntime,
+  type FormatOption,
   type FormatParser,
   type JsExpressionParseResult,
   type ScriptParseResult,
@@ -54,6 +60,10 @@ export function compilePageBrowser(options: CompilePageOptions): Promise<Compile
 
 export const compilePage = compilePageBrowser
 
-export function formatCode(code: string, parser: FormatParser): Promise<string> {
-  return formatCodeCore(code, parser, browserRuntime)
+export function formatCode(
+  code: string,
+  parser: FormatParser,
+  format?: FormatOption,
+): Promise<string> {
+  return applyFormatOption(code, parser, format ?? true, browserRuntime)
 }

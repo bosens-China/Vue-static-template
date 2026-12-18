@@ -65,7 +65,7 @@ export function extractDestructuredProps(
     throw new VueStaticCompileError({
       code: 'INVALID_DEFINE_PROPS',
       message:
-        "请使用 Vue 3.5 解构形式接收 `defineProps`，例如 `const { title = '默认' } = defineProps<{ title?: string }>()`。",
+        "Destructure `defineProps` using Vue 3.5 syntax, e.g. `const { title = 'Default' } = defineProps<{ title?: string }>()`.",
       file: sfc.filePath,
       line: sfc.scriptLineOffset + pos.line,
       column: pos.column,

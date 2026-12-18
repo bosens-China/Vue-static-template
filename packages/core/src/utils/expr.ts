@@ -8,57 +8,17 @@ import {
   walkAst,
 } from './ast.js'
 
-const PURE_GLOBALS = new Set([
-  'Array',
-  'Boolean',
-  'JSON',
-  'Math',
-  'Number',
-  'Object',
-  'String',
-  'Intl',
-  'Map',
-  'Set',
-  'RegExp',
-  'encodeURIComponent',
-  'decodeURIComponent',
-  'encodeURI',
-  'decodeURI',
-  'isFinite',
-  'isNaN',
-  'parseFloat',
-  'parseInt',
-  'Infinity',
-  'NaN',
-  'undefined',
-])
+const PURE_GLOBALS = new Set(
+  'Array Boolean JSON Math Number Object String Intl Map Set RegExp encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt Infinity NaN undefined'.split(
+    ' ',
+  ),
+)
 
-const BROWSER_SIDE_EFFECT_GLOBALS = new Set([
-  'window',
-  'document',
-  'navigator',
-  'location',
-  'history',
-  'localStorage',
-  'sessionStorage',
-  'fetch',
-  'setInterval',
-  'setTimeout',
-  'requestAnimationFrame',
-  'console',
-  'alert',
-  'confirm',
-  'prompt',
-  'XMLHttpRequest',
-  'WebSocket',
-  'EventSource',
-  'CustomEvent',
-  'Event',
-  'HTMLElement',
-  'Element',
-  'Node',
-  'Date',
-])
+const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
+  'window document navigator location history localStorage sessionStorage fetch setInterval setTimeout requestAnimationFrame console alert confirm prompt XMLHttpRequest WebSocket EventSource CustomEvent Event HTMLElement Element Node Date'.split(
+    ' ',
+  ),
+)
 
 export function isPureStaticExpression(
   node: Expression,
@@ -143,7 +103,7 @@ export function evaluateStaticExpression(
   } catch (err) {
     throw new VueStaticCompileError({
       code: 'INVALID_EXPRESSION',
-      message: `无法解析模板表达式 \`${trimmed}\`：${err instanceof Error ? err.message : String(err)}`,
+      message: `Failed to parse template expression \`${trimmed}\`: ${err instanceof Error ? err.message : String(err)}`,
       file,
       line,
       column,
@@ -161,7 +121,7 @@ export function evaluateStaticExpression(
   } catch (err) {
     throw new VueStaticCompileError({
       code: 'STATIC_EVAL_ERROR',
-      message: `静态表达式 \`${trimmed}\` 求值失败：${err instanceof Error ? err.message : String(err)}`,
+      message: `Failed to evaluate static expression \`${trimmed}\`: ${err instanceof Error ? err.message : String(err)}`,
       file,
       line,
       column,
@@ -204,7 +164,7 @@ export function bindDestructuredPattern(
   } catch (err) {
     throw new VueStaticCompileError({
       code: 'INVALID_DESTRUCTURE',
-      message: `无法解析解构参数 \`${trimmed}\`：${err instanceof Error ? err.message : String(err)}`,
+      message: `Failed to parse destructuring pattern \`${trimmed}\`: ${err instanceof Error ? err.message : String(err)}`,
       file,
       line,
     })
@@ -218,6 +178,53 @@ export function bindDestructuredPattern(
   ) as (val: unknown) => Record<string, unknown>
 
   return safeExtractor(value)
+}
+
+function resolveStaticMemberChain(
+  node: Node,
+  locals: ReadonlySet<string>,
+  staticSubstitutions: ReadonlyMap<string, unknown>,
+): { resolved: true; value: unknown } | { resolved: false } {
+  if (node.type === 'Identifier') {
+    if (!locals.has(node.name) && staticSubstitutions.has(node.name)) {
+      return { resolved: true, value: staticSubstitutions.get(node.name) }
+    }
+    return { resolved: false }
+  }
+  if (node.type === 'MemberExpression') {
+    const obj = resolveStaticMemberChain(node.object, locals, staticSubstitutions)
+    if (!obj.resolved || obj.value === null || obj.value === undefined) return { resolved: false }
+    const key =
+      !node.computed && node.property.type === 'Identifier'
+        ? node.property.name
+        : node.computed && node.property.type === 'Literal'
+          ? String(node.property.value)
+          : null
+    if (key !== null) {
+      const val = (obj.value as Record<string, unknown>)[key]
+      return typeof val === 'function' ? { resolved: false } : { resolved: true, value: val }
+    }
+  }
+  return { resolved: false }
+}
+
+function serializeStaticValue(val: unknown, wrapForMemberAccess = false): string {
+  if (val === undefined) return 'undefined'
+  if (typeof val === 'number') {
+    const literal = Number.isNaN(val)
+      ? 'NaN'
+      : val === Infinity
+        ? 'Infinity'
+        : val === -Infinity
+          ? '-Infinity'
+          : JSON.stringify(val)
+    return wrapForMemberAccess ? `(${literal})` : literal
+  }
+  const serialized = JSON.stringify(val) ?? 'undefined'
+  if (wrapForMemberAccess && typeof val === 'object' && val !== null && !Array.isArray(val)) {
+    return `(${serialized})`
+  }
+  return serialized
 }
 
 export function rewriteExpressionForRuntime(
@@ -237,7 +244,7 @@ export function rewriteExpressionForRuntime(
   const shift = parsed.offsetShift
   const patches: Array<{ start: number; end: number; replacement: string }> = []
 
-  const visit = (node: Node, locals: Set<string>): void => {
+  const visit = (node: Node, locals: Set<string>, wrapForMemberAccess = false): void => {
     const start = ('start' in node && typeof node.start === 'number' ? node.start : shift) - shift
     const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
 
@@ -256,7 +263,11 @@ export function rewriteExpressionForRuntime(
         staticSubstitutions,
         locals,
       )
-      patches.push({ start, end, replacement: inner })
+      const replacement =
+        wrapForMemberAccess && !inner.startsWith('(') && /^(?:-?\d|\{)/.test(inner)
+          ? `(${inner})`
+          : inner
+      patches.push({ start, end, replacement })
       return
     }
 
@@ -270,7 +281,10 @@ export function rewriteExpressionForRuntime(
         patches.push({
           start,
           end,
-          replacement: JSON.stringify(staticSubstitutions.get(node.name)),
+          replacement: serializeStaticValue(
+            staticSubstitutions.get(node.name),
+            wrapForMemberAccess,
+          ),
         })
         return
       }
@@ -289,7 +303,16 @@ export function rewriteExpressionForRuntime(
         patches.push({ start, end, replacement: node.object.name })
         return
       }
-      visit(node.object, locals)
+      const staticMember = resolveStaticMemberChain(node, locals, staticSubstitutions)
+      if (staticMember.resolved) {
+        patches.push({
+          start,
+          end,
+          replacement: serializeStaticValue(staticMember.value, wrapForMemberAccess),
+        })
+        return
+      }
+      visit(node.object, locals, !node.computed)
       if (node.computed) visit(node.property, locals)
       return
     }
@@ -306,7 +329,7 @@ export function rewriteExpressionForRuntime(
             patches.push({
               start,
               end,
-              replacement: `${name}: ${JSON.stringify(staticSubstitutions.get(name))}`,
+              replacement: `${name}: ${serializeStaticValue(staticSubstitutions.get(name))}`,
             })
             return
           }

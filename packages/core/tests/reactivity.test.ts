@@ -63,7 +63,9 @@ function handleToggle(step: number, e: Event) {
     expect(res.html).toContain('data-ref="box"')
     expect(res.js).toContain('let count = 1')
     expect(res.js).toContain('const getDouble = () => count * 2')
-    expect(res.js).toContain('const boxEl = document.querySelector(\'[data-ref="box"]\')')
+    expect(res.js).toMatch(
+      /const boxEl = document\.querySelector\((?:'\[data-ref="box"\]'|"\[data-ref=\\"box\\"\]")\)/,
+    )
     // Must not declare boxEl twice
     expect(res.js.match(/const boxEl =/g)).toHaveLength(1)
     expect(res.js).not.toContain('count.value')
@@ -72,7 +74,7 @@ function handleToggle(step: number, e: Event) {
     expect(res.js).toContain('updateCount()')
     expect(res.js).toContain('updateVisible()')
     expect(res.js).toContain('updatePhone()')
-    expect(res.js).toContain("style.display = visible ? '' : 'none'")
+    expect(res.js).toMatch(/style\.display = \(?visible\)? \? '' : 'none'/)
     expect(res.js).toContain("addEventListener('input'")
     expect(res.js).toContain('event.preventDefault()')
     expect(res.js).toContain('event.stopPropagation()')
@@ -103,7 +105,7 @@ function addItem() {
 
     // Initial HTML pre-renders the matched v-else branch and initial list items directly inside containers
     expect(res.html).not.toContain('欢迎回来')
-    expect(res.html).toContain('<div data-if="dynamic-lists-if-1"><p>请先登录</p></div>')
+    expect(res.html).toMatch(/<div data-if="dynamic-lists-if-1">\s*<p>请先登录<\/p>\s*<\/div>/)
     expect(res.html).toContain('data-list="dynamic-lists-list-1"')
     expect(res.html).toContain('<li>1. 苹果</li>')
     expect(res.html).toContain('<li>2. 香蕉</li>')
@@ -112,7 +114,7 @@ function addItem() {
     expect(res.js).toContain('document.createDocumentFragment()')
     expect(res.js).toContain('renderIf1()')
     expect(res.js).toContain('renderList1()')
-    expect(res.js).toContain("items.push('橘子')")
+    expect(res.js).toMatch(/items\.push\(['"]橘子['"]\)/)
     expect(res.js).toContain('updateItems()')
     expect(res.js).not.toMatch(/\nupdateItems\(\)\n/)
     expect(res.js).not.toMatch(/\nupdateLoggedIn\(\)\n/)
@@ -133,7 +135,7 @@ fetch('/api/ping').then(() => {})
 
     expect(res.hasInteraction).toBe(true)
     expect(res.js).toContain('setInterval(')
-    expect(res.js).toContain("fetch('/api/ping')")
+    expect(res.js).toMatch(/fetch\(['"]\/api\/ping['"]\)/)
     expect(res.js).toContain('ticks++')
     expect(res.js).toContain('updateTicks()')
   })
@@ -219,14 +221,14 @@ function handleTotalChange(val: number) {
     const counterJs = result.scripts.find(
       (s) => s.fileName === 'assets/js/components/counter.js',
     )!.code
-    expect(counterJs).toContain("import { debounce } from '../vendor/lodash-es.js'")
+    expect(counterJs).toMatch(/import \{ debounce \} from ['"]\.\.\/vendor\/lodash-es\.js['"]/)
     expect(counterJs).toContain('export function initCounter(root, { start = 0, onChange } = {})')
     expect(counterJs).toContain('let count = start')
     expect(counterJs).toContain('const getDouble = () => count * 2')
     expect(counterJs).toContain('onChange?.(count)')
 
     const indexJs = result.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
-    expect(indexJs).toContain("import dayjs from '../vendor/dayjs.js'")
+    expect(indexJs).toMatch(/import dayjs from ['"]\.\.\/vendor\/dayjs\.js['"]/)
     expect(indexJs).toContain("import { initCounter } from '../components/counter.js'")
     expect(indexJs).toContain('initCounter(document.querySelector(\'[data-c="counter-1"]\'),')
     expect(indexJs).toContain('start: 1')
@@ -276,5 +278,50 @@ function toggleNote() {
     expect(counterJs).toContain('root.querySelector(\'[data-bind="counter-t-1"]\')')
     expect(indexJs).toContain('document.querySelector(\'[data-ref="app-button-1"]\')')
     expect(indexJs).toContain('document.querySelector(\'[data-bind="app-t-1"]\')')
+  })
+
+  it('parenthesizes folded static numbers/objects before member access and serializes missing static props as undefined', async () => {
+    const resolver = createMemoryResolver({
+      '/src/App.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+interface Item {
+  id: number
+  price: number
+  note?: string
+  meta: { tag: string }
+}
+const active = ref(1)
+const items: Item[] = [
+  { id: 1, price: 5, meta: { tag: 'a' } },
+  { id: 2, price: -5, note: 'sale', meta: { tag: 'b' } },
+]
+function select(id: number) {
+  active.value = id
+}
+</script>
+<template>
+  <ul>
+    <li v-for="item in items" :key="item.id">
+      <button @click="select(item.id)">
+        {{ active === item.id ? item.price.toFixed(2) : (item.note ?? 'none') }}
+      </button>
+      <span>{{ active === item.id ? item.meta.hasOwnProperty('tag') : false }}</span>
+    </li>
+  </ul>
+</template>`,
+    })
+
+    const result = await compilePage({ entryFile: '/src/App.vue', resolver })
+    const indexJs = result.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
+
+    expect(indexJs).toContain('(5).toFixed(2)')
+    expect(indexJs).toContain('(-5).toFixed(2)')
+    expect(indexJs).not.toMatch(/(?<!\()\b5\.toFixed\(2\)/)
+    expect(indexJs).not.toMatch(/(?<!\()-5\.toFixed\(2\)/)
+    expect(indexJs).toContain('(undefined ??')
+    expect(indexJs).toContain('({"tag":"a"}).hasOwnProperty(\'tag\')')
+
+    // Ensure generated JS parses cleanly with zero SyntaxError
+    expect(() => new Function(indexJs)).not.toThrow()
   })
 })

@@ -5,7 +5,7 @@ import type {
   CompiledComponent,
   PageMeta,
 } from '../types.js'
-import { formatCode } from '../format.js'
+import { applyFormatOption } from '../format.js'
 import { compileStylesWithMatcher } from '../sfc/style.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
@@ -32,7 +32,7 @@ import type { FallthroughLayer } from './fallthrough/index.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const ctx = new CompilePageContext(options.resolver, options.runtime)
-  const shouldFormat = options.format !== false
+  const formatOption = options.format ?? true
   const pagePrefix = normalizePagePrefix(options.pagePrefix)
   const rootPrefix = options.rootPrefix ?? './'
   const pageStyleFileName = options.styleFileName || `assets/css/pages/${pagePrefix}.css`
@@ -123,7 +123,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       ...(pageRendered.css.trim() ? [{ fileName: pageStyleFileName, code: pageRendered.css }] : []),
     ],
     'css',
-    shouldFormat,
+    formatOption,
     ctx.runtime,
   )
   const scripts = await formatCompiledAssets(
@@ -131,13 +131,13 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       ...(rootJs.trim() ? [{ fileName: pageScriptFileName, code: rootJs }] : []),
       ...ctx.componentScripts.values(),
     ],
-    'babel',
-    shouldFormat,
+    'js',
+    formatOption,
     ctx.runtime,
   )
 
   const result: CompilePageResult = {
-    html: shouldFormat ? await formatCode(finalHtml, 'html', ctx.runtime) : finalHtml,
+    html: await applyFormatOption(finalHtml, 'html', formatOption, ctx.runtime),
     styles,
     scripts,
     npmImports: [...ctx.npmImports],
@@ -153,7 +153,7 @@ export async function compileSfc(
   options: CompileSfcOptions = {},
 ): Promise<CompiledComponent> {
   const ctx = new CompilePageContext(null, options.runtime)
-  const shouldFormat = options.format !== false
+  const formatOption = options.format ?? true
   const identity = ctx.getIdentity(filePath)
 
   const compiled = await compileComponentInternal({
@@ -171,15 +171,13 @@ export async function compileSfc(
     id: identity.scopeAttr,
     name: identity.kebabName,
     filePath,
-    html: shouldFormat ? await formatCode(compiled.html, 'html', ctx.runtime) : compiled.html,
-    css:
-      shouldFormat && compiled.css.trim()
-        ? await formatCode(compiled.css, 'css', ctx.runtime)
-        : compiled.css,
-    js:
-      shouldFormat && compiled.js.trim()
-        ? await formatCode(compiled.js, 'babel', ctx.runtime)
-        : compiled.js,
+    html: await applyFormatOption(compiled.html, 'html', formatOption, ctx.runtime),
+    css: compiled.css.trim()
+      ? await applyFormatOption(compiled.css, 'css', formatOption, ctx.runtime)
+      : compiled.css,
+    js: compiled.js.trim()
+      ? await applyFormatOption(compiled.js, 'js', formatOption, ctx.runtime)
+      : compiled.js,
     hasInteraction: compiled.hasInteraction,
     usedNpmPackages: compiled.usedNpmPackages,
   }

@@ -64,7 +64,7 @@ const stamp = ref(dayjs().format('YYYY'))
     ])
     const rootJs = rootRes.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
     expect(rootJs).toContain("import { initCounter } from '../components/counter.js'")
-    expect(rootJs).toContain("import dayjs from '../vendor/dayjs.js'")
+    expect(rootJs).toMatch(/import dayjs from ['"]\.\.\/vendor\/dayjs\.js['"]/)
 
     const nestedRes = await compilePage({
       entryFile: '/src/pages/playground/index.vue',
@@ -75,7 +75,7 @@ const stamp = ref(dayjs().format('YYYY'))
       (s) => s.fileName === 'assets/js/pages/playground/index.js',
     )!.code
     expect(nestedJs).toContain("import { initCounter } from '../../components/counter.js'")
-    expect(nestedJs).toContain("import dayjs from '../../vendor/dayjs.js'")
+    expect(nestedJs).toMatch(/import dayjs from ['"]\.\.\/\.\.\/vendor\/dayjs\.js['"]/)
 
     const customRes = await compilePage({
       entryFile: '/src/pages/playground/index.vue',
@@ -88,7 +88,7 @@ const stamp = ref(dayjs().format('YYYY'))
       (s) => s.fileName === 'assets/js/pages/docs-slug.js',
     )!.code
     expect(customJs).toContain("import { initCounter } from '../components/counter.js'")
-    expect(customJs).toContain("import dayjs from '../vendor/dayjs.js'")
+    expect(customJs).toMatch(/import dayjs from ['"]\.\.\/vendor\/dayjs\.js['"]/)
   })
 
   it('prunes data-v-* on unmatched elements (including SVG children) while safely matching nested, dynamic :class, and * selectors', async () => {

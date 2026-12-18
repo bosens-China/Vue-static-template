@@ -1,6 +1,10 @@
 import type { Expression, Program } from 'oxc-parser'
 
-export type FormatParser = 'html' | 'css' | 'babel'
+export type FormatParser = 'html' | 'css' | 'js'
+
+export type CodeFormatter = (code: string, parser: FormatParser) => string | Promise<string>
+
+export type FormatOption = boolean | CodeFormatter
 
 export interface ScriptParseResult {
   program: Program

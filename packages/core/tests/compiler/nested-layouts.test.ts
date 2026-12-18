@@ -156,13 +156,13 @@ const label = ref(dayjs().format('YYYY'))
     )!.code
     expect(pageJs).toContain("import { initCounter } from '../../components/counter.js'")
     expect(pageJs).toContain("import { initLayout } from '../../components/layout.js'")
-    expect(pageJs).toContain("import dayjs from '../../vendor/dayjs.js'")
+    expect(pageJs).toMatch(/import dayjs from ['"]\.\.\/\.\.\/vendor\/dayjs\.js['"]/)
     expect(pageJs).not.toContain('definePageMeta')
 
     const counterJs = result.scripts.find(
       (s) => s.fileName === 'assets/js/components/counter.js',
     )!.code
-    expect(counterJs).toContain("import { debounce } from '../vendor/lodash-es.js'")
+    expect(counterJs).toMatch(/import \{ debounce \} from ['"]\.\.\/vendor\/lodash-es\.js['"]/)
 
     const layoutJs = result.scripts.find(
       (s) => s.fileName === 'assets/js/components/layout.js',
@@ -181,6 +181,6 @@ const label = ref(dayjs().format('YYYY'))
     )!.code
     expect(deepJs).toContain("import { initCounter } from '../../../components/counter.js'")
     expect(deepJs).toContain("import { initLayout } from '../../../components/layout.js'")
-    expect(deepJs).toContain("import dayjs from '../../../vendor/dayjs.js'")
+    expect(deepJs).toMatch(/import dayjs from ['"]\.\.\/\.\.\/\.\.\/vendor\/dayjs\.js['"]/)
   })
 })
