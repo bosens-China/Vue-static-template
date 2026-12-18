@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
 import { computed, definePageMeta, ref, useTemplateRef } from 'vite-plugin-vue-static'
+import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
 import {
+  buildDistFilesFromSfc,
   buildPreviewDoc,
   copyTextWithReset,
-  createOutputViewer,
-  createPlaygroundEditor,
   formatCompileError,
+  formatDistSummary,
   formatJsSize,
   isDarkDocument,
-  postPreviewTheme,
-  resolveOutputContent,
+  mountPlaygroundWorkspace,
+  renderDistTree,
+  type DistOutputFile,
 } from 'site/playground/editor'
 import {
   DEFAULT_PRESET_CODE,
@@ -25,64 +26,62 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 
 definePageMeta({
   title: '在线游乐场 · Vue Static Template',
-  description:
-    '在浏览器内实时编写并编译 Vue 3 单文件组件，即时查看运行预览与编译后的 HTML、CSS 和轻响应式 JS 产物。',
+  description: '在浏览器内实时编写并编译 Vue 3 SFC，查看运行预览与完整 dist/ 目录产物。',
   lang: 'zh-CN',
 })
 
 const activePresetId = ref(DEFAULT_PRESET_ID)
 const activePresetSummary = ref(DEFAULT_PRESET_SUMMARY)
 const activeTab = ref('preview')
-const compiledHtml = ref('')
-const compiledCss = ref('')
-const compiledJs = ref('')
+const activeFileMeta = ref('dist/index.html')
+const distSummary = ref('')
 const compileState = ref('compiling')
 const statusText = ref('正在初始化编译器⋯⋯')
-const errorCode = ref('')
-const errorLocation = ref('')
+const errorHeader = ref('')
 const errorMessage = ref('')
 const copied = ref(false)
 
 const editorHost = useTemplateRef<HTMLDivElement>('editorHost')
+const treeHost = useTemplateRef<HTMLDivElement>('treeHost')
 const outputHost = useTemplateRef<HTMLDivElement>('outputHost')
 const previewFrame = useTemplateRef<HTMLIFrameElement>('previewFrame')
-const copyLabel = computed(() => (copied.value ? '已复制' : '复制产物'))
+const copyLabel = computed(() => (copied.value ? '已复制' : '复制当前文件'))
 
 let currentSource = DEFAULT_PRESET_CODE
+let activeFilePath = 'index.html'
+let currentDistFiles: DistOutputFile[] = []
 let compileTimer = 0
 let compileSeq = 0
 
-function syncIframeTheme() {
-  postPreviewTheme(previewFrame.value, isDarkDocument())
-}
+const { editor, outputViewer, syncIframeTheme } = mountPlaygroundWorkspace({
+  editorHost: editorHost.value,
+  outputHost: outputHost.value,
+  previewFrame: previewFrame.value,
+  initialDoc: currentSource,
+  onSourceChange(nextCode: string) {
+    currentSource = nextCode
+    window.clearTimeout(compileTimer)
+    compileTimer = window.setTimeout(() => void runCompile(), 150)
+  },
+})
 
-const editor = editorHost.value
-  ? createPlaygroundEditor({
-      parent: editorHost.value,
-      initialDoc: currentSource,
-      dark: isDarkDocument(),
-      onChange(nextCode: string) {
-        currentSource = nextCode
-        window.clearTimeout(compileTimer)
-        compileTimer = window.setTimeout(() => void runCompile(), 150)
-      },
+function selectDistFile(filePath: string) {
+  const target =
+    currentDistFiles.find((file) => file.path === filePath) ?? currentDistFiles[0] ?? null
+  if (!target) return
+  activeFilePath = target.path
+  activeFileMeta.value = `dist/${target.path} · ${target.sizeText}`
+  copied.value = false
+  if (treeHost.value) {
+    renderDistTree({
+      host: treeHost.value,
+      files: currentDistFiles,
+      activePath: target.path,
+      onSelect: selectDistFile,
     })
-  : null
-
-const outputViewer = outputHost.value
-  ? createOutputViewer({
-      parent: outputHost.value,
-      initialDoc: '<!-- 正在编译⋯⋯ -->',
-      language: 'html',
-      dark: isDarkDocument(),
-    })
-  : null
-
-function syncOutputViewer() {
-  const tab = activeTab.value
-  if (!outputViewer || (tab !== 'html' && tab !== 'css' && tab !== 'js')) return
-  const doc = resolveOutputContent(tab, compiledHtml.value, compiledCss.value, compiledJs.value)
-  outputViewer.setContent(doc, tab)
+  }
+  outputViewer?.setContent(target.code, target.lang)
+  window.requestAnimationFrame(() => outputViewer?.refresh())
 }
 
 async function runCompile() {
@@ -91,16 +90,21 @@ async function runCompile() {
   try {
     const result = await compileSfcBrowser(currentSource, 'Playground.vue', { format: true })
     if (seq !== compileSeq) return
+    const preset = PLAYGROUND_PRESETS.find((item) => item.id === activePresetId.value)
     const elapsed = Math.max(1, Math.round(performance.now() - startedAt))
-    compiledHtml.value = result.html
-    compiledCss.value = result.css
-    compiledJs.value = result.js
-    errorCode.value = ''
-    errorLocation.value = ''
+    currentDistFiles = buildDistFilesFromSfc({
+      title: `${preset?.label ?? 'Playground'} · Vue Static Template`,
+      pageSlug: 'index',
+      html: result.html,
+      css: result.css,
+      js: result.js,
+    })
+    distSummary.value = formatDistSummary(currentDistFiles)
+    errorHeader.value = ''
     errorMessage.value = ''
     compileState.value = 'ok'
     statusText.value = `编译成功 · ${elapsed} ms · ${formatJsSize(result.js)}`
-    syncOutputViewer()
+    selectDistFile(activeFilePath)
     if (previewFrame.value) {
       previewFrame.value.srcdoc = buildPreviewDoc(
         result.html,
@@ -116,8 +120,7 @@ async function runCompile() {
     )
     compileState.value = 'error'
     statusText.value = '编译失败'
-    errorCode.value = formatted.code
-    errorLocation.value = formatted.location
+    errorHeader.value = `${formatted.code} · ${formatted.location}`
     errorMessage.value = formatted.message
   }
 }
@@ -137,43 +140,24 @@ function selectPreset(presetId: string) {
 function resetPreset() {
   selectPreset(activePresetId.value)
 }
-
 function handlePresetClick(event: Event) {
   const id = (event.currentTarget as HTMLElement | null)?.dataset.preset
   if (id) selectPreset(id)
 }
-
 function handleTabClick(event: Event) {
   const tab = (event.currentTarget as HTMLElement | null)?.dataset.tab
   if (!tab) return
   activeTab.value = tab
   copied.value = false
-  if (tab !== 'preview') {
-    syncOutputViewer()
-    window.requestAnimationFrame(() => outputViewer?.refresh())
-  }
+  if (tab === 'dist') selectDistFile(activeFilePath)
 }
-
 function copyActiveOutput() {
-  const map: Record<string, string> = {
-    html: compiledHtml.value,
-    css: compiledCss.value,
-    js: compiledJs.value,
-  }
-  copyTextWithReset(map[activeTab.value] ?? '', (v) => {
+  const target =
+    currentDistFiles.find((file) => file.path === activeFilePath) ?? currentDistFiles[0]
+  copyTextWithReset(target?.code ?? '', (v) => {
     copied.value = v
   })
 }
-
-function syncTheme() {
-  const dark = isDarkDocument()
-  editor?.setDark(dark)
-  outputViewer?.setDark(dark)
-  syncIframeTheme()
-}
-
-const themeObserver = new MutationObserver(syncTheme)
-themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 void runCompile()
 </script>
 
@@ -206,7 +190,11 @@ void runCompile()
             @click="handlePresetClick"
           >
             <span>{{ tab.label }}</span>
-            <span v-if="tab.chip" class="pg-chip">{{ tab.chip }}</span>
+            <span
+              v-if="tab.chip"
+              class="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-medium bg-primary/10 text-primary"
+              >{{ tab.chip }}</span
+            >
           </button>
         </div>
       </div>
@@ -273,17 +261,23 @@ void runCompile()
               v-for="tab in OUTPUT_TABS"
               type="button"
               role="tab"
-              class="pg-btn pg-tab"
+              class="pg-btn py-1"
               :data-tab="tab.id"
               :class="{ 'is-active': activeTab === tab.id }"
               :aria-selected="activeTab === tab.id ? 'true' : 'false'"
               @click="handleTabClick"
             >
-              {{ tab.label }}
+              <span>{{ tab.label }}</span>
+              <span
+                v-if="tab.id === 'dist'"
+                v-show="distSummary"
+                class="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-medium bg-primary/10 text-primary"
+                >{{ distSummary }}</span
+              >
             </button>
           </div>
           <button
-            v-show="activeTab !== 'preview'"
+            v-show="activeTab === 'dist'"
             type="button"
             class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground text-xs font-medium cursor-pointer"
             @click="copyActiveOutput"
@@ -303,19 +297,17 @@ void runCompile()
           role="alert"
           class="p-3.5 border-b border-destructive/30 bg-destructive/10 space-y-1.5 shrink-0"
         >
-          <div class="flex flex-wrap items-center gap-2">
-            <UiBadge variant="destructive"
-              ><span class="font-mono">{{ errorCode }}</span></UiBadge
-            >
-            <span class="font-mono text-xs text-muted-foreground">{{ errorLocation }}</span>
-          </div>
+          <UiBadge variant="destructive"
+            ><span class="font-mono">{{ errorHeader }}</span></UiBadge
+          >
           <p class="text-xs sm:text-sm leading-relaxed text-foreground m-0">{{ errorMessage }}</p>
         </div>
 
-        <div class="flex-1 min-h-[420px] lg:min-h-0 flex flex-col overflow-hidden bg-background">
+        <div
+          class="relative flex-1 min-h-[420px] lg:min-h-0 flex flex-col overflow-hidden bg-background"
+        >
           <iframe
             ref="previewFrame"
-            v-show="activeTab === 'preview' && compileState !== 'error'"
             title="实时预览"
             sandbox="allow-scripts"
             class="w-full flex-1 min-h-[420px] lg:min-h-0 border-0 bg-background"
@@ -323,7 +315,7 @@ void runCompile()
           ></iframe>
           <div
             v-show="activeTab === 'preview' && compileState === 'error'"
-            class="flex-1 flex items-center justify-center p-6"
+            class="absolute inset-0 z-10 flex items-center justify-center p-6 bg-background"
           >
             <div class="max-w-md w-full">
               <UiAlert
@@ -334,10 +326,27 @@ void runCompile()
             </div>
           </div>
           <div
-            ref="outputHost"
-            v-show="activeTab !== 'preview'"
-            class="flex flex-col flex-1 min-h-[420px] lg:min-h-0 overflow-hidden bg-background"
-          ></div>
+            v-show="activeTab === 'dist'"
+            class="pg-dist-view absolute inset-0 z-20 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-rows-none md:grid-cols-[212px_minmax(0,1fr)] bg-background overflow-hidden"
+          >
+            <aside
+              aria-label="产物文件目录"
+              class="max-h-40 md:max-h-none border-b md:border-b-0 md:border-r border-border bg-muted/20 p-2 overflow-y-auto"
+            >
+              <div ref="treeHost" class="space-y-0.5"></div>
+            </aside>
+            <div class="flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
+              <div
+                class="px-3 py-1.5 border-b border-border/80 bg-muted/25 text-[11px] font-mono text-muted-foreground truncate shrink-0"
+              >
+                {{ activeFileMeta }}
+              </div>
+              <div
+                ref="outputHost"
+                class="flex flex-col flex-1 min-h-0 overflow-hidden bg-background"
+              ></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -367,21 +376,19 @@ void runCompile()
     font-weight: 600;
   }
 }
-.pg-tab {
-  padding: 4px 10px;
-  &.is-active {
-    border-color: hsl(var(--border));
+.pg-dist-view :deep(.pg-tree-file) {
+  border: 1px solid transparent;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  &:hover {
+    background-color: hsl(var(--accent) / 0.65);
+    color: hsl(var(--foreground));
   }
-}
-.pg-chip {
-  font:
-    500 10px ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    monospace;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background-color: hsl(var(--primary-soft));
-  color: hsl(var(--primary));
+  &.is-active {
+    background-color: hsl(var(--primary-soft));
+    border-color: hsl(var(--primary) / 0.35);
+    color: hsl(var(--primary));
+    font-weight: 600;
+  }
 }
 </style>

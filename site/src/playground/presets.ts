@@ -192,9 +192,7 @@ export const PRESET_TABS = PLAYGROUND_PRESETS.map((item) => ({
 
 export const OUTPUT_TABS = [
   { id: 'preview', label: '实时预览' },
-  { id: 'html', label: 'HTML 产物' },
-  { id: 'css', label: 'CSS 产物' },
-  { id: 'js', label: 'JS 产物' },
+  { id: 'dist', label: '编译产物 (dist/)' },
 ]
 
 export const DEFAULT_PRESET_ID = PLAYGROUND_PRESETS[0]!.id

@@ -4,6 +4,13 @@ import { compileSfc } from '@vue-static-template/core'
 import { highlightCode } from 'vite-plugin-vue-static'
 import rawArticles from '@/data/docs-articles.json'
 import { renderInlineMarkdown } from '@/data/llms'
+import {
+  buildDistFilesFromSfc,
+  buildDistTreeNodes,
+  formatDistSummary,
+  type DistOutputFile,
+  type DistTreeNode,
+} from '@/playground/dist-tree'
 
 interface RawCodeBlock {
   lang: string
@@ -42,15 +49,13 @@ interface CompiledDocDemo {
   title: string
   description: string
   badge: string
+  sourceName: string
   defaultExpanded: boolean
   code: string
   highlightedCode: string
-  compiledHtml: string
-  highlightedCompiledHtml: string
-  compiledCss: string
-  highlightedCompiledCss: string
-  compiledJs: string
-  highlightedCompiledJs: string
+  outputFiles: DistOutputFile[]
+  treeNodes: DistTreeNode[]
+  distSummary: string
 }
 
 interface RawDocSection {
@@ -97,37 +102,46 @@ async function highlightBlock(block: RawCodeBlock): Promise<HighlightedCodeBlock
 async function buildCompiledDemo(demo: RawDocDemo): Promise<CompiledDocDemo> {
   const absSourcePath = path.resolve(siteSrcRoot, demo.sourcePath)
   const source = fs.readFileSync(absSourcePath, 'utf-8').trim()
+  const sourceName = path.basename(absSourcePath)
+  const pageSlug = sourceName
+    .replace(/\.vue$/i, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase()
   const compiled = await compileSfc(source, absSourcePath, {
     props: demo.compileProps,
     format: true,
   })
 
-  const compiledHtml = compiled.html.trim()
-  const compiledCss = compiled.css.trim()
-  const compiledJs = compiled.js.trim()
+  const rawFiles = buildDistFilesFromSfc({
+    title: demo.title,
+    pageSlug,
+    html: compiled.html,
+    css: compiled.css,
+    js: compiled.js,
+  })
 
-  const [highlightedCode, highlightedCompiledHtml, highlightedCompiledCss, highlightedCompiledJs] =
-    await Promise.all([
-      highlightCode(source, 'vue'),
-      compiledHtml ? highlightCode(compiledHtml, 'html') : Promise.resolve(''),
-      compiledCss ? highlightCode(compiledCss, 'css') : Promise.resolve(''),
-      compiledJs ? highlightCode(compiledJs, 'js') : Promise.resolve(''),
-    ])
+  const [highlightedCode, outputFiles] = await Promise.all([
+    highlightCode(source, 'vue'),
+    Promise.all(
+      rawFiles.map(async (file): Promise<DistOutputFile> => ({
+        ...file,
+        highlightedHtml: await highlightCode(file.code, file.lang),
+      })),
+    ),
+  ])
 
   return {
     id: demo.id,
     title: demo.title,
     description: demo.description,
     badge: demo.badge ?? '',
+    sourceName,
     defaultExpanded: demo.defaultExpanded ?? false,
     code: source,
     highlightedCode,
-    compiledHtml,
-    highlightedCompiledHtml,
-    compiledCss,
-    highlightedCompiledCss,
-    compiledJs,
-    highlightedCompiledJs,
+    outputFiles,
+    treeNodes: buildDistTreeNodes(outputFiles),
+    distSummary: formatDistSummary(outputFiles),
   }
 }
 

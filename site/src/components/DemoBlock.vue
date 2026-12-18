@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
+import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 import UiBadge from './ui/UiBadge.vue'
 import UiButton from './ui/UiButton.vue'
 import UiCard from './ui/UiCard.vue'
@@ -7,46 +8,56 @@ import UiCard from './ui/UiCard.vue'
 const {
   title,
   description = '',
+  sourceName = 'Demo.vue',
   code,
   highlightedCode = '',
-  compiledHtml = '',
-  highlightedCompiledHtml = '',
-  compiledCss = '',
-  highlightedCompiledCss = '',
-  compiledJs = '',
-  highlightedCompiledJs = '',
+  outputFiles = [],
+  treeNodes = [],
+  distSummary = '',
   badge = '',
   defaultExpanded = false,
 } = defineProps<{
   title: string
   description?: string
+  sourceName?: string
   code: string
   highlightedCode?: string
-  compiledHtml?: string
-  highlightedCompiledHtml?: string
-  compiledCss?: string
-  highlightedCompiledCss?: string
-  compiledJs?: string
-  highlightedCompiledJs?: string
+  outputFiles?: DistOutputFile[]
+  treeNodes?: DistTreeNode[]
+  distSummary?: string
   badge?: string
   defaultExpanded?: boolean
 }>()
 
-const hasCompiledHtml = Boolean(compiledHtml.trim() || highlightedCompiledHtml.trim())
-const hasCompiledCss = Boolean(compiledCss.trim() || highlightedCompiledCss.trim())
-const hasCompiledJs = Boolean(compiledJs.trim() || highlightedCompiledJs.trim())
+const hasOutputFiles = outputFiles.length > 0
 
 const showCode = ref(defaultExpanded)
 const activeTab = ref('vue')
+const activeFile = ref('index.html')
 const copied = ref(false)
-const vuePanel = useTemplateRef('vuePanel')
-const htmlPanel = useTemplateRef('htmlPanel')
-const cssPanel = useTemplateRef('cssPanel')
-const jsPanel = useTemplateRef('jsPanel')
+const vuePanel = useTemplateRef<HTMLDivElement>('vuePanel')
+const distTreeHost = useTemplateRef<HTMLElement>('distTreeHost')
+const distPanelsHost = useTemplateRef<HTMLDivElement>('distPanelsHost')
 
 const toggleLabel = computed(() => (showCode.value ? '收起源码' : '查看源码'))
 const copyLabel = computed(() => (copied.value ? '已复制' : '复制代码'))
-const activeLang = computed(() => activeTab.value)
+const activeHeaderPath = computed(() =>
+  activeTab.value === 'vue' ? sourceName : `dist/${activeFile.value}`,
+)
+
+function syncActiveFile() {
+  const current = activeFile.value
+  const buttons = distTreeHost.value?.querySelectorAll<HTMLButtonElement>('button[data-file]') ?? []
+  for (const btn of buttons) {
+    const isActive = btn.dataset.file === current
+    btn.classList.toggle('is-active', isActive)
+    btn.setAttribute('aria-current', isActive ? 'true' : 'false')
+  }
+  const panels = distPanelsHost.value?.querySelectorAll<HTMLElement>('[data-panel]') ?? []
+  for (const panel of panels) {
+    panel.style.display = panel.dataset.panel === current ? '' : 'none'
+  }
+}
 
 function toggleCode() {
   showCode.value = !showCode.value
@@ -54,18 +65,24 @@ function toggleCode() {
 
 function selectVue() {
   activeTab.value = 'vue'
+  copied.value = false
 }
 
-function selectHtml() {
-  activeTab.value = 'html'
+function selectDist() {
+  activeTab.value = 'dist'
+  copied.value = false
+  syncActiveFile()
 }
 
-function selectCss() {
-  activeTab.value = 'css'
-}
-
-function selectJs() {
-  activeTab.value = 'js'
+function handleTreeClick(event: Event) {
+  const target = event.target
+  if (!(target instanceof Element)) return
+  const button = target.closest<HTMLButtonElement>('button[data-file]')
+  const path = button?.dataset.file
+  if (!path) return
+  activeFile.value = path
+  copied.value = false
+  syncActiveFile()
 }
 
 function markCopied() {
@@ -93,16 +110,24 @@ function copyWithFallback(text: string) {
   }
 }
 
+function readCodeText(container: HTMLElement | null): string {
+  const codeEl = container?.querySelector('code, pre') ?? container
+  return codeEl?.textContent ?? ''
+}
+
 function copyCode() {
-  const panel =
-    activeTab.value === 'html'
-      ? htmlPanel.value
-      : activeTab.value === 'css'
-        ? cssPanel.value
-        : activeTab.value === 'js'
-          ? jsPanel.value
-          : vuePanel.value
-  const text = panel?.textContent ?? ''
+  let text = ''
+  if (activeTab.value === 'vue') {
+    text = readCodeText(vuePanel.value)
+  } else {
+    const panels = distPanelsHost.value?.querySelectorAll<HTMLElement>('[data-panel]') ?? []
+    for (const panel of panels) {
+      if (panel.dataset.panel === activeFile.value) {
+        text = readCodeText(panel)
+        break
+      }
+    }
+  }
   if (!text) return
   if (navigator.clipboard) {
     navigator.clipboard
@@ -184,43 +209,20 @@ function copyCode() {
             Vue SFC 源码
           </UiButton>
           <UiButton
+            v-if="hasOutputFiles"
             variant="ghost"
             size="sm"
             role="tab"
-            :hidden="!hasCompiledHtml"
-            :aria-selected="activeTab === 'html' ? 'true' : 'false'"
-            class="demo-tab-btn"
-            :class="{ 'demo-tab-active': activeTab === 'html' }"
-            @click="selectHtml"
+            :aria-selected="activeTab === 'dist' ? 'true' : 'false'"
+            class="demo-tab-btn gap-1.5"
+            :class="{ 'demo-tab-active': activeTab === 'dist' }"
+            @click="selectDist"
           >
-            编译后 HTML
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            role="tab"
-            :hidden="!hasCompiledCss"
-            :aria-selected="activeTab === 'css' ? 'true' : 'false'"
-            class="demo-tab-btn"
-            :class="{ 'demo-tab-active': activeTab === 'css' }"
-            @click="selectCss"
-          >
-            编译后 CSS
-          </UiButton>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            role="tab"
-            :hidden="!hasCompiledJs"
-            :aria-selected="activeTab === 'js' ? 'true' : 'false'"
-            class="demo-tab-btn"
-            :class="{ 'demo-tab-active': activeTab === 'js' }"
-            @click="selectJs"
-          >
-            编译后 JS
+            <span>编译产物 (dist/)</span>
+            <span v-if="distSummary" class="demo-chip">{{ distSummary }}</span>
           </UiButton>
         </div>
-        <span class="uppercase font-mono text-[11px] text-muted-foreground">{{ activeLang }}</span>
+        <span class="font-mono text-[11px] text-muted-foreground">{{ activeHeaderPath }}</span>
       </div>
 
       <div ref="vuePanel" v-show="activeTab === 'vue'" role="tabpanel">
@@ -231,28 +233,61 @@ function copyCode() {
           >{{ code }}</pre>
       </div>
 
-      <div ref="htmlPanel" v-show="activeTab === 'html'" role="tabpanel">
-        <div v-if="highlightedCompiledHtml" v-html="highlightedCompiledHtml"></div>
-        <pre
-          v-else-if="compiledHtml"
-          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-          >{{ compiledHtml }}</pre>
-      </div>
+      <div
+        v-if="hasOutputFiles"
+        v-show="activeTab === 'dist'"
+        role="tabpanel"
+        class="grid grid-cols-1 md:grid-cols-[224px_minmax(0,1fr)]"
+      >
+        <aside
+          ref="distTreeHost"
+          aria-label="产物文件目录"
+          class="border-b md:border-b-0 md:border-r border-border bg-muted/20 p-2 space-y-0.5 overflow-x-auto"
+          @click="handleTreeClick"
+        >
+          <template v-for="node in treeNodes">
+            <div
+              v-if="node.kind === 'folder'"
+              class="demo-tree-folder flex items-center gap-1.5 py-1 pr-2 text-xs font-mono text-muted-foreground select-none"
+              :style="{ paddingLeft: node.depth * 12 + 8 + 'px' }"
+            >
+              <span
+                class="i-lucide-folder-open text-xs text-primary/80 shrink-0"
+                aria-hidden="true"
+              ></span>
+              <span class="truncate">{{ node.name }}</span>
+            </div>
+            <button
+              v-else
+              type="button"
+              :data-file="node.filePath"
+              class="demo-tree-file w-full flex items-center justify-between gap-2 py-1.5 pr-2 rounded-md text-xs font-mono cursor-pointer text-left"
+              :style="{ paddingLeft: node.depth * 12 + 8 + 'px' }"
+              :class="{ 'is-active': node.filePath === 'index.html' }"
+              :aria-current="node.filePath === 'index.html' ? 'true' : 'false'"
+            >
+              <span class="inline-flex items-center gap-1.5 min-w-0">
+                <span class="i-lucide-file-code-2 text-xs shrink-0" aria-hidden="true"></span>
+                <span class="truncate">{{ node.name }}</span>
+              </span>
+              <span class="text-[10px] opacity-75 shrink-0">{{ node.sizeText }}</span>
+            </button>
+          </template>
+        </aside>
 
-      <div ref="cssPanel" v-show="activeTab === 'css'" role="tabpanel">
-        <div v-if="highlightedCompiledCss" v-html="highlightedCompiledCss"></div>
-        <pre
-          v-else-if="compiledCss"
-          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-          >{{ compiledCss }}</pre>
-      </div>
-
-      <div ref="jsPanel" v-show="activeTab === 'js'" role="tabpanel">
-        <div v-if="highlightedCompiledJs" v-html="highlightedCompiledJs"></div>
-        <pre
-          v-else-if="compiledJs"
-          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-          >{{ compiledJs }}</pre>
+        <div ref="distPanelsHost" class="min-w-0 overflow-hidden">
+          <div
+            v-for="file in outputFiles"
+            :data-panel="file.path"
+            :style="file.path === 'index.html' ? undefined : 'display: none'"
+          >
+            <div v-if="file.highlightedHtml" v-html="file.highlightedHtml"></div>
+            <pre
+              v-else
+              class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
+              >{{ file.code }}</pre>
+          </div>
+        </div>
       </div>
     </div>
   </UiCard>
@@ -284,10 +319,6 @@ function copyCode() {
   background-color: transparent;
   color: hsl(var(--muted-foreground));
 
-  &[hidden] {
-    display: none;
-  }
-
   &:hover {
     background-color: hsl(var(--accent) / 0.65);
     color: hsl(var(--foreground));
@@ -298,6 +329,37 @@ function copyCode() {
     border-color: hsl(var(--border));
     color: hsl(var(--primary));
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+}
+
+.demo-chip {
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background-color: hsl(var(--primary-soft));
+  color: hsl(var(--primary));
+}
+
+.demo-tree-file {
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: hsl(var(--muted-foreground));
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease,
+    border-color 0.12s ease;
+
+  &:hover {
+    background-color: hsl(var(--accent) / 0.65);
+    color: hsl(var(--foreground));
+  }
+
+  &.is-active {
+    background-color: hsl(var(--primary-soft));
+    border-color: hsl(var(--primary) / 0.35);
+    color: hsl(var(--primary));
+    font-weight: 600;
   }
 }
 </style>

@@ -192,13 +192,13 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       '../../vendor/',
       'compileSfcBrowser',
       'VueStaticCompileError',
-      'createPlaygroundEditor',
-      'MutationObserver',
+      'mountPlaygroundWorkspace',
+      'renderDistTree',
     ])
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
     // Static v-for member accesses (e.g. tab.id) should fold to plain string literals instead of object literals
     expect(playgroundJs).not.toContain('}.id')
-    expect(playgroundJs).toContain('activeTab === "js"')
+    expect(playgroundJs).toContain('activeTab === "dist"')
 
     const vendorJsFiles = files.filter(
       (f) => f.startsWith('assets/js/vendor/') && f.endsWith('.js'),
@@ -214,7 +214,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     }
 
     const demoBlockJs = read('assets/js/components/demo-block.js')
-    expectAll(demoBlockJs, ['selectHtml', 'selectCss', 'selectJs', 'navigator.clipboard'])
+    expectAll(demoBlockJs, ['selectVue', 'selectDist', 'handleTreeClick', 'navigator.clipboard'])
+    expect(demoBlockJs).not.toContain('ui-button.css')
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
     const sharedDocJs = read('assets/js/pages/docs-slug.js')
@@ -380,7 +381,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
           '/__vue-static/assets/js/vendor/@vue-static-template/core/browser.js',
           'compileSfcBrowser',
         ],
-        ['/__vue-static/assets/js/vendor/site/playground/editor.js', 'createPlaygroundEditor'],
+        ['/__vue-static/assets/js/vendor/site/playground/editor.js', 'mountPlaygroundWorkspace'],
         ['/__vue-static/assets/js/components/site-search.js', 'initSiteSearch'],
         ['/__vue-static/assets/js/vendor/site/search/engine.js', 'searchIndexedEntries'],
         ['/__vue-static/assets/js/components/counter.js', 'initCounter'],

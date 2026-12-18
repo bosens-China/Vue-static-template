@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { definePageMeta, ref } from 'vite-plugin-vue-static'
 import features from '@/data/features.json'
-import { distTreeHtml, homeCounterDemo, sourceTreeHtml } from '@/data/highlighted-demos'
+import {
+  distTreeCode,
+  distTreeHtml,
+  homeCounterDemo,
+  sourceTreeCode,
+  sourceTreeHtml,
+} from '@/data/highlighted-demos'
+import CodeBlock from '@/components/code/CodeBlock.vue'
 import FeatureCard from '@/components/FeatureCard.vue'
 import DemoBlock from '@/components/DemoBlock.vue'
 import Counter from '@/components/Counter.vue'
@@ -166,38 +173,29 @@ function handlePreviewChange(nextValue: number) {
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-        <UiCard flush rounded="2xl" class="overflow-hidden bg-muted/30 shadow-none">
-          <div
-            class="px-5 py-3 border-b border-border text-xs font-semibold uppercase tracking-wider text-primary"
-          >
-            源码 · src/pages/ 目录路由
-          </div>
-          <div v-html="sourceTreeHtml"></div>
-        </UiCard>
-
-        <UiCard flush rounded="2xl" class="overflow-hidden bg-muted/30 shadow-none">
-          <div
-            class="px-5 py-3 border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            产物 · dist/ 分层目录
-          </div>
-          <div v-html="distTreeHtml"></div>
-        </UiCard>
+        <CodeBlock
+          label="源码 · src/pages/ 目录路由"
+          :content="sourceTreeCode"
+          :highlightedHtml="sourceTreeHtml"
+        />
+        <CodeBlock
+          label="产物 · dist/ 分层目录"
+          :content="distTreeCode"
+          :highlightedHtml="distTreeHtml"
+        />
       </div>
     </section>
 
     <DemoBlock
       title="轻响应式实时预览"
-      description="下方 Counter 组件内部使用了 ref、computed、defineEmits 和 lodash-es 的 debounce。点击右上角可对比调用方 SFC 源码，以及经内核编译展开的 HTML、scoped CSS 和原生 JS。"
+      description="下方 Counter 组件内部使用了 ref、computed、defineEmits 和 lodash-es 的 debounce。点击右上角可对比调用方 SFC 源码，以及经内核编译展开的 dist/ 目录结构与完整 HTML、scoped CSS 和原生 JS。"
       badge="交互示例"
+      :sourceName="homeCounterDemo.sourceName"
       :code="homeCounterDemo.code"
       :highlightedCode="homeCounterDemo.highlightedCode"
-      :compiledHtml="homeCounterDemo.compiledHtml"
-      :highlightedCompiledHtml="homeCounterDemo.highlightedCompiledHtml"
-      :compiledCss="homeCounterDemo.compiledCss"
-      :highlightedCompiledCss="homeCounterDemo.highlightedCompiledCss"
-      :compiledJs="homeCounterDemo.compiledJs"
-      :highlightedCompiledJs="homeCounterDemo.highlightedCompiledJs"
+      :outputFiles="homeCounterDemo.outputFiles"
+      :treeNodes="homeCounterDemo.treeNodes"
+      :distSummary="homeCounterDemo.distSummary"
     >
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Counter label="点赞计数" :start="1" @change="handlePreviewChange" />

@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import CodeBlock from '@/components/code/CodeBlock.vue'
 import DemoBlock from '@/components/DemoBlock.vue'
 import PageToc from '@/components/PageToc.vue'
+import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 import QuickStartCounterDemo from '@/components/demos/QuickStartCounterDemo.vue'
 import SyntaxDirectivesDemo from '@/components/demos/SyntaxDirectivesDemo.vue'
 import UiInteractiveDemo from '@/components/demos/UiInteractiveDemo.vue'
@@ -26,15 +28,13 @@ interface DocDemo {
   title: string
   description: string
   badge: string
+  sourceName: string
   defaultExpanded: boolean
   code: string
   highlightedCode: string
-  compiledHtml: string
-  highlightedCompiledHtml: string
-  compiledCss: string
-  highlightedCompiledCss: string
-  compiledJs: string
-  highlightedCompiledJs: string
+  outputFiles: DistOutputFile[]
+  treeNodes: DistTreeNode[]
+  distSummary: string
 }
 
 interface DocSection {
@@ -122,36 +122,26 @@ const {
           <li v-for="item in section.bullets" class="doc-bullet" v-html="item"></li>
         </ul>
 
-        <div
+        <CodeBlock
           v-for="block in section.codes"
-          class="rounded-xl overflow-hidden border border-border bg-muted/30"
-        >
-          <div
-            class="flex items-center justify-between px-4 py-2 border-b border-border text-xs text-muted-foreground"
-          >
-            <span class="font-mono">{{ block.title }}</span>
-            <span class="uppercase">{{ block.lang }}</span>
-          </div>
-          <div v-if="block.highlightedHtml" v-html="block.highlightedHtml"></div>
-          <pre
-            v-else
-            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-            >{{ block.content }}</pre>
-        </div>
+          :key="block.title"
+          :title="block.title"
+          :lang="block.lang"
+          :content="block.content"
+          :highlightedHtml="block.highlightedHtml"
+        />
 
         <DemoBlock
           v-if="section.demo"
           :title="section.demo.title"
           :description="section.demo.description"
           :badge="section.demo.badge"
+          :sourceName="section.demo.sourceName"
           :code="section.demo.code"
           :highlightedCode="section.demo.highlightedCode"
-          :compiledHtml="section.demo.compiledHtml"
-          :highlightedCompiledHtml="section.demo.highlightedCompiledHtml"
-          :compiledCss="section.demo.compiledCss"
-          :highlightedCompiledCss="section.demo.highlightedCompiledCss"
-          :compiledJs="section.demo.compiledJs"
-          :highlightedCompiledJs="section.demo.highlightedCompiledJs"
+          :outputFiles="section.demo.outputFiles"
+          :treeNodes="section.demo.treeNodes"
+          :distSummary="section.demo.distSummary"
           :defaultExpanded="section.demo.defaultExpanded"
         >
           <QuickStartCounterDemo v-if="section.demo.id === 'quick-start-counter'" />

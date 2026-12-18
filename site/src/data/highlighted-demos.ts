@@ -2,6 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { compilePage, type StaticDataResolver } from '@vue-static-template/core'
 import { highlightCode } from 'vite-plugin-vue-static'
+import {
+  buildDistFilesFromPage,
+  buildDistTreeNodes,
+  formatDistSummary,
+  type DistOutputFile,
+} from '../playground/dist-tree'
 
 interface DemoSnippets {
   homeCounter: string
@@ -17,7 +23,7 @@ const sourceTreeCode = `src/pages/
 ├── 404.vue                 # 404.html
 ├── docs/
 │   ├── layout.vue          # 指南侧栏和移动端抽屉
-│   ├── [slug].paths.ts     # 11 篇指南批量数据
+│   ├── [slug].paths.ts     # 15 篇指南批量数据
 │   └── [slug].vue          # 共享 docs-slug.css
 ├── api/
 │   ├── layout.vue          # API 侧栏和移动端抽屉
@@ -28,7 +34,7 @@ const sourceTreeCode = `src/pages/
 const distTreeCode = `dist/
 ├── index.html / 404.html
 ├── llms.txt / llms-full.txt        # AI 友好文档索引和全文
-├── docs/*.{html,md}                # 11 篇指南页面和单篇 Markdown
+├── docs/*.{html,md}                # 15 篇指南页面和单篇 Markdown
 ├── api/*.{html,md}                 # 4 篇 API 参考页面和单篇 Markdown
 ├── playground/index.html           # 实时编译游乐场页面
 └── assets/
@@ -74,39 +80,32 @@ const compiledHomeCounter = await compilePage({
   format: true,
 })
 
-const homeCompiledHtml = compiledHomeCounter.html.trim()
-const homeCompiledCss = compiledHomeCounter.styles
-  .map((asset) => `/* ${asset.fileName} */\n${asset.code.trim()}`)
-  .join('\n\n')
-const homeCompiledJs = compiledHomeCounter.scripts
-  .map((asset) => `// ${asset.fileName}\n${asset.code.trim()}`)
-  .join('\n\n')
+const rawDistFiles = buildDistFilesFromPage({
+  title: '轻响应式实时预览',
+  html: compiledHomeCounter.html,
+  styles: compiledHomeCounter.styles,
+  scripts: compiledHomeCounter.scripts,
+})
 
-const [
-  homeCounterHtml,
-  homeCounterCompiledHtml,
-  homeCounterCompiledCss,
-  homeCounterCompiledJs,
-  sourceTreeHtml,
-  distTreeHtml,
-] = await Promise.all([
+const [homeCounterHtml, highlightedDistFiles, sourceTreeHtml, distTreeHtml] = await Promise.all([
   highlightCode(snippets.homeCounter, 'vue'),
-  homeCompiledHtml ? highlightCode(homeCompiledHtml, 'html') : Promise.resolve(''),
-  homeCompiledCss ? highlightCode(homeCompiledCss, 'css') : Promise.resolve(''),
-  homeCompiledJs ? highlightCode(homeCompiledJs, 'js') : Promise.resolve(''),
+  Promise.all(
+    rawDistFiles.map(async (file): Promise<DistOutputFile> => ({
+      ...file,
+      highlightedHtml: await highlightCode(file.code, file.lang),
+    })),
+  ),
   highlightCode(sourceTreeCode, 'bash'),
   highlightCode(distTreeCode, 'bash'),
 ])
 
 export const homeCounterDemo = {
+  sourceName: 'index.vue',
   code: snippets.homeCounter,
   highlightedCode: homeCounterHtml,
-  compiledHtml: homeCompiledHtml,
-  highlightedCompiledHtml: homeCounterCompiledHtml,
-  compiledCss: homeCompiledCss,
-  highlightedCompiledCss: homeCounterCompiledCss,
-  compiledJs: homeCompiledJs,
-  highlightedCompiledJs: homeCounterCompiledJs,
+  outputFiles: highlightedDistFiles,
+  treeNodes: buildDistTreeNodes(highlightedDistFiles),
+  distSummary: formatDistSummary(highlightedDistFiles),
 }
 
-export { homeCounterHtml, sourceTreeHtml, distTreeHtml }
+export { homeCounterHtml, sourceTreeCode, sourceTreeHtml, distTreeCode, distTreeHtml }

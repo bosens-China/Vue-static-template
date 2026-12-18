@@ -9,6 +9,12 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
 import { PREVIEW_BASE_CSS, PREVIEW_THEME_SYNC_SCRIPT } from './preview-shell'
+export {
+  buildDistFilesFromSfc,
+  formatDistSummary,
+  renderDistTree,
+  type DistOutputFile,
+} from './dist-tree'
 
 const SCRIPT_CLOSE = '<' + '/script>'
 
@@ -28,17 +34,6 @@ export function formatJsSize(text: string): string {
   const bytes = new TextEncoder().encode(text).length
   if (bytes === 0) return '0 B JS'
   return bytes < 1024 ? `轻量 JS ${bytes} B` : `轻量 JS ${(bytes / 1024).toFixed(1)} kB`
-}
-
-export function resolveOutputContent(
-  tab: OutputLanguage,
-  htmlText: string,
-  cssText: string,
-  jsText: string,
-): string {
-  if (tab === 'html') return htmlText || '<!-- 暂无 HTML 产物 -->'
-  if (tab === 'css') return cssText || '/* 当前组件未定义样式块，产物为空。 */'
-  return jsText || '/* 当前示例为纯静态页面，产出 0 B JS */'
 }
 
 export interface FormattedCompileError {
@@ -339,4 +334,43 @@ export function createPlaygroundEditor(options: PlaygroundEditorOptions): Playgr
       view.destroy()
     },
   }
+}
+
+export function mountPlaygroundWorkspace(options: {
+  editorHost: HTMLElement | null
+  outputHost: HTMLElement | null
+  previewFrame: HTMLIFrameElement | null
+  initialDoc: string
+  onSourceChange: (code: string) => void
+}): {
+  editor: PlaygroundEditorHandle | null
+  outputViewer: OutputViewerHandle | null
+  syncIframeTheme: () => void
+} {
+  const dark = isDarkDocument()
+  const editor = options.editorHost
+    ? createPlaygroundEditor({
+        parent: options.editorHost,
+        initialDoc: options.initialDoc,
+        dark,
+        onChange: options.onSourceChange,
+      })
+    : null
+  const outputViewer = options.outputHost
+    ? createOutputViewer({
+        parent: options.outputHost,
+        initialDoc: '<!-- 正在编译⋯⋯ -->',
+        language: 'html',
+        dark,
+      })
+    : null
+  const syncIframeTheme = () => postPreviewTheme(options.previewFrame, isDarkDocument())
+  new MutationObserver(() => {
+    const nextDark = isDarkDocument()
+    editor?.setDark(nextDark)
+    outputViewer?.setDark(nextDark)
+    syncIframeTheme()
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+
+  return { editor, outputViewer, syncIframeTheme }
 }
