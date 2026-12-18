@@ -19,6 +19,7 @@ import {
 } from './render-helpers.js'
 import { renderTemplateNodes, type ChildComponentCompiler } from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
+import { pruneDeadScriptState } from '../codegen/helpers/pruning/index.js'
 import type { InternalCompileArgs, InternalCompileResult } from './variants/binding-types.js'
 import {
   createLayoutDefaultSlots,
@@ -72,23 +73,26 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     })
   }
 
-  const rootHasInteraction = computeHasInteraction(pageRendered.analyzed, pageRendered.bindings)
+  const pageAnalyzed = ctx.withRuntime(() =>
+    pruneDeadScriptState(pageRendered.sfc, pageRendered.analyzed, pageRendered.bindings),
+  )
+  const rootHasInteraction = computeHasInteraction(pageAnalyzed, pageRendered.bindings)
   let rootJs = ''
   if (rootHasInteraction) {
     const jsRes = ctx.withRuntime(() => {
       const runtimePropNames = collectRuntimePropNames(
         pageRendered.sfc,
-        pageRendered.analyzed,
+        pageAnalyzed,
         pageRendered.bindings,
       )
       const localModuleImportMap = ctx.resolveLocalBrowserImports(
-        pageRendered.analyzed,
+        pageAnalyzed,
         options.entryFile,
         pageScriptFileName,
       )
       return generateComponentJs({
         sfc: pageRendered.sfc,
-        analyzed: pageRendered.analyzed,
+        analyzed: pageAnalyzed,
         bindings: pageRendered.bindings,
         staticScope: pageRendered.staticScope,
         isRoot: true,
@@ -314,15 +318,25 @@ async function compileAndRegisterChild(
     childId.pascalName,
     parentFilePath ?? childFilePath,
   )
+  if (childInstanceId) {
+    const cleanHtml = childCompiled.html.replace(` data-c="${childInstanceId}"`, '')
+    if (forwardedInstanceAttr) {
+      return `<div data-c="${forwardedInstanceAttr}" style="display: contents">${cleanHtml}</div>`
+    }
+    return cleanHtml
+  }
   return childCompiled.html
 }
 
 async function compileComponentInternal(args: InternalCompileArgs): Promise<InternalCompileResult> {
   const rendered = await renderComponentStage(args)
   const { ctx, filePath, isRoot } = args
-  const hasInteraction = computeHasInteraction(rendered.analyzed, rendered.bindings)
+  const prunedAnalyzed = ctx.withRuntime(() =>
+    pruneDeadScriptState(rendered.sfc, rendered.analyzed, rendered.bindings),
+  )
+  const hasInteraction = computeHasInteraction(prunedAnalyzed, rendered.bindings)
   const runtimePropNames = ctx.withRuntime(() =>
-    collectRuntimePropNames(rendered.sfc, rendered.analyzed, rendered.bindings),
+    collectRuntimePropNames(rendered.sfc, prunedAnalyzed, rendered.bindings),
   )
 
   let js = ''
@@ -333,11 +347,11 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
     const compJsFile = isRoot
       ? 'assets/js/pages/index.js'
       : `assets/js/components/${rendered.identity.kebabName}.js`
-    const compLocalMap = ctx.resolveLocalBrowserImports(rendered.analyzed, filePath, compJsFile)
+    const compLocalMap = ctx.resolveLocalBrowserImports(prunedAnalyzed, filePath, compJsFile)
     const jsRes = ctx.withRuntime(() =>
       generateComponentJs({
         sfc: rendered.sfc,
-        analyzed: rendered.analyzed,
+        analyzed: prunedAnalyzed,
         bindings: rendered.bindings,
         staticScope: rendered.staticScope,
         isRoot,

@@ -226,7 +226,11 @@ export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
   return false
 }
 
-export function detectSignalRuntimeUsage(ast: Program, result: AnalyzedScript): void {
+export function detectSignalRuntimeUsage(
+  ast: Program,
+  result: AnalyzedScript,
+  includedIndices?: ReadonlySet<number>,
+): void {
   const topLevelRefCompStarts = new Set<number>()
   const importedSignalApis = new Set<string>()
 
@@ -308,7 +312,8 @@ export function detectSignalRuntimeUsage(ast: Program, result: AnalyzedScript): 
     }
   }
 
-  for (const stmt of ast.body) {
+  ast.body.forEach((stmt, index) => {
+    if (includedIndices && !includedIndices.has(index)) return
     visitRuntimeUsage(stmt)
-  }
+  })
 }
