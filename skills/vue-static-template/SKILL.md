@@ -22,10 +22,10 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
 2. **样式块**：只用现代原生 CSS（`<style>` 和 `<style scoped>`），支持相对路径 `@import`（开发与构建均基于 `.vue` 源文件路径解析），可按需配合 UnoCSS；禁止 `lang="scss"`、`lang="less"` 等预处理器以及 `<style module>`。
 3. **指令唯一写法**：
    - 事件只用 `@event="handler"` 或 `@event="handler(args)"`（修饰符仅支持 `.prevent`、`.stop` 和 `.once`），禁止 `v-on:`、内联赋值和匿名箭头函数。
-   - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`。
-   - 插槽只用 `#name`，禁止 `v-slot:` 和 `slot="..."`；插值只用 `{{ expr }}`，禁止 `v-text`。
+   - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`；支持原生表单和自定义组件 `v-model` / `v-model:arg`（含 `.trim` 和 `.number` 修饰符）。
+   - 插槽只用 `#name`、`#name="{ item }"`、`<slot name="header">` 和静态 `<slot :name="staticExpr">`，禁止 `v-slot:`、`slot="..."`、动态插槽参数 `#[expr]` 以及依赖响应式状态的 `<slot :name="refVar">`；插值只用 `{{ expr }}`，禁止 `v-text`。
 4. **轻响应式、组合式函数与宏导入**：
-   - Vue 3 原生 3 个宏保持全局免导入：`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()` 和 `defineSlots<...>()`。
+   - Vue 3 原生 3 个宏保持全局免导入：`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()` 和 `defineSlots<...>()`；`defineProps` 与 `defineEmits` 均支持内联字面量及本地/跨文件导入的 `interface`、`type`、`extends` 和交叉类型；父组件向子组件传递响应式 `props`（含组件 `v-model`）时自动按需生成细粒度 `update()` 同步，静态传参保持 0 B 零开销。
    - 框架符号默认从当前已安装包显式导入：`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta`（如 `import { ref, computed, watch } from 'vite-plugin-vue-static'`，兼容 `'vue'`，亦支持 `unplugin-auto-import`）。
    - 无外部 `use*` 组合式函数且无 `watch` / `watchEffect` 的组件在构建期彻底擦除（0 B 运行时）；从本地 `.ts` 模块导入的浏览器工具函数自动按需输出至 `assets/js/utils/*.js` 并保留原生 ESM 导入；调用外部 `use*` Hook（如 `import { useDark } from '@/composables/useDark'`）或 `watch` / `watchEffect` 时，自动按需共享单份约 1.5 KB 轻信号内核（`@vue-static-template/core/reactivity`），Hook 独立去重输出至 `assets/js/composables/*.js`。
    - 禁止 `reactive`、`shallowRef`、`toRefs`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。

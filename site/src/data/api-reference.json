@@ -721,8 +721,8 @@
           "content": "function defineProps<T extends object>(): T\nfunction defineEmits<T extends Record<string, unknown[]>>(): <K extends keyof T>(\n  event: K,\n  ...args: T[K]\n) => void\nfunction defineSlots<T extends Record<string, (props: never) => unknown>>(): T"
         },
         "paragraphs": [
-          "三项均为 Vue 3 原生全局宏（无需导入），采用纯 TypeScript 泛型语法。`defineProps` 仅支持 Vue 3.5+ 解构默认值写法，禁止 `withDefaults()` 和运行时数组或对象写法。它在静态组件中直接编译期求值，在交互组件中透传给 `initXxx(root, props)`。",
-          "`defineEmits` 使用具名元组签名，编译为 `initXxx(root, { onEvent })` 回调参数；`defineSlots` 仅提供编辑期插槽类型校验，编译期完全擦除。"
+          "三项均为 Vue 3 原生全局宏（无需导入），采用纯 TypeScript 泛型语法。`defineProps` 仅支持 Vue 3.5+ 解构默认值写法，支持内联类型以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型，禁止 `withDefaults()` 和运行时数组或对象写法。它在静态传参时直接编译期求值，在交互组件中透传给 `initXxx(root, props)`，父组件传入响应式 prop 或 `v-model` 时还会按需返回 `{ update }` 实现父到子细粒度同步。",
+          "`defineEmits` 支持具名元组、调用签名以及导入类型，编译为 `initXxx(root, { onEvent })` 回调参数；`defineSlots` 仅提供编辑期插槽类型校验，编译期完全擦除。"
         ],
         "table": {
           "headers": ["宏", "编译期行为", "禁止写法"],
