@@ -1,16 +1,21 @@
+import postcss, { type Container } from 'postcss'
+import selectorParser from 'postcss-selector-parser'
 import type { ParsedStyleBlock } from './parse.js'
 import { buildScopedCssMatcher, type ScopedCssMatcher } from '../utils/css-match.js'
 
 const NON_SCOPED_AT_RULES = new Set(
-  '@keyframes @-webkit-keyframes @-moz-keyframes @font-face @property @counter-style @page'.split(
-    ' ',
-  ),
+  'keyframes -webkit-keyframes -moz-keyframes font-face property counter-style page'.split(' '),
 )
+const DEEP_LIKE_PSEUDOS = new Set([':deep', ':slotted'])
+const ALL_SCOPED_PSEUDOS = new Set([':deep', ':slotted', ':global'])
 
-const DEEP_LIKE_PSEUDOS = [':deep', ':slotted'] as const
-const ALL_SCOPED_PSEUDOS = [':deep', ':slotted', ':global'] as const
+type SelectorNode = selectorParser.Node
 
-type PseudoCall = { name: string; start: number; open: number; close: number }
+interface ScopeCtx {
+  scopeAttr: string
+  insideRule: boolean
+  subjectsOut?: string[]
+}
 
 export interface CompiledStyleResult {
   css: string
@@ -43,339 +48,292 @@ export function compileStylesWithMatcher(
   }
 }
 
-function skipStringOrComment(input: string, i: number): number {
-  const ch = input[i]!
-  if (ch === '\\') return Math.min(input.length, i + 2)
-  if (ch === '"' || ch === "'") {
-    let j = i + 1
-    while (j < input.length) {
-      if (input[j] === '\\') j += 2
-      else if (input[j] === ch) return j + 1
-      else j++
-    }
-    return input.length
-  }
-  if (ch === '/' && input[i + 1] === '*') {
-    const end = input.indexOf('*/', i + 2)
-    return end === -1 ? input.length : end + 2
-  }
-  return -1
-}
-
-function scanTopLevel(
-  input: string,
-  from: number,
-  onTopLevel: (ch: string, index: number) => number | boolean | void,
-): number {
-  let parenDepth = 0
-  let bracketDepth = 0
-  let i = from
-  while (i < input.length) {
-    const skipped = skipStringOrComment(input, i)
-    if (skipped !== -1) {
-      i = skipped
-      continue
-    }
-    const ch = input[i]!
-    if (ch === '[') bracketDepth++
-    else if (ch === ']' && bracketDepth > 0) bracketDepth--
-    else if (bracketDepth === 0) {
-      if (ch === '(') parenDepth++
-      else if (ch === ')' && parenDepth > 0) parenDepth--
-      else if (parenDepth === 0) {
-        const res = onTopLevel(ch, i)
-        if (res === true) return i
-        if (typeof res === 'number') {
-          i = res
-          continue
-        }
-      }
-    }
-    i++
-  }
-  return input.length
-}
-
-function findMatchingParen(input: string, openIdx: number): number {
-  const end = scanTopLevel(input, openIdx + 1, (ch) => ch === ')')
-  return end < input.length ? end : -1
-}
-
 export function scopeCss(
   css: string,
   scopeAttr: string,
-  insideRule: boolean,
+  insideRule = false,
   subjectsOut?: string[],
 ): string {
-  let out = ''
-  let i = 0
-  const len = css.length
+  const root = postcss.parse(css)
+  transformContainer(root, { scopeAttr, insideRule, subjectsOut })
+  return root.toString()
+}
 
-  while (i < len) {
-    if (/\s/.test(css[i]!)) {
-      out += css[i++]
-      continue
-    }
-    if (css[i] === '/' && css[i + 1] === '*') {
-      const sliceEnd = skipStringOrComment(css, i)
-      out += css.slice(i, sliceEnd)
-      i = sliceEnd
-      continue
-    }
-
-    const headerStart = i
-    let delim = ''
-    i = scanTopLevel(css, headerStart, (ch) => {
-      if (ch === '{' || ch === ';') {
-        delim = ch
-        return true
+function transformContainer(container: Container, ctx: ScopeCtx): void {
+  if (!container.nodes) return
+  for (const node of container.nodes) {
+    if (node.type === 'atrule') {
+      if (!NON_SCOPED_AT_RULES.has(node.name.toLowerCase()) && node.nodes) {
+        transformContainer(node, ctx)
       }
-    })
-    const header = css.slice(headerStart, i)
-    if (delim !== '{') {
-      out += delim ? `${header};` : header
-      if (!delim) break
-      i++
-      continue
+    } else if (node.type === 'rule') {
+      node.selector = transformSelectorList(node.selector, ctx)
+      if (node.nodes) transformContainer(node, { ...ctx, insideRule: true })
     }
+  }
+}
 
-    const blockStart = i + 1
-    let depth = 1
-    i = blockStart
-    while (i < len && depth > 0) {
-      const skipped = skipStringOrComment(css, i)
-      if (skipped !== -1) {
-        i = skipped
-        continue
-      }
-      if (css[i] === '{') depth++
-      else if (css[i] === '}') depth--
-      i++
+function transformSelectorList(selectorText: string, ctx: ScopeCtx): string {
+  const root = selectorParser().astSync(selectorText)
+  const output: string[] = []
+  for (const sel of root.nodes) {
+    for (const variant of transformSelector(sel, ctx)) {
+      const text = variant.toString().trim()
+      if (text) output.push(text)
     }
+  }
+  return output.join(', ')
+}
 
-    const blockBody = css.slice(blockStart, depth === 0 ? i - 1 : i)
-    const trimmedHeader = header.trim()
-    if (trimmedHeader.startsWith('@')) {
-      const atName = trimmedHeader.split(/[\s(]/)[0]!.toLowerCase()
-      const body = NON_SCOPED_AT_RULES.has(atName)
-        ? blockBody
-        : scopeCss(blockBody, scopeAttr, insideRule, subjectsOut)
-      out += `${header}{${body}}`
+function transformSelector(
+  selector: selectorParser.Selector,
+  ctx: ScopeCtx,
+): selectorParser.Selector[] {
+  const { nodes } = selector
+  const deepIdx = nodes.findIndex(
+    (n) =>
+      n.type === 'pseudo' && DEEP_LIKE_PSEUDOS.has(n.value.toLowerCase()) && n.nodes.length > 0,
+  )
+
+  if (deepIdx === -1) {
+    return transformNonDeepNodes(cloneNodes(nodes), ctx).variants.map(makeSelector)
+  }
+
+  const deepNode = nodes[deepIdx] as selectorParser.Pseudo
+  const beforeRaw = trimTrailingSpaceCombinators(cloneNodes(nodes.slice(0, deepIdx)))
+  let trailingComb: selectorParser.Combinator | null = null
+  const lastBefore = beforeRaw[beforeRaw.length - 1]
+  if (lastBefore?.type === 'combinator' && lastBefore.value.trim() !== '') {
+    trailingComb = beforeRaw.pop() as selectorParser.Combinator
+    trimTrailingSpaceCombinators(beforeRaw)
+  }
+
+  const fallbackNode = (): SelectorNode =>
+    ctx.insideRule ? selectorParser.nesting() : makeScopeAttr(ctx.scopeAttr)
+
+  let beforeVariants: SelectorNode[][]
+  if (beforeRaw.length === 0) {
+    if (!ctx.insideRule) ctx.subjectsOut?.push('*')
+    beforeVariants = [[fallbackNode()]]
+  } else {
+    const res = transformNonDeepNodes(beforeRaw, ctx)
+    if (res.scoped) {
+      beforeVariants = res.variants
     } else {
-      const scopedSelector = splitTopLevelCommas(header)
-        .map((sel) => transformSingleSelector(sel, scopeAttr, insideRule, subjectsOut))
-        .join(', ')
-      out += `${scopedSelector}{${scopeCss(blockBody, scopeAttr, true, subjectsOut)}}`
+      if (!ctx.insideRule) ctx.subjectsOut?.push('*')
+      beforeVariants = res.variants.map((v) => [...v, spaceComb(), fallbackNode()])
     }
   }
-  return out
-}
 
-function splitTopLevelCommas(input: string): string[] {
-  const result: string[] = []
-  let partStart = 0
-  scanTopLevel(input, 0, (ch, i) => {
-    if (ch === ',') {
-      result.push(input.slice(partStart, i))
-      partStart = i + 1
-    }
-  })
-  if (partStart < input.length) result.push(input.slice(partStart))
-  return result
-}
+  const innerVariants = expandPseudoChildren(deepNode)
+  const afterRaw = cloneNodes(nodes.slice(deepIdx + 1))
+  const firstAfter = afterRaw.find((n) => n.type !== 'comment')
+  const needsAfterJoinSpace =
+    firstAfter?.type === 'pseudo' && DEEP_LIKE_PSEUDOS.has(firstAfter.value.toLowerCase())
+  const afterVariants = unwrapScopedPseudos(afterRaw)
 
-function findTopLevelPseudoCall(
-  input: string,
-  names: readonly string[],
-  fromIndex = 0,
-): PseudoCall | null {
-  let found: PseudoCall | null = null
-  scanTopLevel(input, fromIndex, (ch, i) => {
-    if (ch !== ':' || input[i - 1] === ':') return
-    for (const name of names) {
-      if (input.startsWith(`${name}(`, i)) {
-        const open = i + name.length
-        const close = findMatchingParen(input, open)
-        if (close !== -1) {
-          found = { name, start: i, open, close }
-          return true
+  const results: selectorParser.Selector[] = []
+  for (const before of beforeVariants) {
+    for (const inner of innerVariants) {
+      for (const after of afterVariants) {
+        const tail: SelectorNode[] = [...cloneNodes(inner)]
+        const clonedAfter = cloneNodes(after)
+        if (tail.length > 0 && clonedAfter.length > 0 && needsAfterJoinSpace) {
+          tail.push(spaceComb())
         }
+        tail.push(...clonedAfter)
+        const head = cloneNodes(before)
+        trimEdgeSpaces(head, false, true)
+        if (trailingComb) {
+          head.push(normalizeExplicitComb(trailingComb), ...tail)
+        } else if (tail.length > 0) {
+          if (tail[0]!.type !== 'combinator') head.push(spaceComb())
+          head.push(...tail)
+        }
+        results.push(makeSelector(head))
       }
     }
-  })
-  return found
-}
-
-function unwrapPseudoCalls(input: string, names: readonly string[]): string {
-  let out = ''
-  let pos = 0
-  while (pos < input.length) {
-    const match = findTopLevelPseudoCall(input, names, pos)
-    if (!match) return out + input.slice(pos)
-    out += input.slice(pos, match.start)
-    const inner = unwrapPseudoCalls(input.slice(match.open + 1, match.close).trim(), names)
-    if (inner && match.name !== ':global' && out.length > 0 && !/[\s>+~]$/.test(out)) out += ' '
-    out += inner
-    pos = match.close + 1
   }
-  return out
+  return results
 }
 
-function splitSelectorSegments(selector: string): Array<{ sep: string; raw: string }> {
-  const segments: Array<{ sep: string; raw: string }> = []
-  let sep = ''
-  let start = 0
-  scanTopLevel(selector, 0, (ch, i) => {
-    if (!/[\s>+~]/.test(ch)) return
-    if (i > start) segments.push({ sep, raw: selector.slice(start, i) })
-    let end = i + 1
-    while (end < selector.length && /[\s>+~]/.test(selector[end]!)) end++
-    sep = selector.slice(i, end)
-    start = end
-    return end
-  })
-  if (start < selector.length) segments.push({ sep, raw: selector.slice(start) })
+interface CompoundSegment {
+  combinator: selectorParser.Combinator | null
+  nodes: SelectorNode[]
+  globalIndices: number[]
+  isPureGlobal: boolean
+}
+
+function transformNonDeepNodes(
+  nodes: SelectorNode[],
+  ctx: ScopeCtx,
+): { variants: SelectorNode[][]; scoped: boolean } {
+  const segments = splitIntoSegments(nodes)
+  let targetIdx = segments.length - 1
+  while (targetIdx >= 0 && segments[targetIdx]!.isPureGlobal) targetIdx--
+  if (targetIdx === -1) return { variants: unwrapScopedPseudos(nodes), scoped: false }
+
+  const target = segments[targetIdx]!
+  if (target.globalIndices.length === 0) {
+    target.nodes = scopeCompoundNodes(target.nodes, ctx)
+  } else {
+    const firstGlobal = target.globalIndices[0]!
+    const prefix = target.nodes.slice(0, firstGlobal)
+    if (prefix.some((n) => n.type !== 'comment' && n.type !== 'pseudo')) {
+      target.nodes = [...scopeCompoundNodes(prefix, ctx), ...target.nodes.slice(firstGlobal)]
+    } else {
+      const lastGlobal = target.globalIndices[target.globalIndices.length - 1]!
+      target.nodes = [
+        ...target.nodes.slice(0, lastGlobal + 1),
+        ...scopeCompoundNodes(target.nodes.slice(lastGlobal + 1), ctx),
+      ]
+    }
+  }
+
+  const reassembled: SelectorNode[] = []
+  for (const seg of segments) {
+    if (seg.combinator) reassembled.push(seg.combinator)
+    reassembled.push(...seg.nodes)
+  }
+  return { variants: unwrapScopedPseudos(reassembled), scoped: true }
+}
+
+function splitIntoSegments(nodes: SelectorNode[]): CompoundSegment[] {
+  const segments: CompoundSegment[] = []
+  let currentComb: selectorParser.Combinator | null = null
+  let currentNodes: SelectorNode[] = []
+
+  const flush = (): void => {
+    if (currentNodes.length === 0) return
+    const globalIndices: number[] = []
+    let hasNonPseudo = false
+    for (let i = 0; i < currentNodes.length; i++) {
+      const n = currentNodes[i]!
+      if (n.type === 'comment') continue
+      if (n.type === 'pseudo' && n.value.toLowerCase() === ':global') globalIndices.push(i)
+      else if (n.type !== 'pseudo') hasNonPseudo = true
+    }
+    segments.push({
+      combinator: currentComb,
+      nodes: currentNodes,
+      globalIndices,
+      isPureGlobal: globalIndices.length > 0 && !hasNonPseudo,
+    })
+    currentComb = null
+    currentNodes = []
+  }
+
+  for (const node of nodes) {
+    if (node.type === 'combinator') {
+      flush()
+      currentComb = node
+    } else {
+      currentNodes.push(node)
+    }
+  }
+  flush()
   return segments
 }
 
-function isOnlyPseudos(input: string): boolean {
-  if (!input.startsWith(':')) return false
-  let i = 0
-  while (i < input.length) {
-    if (input[i++] !== ':') return false
-    if (input[i] === ':') i++
-    const nameStart = i
-    while (i < input.length && /[a-zA-Z0-9_-]/.test(input[i]!)) i++
-    if (i === nameStart) return false
-    if (input[i] === '(') {
-      const close = findMatchingParen(input, i)
-      if (close === -1) return false
-      i = close + 1
-    }
-  }
-  return true
+function scopeCompoundNodes(nodes: SelectorNode[], ctx: ScopeCtx): SelectorNode[] {
+  const first = nodes.find((n) => n.type !== 'comment')
+  if (!first || (ctx.insideRule && first.type === 'nesting')) return nodes
+  if (nodes.some((n) => n.type === 'attribute' && n.attribute === ctx.scopeAttr)) return nodes
+
+  const subjectText = makeSelector(cloneNodes(nodes)).toString().trim()
+  if (subjectText) ctx.subjectsOut?.push(subjectText)
+
+  const insertAt = nodes.findIndex((n) => n.type === 'pseudo')
+  const out = [...nodes]
+  out.splice(insertAt === -1 ? out.length : insertAt, 0, makeScopeAttr(ctx.scopeAttr))
+  return out
 }
 
-function transformGlobalSelector(
-  trimmed: string,
-  scopeAttr: string,
-  insideRule: boolean,
-  subjectsOut?: string[],
-): { selector: string; scoped: boolean } {
-  const segments = splitSelectorSegments(trimmed).map((s) => {
-    const calls: PseudoCall[] = []
-    let rest = ''
-    let pos = 0
-    for (
-      let m = findTopLevelPseudoCall(s.raw, [':global'], pos);
-      m;
-      m = findTopLevelPseudoCall(s.raw, [':global'], pos)
-    ) {
-      calls.push(m)
-      rest += s.raw.slice(pos, m.start)
-      pos = m.close + 1
+function expandPseudoChildren(pseudo: selectorParser.Pseudo): SelectorNode[][] {
+  const expanded: SelectorNode[][] = []
+  for (const innerSel of pseudo.nodes) {
+    for (const variant of unwrapScopedPseudos(cloneNodes(innerSel.nodes))) {
+      trimEdgeSpaces(variant, true, true)
+      expanded.push(variant)
     }
-    const cleanRest = (rest + s.raw.slice(pos)).trim()
-    return {
-      ...s,
-      calls,
-      isPureGlobal: calls.length > 0 && (!cleanRest || isOnlyPseudos(cleanRest)),
-    }
-  })
-
-  const unwrapG = (s: string): string => unwrapPseudoCalls(s, [':global'])
-  const scope = (s: string): string => appendScopeToSubject(s, scopeAttr, insideRule, subjectsOut)
-  let targetIdx = segments.length - 1
-  while (targetIdx >= 0 && segments[targetIdx]!.isPureGlobal) targetIdx--
-  if (targetIdx === -1) {
-    return { selector: segments.map((s) => s.sep + unwrapG(s.raw)).join(''), scoped: false }
   }
-  const selector = segments
-    .map((s, idx) => {
-      if (idx !== targetIdx) return s.sep + unwrapG(s.raw)
-      if (s.calls.length === 0) return s.sep + scope(s.raw)
-      const prefix = s.raw.slice(0, s.calls[0]!.start)
-      if (prefix && !isOnlyPseudos(prefix)) {
-        return s.sep + scope(prefix) + unwrapG(s.raw.slice(s.calls[0]!.start))
+  return expanded.length > 0 ? expanded : [[]]
+}
+
+function unwrapScopedPseudos(nodes: SelectorNode[]): SelectorNode[][] {
+  let variants: SelectorNode[][] = [[]]
+  for (const node of nodes) {
+    if (node.type === 'pseudo' && ALL_SCOPED_PSEUDOS.has(node.value.toLowerCase())) {
+      const isDeepLike = DEEP_LIKE_PSEUDOS.has(node.value.toLowerCase())
+      const innerVariants = expandPseudoChildren(node)
+      const nextVariants: SelectorNode[][] = []
+      for (const prefix of variants) {
+        for (const inner of innerVariants) {
+          const next = cloneNodes(prefix)
+          const clonedInner = cloneNodes(inner)
+          const lastPrefix = next[next.length - 1]
+          const firstInner = clonedInner[0]
+          if (
+            isDeepLike &&
+            lastPrefix &&
+            firstInner &&
+            lastPrefix.type !== 'combinator' &&
+            firstInner.type !== 'combinator'
+          ) {
+            next.push(spaceComb())
+          }
+          next.push(...clonedInner)
+          nextVariants.push(next)
+        }
       }
-      const lastEnd = s.calls[s.calls.length - 1]!.close + 1
-      return s.sep + unwrapG(s.raw.slice(0, lastEnd)) + scope(s.raw.slice(lastEnd))
-    })
-    .join('')
-  return { selector, scoped: true }
-}
-
-function transformSingleSelector(
-  rawSelector: string,
-  scopeAttr: string,
-  insideRule: boolean,
-  subjectsOut?: string[],
-): string {
-  const trimmed = rawSelector.trim()
-  if (!trimmed) return rawSelector
-
-  const deepCall = findTopLevelPseudoCall(trimmed, DEEP_LIKE_PSEUDOS)
-  if (deepCall) {
-    const beforeTrimmed = trimmed.slice(0, deepCall.start).trim()
-    const trailingComb =
-      beforeTrimmed && /[>+~]$/.test(beforeTrimmed) ? beforeTrimmed.slice(-1) : ''
-    const beforeCore = trailingComb ? beforeTrimmed.slice(0, -1).trim() : beforeTrimmed
-    const combSuffix = trailingComb ? ` ${trailingComb}` : ''
-
-    let scopedBefore: string
-    if (!beforeCore) {
-      if (!insideRule) subjectsOut?.push('*')
-      scopedBefore = `${insideRule ? '&' : `[${scopeAttr}]`}${combSuffix}`
-    } else if (findTopLevelPseudoCall(beforeCore, [':global'])) {
-      const globalRes = transformGlobalSelector(beforeCore, scopeAttr, insideRule, subjectsOut)
-      if (!globalRes.scoped && !insideRule) subjectsOut?.push('*')
-      const fallback = globalRes.scoped ? '' : ` ${insideRule ? '&' : `[${scopeAttr}]`}`
-      scopedBefore = `${globalRes.selector}${fallback}${combSuffix}`
+      variants = nextVariants
+    } else if (node.type === 'pseudo' && node.nodes.length > 0) {
+      const clonedPseudo = node.clone({}) as selectorParser.Pseudo
+      clonedPseudo.nodes = clonedPseudo.nodes.flatMap((child) =>
+        unwrapScopedPseudos(cloneNodes(child.nodes)).map(makeSelector),
+      )
+      variants = variants.map((v) => [...v, clonedPseudo.clone({})])
     } else {
-      scopedBefore = `${appendScopeToSubject(beforeCore, scopeAttr, insideRule, subjectsOut)}${combSuffix}`
+      variants = variants.map((v) => [...v, node.clone({})])
     }
-
-    const innerRaw = trimmed.slice(deepCall.open + 1, deepCall.close).trim()
-    const rawAfter = trimmed.slice(deepCall.close + 1)
-    const cleanAfter = unwrapPseudoCalls(rawAfter, ALL_SCOPED_PSEUDOS).replace(/^\s+/, ' ')
-    const needsJoinSpace =
-      cleanAfter.length > 0 && (rawAfter.startsWith(':deep(') || rawAfter.startsWith(':slotted('))
-    const cleanInner = unwrapPseudoCalls(innerRaw, ALL_SCOPED_PSEUDOS)
-    const innerParts = cleanInner ? splitTopLevelCommas(cleanInner) : ['']
-
-    return innerParts
-      .map((part) => {
-        const p = part.trim()
-        const tail = p + (p && needsJoinSpace ? ' ' : '') + cleanAfter
-        return tail ? `${scopedBefore} ${tail}` : scopedBefore
-      })
-      .join(', ')
   }
-
-  if (findTopLevelPseudoCall(trimmed, [':global'])) {
-    return transformGlobalSelector(trimmed, scopeAttr, insideRule, subjectsOut).selector
-  }
-  return appendScopeToSubject(trimmed, scopeAttr, insideRule, subjectsOut)
+  return variants
 }
 
-function appendScopeToSubject(
-  selector: string,
-  scopeAttr: string,
-  insideRule: boolean,
-  subjectsOut?: string[],
-): string {
-  let lastCombinatorIdx = -1
-  scanTopLevel(selector, 0, (ch, i) => {
-    if (/[\s>+~]/.test(ch)) lastCombinatorIdx = i
+function makeScopeAttr(scopeAttr: string): selectorParser.Attribute {
+  return selectorParser.attribute({ attribute: scopeAttr, value: undefined, raws: {} })
+}
+
+function spaceComb(): selectorParser.Combinator {
+  return selectorParser.combinator({ value: ' ' })
+}
+
+function normalizeExplicitComb(comb: selectorParser.Combinator): selectorParser.Combinator {
+  return selectorParser.combinator({
+    value: comb.value.trim(),
+    spaces: { before: ' ', after: ' ' },
   })
+}
 
-  const prefix = lastCombinatorIdx === -1 ? '' : selector.slice(0, lastCombinatorIdx + 1)
-  const subject = lastCombinatorIdx === -1 ? selector : selector.slice(lastCombinatorIdx + 1)
-  if (!subject || (insideRule && subject.startsWith('&')) || subject.includes(`[${scopeAttr}]`)) {
-    return selector
+function makeSelector(nodes: SelectorNode[]): selectorParser.Selector {
+  return selectorParser.selector({ value: '', nodes })
+}
+
+function cloneNodes(nodes: readonly SelectorNode[]): SelectorNode[] {
+  return nodes.map((n) => n.clone({}))
+}
+
+function trimTrailingSpaceCombinators(nodes: SelectorNode[]): SelectorNode[] {
+  while (nodes.length > 0) {
+    const last = nodes[nodes.length - 1]!
+    if (last.type === 'combinator' && last.value.trim() === '') nodes.pop()
+    else break
   }
+  return nodes
+}
 
-  subjectsOut?.push(subject)
-  const insertAt = scanTopLevel(subject, 0, (ch) => ch === ':')
-  return prefix + subject.slice(0, insertAt) + `[${scopeAttr}]` + subject.slice(insertAt)
+function trimEdgeSpaces(nodes: SelectorNode[], leading: boolean, trailing: boolean): void {
+  if (nodes.length === 0) return
+  if (leading && nodes[0]!.spaces) nodes[0]!.spaces.before = ''
+  if (trailing && nodes[nodes.length - 1]!.spaces) nodes[nodes.length - 1]!.spaces.after = ''
 }

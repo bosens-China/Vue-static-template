@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { compilePage, compileSfc } from '../../src/index.js'
 import { compilePageBrowser } from '../../src/browser.js'
 import { compileStylesWithMatcher, scopeCss } from '../../src/sfc/style.js'
+import { elementMatchesScopedCss } from '../../src/utils/css-match.js'
 import { parseScriptAst } from '../../src/utils/ast.js'
 import { createMemoryResolver } from '../helpers.js'
 
@@ -9,101 +10,101 @@ describe('V041-01: balanced-paren :deep / :global / :slotted CSS scoping', () =>
   it('preserves nested parentheses, quotes, escapes, and brackets inside :deep(...)', () => {
     const scope = 'data-v-doc'
     expect(scopeCss('.box :deep(:not(pre) > code) { color: red; }', scope, false)).toBe(
-      '.box[data-v-doc] :not(pre) > code{ color: red; }',
+      '.box[data-v-doc] :not(pre) > code { color: red; }',
     )
     expect(
       scopeCss('.box :deep(.t tbody tr:nth-child(even) td) { background: #eee; }', scope, false),
-    ).toBe('.box[data-v-doc] .t tbody tr:nth-child(even) td{ background: #eee; }')
+    ).toBe('.box[data-v-doc] .t tbody tr:nth-child(even) td { background: #eee; }')
     expect(scopeCss('.box :deep(:is(h2, h3):not(.skip) > a) { color: blue; }', scope, false)).toBe(
-      '.box[data-v-doc] :is(h2, h3):not(.skip) > a{ color: blue; }',
+      '.box[data-v-doc] :is(h2, h3):not(.skip) > a { color: blue; }',
     )
     expect(
       scopeCss('.box :deep(a[title="foo)bar"] > span:not(.x)) { opacity: 1; }', scope, false),
-    ).toBe('.box[data-v-doc] a[title="foo)bar"] > span:not(.x){ opacity: 1; }')
-    expect(scopeCss('.box :deep([data-expr=a)b]) { display: block; }', scope, false)).toBe(
-      '.box[data-v-doc] [data-expr=a)b]{ display: block; }',
+    ).toBe('.box[data-v-doc] a[title="foo)bar"] > span:not(.x) { opacity: 1; }')
+    expect(scopeCss('.box :deep([data-expr=a\\)b]) { display: block; }', scope, false)).toBe(
+      '.box[data-v-doc] [data-expr=a\\)b] { display: block; }',
     )
     expect(scopeCss('.box :deep(.w-\\(10px\\)) { width: 10px; }', scope, false)).toBe(
-      '.box[data-v-doc] .w-\\(10px\\){ width: 10px; }',
+      '.box[data-v-doc] .w-\\(10px\\) { width: 10px; }',
     )
   })
 
   it('handles multiple :deep(...) calls and preserves exact after-suffix spacing', () => {
     const scope = 'data-v-btn'
     expect(scopeCss('.box :deep(.btn):hover { color: red; }', scope, false)).toBe(
-      '.box[data-v-btn] .btn:hover{ color: red; }',
+      '.box[data-v-btn] .btn:hover { color: red; }',
     )
     expect(scopeCss('.box :deep(.btn)::after { content: ""; }', scope, false)).toBe(
-      '.box[data-v-btn] .btn::after{ content: ""; }',
+      '.box[data-v-btn] .btn::after { content: ""; }',
     )
     expect(scopeCss('.box :deep(.btn).active[data-open] { color: green; }', scope, false)).toBe(
-      '.box[data-v-btn] .btn.active[data-open]{ color: green; }',
+      '.box[data-v-btn] .btn.active[data-open] { color: green; }',
     )
     expect(scopeCss('.box :deep(.btn) .label { font-weight: 600; }', scope, false)).toBe(
-      '.box[data-v-btn] .btn .label{ font-weight: 600; }',
+      '.box[data-v-btn] .btn .label { font-weight: 600; }',
     )
     expect(scopeCss('.box > :deep(.btn) > .icon { width: 16px; }', scope, false)).toBe(
-      '.box[data-v-btn] > .btn > .icon{ width: 16px; }',
+      '.box[data-v-btn] > .btn > .icon { width: 16px; }',
     )
     expect(scopeCss('.box :deep(.a) :deep(.b) { margin: 0; }', scope, false)).toBe(
-      '.box[data-v-btn] .a .b{ margin: 0; }',
+      '.box[data-v-btn] .a .b { margin: 0; }',
     )
     expect(
       scopeCss('.box :deep(.a) > :deep(:not(pre) > code):hover { color: cyan; }', scope, false),
-    ).toBe('.box[data-v-btn] .a > :not(pre) > code:hover{ color: cyan; }')
+    ).toBe('.box[data-v-btn] .a > :not(pre) > code:hover { color: cyan; }')
     expect(scopeCss('.box :deep(.a):deep(.b) { padding: 0; }', scope, false)).toBe(
-      '.box[data-v-btn] .a .b{ padding: 0; }',
+      '.box[data-v-btn] .a .b { padding: 0; }',
     )
     expect(scopeCss(':deep(.btn):hover { opacity: 0.8; }', scope, false)).toBe(
-      '[data-v-btn] .btn:hover{ opacity: 0.8; }',
+      '[data-v-btn] .btn:hover { opacity: 0.8; }',
     )
   })
 
   it('handles :global(...) with balanced parens in standalone, prefix, suffix, and mixed positions', () => {
     const scope = 'data-v-card'
-    expect(scopeCss(':global(.foo) { color: red; }', scope, false)).toBe('.foo{ color: red; }')
+    expect(scopeCss(':global(.foo) { color: red; }', scope, false)).toBe('.foo { color: red; }')
     expect(scopeCss(':global(:not(.a) > .b) { color: red; }', scope, false)).toBe(
-      ':not(.a) > .b{ color: red; }',
+      ':not(.a) > .b { color: red; }',
     )
     expect(scopeCss(':global(.a) .b:not(.c) { color: red; }', scope, false)).toBe(
-      '.a .b[data-v-card]:not(.c){ color: red; }',
+      '.a .b[data-v-card]:not(.c) { color: red; }',
     )
     expect(scopeCss('.foo :global(.bar) { color: red; }', scope, false)).toBe(
-      '.foo[data-v-card] .bar{ color: red; }',
+      '.foo[data-v-card] .bar { color: red; }',
     )
     expect(scopeCss('.foo > :global(.bar) { color: red; }', scope, false)).toBe(
-      '.foo[data-v-card] > .bar{ color: red; }',
+      '.foo[data-v-card] > .bar { color: red; }',
     )
     expect(scopeCss('.foo :global(.bar) .baz { color: red; }', scope, false)).toBe(
-      '.foo .bar .baz[data-v-card]{ color: red; }',
+      '.foo .bar .baz[data-v-card] { color: red; }',
     )
     expect(scopeCss('.foo:global(.bar) { color: red; }', scope, false)).toBe(
-      '.foo[data-v-card].bar{ color: red; }',
+      '.foo[data-v-card].bar { color: red; }',
     )
     expect(scopeCss(':global(.a) :global(.b) { color: red; }', scope, false)).toBe(
-      '.a .b{ color: red; }',
+      '.a .b { color: red; }',
     )
     expect(scopeCss(':global(.a):hover { color: red; }', scope, false)).toBe(
-      '.a:hover{ color: red; }',
+      '.a:hover { color: red; }',
     )
     expect(
       scopeCss(':global(.dark) .box :deep(:not(pre) > code) { color: white; }', scope, false),
-    ).toBe('.dark .box[data-v-card] :not(pre) > code{ color: white; }')
+    ).toBe('.dark .box[data-v-card] :not(pre) > code { color: white; }')
   })
 
   it('handles :slotted(...) and nested CSS :deep(...) cleanly with accurate scopedMatcher subjects', () => {
     const scope = 'data-v-slot'
     expect(scopeCss('.box :slotted(p) { margin: 0; }', scope, false)).toBe(
-      '.box[data-v-slot] p{ margin: 0; }',
+      '.box[data-v-slot] p { margin: 0; }',
     )
     expect(scopeCss('.box :slotted(:not(.skip) > span):hover { color: red; }', scope, false)).toBe(
-      '.box[data-v-slot] :not(.skip) > span:hover{ color: red; }',
+      '.box[data-v-slot] :not(.skip) > span:hover { color: red; }',
     )
     expect(scopeCss(':slotted(.item) { padding: 4px; }', scope, false)).toBe(
-      '[data-v-slot] .item{ padding: 4px; }',
+      '[data-v-slot] .item { padding: 4px; }',
     )
     expect(scopeCss('.box { :deep(:not(pre) > code) { color: red; } }', scope, false)).toBe(
-      '.box[data-v-slot]{ & :not(pre) > code{ color: red; } }',
+      '.box[data-v-slot] { & :not(pre) > code { color: red; } }',
     )
 
     const globalOnly = compileStylesWithMatcher(
@@ -111,16 +112,36 @@ describe('V041-01: balanced-paren :deep / :global / :slotted CSS scoping', () =>
       scope,
     )
     expect(globalOnly.scopedMatcher?.matchAll).toBe(false)
-    expect(globalOnly.scopedMatcher?.rules).toEqual([])
+    expect(globalOnly.scopedMatcher?.subjects).toEqual([])
 
     const mixed = compileStylesWithMatcher(
       [{ content: ':global(.dark) .card:not(.plain) { color: #fff; }', scoped: true }],
       scope,
     )
-    expect(mixed.css).toBe('.dark .card[data-v-slot]:not(.plain){ color: #fff; }')
-    expect(mixed.scopedMatcher?.rules).toEqual([
-      { tag: null, classes: ['card'], ids: [], attrs: [] },
-    ])
+    expect(mixed.css).toBe('.dark .card[data-v-slot]:not(.plain) { color: #fff; }')
+    expect(mixed.scopedMatcher?.subjects).toEqual(['.card:not(.plain)'])
+    expect(
+      elementMatchesScopedCss(mixed.scopedMatcher, {
+        tag: 'div',
+        classes: new Set(['card']),
+        id: null,
+        attrNames: new Set(['class']),
+        hasDynamicClass: false,
+        hasDynamicId: false,
+        hasDynamicAttr: false,
+      }),
+    ).toBe(true)
+    expect(
+      elementMatchesScopedCss(mixed.scopedMatcher, {
+        tag: 'div',
+        classes: new Set(['card', 'plain']),
+        id: null,
+        attrNames: new Set(['class']),
+        hasDynamicClass: false,
+        hasDynamicId: false,
+        hasDynamicAttr: false,
+      }),
+    ).toBe(false)
   })
 })
 
