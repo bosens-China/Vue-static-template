@@ -22,8 +22,22 @@ const BROWSER_FRAMEWORK_IDS = new Set([
 
 let cachedReactivityPath: string | null = null
 
+function normalizeModulePath(id: string): string {
+  return (id.split('?')[0] ?? id).replace(/\\/g, '/')
+}
+
 export function getReactivityRuntimePath(): string {
   return (cachedReactivityPath ??= fileURLToPath(import.meta.resolve(REACTIVITY_PKG)))
+}
+
+export function isReactivityModuleId(
+  moduleId: string,
+  knownVendorByPath: ReadonlyMap<string, string>,
+): boolean {
+  const cleanId = normalizeModulePath(moduleId)
+  if (cleanId === normalizeModulePath(getReactivityRuntimePath())) return true
+  const known = knownVendorByPath.get(cleanId)
+  return known === 'reactivity' || known === REACTIVITY_PKG
 }
 
 export function resolveReactivityRedirect(
@@ -77,7 +91,7 @@ export async function resolvePluginModuleId(params: {
     params.isSsr,
   )
   if (reactivityTarget) {
-    knownVendorByPath.set(reactivityTarget, 'reactivity')
+    knownVendorByPath.set(normalizeModulePath(reactivityTarget), 'reactivity')
     return reactivityTarget
   }
   if (importer?.startsWith(virtualPrefix)) {
@@ -101,7 +115,7 @@ export async function resolvePluginModuleId(params: {
           ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
           : null)
       if (targetId) {
-        knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
+        knownVendorByPath.set(normalizeModulePath(targetId), id)
         return targetId
       }
     }
@@ -172,20 +186,13 @@ export function collectVendorBindings(
 
       const target = getOrCreate(resolveVendorPkg(vendorSlug, npmImports), `${vendorSlug}.js`)
       for (const spec of stmt.specifiers) {
-        if (spec.type === 'ImportDefaultSpecifier') {
-          target.hasDefault = true
-        } else if (spec.type === 'ImportNamespaceSpecifier') {
-          target.hasNamespace = true
-        } else if (spec.type === 'ImportSpecifier') {
-          const importedName =
-            spec.imported.type === 'Identifier'
-              ? spec.imported.name
-              : typeof spec.imported.value === 'string'
-                ? spec.imported.value
-                : ''
-          if (importedName.length > 0) {
-            target.named.add(importedName)
-          }
+        if (spec.type === 'ImportDefaultSpecifier') target.hasDefault = true
+        else if (spec.type === 'ImportNamespaceSpecifier') target.hasNamespace = true
+        else if (spec.type === 'ImportSpecifier') {
+          const imp = spec.imported
+          const name =
+            imp.type === 'Identifier' ? imp.name : typeof imp.value === 'string' ? imp.value : ''
+          if (name.length > 0) target.named.add(name)
         }
       }
     }
@@ -225,26 +232,18 @@ export function resolveVendorChunkName(
   virtualPrefix: string,
   knownVendorByPath: ReadonlyMap<string, string>,
 ): string | null {
-  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) {
-    return null
-  }
-  const cleanId = moduleId.split('?')[0] ?? moduleId
-  if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) {
-    return null
-  }
+  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) return null
+  const cleanId = normalizeModulePath(moduleId)
+  if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) return null
+  if (isReactivityModuleId(cleanId, knownVendorByPath)) return 'reactivity'
   const known = knownVendorByPath.get(cleanId)
-  if (known) {
-    return known === REACTIVITY_PKG ? 'reactivity' : known
-  }
+  if (known) return known
   const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
-  if (nmMatch?.[1]) {
-    return nmMatch[1].replace(/\\/g, '/')
-  }
+  if (nmMatch?.[1]) return nmMatch[1].replace(/\\/g, '/')
   for (const [entryPath, groupName] of knownVendorByPath.entries()) {
+    if (groupName === 'reactivity' || groupName === REACTIVITY_PKG) continue
     const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
-    if (dir && cleanId.startsWith(dir)) {
-      return groupName
-    }
+    if (dir && cleanId.startsWith(dir)) return groupName
   }
   return null
 }
@@ -309,18 +308,69 @@ export function createBuildRolldownConfig(params: {
   knownVendorByPath: ReadonlyMap<string, string>
   localModuleNameByPath: ReadonlyMap<string, string>
 }): UserConfig {
-  const {
-    userConfig,
-    hashStrategy,
-    vendorJsDir,
-    virtualPrefix,
-    knownVendorByPath,
-    localModuleNameByPath,
-  } = params
+  const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
+  const { localModuleNameByPath } = params
   const existingOutput = userConfig.build?.rolldownOptions?.output
-  const userOutputObj =
-    existingOutput !== undefined && !Array.isArray(existingOutput) ? existingOutput : undefined
+  const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
   const componentVirtualPrefix = `${virtualPrefix}assets/js/components/`
+  const entryPattern = hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
+  const vendorPattern =
+    hashStrategy === 'none' ? `${vendorJsDir}/[name].js` : `${vendorJsDir}/[name]-[hash].js`
+
+  const output: NonNullable<
+    Exclude<NonNullable<UserConfig['build']>['rolldownOptions'], undefined>['output']
+  > = {}
+  if (userOut?.minifyInternalExports === undefined) output.minifyInternalExports = false
+  if (userOut?.assetFileNames === undefined) {
+    output.assetFileNames = (assetInfo) => resolveLayoutAssetFileName(assetInfo, hashStrategy)
+  }
+  if (userOut?.entryFileNames === undefined) output.entryFileNames = entryPattern
+  if (userOut?.chunkFileNames === undefined) {
+    output.chunkFileNames = (chunkInfo) =>
+      chunkInfo.name.startsWith('assets/js/') ? entryPattern : vendorPattern
+  }
+  if (userOut?.codeSplitting === undefined) {
+    output.codeSplitting = {
+      groups: [
+        {
+          debugName: 'vue-static-reactivity',
+          priority: 20,
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (moduleId) =>
+            isReactivityModuleId(moduleId, knownVendorByPath) ? 'reactivity' : null,
+        },
+        {
+          debugName: 'vue-static-component',
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (moduleId) =>
+            moduleId.startsWith(componentVirtualPrefix)
+              ? moduleId.slice(virtualPrefix.length).replace(/\.js$/, '')
+              : null,
+        },
+        {
+          debugName: 'vue-static-composable',
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (moduleId) => {
+            const cleanId = moduleId.split('?')[0] ?? moduleId
+            return (
+              localModuleNameByPath.get(cleanId) ??
+              localModuleNameByPath.get(path.resolve(cleanId)) ??
+              null
+            )
+          },
+        },
+        {
+          debugName: 'vue-static-vendor',
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (moduleId) => resolveVendorChunkName(moduleId, virtualPrefix, knownVendorByPath),
+        },
+      ],
+    }
+  }
 
   return {
     build: {
@@ -329,67 +379,7 @@ export function createBuildRolldownConfig(params: {
       rolldownOptions: {
         preserveEntrySignatures:
           userConfig.build?.rolldownOptions?.preserveEntrySignatures ?? 'allow-extension',
-        output: {
-          ...(userOutputObj?.minifyInternalExports === undefined
-            ? { minifyInternalExports: false }
-            : {}),
-          ...(userOutputObj?.assetFileNames === undefined
-            ? {
-                assetFileNames: (assetInfo) => resolveLayoutAssetFileName(assetInfo, hashStrategy),
-              }
-            : {}),
-          ...(userOutputObj?.entryFileNames === undefined
-            ? {
-                entryFileNames: hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js',
-              }
-            : {}),
-          ...(userOutputObj?.chunkFileNames === undefined
-            ? {
-                chunkFileNames: (chunkInfo) => {
-                  if (chunkInfo.name.startsWith('assets/js/')) {
-                    return hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
-                  }
-                  return hashStrategy === 'none'
-                    ? `${vendorJsDir}/[name].js`
-                    : `${vendorJsDir}/[name]-[hash].js`
-                },
-              }
-            : {}),
-          ...(userOutputObj?.codeSplitting === undefined
-            ? {
-                codeSplitting: {
-                  groups: [
-                    {
-                      debugName: 'vue-static-component',
-                      minSize: 0,
-                      includeDependenciesRecursively: false,
-                      name: (moduleId) => {
-                        if (moduleId.startsWith(componentVirtualPrefix)) {
-                          return moduleId.slice(virtualPrefix.length).replace(/\.js$/, '')
-                        }
-                        return null
-                      },
-                    },
-                    {
-                      debugName: 'vue-static-composable',
-                      minSize: 0,
-                      includeDependenciesRecursively: false,
-                      name: (moduleId) => {
-                        const cleanId = moduleId.split('?')[0] ?? moduleId
-                        return localModuleNameByPath.get(cleanId) ?? null
-                      },
-                    },
-                    {
-                      debugName: 'vue-static-vendor',
-                      minSize: 0,
-                      name: (moduleId) =>
-                        resolveVendorChunkName(moduleId, virtualPrefix, knownVendorByPath),
-                    },
-                  ],
-                },
-              }
-            : {}),
-        },
+        output,
       },
     },
   }

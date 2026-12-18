@@ -4,9 +4,10 @@ import path from 'node:path'
 import type { StaticDataResolver } from '@vue-static-template/core'
 import { createServer, createServerModuleRunner, runnerImport } from 'vite'
 import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
+import { resolveWorkspacePackageImport } from './assets/helpers/workspace-pkg.js'
 
-const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.js', '.mjs', '.cjs', '.json']
-const INDEX_FILES = ['index.ts', 'index.js', 'index.mjs', 'index.json']
+const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.mts', '.js', '.mjs', '.cjs', '.json']
+const INDEX_FILES = ['index.ts', 'index.mts', 'index.js', 'index.mjs', 'index.json']
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -26,6 +27,14 @@ function resolveCandidate(
 ): string | null {
   if (isFile(basePath)) {
     return basePath
+  }
+
+  if (basePath.endsWith('.js') && isFile(`${basePath.slice(0, -3)}.ts`)) {
+    return `${basePath.slice(0, -3)}.ts`
+  }
+
+  if (basePath.endsWith('.mjs') && isFile(`${basePath.slice(0, -4)}.mts`)) {
+    return `${basePath.slice(0, -4)}.mts`
   }
 
   for (const ext of extensions) {
@@ -52,7 +61,7 @@ function normalizeExports(rawExports: unknown): Record<string, unknown> {
   return { default: rawExports }
 }
 
-function matchViteAlias(
+function resolveViteAlias(
   specifier: string,
   aliases: readonly Alias[] | undefined,
   root?: string,
@@ -80,7 +89,10 @@ function matchViteAlias(
     }
 
     if (matched !== null) {
-      return matched
+      const resolved = resolveCandidate(matched)
+      if (resolved) {
+        return resolved
+      }
     }
   }
   return null
@@ -191,14 +203,13 @@ export interface ResolverOptions {
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
+  const pkgJsonCache = new Map<string, Record<string, unknown> | null>()
+
   return {
     resolveImport(specifier: string, importer: string): string | null {
-      const aliased = matchViteAlias(specifier, options.aliases, options.root)
+      const aliased = resolveViteAlias(specifier, options.aliases, options.root)
       if (aliased !== null) {
-        const resolved = resolveCandidate(aliased)
-        if (resolved) {
-          return resolved
-        }
+        return aliased
       }
 
       let targetPath: string | null = null
@@ -210,6 +221,16 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
       } else if (specifier.startsWith('@/')) {
         targetPath = path.resolve(options.root, 'src', specifier.slice(2))
       } else {
+        const workspaceResolved = resolveWorkspacePackageImport(
+          specifier,
+          importer,
+          options.root,
+          resolveCandidate,
+          pkgJsonCache,
+        )
+        if (workspaceResolved) {
+          return workspaceResolved
+        }
         // Resolve source .vue component packages from node_modules; leave JS npm packages as vendor imports
         return resolveBareVuePackage(specifier, importer, options.root)
       }

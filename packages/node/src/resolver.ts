@@ -4,7 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nodeRuntime, type StaticDataResolver } from '@vue-static-template/core'
 import type { NodeResolverOptions } from './types.js'
-import { resolveEsmBarePackage } from './utils/pkg-exports.js'
+import { resolveEsmBarePackage, resolveWorkspaceSelfPackage } from './utils/pkg-exports.js'
 
 const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.mts', '.json', '.mjs', '.js', '.cjs']
 const INDEX_FILES = RESOLVE_EXTENSIONS.map((ext) => `index${ext}`)
@@ -293,6 +293,13 @@ export function createNodeResolverWithCaches(
     if (specifier.startsWith('@/')) {
       return resolveCandidate(path.resolve(rootDir, 'src', specifier.slice(2)))
     }
+    const workspaceResolved = resolveWorkspaceSelfPackage(
+      specifier,
+      importer,
+      rootDir,
+      resolveCandidate,
+    )
+    if (workspaceResolved) return workspaceResolved
     return specifier.endsWith('.vue') ? resolveBarePackage(specifier, importer, rootDir) : null
   }
 

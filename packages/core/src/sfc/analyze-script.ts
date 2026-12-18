@@ -1,6 +1,6 @@
 import type { Statement } from 'oxc-parser'
-import { hasRuntimeImportSpecifier } from '../macros.js'
-import { VueStaticCompileError, type PageMeta } from '../types.js'
+import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js'
+import { VueStaticCompileError, type PageMeta, type StaticDataResolver } from '../types.js'
 import {
   collectBindingNames,
   getStringLiteralValue,
@@ -105,36 +105,32 @@ export interface AnalyzedScript {
   usedReactivityApis: Set<string>
 }
 
+const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
+
 function isTypeOnlyExport(stmt: Statement): boolean {
-  if (stmt.type === 'ExportAllDeclaration') {
-    return stmt.exportKind === 'type'
-  }
-  if (stmt.type !== 'ExportNamedDeclaration') {
-    return false
-  }
+  if (stmt.type === 'ExportAllDeclaration') return stmt.exportKind === 'type'
+  if (stmt.type !== 'ExportNamedDeclaration') return false
   if (stmt.exportKind === 'type') return true
   if (stmt.declaration) {
+    const t = stmt.declaration.type
     return (
-      stmt.declaration.type === 'TSInterfaceDeclaration' ||
-      stmt.declaration.type === 'TSTypeAliasDeclaration' ||
-      stmt.declaration.type === 'TSDeclareFunction' ||
-      stmt.declaration.type === 'TSModuleDeclaration'
+      t === 'TSInterfaceDeclaration' ||
+      t === 'TSTypeAliasDeclaration' ||
+      t === 'TSDeclareFunction' ||
+      t === 'TSModuleDeclaration'
     )
   }
   return stmt.specifiers.length > 0 && stmt.specifiers.every((s) => s.exportKind === 'type')
 }
 
 export function isBareNpmSpecifier(specifier: string): boolean {
-  if (specifier === 'vue') return false
-  return (
-    !specifier.startsWith('.') &&
-    !specifier.startsWith('/') &&
-    !specifier.startsWith('@/') &&
-    !specifier.startsWith('virtual:')
-  )
+  return specifier !== 'vue' && !/^(?:\.|\/|@\/|virtual:)/.test(specifier)
 }
 
-export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
+export function analyzeScript(
+  sfc: ParsedSfc,
+  resolver?: StaticDataResolver | null,
+): AnalyzedScript {
   const result: AnalyzedScript = {
     componentImports: new Map(),
     staticDataImports: [],
@@ -175,19 +171,23 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
       const spec = stmt.source.value
       if (spec === 'vue') return
 
-      if (spec.endsWith('.vue')) {
+      const isBare = isBareNpmSpecifier(spec)
+      const resolvedLocal =
+        !spec.endsWith('.vue') && isBare && resolver && !FRAMEWORK_MACRO_SOURCES.has(spec)
+          ? resolver.resolveImport(spec, sfc.filePath)
+          : null
+      const localPath = resolvedLocal && !NODE_MODULES_RE.test(resolvedLocal) ? resolvedLocal : null
+
+      if (spec.endsWith('.vue') || localPath?.endsWith('.vue')) {
         for (const s of stmt.specifiers) {
           if (s.type === 'ImportDefaultSpecifier') {
-            result.componentImports.set(s.local.name, {
-              localName: s.local.name,
-              specifier: spec,
-            })
+            result.componentImports.set(s.local.name, { localName: s.local.name, specifier: spec })
           }
         }
         return
       }
 
-      if (isBareNpmSpecifier(spec)) {
+      if (isBare && !localPath) {
         if (hasRuntimeImportSpecifier(stmt)) {
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
@@ -197,7 +197,8 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
         return
       }
 
-      if (!spec.endsWith('.json') && hasComposableSpecifier(stmt)) {
+      const isJson = spec.endsWith('.json') || Boolean(localPath?.endsWith('.json'))
+      if (!isJson && hasComposableSpecifier(stmt)) {
         result.localBrowserImports.push({ specifier: spec, statementIndex: index })
         result.browserStatementIndices.add(index)
         result.hasTopLevelBrowserLogic = true
@@ -207,17 +208,17 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
 
       const bindings: StaticDataImportInfo['bindings'] = []
       for (const s of stmt.specifiers) {
-        if (s.type === 'ImportDefaultSpecifier') {
-          bindings.push({ localName: s.local.name, importedName: 'default' })
-          knownStaticNames.add(s.local.name)
-        } else if (s.type === 'ImportNamespaceSpecifier') {
-          bindings.push({ localName: s.local.name, importedName: '*' })
-          knownStaticNames.add(s.local.name)
-        } else if (s.type === 'ImportSpecifier' && s.importKind !== 'type') {
-          const imported = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value
-          bindings.push({ localName: s.local.name, importedName: imported })
-          knownStaticNames.add(s.local.name)
-        }
+        if (s.type === 'ImportSpecifier' && s.importKind === 'type') continue
+        const importedName =
+          s.type === 'ImportDefaultSpecifier'
+            ? 'default'
+            : s.type === 'ImportNamespaceSpecifier'
+              ? '*'
+              : s.imported.type === 'Identifier'
+                ? s.imported.name
+                : s.imported.value
+        bindings.push({ localName: s.local.name, importedName })
+        knownStaticNames.add(s.local.name)
       }
       result.staticDataImports.push({ specifier: spec, bindings, statementIndex: index })
       return

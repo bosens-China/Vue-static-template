@@ -2,6 +2,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const EXPORT_CONDITIONS = ['import', 'node', 'default'] as const
+const WORKSPACE_CONDITIONS = [
+  'source',
+  'browser',
+  'development',
+  'import',
+  'module',
+  'default',
+  'node',
+  'types',
+] as const
+const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
+const DECL_EXT_RE = /\.d\.[cm]?ts$/i
 const FALLBACK_EXTENSIONS = ['.mjs', '.js', '.cjs'] as const
 const FALLBACK_INDEX_FILES = ['index.mjs', 'index.js', 'index.cjs'] as const
 
@@ -207,6 +219,173 @@ export function resolveEsmBarePackage(
       if (parent === current) break
       current = parent
     }
+  }
+
+  return null
+}
+
+function collectWorkspaceTargets(target: unknown, out: string[]): void {
+  if (typeof target === 'string') {
+    if (!out.includes(target)) out.push(target)
+    return
+  }
+  if (Array.isArray(target)) {
+    for (const entry of target) collectWorkspaceTargets(entry, out)
+    return
+  }
+  if (isRecord(target)) {
+    for (const condition of WORKSPACE_CONDITIONS) {
+      if (Object.hasOwn(target, condition)) collectWorkspaceTargets(target[condition], out)
+    }
+  }
+}
+
+function collectSubpathTargets(mapping: Record<string, unknown>, lookupKey: string): string[] {
+  if (Object.hasOwn(mapping, lookupKey)) {
+    if (mapping[lookupKey] === null) return []
+    const out: string[] = []
+    collectWorkspaceTargets(mapping[lookupKey], out)
+    return out
+  }
+  const matches: Array<{
+    key: string
+    prefixLen: number
+    suffixLen: number
+    captured: string
+    isSlash: boolean
+  }> = []
+  for (const key of Object.keys(mapping)) {
+    const starIdx = key.indexOf('*')
+    if (starIdx !== -1 && key.indexOf('*', starIdx + 1) === -1) {
+      const prefix = key.slice(0, starIdx)
+      const suffix = key.slice(starIdx + 1)
+      if (
+        lookupKey.length >= prefix.length + suffix.length &&
+        lookupKey.startsWith(prefix) &&
+        lookupKey.endsWith(suffix)
+      ) {
+        matches.push({
+          key,
+          prefixLen: prefix.length,
+          suffixLen: suffix.length,
+          captured: lookupKey.slice(prefix.length, lookupKey.length - suffix.length),
+          isSlash: false,
+        })
+      }
+    } else if (starIdx === -1 && key.endsWith('/') && lookupKey.startsWith(key)) {
+      matches.push({
+        key,
+        prefixLen: key.length,
+        suffixLen: 0,
+        captured: lookupKey.slice(key.length),
+        isSlash: true,
+      })
+    }
+  }
+  matches.sort((a, b) => b.prefixLen - a.prefixLen || b.suffixLen - a.suffixLen)
+  const out: string[] = []
+  for (const m of matches) {
+    if (mapping[m.key] === null) return out
+    const rawTargets: string[] = []
+    collectWorkspaceTargets(mapping[m.key], rawTargets)
+    for (const rawTarget of rawTargets) {
+      const resolved = m.isSlash
+        ? rawTarget.endsWith('/')
+          ? `${rawTarget}${m.captured}`
+          : null
+        : rawTarget.replace(/\*/g, m.captured)
+      if (resolved && !out.includes(resolved)) out.push(resolved)
+    }
+  }
+  return out
+}
+
+function resolveWorkspaceTargets(
+  pkgDir: string,
+  targets: readonly string[],
+  resolveCandidate: (basePath: string) => string | null,
+): string | null {
+  for (const target of targets) {
+    if (!target.startsWith('./') || DECL_EXT_RE.test(target)) continue
+    const candidate = resolveWithinPkgDir(pkgDir, target)
+    if (!candidate || NODE_MODULES_RE.test(candidate)) continue
+    const resolved = resolveCandidate(candidate)
+    if (resolved && !NODE_MODULES_RE.test(resolved) && !DECL_EXT_RE.test(resolved)) {
+      return resolved
+    }
+  }
+  return null
+}
+
+export function resolveWorkspaceSelfPackage(
+  specifier: string,
+  importer: string,
+  rootDir: string,
+  resolveCandidate: (basePath: string) => string | null,
+): string | null {
+  if (
+    !specifier ||
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    specifier.includes(':')
+  ) {
+    return null
+  }
+  const visited = new Set<string>()
+  const dirs: string[] = []
+  for (const startDir of [path.dirname(path.resolve(importer)), path.resolve(rootDir)]) {
+    let current = startDir
+    while (true) {
+      if (!visited.has(current)) {
+        visited.add(current)
+        if (!NODE_MODULES_RE.test(current)) dirs.push(current)
+      }
+      const parent = path.dirname(current)
+      if (parent === current) break
+      current = parent
+    }
+  }
+
+  const parsed = specifier.startsWith('#') ? null : parseBareSpecifier(specifier)
+  if (!specifier.startsWith('#') && !parsed) return null
+
+  for (const pkgDir of dirs) {
+    const pkgJsonPath = path.join(pkgDir, 'package.json')
+    if (!isFile(pkgJsonPath)) continue
+    let pkg: unknown
+    try {
+      pkg = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'))
+    } catch {
+      continue
+    }
+    if (!isRecord(pkg)) continue
+
+    if (specifier.startsWith('#')) {
+      if (!isRecord(pkg.imports)) continue
+      const resolved = resolveWorkspaceTargets(
+        pkgDir,
+        collectSubpathTargets(pkg.imports, specifier),
+        resolveCandidate,
+      )
+      if (resolved) return resolved
+      continue
+    }
+
+    if (pkg.name !== parsed!.pkgName) continue
+    if (!Object.hasOwn(pkg, 'exports') || pkg.exports === undefined) return null
+    const exportsField = pkg.exports
+    let targets: string[] = []
+    if (typeof exportsField === 'string' || Array.isArray(exportsField)) {
+      if (parsed!.subpath === '.') collectWorkspaceTargets(exportsField, targets)
+    } else if (isRecord(exportsField)) {
+      const keys = Object.keys(exportsField)
+      if (keys.some((k) => k.startsWith('.'))) {
+        targets = collectSubpathTargets(exportsField, parsed!.subpath)
+      } else if (parsed!.subpath === '.') {
+        collectWorkspaceTargets(exportsField, targets)
+      }
+    }
+    return resolveWorkspaceTargets(pkgDir, targets, resolveCandidate)
   }
 
   return null

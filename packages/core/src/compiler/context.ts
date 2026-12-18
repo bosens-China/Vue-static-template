@@ -203,7 +203,7 @@ export class CompilePageContext {
       const parsed = parseSfc(source, filePath)
       validateScript(parsed)
       validateTemplate(parsed)
-      return { sfc: parsed, analyzed: analyzeScript(parsed) }
+      return { sfc: parsed, analyzed: analyzeScript(parsed, this.resolver) }
     })
 
     this.parsedCache.set(filePath, sfc)
