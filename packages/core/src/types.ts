@@ -57,6 +57,28 @@ export interface PageMeta {
   meta?: Record<string, string>
 }
 
+export interface ComponentIdentity {
+  filePath: string
+  kebabName: string
+  pascalName: string
+  scopeAttr: string
+}
+
+export interface ComponentIdentityRegistryOptions {
+  rootDir?: string
+}
+
+export interface ComponentIdentityRegistry {
+  resolve(
+    filePath: string,
+    preferredKebab?: string,
+    pageLocalUsed?: ReadonlyMap<string, string>,
+  ): ComponentIdentity
+  resolveRoot(filePath: string, pageLocalUsed?: ReadonlyMap<string, string>): ComponentIdentity
+  canonicalizeCollisions(): Set<string>
+  clear(): void
+}
+
 export interface CompilePageOptions {
   entryFile: string
   props?: Record<string, unknown>
@@ -70,6 +92,7 @@ export interface CompilePageOptions {
   scriptFileName?: string
   rootPrefix?: string
   runtime?: CompilerRuntime
+  identityRegistry?: ComponentIdentityRegistry
 }
 
 export interface CompilePageResult {

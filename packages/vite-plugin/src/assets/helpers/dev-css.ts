@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { CompileDiagnostic } from '@vue-static-template/core'
 import { preprocessCSS, type ResolvedConfig, type ViteDevServer } from 'vite'
-import { createFallbackHtmlShell } from '../../html.js'
+import { createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
 
 export async function warmDevVueGraph(
   usedFiles: readonly string[],
@@ -43,6 +44,31 @@ export async function findAndProcessDevVirtualCss(
     if (style) {
       return processDevVirtualCss(style.code, style.fileName, style.sourceFile, resolvedConfig)
     }
+  }
+  return null
+}
+
+export async function tryServeDevCss(params: {
+  url: string
+  devPrefix: string
+  devUnoPath: string
+  devTransitionsPath: string
+  cachedPages: Map<string, CachedPageCompilation>
+  resolvedConfig: ResolvedConfig
+}): Promise<string | null> {
+  const { url, devPrefix, devUnoPath, devTransitionsPath, cachedPages, resolvedConfig } = params
+  if (url === devTransitionsPath) return TRANSITIONS_CSS
+  if (url === devUnoPath) {
+    const unoCtx = findUnoContext(resolvedConfig)
+    if (!unoCtx || cachedPages.size === 0) return ''
+    return generateSiteUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root)
+  }
+  if (url.startsWith(devPrefix) && url.endsWith('.css')) {
+    return findAndProcessDevVirtualCss(
+      url.slice(devPrefix.length),
+      cachedPages.values(),
+      resolvedConfig,
+    )
   }
   return null
 }

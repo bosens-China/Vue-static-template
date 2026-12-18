@@ -3,6 +3,8 @@ import {
   type CompileDiagnostic,
   type CompiledAsset,
   type CompiledLocalModule,
+  type ComponentIdentity,
+  type ComponentIdentityRegistry,
   type StaticDataResolver,
 } from '../types.js'
 import { posixDirname, posixRelative } from '../utils/path.js'
@@ -16,13 +18,19 @@ import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { analyzeScript, type AnalyzedScript } from '../sfc/analyze-script.js'
 import { componentBaseNameFromPath, toPascalCase } from '../utils/html.js'
-import type { ComponentIdentity, ComponentRenderBindings } from './variants/binding-types.js'
+import type { ComponentRenderBindings } from './variants/binding-types.js'
+
+export type {
+  ComponentIdentity,
+  ComponentIdentityRegistry,
+  ComponentIdentityRegistryOptions,
+} from '../types.js'
+export { createComponentIdentityRegistry } from './variants/identity-registry.js'
 
 export type {
   AttrBinding,
   ChildComponentCompiler,
   ChildInitCall,
-  ComponentIdentity,
   ComponentRenderBindings,
   DynamicForBlock,
   DynamicIfBlock,
@@ -105,12 +113,18 @@ export class CompilePageContext {
   private readonly staticDataCache = new Map<string, Record<string, unknown>>()
   private readonly identities = new Map<string, ComponentIdentity>()
   private readonly usedKebabNames = new Map<string, string>()
+  private readonly identityRegistry: ComponentIdentityRegistry | null
   private readonly localModuleBySource = new Map<string, string>()
   private useIdSeq = 0
 
-  constructor(resolver: StaticDataResolver | null, runtime?: CompilerRuntime) {
+  constructor(
+    resolver: StaticDataResolver | null,
+    runtime?: CompilerRuntime,
+    identityRegistry?: ComponentIdentityRegistry,
+  ) {
     this.resolver = resolver
     this.runtime = runtime ?? getCompilerRuntime()
+    this.identityRegistry = identityRegistry ?? null
   }
 
   withRuntime<T>(fn: () => T): T {
@@ -135,10 +149,20 @@ export class CompilePageContext {
     return `v-id-${this.useIdSeq}`
   }
 
-  getIdentity(filePath: string, preferredKebab?: string): ComponentIdentity {
+  getIdentity(filePath: string, preferredKebab?: string, isRoot = false): ComponentIdentity {
     const cached = this.identities.get(filePath)
     if (cached) {
       return cached
+    }
+
+    if (this.identityRegistry) {
+      const identity =
+        !isRoot || preferredKebab
+          ? this.identityRegistry.resolve(filePath, preferredKebab, this.usedKebabNames)
+          : this.identityRegistry.resolveRoot(filePath, this.usedKebabNames)
+      this.usedKebabNames.set(identity.kebabName, filePath)
+      this.identities.set(filePath, identity)
+      return identity
     }
 
     const base = preferredKebab || componentBaseNameFromPath(filePath)

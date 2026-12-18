@@ -1,4 +1,9 @@
-import { formatCode, type CompiledAsset, type FormatOption } from '@vue-static-template/core'
+import {
+  formatCode,
+  type CompiledAsset,
+  type ComponentIdentityRegistry,
+  type FormatOption,
+} from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import { createFallbackHtmlShell, injectIntoHtmlShell, TRANSITIONS_CSS } from '../html.js'
 import { resolveAssetHref, scanPages } from '../pages.js'
@@ -17,6 +22,10 @@ import {
   processCssWithPostcss,
   stripRolldownVirtualComments,
 } from './post-process.js'
+import {
+  collectDeduplicatedComponentStyles,
+  recompileCollidingRoutes,
+} from './helpers/component-styles.js'
 import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import { loadStaticFileEntries } from './static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './unocss.js'
@@ -85,6 +94,7 @@ export async function prepareBuildState(params: {
   cleanUrls: boolean
   aliases: ResolvedConfig['resolve']['alias']
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
+  identityRegistry?: ComponentIdentityRegistry
 }): Promise<PreparedBuildState> {
   const routes = await scanPages(
     params.root,
@@ -95,6 +105,13 @@ export async function prepareBuildState(params: {
   const compiledList: CachedPageCompilation[] = []
   for (const route of routes) {
     compiledList.push(await params.compileRoute(route))
+  }
+
+  if (params.identityRegistry) {
+    const changedFiles = params.identityRegistry.canonicalizeCollisions()
+    if (changedFiles.size > 0) {
+      await recompileCollidingRoutes(compiledList, changedFiles, params.compileRoute)
+    }
   }
 
   deduplicateComponentScriptVariants(compiledList)
@@ -210,20 +227,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   }
   await Promise.all(chunkTasks)
 
-  const allComponentStyles = new Map<string, { code: string; sourceFile?: string }>()
-  const pageOwnStyles = new Map<string, { code: string; sourceFile?: string }>()
-  for (const compiled of compiledList) {
-    const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
-    for (const style of compiled.result.styles) {
-      if (style.code.trim().length === 0) continue
-      const entry = { code: style.code, sourceFile: style.sourceFile }
-      if (style.fileName === pageCssFile) {
-        pageOwnStyles.set(compiled.route.htmlFileName, entry)
-      } else {
-        allComponentStyles.set(style.fileName, entry)
-      }
-    }
-  }
+  const { allComponentStyles, pageOwnStyles } = collectDeduplicatedComponentStyles(compiledList)
 
   let emittedUnoFile: string | null = null
   const unoCtx = findUnoContext(resolvedConfig)

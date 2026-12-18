@@ -30,7 +30,7 @@ import {
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
-  const ctx = new CompilePageContext(options.resolver, options.runtime)
+  const ctx = new CompilePageContext(options.resolver, options.runtime, options.identityRegistry)
   const formatOption = options.format ?? true
   const pagePrefix = normalizePagePrefix(options.pagePrefix)
   const rootPrefix = options.rootPrefix ?? './'
@@ -182,7 +182,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
   const { ctx, filePath, passedProps, slots, parentScopeAttr, parentScopeMatcher, isRoot } = args
   const { inlineSource, instanceAttr, preferredKebab, fallthroughLayers } = args
 
-  const identity = ctx.getIdentity(filePath, preferredKebab)
+  const identity = ctx.getIdentity(filePath, preferredKebab, isRoot)
   const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
   const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
 

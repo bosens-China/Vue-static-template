@@ -25,11 +25,16 @@ export {
   type CompiledComponent,
   type CompiledAsset,
   type CompiledLocalModule,
+  type ComponentIdentity,
+  type ComponentIdentityRegistry,
+  type ComponentIdentityRegistryOptions,
   type CompilePageOptions,
   type CompilePageResult,
   type CompileSfcOptions,
   type PageMeta,
 } from './types.js'
+
+export { createComponentIdentityRegistry } from './compiler/context.js'
 
 export {
   type CodeFormatter,
