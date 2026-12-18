@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.2](https://github.com/bosens-China/Vue-static-template/compare/v0.4.1...v0.4.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **core,vite-plugin:** deduplicate cross-page component CSS and scope IDs ([8f1c039](https://github.com/bosens-China/Vue-static-template/commit/8f1c0393aced1038e636a980d5995ec2ea02b6d3))
+* **core:** balance scoped CSS pseudo scanning, parenthesize ?? expressions, and mark computed() pure ([538765b](https://github.com/bosens-China/Vue-static-template/commit/538765bf3df3c5e1d5527a9d08bef97b64473aa1))
+* resolve workspace self-imports and custom aliases locally and isolate reactivity chunk ([03663ee](https://github.com/bosens-China/Vue-static-template/commit/03663ee17bf00c7ed5d0ae8794c136cdfa6e67b4))
+
 ## [0.4.1](https://github.com/bosens-China/Vue-static-template/compare/v0.4.0...v0.4.1) (2026-12-18)
 
 
