@@ -195,14 +195,14 @@ export function buildTrackedUpdateEntries(
   for (const tb of bindings.textBindings) {
     const el = resolveElVar(tb.varName)
     entries.push({
-      line: `if (${el}) ${el}.textContent = String(${tb.expr} ?? '')`,
+      line: `if (${el}) ${el}.textContent = String((${tb.expr}) ?? '')`,
       deps: exprDeps(tb.expr),
     })
   }
   for (const hb of bindings.htmlBindings) {
     const el = resolveElVar(hb.varName)
     entries.push({
-      line: `if (${el}) ${el}.innerHTML = String(${hb.expr} ?? '')`,
+      line: `if (${el}) ${el}.innerHTML = String((${hb.expr}) ?? '')`,
       deps: exprDeps(hb.expr),
     })
   }
@@ -223,7 +223,7 @@ export function buildTrackedUpdateEntries(
       const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
       line = `if (${el}) ${el}.setAttribute('style', (${base}__toStyle(${ab.expr})).trim())`
     } else if (ab.targetAttr === '*') {
-      line = `if (${el}) { for (const [__k, __v] of Object.entries(${ab.expr} ?? {})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
+      line = `if (${el}) { for (const [__k, __v] of Object.entries((${ab.expr}) ?? {})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
     } else if (ab.isBoolean) {
       line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
     } else {

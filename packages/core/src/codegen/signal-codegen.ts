@@ -284,6 +284,11 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
           ms.overwrite(decl.init.start, decl.init.end, `{ value: ${elExpr} }`)
           return
         }
+        if (analyzed.computeds.has(decl.id.name) && decl.init.type === 'CallExpression') {
+          if (!/\/\*\s*[#@]__PURE__\s*\*\/\s*$/.test(source.slice(stmt.start, decl.init.start))) {
+            ms.prependLeft(decl.init.start, '/*#__PURE__*/ ')
+          }
+        }
       }
     }
 
