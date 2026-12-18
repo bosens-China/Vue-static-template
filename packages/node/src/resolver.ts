@@ -1,13 +1,29 @@
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nodeRuntime, type StaticDataResolver } from '@vue-static-template/core'
+import { ResolverFactory } from 'oxc-resolver'
 import type { NodeResolverOptions } from './types.js'
-import { resolveEsmBarePackage, resolveWorkspaceSelfPackage } from './utils/pkg-exports.js'
 
-const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.mts', '.json', '.mjs', '.js', '.cjs']
-const INDEX_FILES = RESOLVE_EXTENSIONS.map((ext) => `index${ext}`)
+const LOCAL_EXTENSIONS = ['.vue', '.ts', '.mts', '.json', '.mjs', '.js', '.cjs']
+const NODE_PKG_EXTENSIONS = ['.mjs', '.js', '.cjs', '.json', '.node']
+const EXTENSION_ALIAS: Record<string, string[]> = {
+  '.js': ['.js', '.ts', '.mts'],
+  '.mjs': ['.mjs', '.mts'],
+}
+const WORKSPACE_CONDITIONS = [
+  'source',
+  'browser',
+  'development',
+  'import',
+  'module',
+  'node',
+  'default',
+]
+const NODE_PKG_CONDITIONS = ['import', 'node', 'default']
+const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
+const DECL_EXT_RE = /\.d\.[cm]?ts$/i
+const RELATIVE_SPEC_RE = /^\.\.?(?:\/|$)/
 const JS_IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/
 const RESERVED_WORDS = new Set(
   'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await'.split(
@@ -30,14 +46,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isFile(candidate: string): boolean {
-  try {
-    return fs.statSync(candidate).isFile()
-  } catch {
-    return false
-  }
-}
-
 function getFileMtimeToken(filePath: string): string {
   try {
     return String(Math.trunc(fs.statSync(filePath).mtimeMs))
@@ -46,47 +54,70 @@ function getFileMtimeToken(filePath: string): string {
   }
 }
 
-function resolveCandidate(basePath: string): string | null {
-  if (isFile(basePath)) return basePath
-  if (basePath.endsWith('.js') && isFile(`${basePath.slice(0, -3)}.ts`)) {
-    return `${basePath.slice(0, -3)}.ts`
-  }
-  if (basePath.endsWith('.mjs') && isFile(`${basePath.slice(0, -4)}.mts`)) {
-    return `${basePath.slice(0, -4)}.mts`
-  }
-  for (const ext of RESOLVE_EXTENSIONS) {
-    if (isFile(`${basePath}${ext}`)) return `${basePath}${ext}`
-  }
-  for (const indexFile of INDEX_FILES) {
-    const indexPath = path.join(basePath, indexFile)
-    if (isFile(indexPath)) return indexPath
-  }
-  return null
+function isBareOrSubpathSpecifier(specifier: string): boolean {
+  return (
+    specifier.length > 0 &&
+    !RELATIVE_SPEC_RE.test(specifier) &&
+    !specifier.startsWith('/') &&
+    !path.isAbsolute(specifier) &&
+    !specifier.includes(':')
+  )
 }
 
-function matchAlias(specifier: string, aliasEntries: Array<[string, string]>): string | null {
-  for (const [find, replacement] of aliasEntries) {
-    if (specifier === find) return replacement
-    if (find.endsWith('/') && specifier.startsWith(find)) {
-      return path.resolve(replacement, specifier.slice(find.length))
-    }
-    if (!find.endsWith('/') && specifier.startsWith(`${find}/`)) {
-      return path.resolve(replacement, specifier.slice(find.length + 1))
-    }
+function tryRealpath(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath)
+  } catch {
+    return filePath
   }
-  return null
 }
 
-function resolveBarePackage(specifier: string, importer: string, rootDir: string): string | null {
-  for (const base of [importer, path.join(rootDir, 'package.json')]) {
-    try {
-      const resolved = createRequire(base).resolve(specifier)
-      if (isFile(resolved)) return resolved
-    } catch {
-      // Try next resolution base
-    }
+function toModuleExports(loaded: unknown): Record<string, unknown> {
+  return isRecord(loaded) ? { ...loaded } : { default: loaded }
+}
+
+function buildNodeAliases(
+  rootDir: string,
+  rawAlias?: Record<string, string>,
+): Record<string, string[]> {
+  const entries = Object.entries(rawAlias ?? {})
+    .filter(([find]) => find.length > 0)
+    .sort((a, b) => b[0].length - a[0].length)
+
+  const aliasMap: Record<string, string[]> = {}
+  let hasAtAlias = false
+
+  for (const [find, replacement] of entries) {
+    if (find === '@' || find === '@/') hasAtAlias = true
+    const absTarget = path.resolve(rootDir, replacement)
+    const isTrailingSlash = find.endsWith('/')
+    const key = isTrailingSlash ? `${find}*` : find
+    const target = isTrailingSlash ? path.join(absTarget, '*') : absTarget
+    const existing = aliasMap[key]
+    if (existing) existing.push(target)
+    else aliasMap[key] = [target]
   }
-  return resolveEsmBarePackage(specifier, importer, rootDir)
+
+  if (!hasAtAlias) {
+    aliasMap['@/*'] = [path.join(rootDir, 'src', '*')]
+  }
+
+  return aliasMap
+}
+
+function resolveFromDirs(
+  resolver: ResolverFactory,
+  importerDir: string,
+  rootDir: string,
+  specifier: string,
+): string | null {
+  const first = resolver.sync(importerDir, specifier)
+  if (first.path) return first.path
+  if (importerDir !== rootDir) {
+    const fallback = resolver.sync(rootDir, specifier)
+    if (fallback.path) return fallback.path
+  }
+  return null
 }
 
 function toJsDataUrl(code: string): string {
@@ -104,29 +135,29 @@ function applyTextEdits(source: string, edits: TextEdit[]): string {
 
 function collectImportMetaEdits(node: unknown, filePath: string, edits: TextEdit[]): void {
   if (!isRecord(node)) return
+  const obj = isRecord(node.object) ? node.object : null
+  const prop = isRecord(node.property) ? node.property : null
   if (
     node.type === 'MemberExpression' &&
     node.computed === false &&
-    isRecord(node.object) &&
-    node.object.type === 'MetaProperty' &&
-    isRecord(node.object.meta) &&
-    node.object.meta.name === 'import' &&
-    isRecord(node.object.property) &&
-    node.object.property.name === 'meta' &&
-    isRecord(node.property) &&
-    node.property.type === 'Identifier' &&
+    obj?.type === 'MetaProperty' &&
+    isRecord(obj.meta) &&
+    obj.meta.name === 'import' &&
+    isRecord(obj.property) &&
+    obj.property.name === 'meta' &&
+    prop?.type === 'Identifier' &&
+    typeof prop.name === 'string' &&
     typeof node.start === 'number' &&
     typeof node.end === 'number'
   ) {
-    const replacements: Record<string, string> = {
-      url: pathToFileURL(filePath).href,
-      dirname: path.dirname(filePath),
-      filename: filePath,
-    }
     const target =
-      typeof node.property.name === 'string' && Object.hasOwn(replacements, node.property.name)
-        ? replacements[node.property.name]
-        : undefined
+      prop.name === 'url'
+        ? pathToFileURL(filePath).href
+        : prop.name === 'dirname'
+          ? path.dirname(filePath)
+          : prop.name === 'filename'
+            ? filePath
+            : undefined
     if (target !== undefined) {
       edits.push({ start: node.start, end: node.end, replacement: JSON.stringify(target) })
       return
@@ -162,8 +193,8 @@ function toImportHref(filePath: string, ext: string): string {
 
 function compileTsToDataUrl(
   filePath: string,
-  rootDir: string,
   resolveImport: (specifier: string, importer: string) => string | null,
+  resolveBarePackage: (specifier: string, importer: string) => string | null,
   readFile: (fp: string) => string,
   compiledUrls: Map<string, string>,
   inProgress: Set<string>,
@@ -195,6 +226,12 @@ function compileTsToDataUrl(
       if (!sourceNode) continue
 
       const spec = sourceNode.value
+      const pushEdit = (val: string) =>
+        edits.push({
+          start: sourceNode.start,
+          end: sourceNode.end,
+          replacement: JSON.stringify(val),
+        })
       const resolved = resolveImport(spec, filePath)
       if (resolved) {
         const depExt = path.extname(resolved).toLowerCase()
@@ -205,52 +242,32 @@ function compileTsToDataUrl(
         }
         if (depExt === '.ts' || depExt === '.mts') {
           usedLocalRewrite = true
-          const child = compileTsToDataUrl(
-            resolved,
-            rootDir,
-            resolveImport,
-            readFile,
-            compiledUrls,
-            inProgress,
+          pushEdit(
+            compileTsToDataUrl(
+              resolved,
+              resolveImport,
+              resolveBarePackage,
+              readFile,
+              compiledUrls,
+              inProgress,
+            ).dataUrl,
           )
-          edits.push({
-            start: sourceNode.start,
-            end: sourceNode.end,
-            replacement: JSON.stringify(child.dataUrl),
-          })
           continue
         }
         if (depExt === '.json') {
           usedLocalRewrite = true
-          const jsonUrl = compileJsonToDataUrl(resolved, readFile)
-          edits.push({
-            start: sourceNode.start,
-            end: sourceNode.end,
-            replacement: JSON.stringify(jsonUrl),
-          })
+          pushEdit(compileJsonToDataUrl(resolved, readFile))
           continue
         }
         if (depExt === '.js' || depExt === '.mjs' || depExt === '.cjs') {
           usedLocalRewrite = true
-          edits.push({
-            start: sourceNode.start,
-            end: sourceNode.end,
-            replacement: JSON.stringify(toImportHref(resolved, depExt)),
-          })
+          pushEdit(toImportHref(resolved, depExt))
           continue
         }
       }
 
-      if (!spec.startsWith('node:') && !spec.startsWith('data:') && !spec.startsWith('file:')) {
-        const bareResolved = resolveBarePackage(spec, filePath, rootDir)
-        if (bareResolved) {
-          edits.push({
-            start: sourceNode.start,
-            end: sourceNode.end,
-            replacement: JSON.stringify(pathToFileURL(bareResolved).href),
-          })
-        }
-      }
+      const bareResolved = resolveBarePackage(spec, filePath)
+      if (bareResolved) pushEdit(pathToFileURL(bareResolved).href)
     }
 
     collectImportMetaEdits(parsed.program, filePath, edits)
@@ -267,10 +284,23 @@ export function createNodeResolverWithCaches(
   caches?: NodeResolverCaches,
 ): StaticDataResolver {
   const rootDir = path.resolve(options.rootDir ?? process.cwd())
-  const aliasEntries = Object.entries(options.alias ?? {})
-    .filter(([key]) => key.length > 0)
-    .map(([key, target]): [string, string] => [key, path.resolve(rootDir, target)])
-    .sort((a, b) => b[0].length - a[0].length)
+  const localResolver = new ResolverFactory({
+    symlinks: false,
+    extensions: LOCAL_EXTENSIONS,
+    extensionAlias: EXTENSION_ALIAS,
+    conditionNames: WORKSPACE_CONDITIONS,
+    mainFields: ['module', 'main'],
+    roots: [rootDir],
+    preferAbsolute: true,
+    builtinModules: true,
+    alias: buildNodeAliases(rootDir, options.alias),
+  })
+  const barePkgResolver = new ResolverFactory({
+    extensions: NODE_PKG_EXTENSIONS,
+    conditionNames: NODE_PKG_CONDITIONS,
+    mainFields: ['module', 'main'],
+    builtinModules: true,
+  })
 
   const readFile = (filePath: string): string => {
     const absPath = path.resolve(filePath)
@@ -281,26 +311,29 @@ export function createNodeResolverWithCaches(
   }
 
   const resolveImport = (specifier: string, importer: string): string | null => {
-    const aliased = matchAlias(specifier, aliasEntries)
-    if (aliased !== null) return resolveCandidate(aliased)
-    if (specifier.startsWith('./') || specifier.startsWith('../')) {
-      return resolveCandidate(path.resolve(path.dirname(importer), specifier))
+    if (!specifier) return null
+    const importerDir = path.dirname(path.resolve(importer))
+    if (RELATIVE_SPEC_RE.test(specifier)) {
+      const resolved = localResolver.sync(importerDir, specifier).path ?? null
+      return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
     }
-    if (path.isAbsolute(specifier)) {
-      const direct = isFile(specifier) ? specifier : path.resolve(rootDir, specifier.slice(1))
-      return resolveCandidate(direct)
+    const resolved = resolveFromDirs(localResolver, importerDir, rootDir, specifier)
+    if (!resolved || DECL_EXT_RE.test(resolved)) return null
+    if (NODE_MODULES_RE.test(resolved)) {
+      return path.extname(resolved).toLowerCase() === '.vue' ? tryRealpath(resolved) : null
     }
-    if (specifier.startsWith('@/')) {
-      return resolveCandidate(path.resolve(rootDir, 'src', specifier.slice(2)))
-    }
-    const workspaceResolved = resolveWorkspaceSelfPackage(
-      specifier,
-      importer,
+    return resolved
+  }
+
+  const resolveBarePackage = (specifier: string, importer: string): string | null => {
+    if (!isBareOrSubpathSpecifier(specifier)) return null
+    const resolved = resolveFromDirs(
+      barePkgResolver,
+      path.dirname(path.resolve(importer)),
       rootDir,
-      resolveCandidate,
+      specifier,
     )
-    if (workspaceResolved) return workspaceResolved
-    return specifier.endsWith('.vue') ? resolveBarePackage(specifier, importer, rootDir) : null
+    return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
   }
 
   const loadModuleUncached = async (absPath: string): Promise<Record<string, unknown>> => {
@@ -317,26 +350,21 @@ export function createNodeResolverWithCaches(
     if (ext === '.ts' || ext === '.mts') {
       const { dataUrl, usedLocalRewrite } = compileTsToDataUrl(
         absPath,
-        rootDir,
         resolveImport,
+        resolveBarePackage,
         readFile,
         new Map(),
         new Set(),
       )
       try {
-        const loaded: unknown = await import(dataUrl)
-        return isRecord(loaded) ? { ...loaded } : { default: loaded }
+        return toModuleExports(await import(dataUrl))
       } catch (err) {
-        if (!usedLocalRewrite) {
-          const loaded: unknown = await import(toImportHref(absPath, ext))
-          return isRecord(loaded) ? { ...loaded } : { default: loaded }
-        }
+        if (!usedLocalRewrite) return toModuleExports(await import(toImportHref(absPath, ext)))
         throw err
       }
     }
     if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
-      const loaded: unknown = await import(toImportHref(absPath, ext))
-      return isRecord(loaded) ? { ...loaded } : { default: loaded }
+      return toModuleExports(await import(toImportHref(absPath, ext)))
     }
     throw new Error(
       `The Node.js resolver cannot load "${absPath}" directly (supported static data formats: .json, .ts, .mts, .js, .mjs, .cjs).`,

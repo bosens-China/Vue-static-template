@@ -1,57 +1,51 @@
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { StaticDataResolver } from '@vue-static-template/core'
+import { ResolverFactory } from 'oxc-resolver'
 import { createServer, createServerModuleRunner, runnerImport } from 'vite'
 import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
-import { resolveWorkspacePackageImport } from './assets/helpers/workspace-pkg.js'
 
 const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.mts', '.js', '.mjs', '.cjs', '.json']
-const INDEX_FILES = ['index.ts', 'index.mts', 'index.js', 'index.mjs', 'index.json']
+const EXTENSION_ALIAS: Record<string, string[]> = {
+  '.js': ['.js', '.ts', '.mts'],
+  '.mjs': ['.mjs', '.mts'],
+}
+const WORKSPACE_CONDITIONS = [
+  'source',
+  'browser',
+  'development',
+  'import',
+  'module',
+  'node',
+  'default',
+]
+const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
+const DECL_EXT_RE = /\.d\.[cm]?ts$/i
+
+interface RegexAliasEntry {
+  find: RegExp
+  replacement: string
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isFile(candidate: string): boolean {
-  try {
-    return fs.statSync(candidate).isFile()
-  } catch {
-    return false
-  }
+function isRelativeSpecifier(specifier: string): boolean {
+  return (
+    specifier === '.' ||
+    specifier === '..' ||
+    specifier.startsWith('./') ||
+    specifier.startsWith('../')
+  )
 }
 
-function resolveCandidate(
-  basePath: string,
-  extensions: readonly string[] = RESOLVE_EXTENSIONS,
-): string | null {
-  if (isFile(basePath)) {
-    return basePath
+function tryRealpath(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath)
+  } catch {
+    return filePath
   }
-
-  if (basePath.endsWith('.js') && isFile(`${basePath.slice(0, -3)}.ts`)) {
-    return `${basePath.slice(0, -3)}.ts`
-  }
-
-  if (basePath.endsWith('.mjs') && isFile(`${basePath.slice(0, -4)}.mts`)) {
-    return `${basePath.slice(0, -4)}.mts`
-  }
-
-  for (const ext of extensions) {
-    const withExt = `${basePath}${ext}`
-    if (isFile(withExt)) {
-      return withExt
-    }
-  }
-
-  for (const indexFile of INDEX_FILES) {
-    const indexPath = path.join(basePath, indexFile)
-    if (isFile(indexPath)) {
-      return indexPath
-    }
-  }
-
-  return null
 }
 
 function normalizeExports(rawExports: unknown): Record<string, unknown> {
@@ -61,60 +55,44 @@ function normalizeExports(rawExports: unknown): Record<string, unknown> {
   return { default: rawExports }
 }
 
-function resolveViteAlias(
-  specifier: string,
-  aliases: readonly Alias[] | undefined,
-  root?: string,
-): string | null {
-  if (!aliases || aliases.length === 0) {
-    return null
-  }
-  for (const entry of aliases) {
-    const { find, replacement } = entry
-    let matched: string | null = null
-    if (typeof find === 'string') {
-      if (find.length === 0) continue
-      const baseReplacement =
-        path.isAbsolute(replacement) || !root ? replacement : path.resolve(root, replacement)
-      if (specifier === find) {
-        matched = baseReplacement
-      } else if (find.endsWith('/') && specifier.startsWith(find)) {
-        matched = path.resolve(baseReplacement, specifier.slice(find.length))
-      } else if (!find.endsWith('/') && specifier.startsWith(`${find}/`)) {
-        matched = path.resolve(baseReplacement, specifier.slice(find.length + 1))
-      }
-    } else if (find instanceof RegExp && find.test(specifier)) {
-      const replaced = specifier.replace(find, replacement)
-      matched = path.isAbsolute(replaced) || !root ? replaced : path.resolve(root, replaced)
-    }
+function partitionViteAliases(
+  rootDir: string,
+  aliases?: readonly Alias[],
+): { stringAliases: Record<string, string[]>; regexAliases: RegexAliasEntry[] } {
+  const stringEntries: Array<{ find: string; replacement: string }> = []
+  const regexAliases: RegexAliasEntry[] = []
+  let hasAtAlias = false
 
-    if (matched !== null) {
-      const resolved = resolveCandidate(matched)
-      if (resolved) {
-        return resolved
-      }
+  for (const entry of aliases ?? []) {
+    if (typeof entry.find === 'string') {
+      if (!entry.find) continue
+      if (entry.find === '@' || entry.find === '@/') hasAtAlias = true
+      stringEntries.push({ find: entry.find, replacement: entry.replacement })
+    } else if (entry.find instanceof RegExp) {
+      regexAliases.push({ find: entry.find, replacement: entry.replacement })
     }
   }
-  return null
-}
 
-function resolveBareVuePackage(specifier: string, importer: string, root: string): string | null {
-  if (!specifier.endsWith('.vue')) {
-    return null
+  stringEntries.sort((a, b) => b.find.length - a.find.length)
+
+  const stringAliases: Record<string, string[]> = {}
+  for (const { find, replacement } of stringEntries) {
+    const absReplacement = path.isAbsolute(replacement)
+      ? replacement
+      : path.resolve(rootDir, replacement)
+    const isTrailingSlash = find.endsWith('/')
+    const key = isTrailingSlash ? `${find}*` : find
+    const target = isTrailingSlash ? path.join(absReplacement, '*') : absReplacement
+    const existing = stringAliases[key]
+    if (existing) existing.push(target)
+    else stringAliases[key] = [target]
   }
-  const bases = [importer, path.join(root, 'package.json')]
-  for (const base of bases) {
-    try {
-      const req = createRequire(base)
-      const resolved = req.resolve(specifier)
-      if (isFile(resolved)) {
-        return resolved
-      }
-    } catch {
-      // Try next resolution base
-    }
+
+  if (!hasAtAlias) {
+    stringAliases['@/*'] = [path.join(rootDir, 'src', '*')]
   }
-  return null
+
+  return { stringAliases, regexAliases }
 }
 
 function buildRunnerAliases(root: string, aliases?: readonly Alias[]): Alias[] {
@@ -203,39 +181,54 @@ export interface ResolverOptions {
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
-  const pkgJsonCache = new Map<string, Record<string, unknown> | null>()
+  const rootDir = path.resolve(options.root)
+  const { stringAliases, regexAliases } = partitionViteAliases(rootDir, options.aliases)
+  const oxcResolver = new ResolverFactory({
+    symlinks: false,
+    extensions: RESOLVE_EXTENSIONS,
+    extensionAlias: EXTENSION_ALIAS,
+    conditionNames: WORKSPACE_CONDITIONS,
+    mainFields: ['module', 'main'],
+    roots: [rootDir],
+    preferAbsolute: true,
+    builtinModules: true,
+    alias: stringAliases,
+  })
 
   return {
     resolveImport(specifier: string, importer: string): string | null {
-      const aliased = resolveViteAlias(specifier, options.aliases, options.root)
-      if (aliased !== null) {
-        return aliased
-      }
+      if (!specifier) return null
+      const importerDir = path.dirname(path.resolve(importer))
 
-      let targetPath: string | null = null
-
-      if (specifier.startsWith('./') || specifier.startsWith('../')) {
-        targetPath = path.resolve(path.dirname(importer), specifier)
-      } else if (path.isAbsolute(specifier)) {
-        targetPath = isFile(specifier) ? specifier : path.resolve(options.root, specifier.slice(1))
-      } else if (specifier.startsWith('@/')) {
-        targetPath = path.resolve(options.root, 'src', specifier.slice(2))
-      } else {
-        const workspaceResolved = resolveWorkspacePackageImport(
-          specifier,
-          importer,
-          options.root,
-          resolveCandidate,
-          pkgJsonCache,
-        )
-        if (workspaceResolved) {
-          return workspaceResolved
+      for (const { find, replacement } of regexAliases) {
+        find.lastIndex = 0
+        if (!find.test(specifier)) continue
+        find.lastIndex = 0
+        const replaced = specifier.replace(find, replacement)
+        const candidate = path.isAbsolute(replaced)
+          ? path.resolve(replaced)
+          : path.resolve(rootDir, replaced)
+        const matched = oxcResolver.sync(importerDir, candidate).path ?? null
+        if (matched && !DECL_EXT_RE.test(matched)) {
+          if (!NODE_MODULES_RE.test(matched)) return matched
+          if (path.extname(matched).toLowerCase() === '.vue') return tryRealpath(matched)
         }
-        // Resolve source .vue component packages from node_modules; leave JS npm packages as vendor imports
-        return resolveBareVuePackage(specifier, importer, options.root)
       }
 
-      return resolveCandidate(targetPath)
+      if (isRelativeSpecifier(specifier)) {
+        const resolved = oxcResolver.sync(importerDir, specifier).path ?? null
+        return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
+      }
+
+      const first = oxcResolver.sync(importerDir, specifier)
+      const resolved =
+        first.path ??
+        (importerDir !== rootDir ? oxcResolver.sync(rootDir, specifier).path : undefined)
+      if (!resolved || DECL_EXT_RE.test(resolved)) return null
+      if (NODE_MODULES_RE.test(resolved)) {
+        return path.extname(resolved).toLowerCase() === '.vue' ? tryRealpath(resolved) : null
+      }
+      return resolved
     },
 
     readFile(filePath: string): string {
