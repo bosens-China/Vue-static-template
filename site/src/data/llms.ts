@@ -50,18 +50,17 @@ function escapeHtml(text: string): string {
 /** Build-time inline Markdown helper (`code` and **bold**) for static docs rendering (0 B JS). */
 export function renderInlineMarkdown(text: string): string {
   const escaped = escapeHtml(text)
-  const parts = escaped.split(/(`[^`]+`)/g)
-  return parts
-    .map((part) => {
-      if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-        return `<code class="doc-inline-code">${part.slice(1, -1)}</code>`
-      }
-      return part.replace(
-        /\*\*([^*]+)\*\*/g,
-        '<strong class="font-semibold text-foreground">$1</strong>',
-      )
-    })
-    .join('')
+  const codeTokens: string[] = []
+  const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_match, inner: string) => {
+    const token = `\0CODE_${codeTokens.length}\0`
+    codeTokens.push(`<code class="doc-inline-code">${inner}</code>`)
+    return token
+  })
+  const withBold = withPlaceholders.replace(
+    /\*\*([^*]+)\*\*/g,
+    '<strong class="font-semibold text-foreground">$1</strong>',
+  )
+  return withBold.replace(/\0CODE_(\d+)\0/g, (_match, idx: string) => codeTokens[Number(idx)] ?? '')
 }
 
 function escapeCell(value: string): string {
@@ -149,7 +148,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const docLinks: string[] = []
   const apiLinks: string[] = []
   const fullParts: string[] = [
-    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 SFC 编译器，由 `@vue-static-template/core`、`@vue-static-template/node` 和 `vite-plugin-vue-static` 三层包组成。默认输出轻量排版可读的 HTML 与轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩。',
+    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，同时提供 Node.js 编程式编译包 `@vue-static-template/node` 和双端编译内核 `@vue-static-template/core`。站点构建默认输出轻量排版可读的 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩。',
   ]
 
   for (const doc of docs) {
@@ -171,11 +170,11 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const llmsIndex = [
     '# Vue Static Template',
     '',
-    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core`、`@vue-static-template/node` 和 `vite-plugin-vue-static` 组成。默认输出轻量排版可读的原生 HTML 与轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩，无 VDOM 与水合注释。',
+    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，同时提供 `@vue-static-template/node` 和 `@vue-static-template/core`（含 `./browser`）。默认输出轻量排版可读的原生 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩，无 VDOM 和水合注释。',
     '',
     '## 完整上下文',
     '',
-    `- [完整文档合并版（llms-full.txt）](${baseUrl}llms-full.txt): 包含全部指南、语法清单与 API 参考的单一纯文本 Markdown。`,
+    `- [完整文档合并版（llms-full.txt）](${baseUrl}llms-full.txt): 包含全部指南、语法清单和 API 参考的单一纯文本 Markdown。`,
     '',
     '## 文档指南',
     '',

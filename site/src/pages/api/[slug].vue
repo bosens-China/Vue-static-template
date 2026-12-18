@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageToc from '@/components/PageToc.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 
 interface ApiCodeBlock {
@@ -198,16 +199,7 @@ const {
       </nav>
     </article>
 
-    <aside class="hidden xl:block sticky top-24 space-y-3 pl-5 border-l border-border">
-      <p class="text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">本页目录</p>
-      <ul class="space-y-2 text-sm list-none p-0 m-0">
-        <li v-for="section in article.sections">
-          <a :href="'#' + section.id" class="toc-link no-underline text-muted-foreground">
-            {{ section.heading }}
-          </a>
-        </li>
-      </ul>
-    </aside>
+    <PageToc :items="article.sections" />
   </div>
 </template>
 
@@ -238,14 +230,6 @@ const {
   &:hover {
     border-color: hsl(var(--primary));
     background-color: hsl(var(--primary-soft) / 0.5);
-  }
-}
-
-.toc-link {
-  transition: color 0.15s ease;
-
-  &:hover {
-    color: hsl(var(--primary));
   }
 }
 </style>
