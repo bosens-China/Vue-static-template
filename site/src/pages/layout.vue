@@ -10,9 +10,10 @@ const { currentPath = '/', rootPrefix = './' } = defineProps<{
 
 const homeHref = `${rootPrefix}index.html`
 const docsHref = `${rootPrefix}docs/introduction.html`
-const apiHref = `${rootPrefix}api/core.html`
+const apiHref = `${rootPrefix}api/vite-plugin.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 const llmsHref = `${rootPrefix}llms.txt`
+const llmsFullHref = `${rootPrefix}llms-full.txt`
 
 const isHome = currentPath === '/'
 const isDocs = currentPath.startsWith('/docs/')
@@ -110,7 +111,7 @@ function toggleMobileMenu() {
             Vue Static Template
           </span>
           <span class="hidden sm:inline-flex">
-            <UiBadge variant="soft">v3</UiBadge>
+            <UiBadge variant="soft">Vue 3</UiBadge>
           </span>
         </a>
 
@@ -211,10 +212,14 @@ function toggleMobileMenu() {
       <div
         class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-muted-foreground text-center sm:text-left"
       >
-        <p class="m-0">由 vite-plugin-vue-static 与 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
+        <p class="m-0">由 vite-plugin-vue-static 和 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
         <p class="m-0">
-          MIT License · Vite 8 · 原生 CSS · Light / Dark ·
+          MIT License · Vite 8 ·
           <a :href="llmsHref" class="text-primary no-underline hover:underline">llms.txt</a>
+          ·
+          <a :href="llmsFullHref" class="text-primary no-underline hover:underline"
+            >llms-full.txt</a
+          >
         </p>
       </div>
     </footer>

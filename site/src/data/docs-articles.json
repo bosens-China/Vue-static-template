@@ -3,28 +3,59 @@
     "slug": "introduction",
     "group": "开始使用",
     "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
-    "title": "设计初衷与心智模型",
-    "summary": "用熟悉的 Vue 3 单文件组件写页面，构建后直接交付干净可读的原生 HTML、CSS 和轻量 JS，没有虚拟 DOM，也没有水合包袱。",
+    "title": "设计初衷和选包指南",
+    "summary": "用 Vue 3 单文件组件写页面，编译期直接输出原生 HTML、CSS 和轻响应式 JS。先选对要装的包，再了解心智模型和 Layout A 产物结构。",
     "sections": [
       {
-        "id": "why-static-compiler",
-        "heading": "为什么要做一套静态出包的 Vue 编译器",
+        "id": "choose-package",
+        "heading": "选包指南：三层包各自负责什么",
         "paragraphs": [
-          "写官网、活动页、产品文档，或者要交付给 Nginx、PHP、CMS 托管的静态站点时，团队经常会卡在中间。",
-          "纯手写 HTML、CSS 和 JS，页面一多就很难复用组件和维护公共布局；如果直接上常规 Vue 3 SPA 或 SSR 框架，哪怕页面只是展示几段文字，打包出来依然会带上运行时、水合注释（`<!--[-->`）和前端路由脚本。",
-          "Vue Static Template 想把两边的好处合在一起：开发时继续用顺手的 Vue 3 `.vue` 单文件组件，构建时在编译期直接展开为原生 HTML、CSS 和 ES Module 脚本。",
-          "纯展示页面输出 **0 B JavaScript**。产出的代码保留了清晰的目录和缩进，交给后端或第三方同事时，直接打开就能看懂、能改。"
+          "Vue Static Template 按使用场景拆成三个独立包。**构建静态站点直接安装 `vite-plugin-vue-static`**，无需手动引入底层包。",
+          "如果要在 Node.js 脚本里生成邮件、PDF 或报表 HTML，或者在浏览器和自定义构建工具里集成编译能力，再按需选用另外两个包。"
+        ],
+        "table": {
+          "headers": ["包名", "定位和适用场景", "核心能力", "推荐入口"],
+          "rows": [
+            [
+              "vite-plugin-vue-static",
+              "推荐 · Vite 8 静态站点构建插件",
+              "src/pages/ 目录路由、嵌套布局、UnoCSS / PostCSS、Lightning CSS 压缩、Rolldown 拆包和开发热更新",
+              "快速上手指南 / vite-plugin API"
+            ],
+            [
+              "@vue-static-template/node",
+              "脱离 Vite 的 Node.js 编程式编译",
+              "零 Vite 依赖，纯内存返回 files 映射；支持 template 壳组装、inlineCss 单文件输出、结构化注入和编译缓存",
+              "Node.js 编程式编译 / node API"
+            ],
+            [
+              "@vue-static-template/core",
+              "纯编译内核和浏览器端编译（./browser）",
+              "零文件系统读写和 HTML 壳组装；支持自定义 StaticDataResolver、CompilerRuntime 适配层和浏览器内实时编译",
+              "编译内核和浏览器编译 / core API"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "why-static-compiler",
+        "heading": "为什么要做静态出包的 Vue 编译器",
+        "paragraphs": [
+          "写官网、活动页、产品文档，或者交付给 Nginx、PHP 和 CMS 托管的静态站时，团队经常面临两难。",
+          "纯手写 HTML、CSS 和 JS，页面一多就很难复用组件和维护公共布局。直接上常规 Vue 3 SPA 或 SSR 框架，哪怕页面只展示文字，打包产物仍会带上运行时、水合注释（`<!--[-->`）和前端路由脚本。",
+          "Vue Static Template 把两者的优点合在一起：开发阶段继续写熟悉的 `.vue` 单文件组件，构建阶段在编译期直接展开为原生 HTML、CSS 和 ES Module 脚本。",
+          "纯展示页面输出 **0 B JavaScript**。产出的 HTML 和业务 JS 保留清晰的目录结构和缩进，交给后端或第三方维护时打开就能阅读和修改。"
         ],
         "tip": {
           "title": "安全边界",
-          "body": "本工具只在编译期做静态分析与代码生成，底层复用 @vue/compiler-sfc、oxc-parser、oxc-transform 和 magic-string，构建时绝不在 Node.js 里运行浏览器端脚本。"
+          "body": "编译器只在构建期做静态分析和代码生成，底层复用 @vue/compiler-sfc、oxc-parser、oxc-transform 和 magic-string，构建时绝不在 Node.js 中运行浏览器端脚本。"
         }
       },
       {
         "id": "vue3-mental-model",
-        "heading": "Vue 3 开发者怎么快速切换心智",
+        "heading": "Vue 3 开发者如何快速切换心智",
         "paragraphs": [
-          "如果你平时就写 Vue 3 组合式 API，几乎不用重新学语法。下面这些最常用的写法都可以照常使用："
+          "如果你平时使用 Vue 3 组合式 API，几乎不用重新学语法。下面这些常用写法都可以照常使用："
         ],
         "bullets": [
           "**标准 SFC 结构**：`<script setup lang=\"ts\">`、`<template>` 和 `<style scoped>`。",
@@ -36,7 +67,7 @@
           "headers": ["Vue 3 概念", "这里的做法", "背后的静态思路"],
           "rows": [
             [
-              "虚拟 DOM（VDOM）与水合",
+              "虚拟 DOM（VDOM）和水合",
               "不引入",
               "模板在构建期直接展开成 HTML；局部交互编译为按 ref 拆分的原生 DOM 更新函数"
             ],
@@ -64,14 +95,14 @@
         }
       },
       {
-        "id": "architecture",
-        "heading": "三层包结构与 Layout A 目录",
+        "id": "layout-a-overview",
+        "heading": "站点产物的 Layout A 目录结构",
         "paragraphs": [
-          "整个项目按职责清晰拆成三层：纯编译内核 `@vue-static-template/core`（零文件系统与 HTML 壳组装，提供 Node.js 与 `./browser` 双端入口）；独立 Node.js 编程式编译包 `@vue-static-template/node`（零 Vite 依赖，纯内存返回产物，支持 `template` 组装、`inlineCss`、`htmlAttrs`/`head`/`body` 注入和标准裸 ESM 依赖）；以及 Vite 8 站点插件 `vite-plugin-vue-static`（负责 `src/pages/` 路由、嵌套布局、UnoCSS / 全局 CSS、Lightning CSS 默认压缩和 Rolldown 拆包）。",
-          "站点打包结果遵循统一的 **Layout A** 目录结构：HTML 放在根目录和对应路由文件夹里，CSS、JS、图片和字体全部收进 `assets/` 下；HTML 和业务 JS 默认保持轻量排版可读，全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（如需展开可读可设 `build: { cssMinify: false }`）。"
+          "使用 `vite-plugin-vue-static` 构建站点时，产物遵循统一的 **Layout A** 目录结构：HTML 放在根目录和对应路由文件夹中，CSS、JS、图片和字体全部收进 `assets/` 下。",
+          "默认配置下，HTML 和业务 JS 经内置轻量排版器保持缩进可读，全部 CSS 经 Vite 8 原生 Lightning CSS 压缩。第三方依赖则自动拆入 `assets/js/vendor/`，并做压缩和内容哈希。详细构建选项见“CSS、Vite 8 构建和拆包”一章。"
         ],
         "table": {
-          "headers": ["输出路径", "放什么内容", "纯静态页会生成吗"],
+          "headers": ["输出路径", "存放内容", "纯静态页是否生成"],
           "rows": [
             [
               "dist/*.html / dist/docs/*.html",
@@ -80,17 +111,13 @@
             ],
             [
               "dist/assets/css/uno-[hash].css",
-              "启用 unocss/vite 时输出的单份共享原子样式（默认 Lightning CSS 压缩 + 内容哈希）",
+              "启用 unocss/vite 时生成的单份共享原子样式（带内容哈希）",
               "按需"
             ],
-            [
-              "dist/assets/css/pages/<page>.css",
-              "页面自有 <style> / <style scoped> 样式（默认 Lightning CSS 压缩）",
-              "按需"
-            ],
+            ["dist/assets/css/pages/<page>.css", "页面自有 <style> 和 <style scoped> 样式", "按需"],
             [
               "dist/assets/css/transitions-[hash].css",
-              "多页站点自动生成的 @view-transition 过渡样式（默认压缩 + 内容哈希）",
+              "多页站点自动生成的 @view-transition 过渡样式（带内容哈希）",
               "多页站点"
             ],
             [
@@ -113,15 +140,14 @@
     "group": "开始使用",
     "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
     "title": "快速上手",
-    "summary": "三步跑通第一个静态项目：装好依赖、写一个 0 B JS 首页，再点开交互示例看看编译出来的原生代码长什么样。",
+    "summary": "用 Vite 8 和 vite-plugin-vue-static 跑通首个静态项目：安装依赖、写一个 0 B JS 首页，再点开交互示例查看编译出的原生代码。",
     "sections": [
       {
         "id": "install-and-config",
         "heading": "1. 安装依赖并配置 Vite",
         "paragraphs": [
-          "先在项目里安装 `vite`、`vite-plugin-vue-static` 和 `unocss`，然后在 `vite.config.ts` 中把插件挂上去。",
-          "构建默认遵循 Vite 8 原生目标（`baseline-widely-available`）：HTML 和业务 JS 用零依赖的内置轻量排版器整理缩进，全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（如需展开可读 CSS，配 `build: { cssMinify: false }` 即可）。",
-          "顺手在 `src/env.d.ts` 里加一行类型引用，VS Code（Volar）和 TypeScript 就能直接认出 `ref`、`computed` 和 `definePageMeta` 等全局宏。"
+          "先在项目里安装 `vite`、`vite-plugin-vue-static` 和 `unocss`，再在 `vite.config.ts` 中启用插件。",
+          "接着在 `src/env.d.ts` 中加一行类型引用，VS Code（Volar）和 TypeScript 就能直接识别 `ref`、`computed` 和 `definePageMeta` 等全局宏。"
         ],
         "codes": [
           {
@@ -145,8 +171,8 @@
         "id": "first-page",
         "heading": "2. 写第一个零 JS 静态页面",
         "paragraphs": [
-          "`src/pages/` 是固定的页面根目录（不再使用 `src/App.vue`）。",
-          "单页项目只需要建一个 `src/pages/index.vue`。用 `definePageMeta()` 填好页面标题和描述，构建时会自动写进 `index.html` 的 `<head>` 里。"
+          "`src/pages/` 是固定的页面根目录，不再使用 `src/App.vue`。",
+          "单页项目只需新建 `src/pages/index.vue`。用 `definePageMeta()` 填好标题和描述，构建时会自动写入 `index.html` 的 `<head>` 中。"
         ],
         "code": {
           "lang": "vue",
@@ -160,10 +186,10 @@
       },
       {
         "id": "interactive-starter",
-        "heading": "3. 试试轻响应式与编译产物",
+        "heading": "3. 试试轻响应式和编译产物",
         "paragraphs": [
-          "页面需要局部交互时，像平时写 Vue 3 一样声明 `ref()`、`computed()` 和具名事件函数即可。",
-          "你可以先直接点下面卡片里的按钮体验交互，想看背后生成的真实 HTML、CSS 和 JS 时，再点右上角的「展开源码」。"
+          "页面需要局部交互时，按常规 Vue 3 写法声明 `ref()`、`computed()` 和具名事件函数即可。",
+          "你可以先点击下面卡片里的按钮体验交互。想查看背后生成的真实 HTML、CSS 和 JS，再点右上角的“展开源码”。"
         ],
         "demo": {
           "id": "quick-start-counter",
@@ -178,26 +204,26 @@
   },
   {
     "slug": "syntax",
-    "group": "核心指南",
+    "group": "Vite 站点开发",
     "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-    "title": "模板与基础语法",
-    "summary": "只保留 Vue 3.5 最顺手的一套静态写法：脚本块、原生 CSS、属性绑定、静态条件循环，以及编译期插槽和唯一 ID。",
+    "title": "模板和基础语法",
+    "summary": "只保留 Vue 3.5 最清晰的一套静态写法：脚本块、原生 CSS、属性绑定、静态条件循环，以及编译期插槽和唯一 ID。",
     "sections": [
       {
         "id": "script-and-style-blocks",
-        "heading": "脚本块与样式块的唯一写法",
+        "heading": "脚本块和样式块的唯一写法",
         "paragraphs": [
-          "带脚本逻辑的组件统一写 `<script setup lang=\"ts\">`；纯展示组件可以不写脚本块。",
-          "只保留这一种写法，就能直接享受 VS Code 官方 Vue 插件（Volar）、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整支持，团队里也不会出现五花八门的历史风格。",
-          "样式块只用现代原生 CSS（`<style>` 或 `<style scoped>`），浏览器和 PostCSS 已经原生支持嵌套选择器和 CSS 变量，不再引入 SCSS 或 Less。"
+          "包含脚本逻辑的组件统一使用 `<script setup lang=\"ts\">`，纯展示组件可以省略脚本块。",
+          "只保留这一种写法，就能直接复用 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整支持。团队协作时也不会出现多种历史风格混杂。",
+          "样式块只用现代原生 CSS（`<style>` 或 `<style scoped>`）。浏览器和 PostCSS 已经原生支持嵌套选择器和 CSS 变量，不再引入 SCSS 或 Less。"
         ],
         "code": {
           "lang": "vue",
-          "title": "标准 SFC 结构与 Vue 3.5 解构默认值",
+          "title": "标准 SFC 结构和 Vue 3.5 解构默认值",
           "content": "<script setup lang=\"ts\">\nconst { title, count = 0 } = defineProps<{\n  title: string\n  count?: number\n}>()\n</script>\n\n<template>\n  <section class=\"card\">\n    <h2>{{ title }}</h2>\n    <p>初始计数：{{ count }}</p>\n  </section>\n</template>\n\n<style scoped>\n.card {\n  border: 1px solid hsl(var(--border));\n\n  & h2 {\n    font-weight: 700;\n  }\n}\n</style>"
         },
         "table": {
-          "headers": ["SFC 块", "推荐且唯一写法", "会被拦截的写法"],
+          "headers": ["SFC 块", "唯一允许写法", "会被拦截的写法"],
           "rows": [
             [
               "脚本块",
@@ -219,11 +245,11 @@
       },
       {
         "id": "interpolation-and-bind",
-        "heading": "文本插值与属性绑定",
+        "heading": "文本插值和属性绑定",
         "paragraphs": [
-          "文本输出统一用双花括号 `{{ expr }}`，静态数据在编译期直接展开并自动转义，避免意外的 HTML 注入。",
-          "如果需要插入构建期生成的可信 HTML（比如 Shiki 高亮或 `renderMarkdown` 的结果），直接用 `v-html`。",
-          "属性绑定统一用冒号简写 `:attr=\"expr\"`、Vue 3.4 同名简写 `:href` 和对象展开 `v-bind=\"obj\"`，`:class` 与 `:style` 的对象、数组写法也都完整支持。"
+          "文本输出统一使用双花括号 `{{ expr }}`。静态数据在编译期直接展开并自动转义，避免意外的 HTML 注入。",
+          "需要插入构建期生成的可信 HTML（如 Shiki 高亮或 `renderMarkdown()` 的结果）时，直接使用 `v-html`。",
+          "属性绑定统一使用冒号简写 `:attr=\"expr\"`、Vue 3.4 同名简写 `:href` 和对象展开 `v-bind=\"obj\"`。`:class` 和 `:style` 的对象和数组写法同样完整支持。"
         ],
         "code": {
           "lang": "vue",
@@ -245,10 +271,10 @@
       },
       {
         "id": "static-branching-and-lists",
-        "heading": "静态条件渲染与列表展开",
+        "heading": "静态条件渲染和列表展开",
         "paragraphs": [
-          "当 `v-if`、`v-else-if`、`v-else` 或 `v-for` 只依赖 `defineProps`、顶层常量或静态导入的 `.json` / `.ts` 数据时，编译器会在构建期直接把它们展开成最终 HTML。",
-          "这一步产出 **0 B JS**。更省心的是，如果静态 `v-if` 的某个分支条件为假，里面引用的子组件连同它的 CSS 和 JS 都会被一并剪掉，不会多打出一行无用代码。"
+          "当 `v-if`、`v-else-if`、`v-else` 或 `v-for` 只依赖 `defineProps`、顶层常量或静态导入的 `.json` / `.ts` 数据时，编译器会在构建期直接展开成最终 HTML。",
+          "这一步产出 **0 B JS**。当静态 `v-if` 分支条件为假时，分支内引用的子组件连同它的 CSS 和 JS 也会被一并剪枝，不会输出多余文件。"
         ],
         "code": {
           "lang": "vue",
@@ -258,15 +284,15 @@
       },
       {
         "id": "slots-fallthrough-and-useid",
-        "heading": "插槽、单根属性透传与编译期 useId",
+        "heading": "插槽、单根属性透传和编译期 useId",
         "paragraphs": [
-          "组件插槽统一用 `#header` 和 `#default=\"{ item }\"` 简写，不再写旧版的 `v-slot:` 或 `slot=\"...\"`。",
-          "如果一个纯静态子组件只有一个根元素（包括静态 `v-if` / `v-else` 各自单根，例如按钮在 `<a>` 和 `<button>` 之间二选一），调用方传进来的 `class`、`:disabled` 或 `@click` 会自动透传到根元素上，子组件本身依然保持 **0 B JS**。",
-          "给 `<label for>`、ARIA 属性或 HTML5 `popovertarget` 起唯一 ID 时，直接调用 `useId()`。它在编译期就换成稳定的短字符串，不需要浏览器运行时。"
+          "组件插槽统一使用 `#header` 和 `#default=\"{ item }\"` 简写，不再支持旧版 `v-slot:` 或 `slot=\"...\"`。",
+          "纯静态子组件只有一个根元素时，调用方传入的 `class`、`:disabled` 或 `@click` 会自动透传到根元素上。包括静态 `v-if` / `v-else` 各自单根（如在 `<a>` 和 `<button>` 之间二选一）的场景，子组件自身依然保持 **0 B JS**。",
+          "需要为 `<label for>`、ARIA 属性或 HTML5 `popovertarget` 生成唯一 ID 时，直接调用 `useId()`。它在编译期就替换为稳定的短字符串，不需要浏览器运行时。"
         ],
         "code": {
           "lang": "vue",
-          "title": "具名插槽与编译期 useId",
+          "title": "具名插槽和编译期 useId",
           "content": "<script setup lang=\"ts\">\nconst inputId = useId()\n</script>\n\n<template>\n  <label :for=\"inputId\">订阅邮箱</label>\n  <input :id=\"inputId\" type=\"email\" placeholder=\"you@example.com\" />\n</template>"
         }
       }
@@ -274,35 +300,35 @@
   },
   {
     "slug": "reactivity",
-    "group": "核心指南",
+    "group": "Vite 站点开发",
     "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-    "title": "轻响应式与局部交互",
-    "summary": "当静态页面需要一点交互时，怎么用 ref、computed、具名事件和表单绑定编译出干净的原生 JS，以及不支持语法的速查对照。",
+    "title": "轻响应式和局部交互",
+    "summary": "当静态页面需要局部交互时，如何用 ref、computed、具名事件和表单绑定编译出原生 JS，以及不支持语法的报错速查。",
     "sections": [
       {
         "id": "reactivity-fundamentals",
-        "heading": "ref() 与 computed()：无 VDOM 的细粒度更新",
+        "heading": "ref() 和 computed()：无 VDOM 的细粒度更新",
         "paragraphs": [
-          "这里的轻响应式只保留 `ref()` 和 `computed()` 两个原语。编译器不会塞进 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 变成轻量 getter 函数。",
-          "编译时还会顺着模板找出每个 DOM 节点依赖了哪个 `ref`，按变量拆出精准的更新函数（比如 `updateCount()`）。改动 `count.value` 时，浏览器只更新用到它的那几个节点，不会连累页面其他部分。"
+          "轻响应式只保留 `ref()` 和 `computed()` 两个原语。编译器不会引入 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 转换为轻量 getter 函数。",
+          "编译时会分析模板中每个 DOM 节点依赖的 `ref`，按变量拆出精准的更新函数（例如 `updateCount()`）。修改 `count.value` 时，浏览器只更新依赖它的节点，不波及页面其他区域。"
         ],
         "code": {
           "lang": "vue",
-          "title": "ref() 与 computed() 会编译成精准的局部更新",
+          "title": "ref() 和 computed() 编译为精准的局部更新",
           "content": "<script setup lang=\"ts\">\nconst count = ref(1)\nconst doubled = computed(() => count.value * 2)\nconst label = computed(() => `当前值 ${count.value}，双倍 ${doubled.value}`)\n\nfunction handleAdd() {\n  count.value++\n}\n</script>\n\n<template>\n  <p>{{ label }}</p>\n  <button type=\"button\" @click=\"handleAdd\">加 1</button>\n</template>"
         },
         "tip": {
           "title": "不用手写 import",
-          "body": "在 env.d.ts 引入 vite-plugin-vue-static/client 后，ref、computed、useTemplateRef 和 useId 可以直接用；如果你想显式写 import { ref, computed } from 'vue' 同样支持（仅限白名单内的符号）。"
+          "body": "在 env.d.ts 引入 vite-plugin-vue-static/client 后，ref、computed、useTemplateRef 和 useId 可以直接使用；显式写 import { ref, computed } from 'vue' 同样支持（仅限白名单内的符号）。"
         }
       },
       {
         "id": "dynamic-conditionals-and-lists",
-        "heading": "动态 v-if、v-for 与 v-show",
+        "heading": "动态 v-if、v-for 和 v-show",
         "paragraphs": [
-          "当 `v-if` 或 `v-for` 依赖 `ref()` / `computed()` 时，编译器会尽量在构建期算好初始值，把首屏内容直接预渲染进静态 HTML。",
-          "浏览器打开页面就能立刻看到完整内容，避免首屏闪烁和布局偏移（CLS）；后续交互再由原生 `DocumentFragment` 增量更新。",
-          "如果只是频繁切换显示和隐藏、希望保留内部 DOM 状态（比如折叠菜单或 Tab 面板），直接用 `v-show` 就够了。"
+          "当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态，把首屏内容直接预渲染进静态 HTML。",
+          "浏览器加载页面后即可直接显示首屏内容，避免闪烁和布局偏移（CLS）；后续交互由原生 `DocumentFragment` 增量更新。",
+          "如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单或选项卡面板），直接使用 `v-show`。"
         ],
         "table": {
           "headers": ["指令场景", "数据来源", "编译产物", "首屏表现"],
@@ -323,36 +349,36 @@
               "v-show",
               "ref() / computed()",
               "切换元素 style.display",
-              "保留 DOM 状态，适合菜单与面板"
+              "保留 DOM 状态，适合菜单和面板"
             ]
           ]
         }
       },
       {
         "id": "event-handling",
-        "heading": "事件处理与 3 个常用修饰符",
+        "heading": "事件处理和 3 个常用修饰符",
         "paragraphs": [
-          "事件统一写 `@event`，右边只接受具名函数（`@click=\"handleClick\"`）或具名调用（`@click=\"selectTab('css')\"`），不让在模板里塞 `count++` 或匿名箭头函数。",
-          "这样做有两个直接好处：模板干净好读，而且编译后的原生 JS 里函数名一一对应，打开浏览器 DevTools 打断点非常直观。",
-          "事件修饰符支持最常用的 3 个：`.prevent`（阻止默认行为）、`.stop`（阻止冒泡）和 `.once`（只触发一次），可以自由组合。"
+          "事件统一写成 `@event`，右侧只接受具名函数（`@click=\"handleClick\"`）或具名调用（`@click=\"selectTab('css')\"`）。模板里不允许写 `count++` 或匿名箭头函数。",
+          "这样写有两个直接好处：模板保持简洁，且编译后的原生 JS 函数名与源码一一对应，在浏览器 DevTools 中打断点非常清晰。",
+          "事件修饰符支持 3 个常用项：`.prevent`（阻止默认行为）、`.stop`（阻止冒泡）和 `.once`（只触发一次），可以自由组合。"
         ],
         "code": {
           "lang": "vue",
-          "title": "具名事件函数与修饰符",
+          "title": "具名事件函数和修饰符",
           "content": "<script setup lang=\"ts\">\nconst activeTab = ref('html')\n\nfunction handleSubmit() {\n  // 提交表单\n}\n\nfunction selectTab(name: string) {\n  activeTab.value = name\n}\n\nfunction trackFirstClick() {\n  // 只记录一次点击\n}\n</script>\n\n<template>\n  <form @submit.prevent=\"handleSubmit\">\n    <button type=\"button\" @click.stop=\"selectTab('css')\">切换 CSS</button>\n    <button type=\"button\" @click.once=\"trackFirstClick\">首次埋点</button>\n  </form>\n</template>"
         }
       },
       {
         "id": "forms-and-template-refs",
-        "heading": "表单 v-model 与模板引用",
+        "heading": "表单 v-model 和模板引用",
         "paragraphs": [
           "常见表单元素（输入框、多行文本、复选框和下拉框）都可以直接用 `v-model` 双向绑定到 `ref()`。",
-          "需要直接操作原生 DOM（比如调用 `focus()` 或 `<dialog>` 的 `showModal()`）时，使用 Vue 3.5 的 `useTemplateRef<T>('name')`，编译后会变成干净的 `root.querySelector('[data-ref=\"name\"]')`。",
-          "下面这个综合小例子用到了 `v-model`、`useId`、`useTemplateRef`、`v-show` 和动态列表，点右上角可以展开查看真实产物。"
+          "需要直接操作原生 DOM（例如调用 `focus()` 或 `<dialog>` 的 `showModal()`）时，使用 Vue 3.5 的 `useTemplateRef<T>('name')`。编译后会输出 `root.querySelector('[data-ref=\"name\"]')`。",
+          "下面的示例结合了 `v-model`、`useId`、`useTemplateRef`、`v-show` 和动态列表，点右上角可以展开查看编译产物。"
         ],
         "demo": {
           "id": "syntax-directives",
-          "title": "交互示例：表单、模板引用与动态列表",
+          "title": "交互示例：表单、模板引用和动态列表",
           "description": "输入文字添加条目、点击聚焦输入框或切换条件面板；点击右上角可对照编译后的 HTML、CSS 和 JS。",
           "badge": "Directives Demo",
           "sourcePath": "components/demos/SyntaxDirectivesDemo.vue",
@@ -363,7 +389,7 @@
         "id": "unsupported-syntax",
         "heading": "不支持语法速查表（含英文报错对照）",
         "paragraphs": [
-          "遇到不支持的语法时，编译器会在解析阶段直接拦截，并抛出带错误码、文件行列号和英文修复建议的 `VueStaticCompileError`，不会悄悄生成坏代码。"
+          "遇到不支持的语法时，编译器会在解析阶段直接拦截，并抛出带错误码、文件行列号和英文修复建议的 `VueStaticCompileError`，不会静默生成错误代码。"
         ],
         "table": {
           "headers": ["禁止写法 / API", "错误码", "替代做法"],
@@ -378,11 +404,11 @@
               "NO_OPTIONS_API",
               "直接在 <script setup lang=\"ts\"> 顶层写语句"
             ],
-            ["lang=\"jsx\" / lang=\"tsx\" 与 JSX 节点", "NO_JSX", "把结构写回 <template> 块"],
+            ["lang=\"jsx\" / lang=\"tsx\" 和 JSX 节点", "NO_JSX", "把结构写回 <template> 块"],
             [
-              "<style lang=\"scss/less\"> 与 <style module>",
+              "<style lang=\"scss/less\"> 和 <style module>",
               "NO_STYLE_PREPROCESSOR / NO_STYLE_MODULE",
-              "改用现代原生 CSS 与 <style scoped>"
+              "改用现代原生 CSS 和 <style scoped>"
             ],
             [
               "withDefaults() / defineProps([...])",
@@ -421,17 +447,17 @@
   },
   {
     "slug": "layouts-and-routing",
-    "group": "核心指南",
+    "group": "Vite 站点开发",
     "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
-    "title": "多页路由与嵌套布局",
-    "summary": "放进 src/pages/ 就能自动生成对应页面：支持多层 layout.vue、(group)/ 分组、404.vue、批量 .paths、cleanUrls、.ts 文件端点和 files 虚拟文件。",
+    "title": "多页路由和嵌套布局",
+    "summary": "放进 src/pages/ 即可自动生成页面：支持多层 layout.vue、(group)/ 分组、404.vue、批量 .paths、cleanUrls、.ts 文件端点和 files 虚拟文件。",
     "sections": [
       {
         "id": "file-based-routing",
-        "heading": "按目录自动生成路由与 (group)/ 分组",
+        "heading": "按目录自动生成路由和 (group)/ 分组",
         "paragraphs": [
           "插件会扫描 `src/pages/` 下的所有 `.vue` 文件，并按目录结构生成静态 HTML。",
-          "想把营销页、活动页归在一起管理，又不想让文件夹名出现在 URL 里？把目录名加上圆括号（例如 `(marketing)/`）即可。括号目录不会出现在输出路径里，但里面的 `layout.vue` 依然只对这组页面生效。",
+          "需要按业务目录归类营销页或活动页，又不想让文件夹名出现在 URL 中时，给目录名加上圆括号（如 `(marketing)/`）即可。括号目录不会进入输出路径，里面的 `layout.vue` 仍只对这组页面生效。",
           "首页固定为 `src/pages/index.vue`，自定义 404 页面固定为 `src/pages/404.vue`。"
         ],
         "table": {
@@ -456,11 +482,11 @@
       },
       {
         "id": "nested-layouts",
-        "heading": "多层嵌套 layout.vue 与内置 Props",
+        "heading": "多层嵌套 layout.vue 和内置 Props",
         "paragraphs": [
-          "任意目录里放一个 `layout.vue`，它就会像套娃一样从外到内自动包住子页面——比如全站顶部导航放在 `src/pages/layout.vue`，文档侧边栏放在 `src/pages/docs/layout.vue`。",
-          "编译器会自动往每一层 `layout.vue` 注入 `currentPath`、`pageTitle` 和 `rootPrefix` 三个静态 props。",
-          "你在构建期就能零 JS 算好导航高亮、面包屑和跨目录深度的相对链接，不需要浏览器跑脚本判断当前路径。"
+          "在任意目录放置 `layout.vue`，它会从外到内自动包裹该目录下的所有子页面。例如，全站顶栏放在 `src/pages/layout.vue`，文档侧边栏放在 `src/pages/docs/layout.vue`。",
+          "编译器会自动向每一层 `layout.vue` 注入 `currentPath`、`pageTitle` 和 `rootPrefix` 三个静态 props。",
+          "你在构建期就能零 JS 计算导航高亮、面包屑和跨目录深度的相对链接，无需浏览器脚本判断当前路径。"
         ],
         "code": {
           "lang": "vue",
@@ -470,10 +496,10 @@
       },
       {
         "id": "batch-paths",
-        "heading": "批量静态页面（[param].vue + .paths）",
+        "heading": "批量静态页面（[param].vue 和 .paths）",
         "paragraphs": [
-          "博客文章、文档详情或商品落地页通常共用同一套模板。把页面命名成 `[slug].vue`，再在同目录放一个 `[slug].paths.ts`、`.paths.js` 或 `.paths.json`，插件就会按返回的数组批量生成静态页。",
-          "路径文件只在 Node.js 构建和开发期运行，绝不会打进浏览器脚本或 `vendor/`。你可以放心在里面读磁盘、解析 Markdown 或导入本地 `.ts` 工具模块。"
+          "博客文章、文档详情和商品落地页通常共用同一套模板。把页面命名为 `[slug].vue`，再在同目录放一个 `[slug].paths.ts`、`.paths.js` 或 `.paths.json`，插件会按返回的数组批量生成静态页。",
+          "路径文件只在 Node.js 构建和开发期执行，绝不会打进浏览器脚本或 `vendor/`。你可以在里面直接读磁盘、解析 Markdown 或导入本地 `.ts` 工具模块。"
         ],
         "code": {
           "lang": "ts",
@@ -482,15 +508,20 @@
         },
         "tip": {
           "title": "批量页自动去重",
-          "body": "同一个 [slug].vue 批量生成的几十个页面会自动共用一份 assets/css/components/<dir>-<param>.css；如果各页交互入口一致，JS 也会自动去重成单个文件。"
+          "body": "同一个 [slug].vue 批量生成的多个页面会自动共用一份 assets/css/components/<dir>-<param>.css；若各页交互入口一致，JS 也会去重为单个文件。"
         }
       },
       {
         "id": "clean-urls-and-static-files",
-        "heading": "cleanUrls、.ts 文件端点与 files 虚拟文件",
+        "heading": "cleanUrls、.ts 文件端点和 files 虚拟文件",
         "paragraphs": [
-          "如果托管平台偏好无 `.html` 后缀的地址，打开 `cleanUrls: true` 后，除 `index.vue` 和 `404.vue` 外的页面都会输出成 `<route>/index.html`，相对路径和 `rootPrefix` 会自动同步调整。",
-          "对于 `robots.txt`、`rss.xml`、`sitemap.xml`、`llms.txt` 或搜索索引 JSON 这类非 HTML 文件，你可以按场景选最顺手的方式：固定文件直接放进 Vite 原生 `public/`；单个动态文件直接在 `src/pages/` 下建 `.ts` 端点（例如 `src/pages/rss.xml.ts` 默认导出字符串）；需要一次动态生成多个路径时，既可以用 `src/pages/llms.ts` 默认导出 `{ [path]: content }` 对象，也可以在插件的 `files` 选项里注册虚拟文件映射。"
+          "如果托管平台偏好无 `.html` 后缀的链接，可以开启 `cleanUrls: true`。开启后，除 `index.vue` 和 `404.vue` 外的页面都会输出为 `<route>/index.html`，相对路径和 `rootPrefix` 自动同步调整。",
+          "对于 `robots.txt`、`rss.xml`、`sitemap.xml`、`llms.txt` 或搜索索引 JSON 等非 HTML 文件，可以按场景选择 3 种方式："
+        ],
+        "bullets": [
+          "**固定静态文件**：直接放入 Vite 原生 `public/` 目录，构建时原样复制。",
+          "**单个动态文件**：在 `src/pages/` 下建 `.ts` 端点（例如 `src/pages/rss.xml.ts`），默认导出字符串或 `Uint8Array`。",
+          "**一次生成多个文件**：在 `src/pages/llms.ts` 默认导出 `{ [path]: content }` 对象，或在插件的 `files` 选项里注册虚拟文件映射。"
         ],
         "codes": [
           {
@@ -500,7 +531,7 @@
           },
           {
             "lang": "ts",
-            "title": "方式二：vite.config.ts 配置 cleanUrls 与 files 虚拟文件",
+            "title": "方式二：vite.config.ts 配置 cleanUrls 和 files 虚拟文件",
             "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      cleanUrls: true,\n      files: async () => ({\n        'robots.txt': 'User-agent: *\\nAllow: /\\n',\n        'assets/search-index.json': JSON.stringify([]),\n      }),\n    }),\n  ],\n})"
           }
         ]
@@ -508,91 +539,39 @@
     ]
   },
   {
-    "slug": "best-practices",
-    "group": "核心指南",
-    "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    "title": "动静拆分与多页性能",
-    "summary": "把页面拆成「静态外壳 + 轻量交互孤岛」，再顺着框架内置的预加载与浏览器原生预渲染机制，让多页静态站切页也能顺滑如丝。",
-    "sections": [
-      {
-        "id": "static-dynamic-splitting",
-        "heading": "把静态外壳和交互孤岛分开",
-        "paragraphs": [
-          "想把静态出包的性能优势吃满，最核心的习惯只有一条：**别把状态往大布局里塞**。",
-          "页眉骨架、文章正文、特性卡片、页脚这些纯展示区域保持纯静态（0 B JS）；只把真正要响应点击的小部件（比如暗色主题按钮、计费周期开关、复制按钮）单独拆成叶子组件。",
-          "弹窗、气泡和手风琴优先用 HTML5 原生标签（`<dialog>`、`popover=\"auto\"` 和 `<details name=\"...\">`），能少写一行 JS 就少写一行。"
-        ],
-        "code": {
-          "lang": "vue",
-          "title": "推荐：0 B JS 静态页面里，只嵌入一个小交互组件",
-          "content": "<script setup lang=\"ts\">\nimport BillingToggle from '@/components/BillingToggle.vue'\nimport PricingCard from '@/components/PricingCard.vue'\n\nconst plans = [\n  { name: '个人版', price: '免费', features: ['纯静态构建', 'UnoCSS 集成'] },\n  { name: '团队版', price: '按需定制', features: ['多页嵌套布局', '自定义 files 端点'] },\n]\n</script>\n\n<template>\n  <main class=\"max-w-5xl mx-auto px-6 py-12 space-y-8\">\n    <header class=\"flex items-center justify-between\">\n      <h1 class=\"text-3xl font-bold\">方案对比</h1>\n      <!-- 只有这个小开关产出极简 ESM，页面其余部分 0 B JS -->\n      <BillingToggle />\n    </header>\n    <div class=\"grid md:grid-cols-2 gap-6\">\n      <PricingCard v-for=\"plan in plans\" :title=\"plan.name\" :price=\"plan.price\" :items=\"plan.features\" />\n    </div>\n  </main>\n</template>"
-        }
-      },
-      {
-        "id": "zero-runtime-checklist",
-        "heading": "发版前的 3 项零运行时自查",
-        "paragraphs": [
-          "打包完成后，花 10 秒看一眼 `dist/` 目录，就能确认有没有不小心带进多余代码："
-        ],
-        "bullets": [
-          "**查纯展示 HTML**：打开纯文档或纯着陆页 HTML，底部不应该有任何 `<script>`，也不应该出现 `<!--[-->` 水合注释。",
-          "**查 `assets/js/components/`**：卡片、徽章、提示框这些纯展示组件，目录里不应该出现对应的 `.js` 文件。",
-          "**查 `assets/js/vendor/`**：里面只该有浏览器确实用到的轻量包，绝对不能混进 `shiki`、`marked` 或构建期工具。"
-        ]
-      },
-      {
-        "id": "mpa-navigation-performance",
-        "heading": "不用 SPA 路由，怎么让多页切换依然很顺",
-        "paragraphs": [
-          "传统多页站切页慢，主要是因为点下链接才开始下载 HTML、再串行拉取模块依赖。",
-          "这里不引入前端局部 DOM 替换脚本（避免脚本重复初始化和滚动状态错乱），而是直接配合现代浏览器的原生能力把延迟压下来："
-        ],
-        "bullets": [
-          "**小组件 CSS 保持拆分**：在 HTTP/2 下多个小文件可并发复用同一连接，而且单页改动不会让全站 CSS 缓存一起失效。",
-          "**自动注入 `modulepreload`**：构建期会追踪入口脚本的依赖链（`pages` → `components` → `vendor`），自动在 `<head>` 里补齐 `<link rel=\"modulepreload\">`，把多层串行请求拍平为一次并发下载。",
-          "**按成本分层预热导航**：多页站默认开启 `Speculation Rules`——普通链接悬停时预渲染（`moderate`），下一篇链接可加 `data-prerender=\"eager\"` 提前就绪，高频导航可加 `data-prefetch=\"eager\"` 仅预拉取约 10 KB HTML。",
-          "**重交互页别盲目预拉取**：像在线游乐场这类带大型 `vendor` 的页面，不要加 `data-prefetch=\"eager\"`，必要时可以加 `data-no-prerender` 排除自动预渲染。",
-          "**120 ms 原生视图过渡**：多页站点会自动输出共享的 `transitions-[hash].css`，在顶栏或侧边栏加上 `view-transition-name`，切页就能平滑衔接，不用手写动画脚本。"
-        ],
-        "tip": {
-          "title": "别为了省请求数硬合并资源",
-          "body": "纯展示页优先靠动静拆分把 JS 降到 0 B；含交互页交给自动 modulepreload、分层 Speculation Rules 和 HTTP/2 缓存复用，整体切页体验和缓存命中率都会更好。"
-        }
-      }
-    ]
-  },
-  {
     "slug": "vite-and-unocss",
-    "group": "生态与工程",
+    "group": "Vite 站点开发",
     "badgeClass": "bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800",
-    "title": "Vite 8 管线、CSS 体系和产物拆包",
-    "summary": "了解相对路径、渐进过渡、全局 CSS 与 UnoCSS 协同、Lightning CSS 默认压缩、分层内容哈希、Vite 8 原生拆包与降级，以及脱离 Vite 的 @vue-static-template/node 编程式编译。",
+    "title": "CSS、Vite 8 构建和拆包",
+    "summary": "掌握相对路径和 base、全局 CSS 和 UnoCSS 协同、Lightning CSS 默认压缩、分层内容哈希、format 排版，以及编译期 Shiki 和 Markdown。",
     "sections": [
       {
         "id": "paths-and-transitions",
-        "heading": "相对路径、Vite base 与智能渐进过渡",
+        "heading": "相对路径、Vite base 和渐进过渡",
         "paragraphs": [
-          "默认构建会按页面所在深度自动计算相对路径（首页用 `./assets/...`，子目录 `docs/syntax.html` 用 `../assets/...`），本地双击 HTML 或部署到子目录都能直接打开。",
-          "如果在 `vite.config.ts` 中显式设置了 `base`（例如 `'/Vue-static-template/'`），所有资源链接会自动切换为基于 `base` 的绝对路径。",
-          "多页站点（`routes.length > 1`）默认自动开启 `navigation`，输出一份共享的外部 `assets/css/transitions-[hash].css`（兼顾严格 CSP，且不会把 `<style>` 重复复制进每个 HTML）并注入 `Speculation Rules`；单页站点自动关闭，零额外开销，也可以显式传 `navigation: false` 强制关闭。"
+          "默认构建按页面目录深度自动计算相对路径：首页用 `./assets/...`，子目录 `docs/syntax.html` 用 `../assets/...`。产物本地双击打开或部署到任意子目录都能正常运行。",
+          "如果在 `vite.config.ts` 中显式配置了 `base`（例如 `'/Vue-static-template/'`），所有资源链接会切换为基于 `base` 的绝对路径。",
+          "多页站点（`routes.length > 1`）默认开启 `navigation`。它会自动输出共享的 `assets/css/transitions-[hash].css` 并注入 `Speculation Rules`，兼顾严格 CSP，也不在每个 HTML 里重复内联 `<style>`。",
+          "单页站点会自动关闭 `navigation`，零额外开销；多页站点也可以传 `navigation: false` 显式关闭。"
         ]
       },
       {
         "id": "unocss-and-postcss",
-        "heading": "全局 CSS、UnoCSS、PostCSS 与 Lightning CSS 压缩",
+        "heading": "全局 CSS、UnoCSS、PostCSS 和 Lightning CSS 压缩",
         "paragraphs": [
-          "插件把 CSS 作为整体交给 Vite 8 生态处理：你在 `index.html` 中通过 `<link rel=\"stylesheet\" href=\"./src/global.css\">` 引入的全局样式（包括 Tailwind CSS v4 或自定义基础变量）会经过 Vite 完整编译并在所有子页面中自动修正相对路径。",
-          "如果项目装了 `unocss/vite`，插件会自动扫描所有用到的 `.vue` 源码、静态展开后的 HTML（包括来自 JSON 或 props 的动态类名）以及生成的 JS，输出单份带内容哈希的共享 `assets/css/uno-[hash].css`，并自动跳过 `<pre>` 代码块正文，避免把示例代码误判成样式类。",
-          "组件里的 `<style>` 和 `<style scoped>` 统一经 Vite 原生 `preprocessCSS` 走完你配好的 PostCSS 插件（如 Autoprefixer），按「全局 CSS → UnoCSS → 过渡样式 → 组件 CSS → 页面 CSS」的清晰层叠顺序加载。构建时全部 CSS 产物默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）；如需输出展开可读的 CSS，在 `vite.config.ts` 中设置 Vite 原生 `build: { cssMinify: false }` 即可。"
+          "插件把整套 CSS 管线交给 Vite 8 生态处理。在 `index.html` 中用 `<link rel=\"stylesheet\" href=\"./src/global.css\">` 引入的全局样式（含 Tailwind CSS v4 或自定义变量），会经 Vite 编译并在各子页面自动修正相对路径。",
+          "启用 `unocss/vite` 后，插件会扫描全部用到的 `.vue` 源码、静态展开后的 HTML（含来自 JSON 和 props 的类名）和生成的 JS。最终输出单份带哈希的 `assets/css/uno-[hash].css`，并自动跳过 `<pre>` 代码块正文，避免误提取示例代码。",
+          "组件里的 `<style>` 和 `<style scoped>` 经 Vite 原生 `preprocessCSS` 走完你配置的 PostCSS 插件（如 Autoprefixer）。样式按“全局 CSS → UnoCSS → 过渡样式 → 组件 CSS → 页面 CSS”的顺序层叠加载。",
+          "构建时全部 CSS 产物默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。如果希望输出展开可读的 CSS，在 `vite.config.ts` 中设置 `build: { cssMinify: false }` 即可。"
         ]
       },
       {
         "id": "vendor-target-and-format",
-        "heading": "分层哈希、Vite 8 原生降级与轻量排版（format）",
+        "heading": "分层哈希、Vite 8 原生降级和轻量排版（format）",
         "paragraphs": [
-          "所有业务 JS 和第三方依赖统一交给 Vite 8（Rolldown + Oxc）主流程打包：第三方 npm 包（如 `lodash-es`、`@floating-ui/dom`）自动 Tree-shaking、压缩并拆至 `assets/js/vendor/<pkg>-[hash].js`；业务脚本保留在 `assets/js/pages/` 和 `assets/js/components/` 并默认保持格式化可读（`build.minify: false`）。",
-          "插件不再维护私有的 JS 语法降级或 CSS 压缩开关：浏览器兼容目标直接遵循 Vite 8 原生的 `build.target`（默认 `baseline-widely-available`），CSS 压缩直接遵循 Vite 原生 `build.cssMinify`（默认 `true`），你接入的任何 Vite 插件（如 Babel、`define` 或自定义 `transform`）都会天然生效。",
-          "HTML 和业务 JS（以及关闭 `build.cssMinify` 时的 CSS）默认使用**零依赖的内置轻量排版器**（`format: true`）：HTML 整理 2 空格缩进并原样保护 `<pre>/<script>/<style>`，JS 保留你的源码风格与注释，且 Node.js 与浏览器端输出完全一致。需要严格排版时，直接给 `format` 传回调函数即可接入 Prettier / Oxfmt。"
+          "所有业务 JS 和第三方依赖统一交给 Vite 8（Rolldown + Oxc）打包。第三方 npm 包（如 `lodash-es`、`@floating-ui/dom`）自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。业务脚本留在 `assets/js/pages/` 和 `assets/js/components/`，默认保持格式化可读（`build.minify: false`）。",
+          "插件不维护私有的语法降级或 CSS 压缩开关。浏览器兼容目标复用 Vite 8 原生的 `build.target`（默认 `baseline-widely-available`），CSS 压缩复用 `build.cssMinify`（默认 `true`）。接入的其他 Vite 插件（如 Babel、`define` 或自定义 `transform`）都会直接生效。",
+          "HTML 和业务 JS（以及关闭 `build.cssMinify` 时的 CSS）默认经**零依赖的内置轻量排版器**整理（`format: true`）。HTML 按 2 空格缩进并原样保护 `<pre>`、`<script>` 和 `<style>`；JS 保留源码风格和注释，且 Node.js 和浏览器端输出完全一致。需要更严格排版时，给 `format` 传回调即可接入 Prettier 或 Oxfmt。"
         ],
         "table": {
           "headers": [
@@ -604,19 +583,19 @@
             [
               "'external'（默认）",
               "带内容哈希，利于 CDN 强缓存",
-              "保持清晰无哈希文件名，便于审查与二次交付"
+              "保持清晰无哈希文件名，便于审查和二次交付"
             ],
             [
               "'all'",
               "带内容哈希",
-              "同样带内容哈希（业务 JS 依然保持可读；CSS 默认经 Lightning CSS 压缩）"
+              "同样带内容哈希（业务 JS 保持可读；CSS 默认经 Lightning CSS 压缩）"
             ],
             ["'none'", "不带哈希", "不带哈希"]
           ]
         },
         "code": {
           "lang": "ts",
-          "title": "通过 Vite 原生 build.target、build.cssMinify 与插件选项灵活配置",
+          "title": "通过 Vite 原生 build.target、build.cssMinify 和插件选项灵活配置",
           "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  build: {\n    // 需要兼容更旧浏览器时，直接配 Vite 原生 build.target 即可\n    target: 'es2020',\n    // 全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩；如需展开可读 CSS，设为 false 即可\n    // cssMinify: false,\n  },\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      hash: 'external', // 可选 'all' | 'none'\n      // true 使用内置轻量排版；false 原样输出；也可传 (code, parser) => ... 接入 Prettier / Oxfmt\n      format: true,\n    }),\n  ],\n})"
         },
         "tip": {
@@ -626,82 +605,113 @@
       },
       {
         "id": "compile-time-shiki-markdown",
-        "heading": "编译期 Shiki 代码高亮与 Markdown",
+        "heading": "编译期 Shiki 代码高亮和 Markdown",
         "paragraphs": [
-          "插件导出了 `highlightCode()` 和 `renderMarkdown()` 两个构建期工具，方便你在 `.paths.ts` 里直接处理技术文档和代码块。",
-          "为了让纯展示站点保持轻量，`shiki` 和 `marked` 都是可选依赖，只有用到这两个函数时再执行 `pnpm add -D shiki marked`。",
+          "插件导出了 `highlightCode()` 和 `renderMarkdown()` 两个构建期工具，适合在 `.paths.ts` 中预处理技术文档和代码块。",
+          "为了让纯展示站点保持轻量，`shiki` 和 `marked` 均为可选依赖，只有用到这两个函数时再安装 `pnpm add -D shiki marked`。",
           "所有高亮和解析都在构建期完成，输出带 `--shiki-light` 和 `--shiki-dark` CSS 变量的纯静态 HTML，浏览器端 **0 B 运行时**。"
         ],
         "code": {
           "lang": "ts",
-          "title": "在 .paths.ts 中预处理代码高亮与 Markdown",
+          "title": "在 .paths.ts 中预处理代码高亮和 Markdown",
           "content": "// 按需安装：pnpm add -D shiki marked\nimport { highlightCode, renderMarkdown } from 'vite-plugin-vue-static'\n\nconst snippetHtml = await highlightCode('const count = ref(0)', {\n  lang: 'ts',\n  lightTheme: 'github-light',\n  darkTheme: 'github-dark',\n})\n\nconst { html, frontmatter, toc } = await renderMarkdown(markdownText)"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "best-practices",
+    "group": "Vite 站点开发",
+    "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    "title": "动静拆分和多页性能",
+    "summary": "把页面拆成“静态外壳 + 轻量交互孤岛”，再配合自动预加载和浏览器原生预渲染，让多页静态站切页保持流畅。",
+    "sections": [
+      {
+        "id": "static-dynamic-splitting",
+        "heading": "把静态外壳和交互孤岛分开",
+        "paragraphs": [
+          "想把静态出包的性能优势用足，最核心的习惯只有一条：**不要把状态放进大布局里**。",
+          "页眉骨架、文章正文、特性卡片和页脚这些展示区域保持纯静态（0 B JS）；只把真正响应点击的小部件（如暗色主题按钮、计费周期开关和复制按钮）单独拆成叶子组件。",
+          "弹窗、气泡和手风琴优先使用 HTML5 原生能力（`<dialog>`、`popover=\"auto\"` 和 `<details name=\"...\">`），能不写 JS 就不写。"
+        ],
+        "code": {
+          "lang": "vue",
+          "title": "推荐：0 B JS 静态页面中只嵌入一个小交互组件",
+          "content": "<script setup lang=\"ts\">\nimport BillingToggle from '@/components/BillingToggle.vue'\nimport PricingCard from '@/components/PricingCard.vue'\n\nconst plans = [\n  { name: '个人版', price: '免费', features: ['纯静态构建', 'UnoCSS 集成'] },\n  { name: '团队版', price: '按需定制', features: ['多页嵌套布局', '自定义 files 端点'] },\n]\n</script>\n\n<template>\n  <main class=\"max-w-5xl mx-auto px-6 py-12 space-y-8\">\n    <header class=\"flex items-center justify-between\">\n      <h1 class=\"text-3xl font-bold\">方案对比</h1>\n      <!-- 只有这个小开关产出轻量 ESM，页面其余部分 0 B JS -->\n      <BillingToggle />\n    </header>\n    <div class=\"grid md:grid-cols-2 gap-6\">\n      <PricingCard v-for=\"plan in plans\" :title=\"plan.name\" :price=\"plan.price\" :items=\"plan.features\" />\n    </div>\n  </main>\n</template>"
         }
       },
       {
-        "id": "nodejs-email-offline",
-        "heading": "脱离 Vite：使用 @vue-static-template/node 编程式编译",
-        "paragraphs": [
-          "除了用 Vite 构建完整静态站，你还可以通过独立包 `@vue-static-template/node`（零 Vite 依赖、不强制写盘）在 Node.js 脚本或自定义构建流水线中直接编译 `.vue` 文件与源码字符串。",
-          "未传 `template` 时返回干净 HTML 片段与内存 `files`（含 `assets/css/*` 与 `assets/js/*`）；传入 `template`（`true` 使用内置 HTML5 壳、文件路径如 `'./index.html'` 或原始 HTML 字符串）时自动组装完整 HTML 文档。配合 `inlineCss: true` 可输出自包含单文件 HTML（适合邮件模板、PDF 和离线报表），配合 `htmlAttrs`、`head` 和 `body` 可灵活注入 UnoCSS / Tailwind 样式、Import Map 或统计脚本。",
-          "编译出的浏览器脚本默认保留标准裸 ESM 依赖（如 `import { debounce } from 'lodash-es'`，也可通过 `resolveImport` 重写），因此产物既可以直接配合浏览器 `<script type=\"importmap\">` 运行，也能无缝交给 `tsdown`、`rolldown`、`esbuild` 或 `vite` 做下游打包。"
-        ],
-        "codes": [
-          {
-            "lang": "ts",
-            "title": "场景 1：生成自包含邮件 / 报表 HTML（template: true + inlineCss: true）",
-            "content": "import { compileFile } from '@vue-static-template/node'\n\nconst { html } = await compileFile('emails/welcome.vue', {\n  rootDir: process.cwd(),\n  alias: { '#ui': 'emails/components' },\n  template: true,\n  inlineCss: true,\n  props: {\n    userName: '小明',\n    verifyUrl: 'https://example.com/verify?token=abc',\n  },\n})"
-          },
-          {
-            "lang": "ts",
-            "title": "场景 2：用 createCompiler 组装自定义壳、注入样式与裸 ESM 依赖",
-            "content": "import { createCompiler } from '@vue-static-template/node'\n\nconst compiler = createCompiler({\n  rootDir: process.cwd(),\n  template: './index.html',\n  htmlAttrs: { lang: 'zh-CN', class: 'theme-light' },\n  head: {\n    links: [{ rel: 'stylesheet', href: './uno.css' }],\n    scripts: [\n      {\n        type: 'importmap',\n        content: JSON.stringify({ imports: { 'lodash-es': 'https://esm.sh/lodash-es' } }),\n      },\n    ],\n  },\n})\n\nconst { files, usedFiles } = await compiler.compile('pages/landing.vue')\n// files 为纯内存 Record<string, string>，可直接写盘、上传或送入下游打包器\ncompiler.clearCache()"
-          }
+        "id": "zero-runtime-checklist",
+        "heading": "发版前的 3 项零运行时自查",
+        "paragraphs": ["打包完成后，花 10 秒检查 `dist/` 目录，就能确认有没有混入多余代码："],
+        "bullets": [
+          "**查纯展示 HTML**：打开纯文档或纯着陆页 HTML，底部不应有任何 `<script>`，也不应出现 `<!--[-->` 水合注释。",
+          "**查 `assets/js/components/`**：卡片、徽章、提示框等纯展示组件，目录里不应出现对应的 `.js` 文件。",
+          "**查 `assets/js/vendor/`**：目录里只应包含浏览器实际用到的轻量包，不应混入 `shiki`、`marked` 或构建期工具。"
         ]
+      },
+      {
+        "id": "mpa-navigation-performance",
+        "heading": "不用 SPA 路由，多页切换如何保持流畅",
+        "paragraphs": [
+          "传统多页站切页慢，主要是因为点击链接后才开始下载 HTML，再串行拉取脚本依赖。",
+          "本项目不引入前端局部 DOM 替换脚本（避免脚本重复初始化和滚动位置错乱），而是直接配合现代浏览器原生能力压缩切页延迟："
+        ],
+        "bullets": [
+          "**小组件 CSS 保持拆分**：HTTP/2 下多个小文件可并发复用同一连接，单页修改也不会让全站 CSS 缓存一起失效。",
+          "**自动注入 `modulepreload`**：构建期追踪入口脚本依赖链（`pages` → `components` → `vendor`）。插件会在 `<head>` 自动补齐 `<link rel=\"modulepreload\">`，把串行请求拍平为并发下载。",
+          "**按成本分层预热导航**：多页站默认开启 `Speculation Rules`，普通链接在悬停时预渲染（`moderate`）。下一篇链接可加 `data-prerender=\"eager\"` 提前就绪，高频导航可加 `data-prefetch=\"eager\"` 仅预拉取约 10 KB HTML。",
+          "**重交互页避免盲目预拉取**：像在线游乐场这类带大型 `vendor` 的页面，不要加 `data-prefetch=\"eager\"`，必要时加 `data-no-prerender` 排除自动预渲染。",
+          "**120 ms 原生视图过渡**：多页站点自动输出共享的 `transitions-[hash].css`，给顶栏或侧边栏加上 `view-transition-name`，切页即可平滑衔接，无需动画脚本。"
+        ],
+        "tip": {
+          "title": "不要为了减少请求数强行合并资源",
+          "body": "纯展示页优先靠动静拆分把 JS 降到 0 B；含交互页交给自动 modulepreload、分层 Speculation Rules 和 HTTP/2 缓存复用，切页速度和缓存命中率都会更好。"
+        }
       }
     ]
   },
   {
     "slug": "components",
-    "group": "生态与工程",
+    "group": "组件和工程化",
     "badgeClass": "bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-    "title": "Vue 组件改造与生态接入",
-    "summary": "分清现有 Vue 生态里哪些能直接装、哪些适合轻量化改造，再对照 5 个步骤和 3 组真实样板把组件库落进项目。",
+    "title": "Vue 组件改造和生态接入",
+    "summary": "分清现有 Vue 生态里哪些能直接安装、哪些适合轻量化改造，再对照 5 个步骤和 3 组真实样板把组件库接入项目。",
     "sections": [
       {
         "id": "ecosystem-boundaries",
         "heading": "哪些库能直接用，哪些需要改造",
         "paragraphs": [
-          "因为浏览器端没有 Vue 运行时和虚拟 DOM，挑组件或工具库之前，只需要看它**有没有绑定 Vue 运行时**。",
-          "像 Element Plus、Ant Design Vue、Naive UI 这类预编译组件库，产物里直接调用了 `h()`、`reactive`、`watch` 和 `Teleport`，不能直接引入。",
-          "但纯 JS 工具库、原生 Web Components，以及以 `.vue` 源码形式维护的组件（比如 shadcn-vue 风格或团队内部组件）都可以顺畅接入。"
+          "浏览器端不带 Vue 运行时和虚拟 DOM，挑选组件或工具库之前，只需确认它**是否绑定了 Vue 运行时**。",
+          "Element Plus、Ant Design Vue 和 Naive UI 这类预编译组件库直接调用了 `h()`、`reactive`、`watch` 和 `Teleport`，不能直接引入。",
+          "纯 JS 工具库、原生 Web Components，以及以 `.vue` 源码分发的组件（如 shadcn-vue 风格或团队内部组件）都可以顺畅接入。"
         ],
         "table": {
-          "headers": ["生态类型", "常见代表", "怎么接入", "说明"],
+          "headers": ["生态类型", "常见代表", "接入方式", "说明"],
           "rows": [
             [
-              "纯 JS 工具与无头算法库",
+              "纯 JS 工具和无头算法库",
               "@floating-ui/dom、lodash-es、dayjs",
               "直接安装使用",
-              "自动按需 Tree-shaking 并拆进 assets/js/vendor/<pkg>.js"
+              "自动按需 Tree-shaking 并拆进 assets/js/vendor/<pkg>-[hash].js"
             ],
             [
               "原生 Web Components",
               "Shoelace、Lit、自研 Custom Elements",
               "直接安装使用",
-              "和框架解耦，适合日期选择、富文本、图表和播放器"
+              "与框架解耦，适合日期选择、富文本、图表和播放器"
             ],
             [
               "源码分发式 Vue 组件",
               "shadcn-vue 风格组件、内部 .vue 源码库",
               "按规范轻量化后接入",
-              "去掉多余运行时依赖后可输出 0 B JS 或极简原生 ESM"
+              "去掉多余运行时依赖后可输出 0 B JS 或轻量原生 ESM"
             ],
             [
               "预编译 VDOM 组件库",
               "Element Plus、Ant Design Vue、Naive UI",
               "不能直接引入",
-              "强依赖 Vue 渲染器与 Teleport，需改用原生 HTML5 或改造源码"
+              "强依赖 Vue 渲染器和 Teleport，需改用原生 HTML5 或改造源码"
             ]
           ]
         }
@@ -710,11 +720,11 @@
         "id": "migrating-vue-components",
         "heading": "把常规 Vue 3 组件改成静态组件的 5 个动作",
         "paragraphs": [
-          "改造 shadcn-vue 或团队老组件时，思路很直接：把「样式排版」留给静态 HTML 和 CSS，把「常见浮层交互」还给现代 HTML5，只对真正需要状态的地方保留 `ref()`。",
-          "改完后，纯展示组件和原生 HTML5 交互组件全部降成 **0 B JS**，带状态的控件则编译成可复用的 `initXxx(root, props)`。"
+          "改造 shadcn-vue 或团队存量组件时，思路很直接：把“样式排版”留给静态 HTML 和 CSS，把“常见浮层交互”交给现代 HTML5，只对真正需要状态的地方保留 `ref()`。",
+          "改造完成后，纯展示组件和原生 HTML5 交互组件全部降为 **0 B JS**，带状态的控件则编译为可复用的 `initXxx(root, props)`。"
         ],
         "table": {
-          "headers": ["原来的常规写法", "改造后的写法", "带来的好处"],
+          "headers": ["原来的常规写法", "改造后的写法", "带来的收益"],
           "rows": [
             [
               "withDefaults(defineProps<...>(), {...})",
@@ -727,7 +737,7 @@
               "去掉运行时包装层，UnoCSS 构建期完整扫描"
             ],
             [
-              "Reka UI / Radix 气泡与手风琴",
+              "Reka UI / Radix 气泡和手风琴",
               "HTML5 原生 popover=\"auto\"、details[name] 和 useId()",
               "ESC 和点击外部关闭由浏览器自带，0 B JS"
             ],
@@ -751,7 +761,7 @@
           },
           {
             "lang": "vue",
-            "title": "改造后：单根静态组件（自动支持属性与事件透传，0 B JS）",
+            "title": "改造后：单根静态组件（自动支持属性和事件透传，0 B JS）",
             "content": "<script setup lang=\"ts\">\nconst { variant = 'default', href = '' } = defineProps<{\n  variant?: 'default' | 'outline'\n  href?: string\n}>()\n\nconst variantClasses: Record<string, string> = {\n  default: 'bg-primary text-primary-foreground',\n  outline: 'border border-input bg-background text-foreground',\n}\nconst btnClass = `inline-flex items-center px-4 h-9 rounded-md ${variantClasses[variant]}`\n</script>\n\n<template>\n  <a v-if=\"href\" :href=\"href\" :class=\"btnClass\"><slot /></a>\n  <button v-else type=\"button\" :class=\"btnClass\"><slot /></button>\n</template>"
           }
         ]
@@ -760,12 +770,12 @@
         "id": "integration-paths",
         "heading": "把组件库接进项目的 3 种方式",
         "paragraphs": [
-          "插件会自动读取 `vite.config.ts` 的 `resolve.alias`，也支持直接编译 `node_modules` 里以 `.vue` 结尾的源码包。按团队习惯挑一种即可："
+          "插件会自动读取 `vite.config.ts` 的 `resolve.alias`，也支持直接编译 `node_modules` 中以 `.vue` 结尾的源码包。同样的 `.vue` 源码包也可以直接配合 `@vue-static-template/node` 使用。"
         ],
         "bullets": [
-          "**方式 1（推荐）：源码放进项目目录**（如 `src/components/ui/`）。像 shadcn-vue 一样按需拷贝、随时改样式，配合语义 HSL 变量和 UnoCSS 最省心。",
-          "**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露符合规范的 `.vue` 源文件（如 `import UiCard from '@acme/static-ui/Card.vue'`），构建期会直接拿源码编译，不会打进 `vendor/`。",
-          "**方式 3：重交互交给 Web Components 或无头引擎**。日期选择、代码编辑器或复杂定位直接配合 `useTemplateRef()` 引入 `@floating-ui/dom`、CodeMirror 或 Web Components，依赖会自动拆进 `assets/js/vendor/`。"
+          "**方式 1（推荐）：源码放进项目目录**（如 `src/components/ui/`）。按需拷贝、随时修改样式，配合语义 HSL 变量和 UnoCSS 维护成本最低。",
+          "**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`。",
+          "**方式 3：重交互交给 Web Components 或无头引擎**。日期选择、代码编辑器或复杂定位配合 `useTemplateRef()` 引入 `@floating-ui/dom`、CodeMirror 或 Web Components，依赖自动拆入 `assets/js/vendor/`。"
         ],
         "code": {
           "lang": "ts",
@@ -774,19 +784,19 @@
         },
         "tip": {
           "title": ".vue 源码包里的 UnoCSS 类名也能自动识别",
-          "body": "构建时插件会把所有编译用到的源文件（包括来自 node_modules 的 .vue）一起交给 UnoCSS 提取器扫描，不需要手动配 safelist。"
+          "body": "构建时插件会把所有编译用到的源文件（包括来自 node_modules 的 .vue）一并交给 UnoCSS 提取器扫描，不需要手动配置 safelist。"
         }
       },
       {
         "id": "reference-samples-primitives",
         "heading": "样板 1：纯展示基础组件（0 B JS）",
         "paragraphs": [
-          "本文档站自己就在用这套改造后的本地组件（`site/src/components/ui/`）。`UiButton`、`UiBadge`、`UiCard` 和 `UiAlert` 全部在构建期展开成 HTML 和作用域 CSS，**不产出任何 JS 文件**。"
+          "本文档站自身就使用这套改造后的本地组件（`site/src/components/ui/`）。`UiButton`、`UiBadge`、`UiCard` 和 `UiAlert` 都在构建期展开为 HTML 和作用域 CSS，**不产出任何 JS 文件**。"
         ],
         "demo": {
           "id": "ui-primitives",
           "title": "改造样板：基础展示组件",
-          "description": "展示改造后的按钮、徽章、卡片和提示框；点击右上角可查看 UiButton.vue 源码与 0 B JS 产物。",
+          "description": "展示改造后的按钮、徽章、卡片和提示框；点击右上角可查看 UiButton.vue 源码和 0 B JS 产物。",
           "badge": "0 B JS",
           "sourcePath": "components/ui/UiButton.vue",
           "compileProps": {
@@ -798,14 +808,14 @@
       },
       {
         "id": "reference-samples-native",
-        "heading": "样板 2：原生 HTML5 浮层与互斥手风琴（0 B JS）",
+        "heading": "样板 2：原生 HTML5 浮层和互斥手风琴（0 B JS）",
         "paragraphs": [
-          "气泡浮层和互斥折叠面板换用 HTML5 Popover API 和 `details[name]` 后，点击展开、按 ESC 和点空白处收起全由浏览器原生完成；`useId()` 在构建期分配唯一 ID，多实例互不打架。"
+          "气泡浮层和互斥折叠面板改用 HTML5 Popover API 和 `details[name]` 后，点击展开、按 ESC 和点空白处收起都由浏览器原生处理。`useId()` 在构建期分配唯一 ID，多个实例并存也互不冲突。"
         ],
         "demo": {
           "id": "ui-native-overlay",
-          "title": "改造样板：原生 Popover 与互斥 Accordion",
-          "description": "直接点击体验零 JS 气泡与互斥折叠；点击右上角查看 UiPopover.vue 源码与编译产物。",
+          "title": "改造样板：原生 Popover 和互斥 Accordion",
+          "description": "直接点击体验零 JS 气泡和互斥折叠；点击右上角查看 UiPopover.vue 源码和编译产物。",
           "badge": "0 B JS · HTML5 原生",
           "sourcePath": "components/ui/controls/UiPopover.vue",
           "compileProps": {
@@ -819,12 +829,12 @@
         "id": "reference-samples-interactive",
         "heading": "样板 3：保留状态的轻响应式控件（轻量 ESM）",
         "paragraphs": [
-          "模态弹窗、选项卡和开关这类确实要维护状态的控件，保留 `ref()`、`computed()` 和 `defineEmits()` 即可。编译器会自动生成独立的原生 ESM 初始化函数，多实例之间用 `data-c` 隔离。"
+          "模态弹窗、选项卡和开关这类确实需要维护状态的控件，保留 `ref()`、`computed()` 和 `defineEmits()` 即可。编译器会生成独立的原生 ESM 初始化函数，多实例之间通过 `data-c` 隔离。"
         ],
         "demo": {
           "id": "ui-interactive",
           "title": "改造样板：UiDialog、UiTabs 和 UiSwitch",
-          "description": "点击操作弹窗、选项卡和开关；点击右上角查看 UiSwitch.vue 的源码与真实产物。",
+          "description": "点击操作弹窗、选项卡和开关；点击右上角查看 UiSwitch.vue 的源码和真实产物。",
           "badge": "轻量 ESM",
           "sourcePath": "components/ui/controls/UiSwitch.vue",
           "compileProps": {
@@ -838,22 +848,22 @@
   },
   {
     "slug": "engineering-and-ai",
-    "group": "生态与工程",
+    "group": "组件和工程化",
     "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    "title": "工程化配置与 AI 协作",
-    "summary": "一份可直接复制的克制版 ESLint + Prettier 配置，以及怎么用 SKILL.md 和 llms.txt 让 AI 写出的 .vue 一次过编译。",
+    "title": "工程化配置和 AI 协作",
+    "summary": "一份可直接复制的克制版 ESLint + Prettier 配置，以及如何用 SKILL.md 和 llms.txt 让 AI 写出的 .vue 一次通过编译。",
     "sections": [
       {
         "id": "eslint-and-prettier",
-        "heading": "克制版 ESLint 与 Prettier 源码规范",
+        "heading": "克制版 ESLint 和 Prettier 源码规范",
         "paragraphs": [
-          "因为项目只用 `<script setup lang=\"ts\">`，你可以直接沿用 Vue 官方生态里的 Volar、Prettier 和 `eslint-plugin-vue`，不用装任何定制 IDE 插件。",
-          "分工保持克制就好：Prettier 负责格式化你的源码，ESLint 只开 `eslint-plugin-vue` 的 `flat/essential` 错误检查，把框架红线交给编译器自己报错，不重复维护两套规则。"
+          "由于项目只使用 `<script setup lang=\"ts\">`，可以直接沿用 Vue 官方生态里的 Volar、Prettier 和 `eslint-plugin-vue`，无需安装定制 IDE 插件。",
+          "工具分工保持克制即可：Prettier 负责格式化源码，ESLint 只开启 `eslint-plugin-vue` 的 `flat/essential` 检查。框架语法红线交给编译器报错，不重复维护两套规则。"
         ],
         "codes": [
           {
             "lang": "bash",
-            "title": "安装 Lint 与格式化依赖",
+            "title": "安装 Lint 和格式化依赖",
             "content": "pnpm add -D eslint @eslint/js globals eslint-plugin-vue typescript-eslint prettier"
           },
           {
@@ -863,29 +873,29 @@
           }
         ],
         "tip": {
-          "title": "为什么只关掉这 3 条规则？",
-          "body": "index.vue、layout.vue 和 404.vue 本身就是单词命名；静态 v-for 在构建期直接展开不需要 :key；编译期 Shiki 高亮和 renderMarkdown 需要用 v-html 写入可信 HTML。"
+          "title": "为什么只关闭这 3 条规则？",
+          "body": "index.vue、layout.vue 和 404.vue 本身是单词命名；静态 v-for 在构建期直接展开，不需要 :key；编译期 Shiki 高亮和 renderMarkdown 需要用 v-html 写入可信 HTML。"
         }
       },
       {
         "id": "ai-assisted-development",
-        "heading": "让 AI 写代码一次过编译（SKILL.md 与 llms.txt）",
+        "heading": "让 AI 写代码一次通过编译（SKILL.md 和 llms.txt）",
         "paragraphs": [
-          "AI 编程助手默认习惯写带 `onMounted`、`reactive` 或 `v-on:` 的传统 Vue 代码，直接生成容易撞上编译器的语法红线。",
-          "为了省去反复纠正的麻烦，项目同时准备了仓库里的 `SKILL.md` 和线上的 `llms.txt` / `llms-full.txt`。",
-          "在 Cursor、Claude Code、Codex 或 Antigravity 里挂上 `SKILL.md`，或者对话时把 `llms.txt` 链接丢给 AI，它就会按需查文档并遵守唯一写法，写出来的 `.vue` 组件通常一次就能过编译和 Lint。"
+          "AI 编程助手默认习惯生成带 `onMounted`、`reactive` 或 `v-on:` 的常规 Vue 代码，直接写入容易触发编译器的语法红线。",
+          "为了省去反复纠正，项目同时维护了仓库内的 `SKILL.md` 和线上的 `llms.txt` / `llms-full.txt`。",
+          "在 Cursor、Claude Code、Codex 或 Antigravity 中加载 `SKILL.md`，或在对话里附上 `llms.txt` 链接。AI 会按需拉取文档并遵守唯一写法，生成的 `.vue` 通常一次就能通过编译和 Lint。"
         ],
         "table": {
-          "headers": ["AI 接入入口", "怎么用", "路径 / 地址"],
+          "headers": ["AI 接入入口", "使用方式", "路径 / 地址"],
           "rows": [
             [
               "SKILL.md",
-              "离线红线速查 + 线上文档引导，装成 Agent Skill 后自动生效",
+              "离线红线速查和线上文档引导，装成 Agent Skill 后自动生效",
               "skills/vue-static-template/SKILL.md"
             ],
             [
               "llms.txt",
-              "精简目录索引，让 AI 只拉当前任务涉及的单篇 .md",
+              "精简目录索引，让 AI 只拉取当前任务涉及的单篇 .md",
               "https://bosens-china.github.io/Vue-static-template/llms.txt"
             ],
             [
@@ -895,22 +905,158 @@
             ],
             [
               "单篇 Markdown",
-              "每篇指南和 API 页都会同步输出干净的 .md，省 Token",
-              "docs/<slug>.md 与 api/<slug>.md"
+              "每篇指南和 API 页都会同步输出干净的 .md，节省上下文开销",
+              "docs/<slug>.md 和 api/<slug>.md"
             ]
           ]
         }
       },
       {
         "id": "generate-your-own-llms",
-        "heading": "顺手给自己的静态站加上 llms.txt",
+        "heading": "给自己的静态站加上 llms.txt",
         "paragraphs": [
-          "如果你用 Vue Static Template 搭建产品文档站，配合插件的 `files` 选项（或在 `src/pages/llms.ts` 里默认导出映射），十来行代码就能在构建时同步产出 `llms.txt` 和单篇 `.md`。"
+          "如果用 Vue Static Template 搭建产品文档站，配合插件的 `files` 选项（或在 `src/pages/llms.ts` 默认导出映射），十来行代码就能在构建时同步产出 `llms.txt` 和单篇 `.md`。"
         ],
         "code": {
           "lang": "ts",
           "title": "vite.config.ts：用 files 自动生成 llms.txt",
           "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic, type StaticFilesMap } from 'vite-plugin-vue-static'\n\nfunction buildMyLlmsFiles(): StaticFilesMap {\n  const index = [\n    '# My Docs Site',\n    '',\n    '> 面向开发者的产品文档站点',\n    '',\n    '- [快速开始](https://example.com/docs/getting-started.md)',\n  ].join('\\n')\n\n  return {\n    'llms.txt': index,\n    'docs/getting-started.md': '# 快速开始\\n\\n安装并运行构建。\\n',\n  }\n}\n\nexport default defineConfig({\n  plugins: [UnoCSS(), vueStatic({ files: () => buildMyLlmsFiles() })],\n})"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "node-compiler",
+    "group": "脱离 Vite 和内核",
+    "badgeClass": "bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800",
+    "title": "Node.js 编程式编译",
+    "summary": "使用零 Vite 依赖的 @vue-static-template/node 在 Node.js 中纯内存编译 .vue：适配邮件 HTML、PDF 报表、自定义构建脚本和下游打包流程。",
+    "sections": [
+      {
+        "id": "install-and-positioning",
+        "heading": "安装和适用场景",
+        "paragraphs": [
+          "`@vue-static-template/node` 是面向 Node.js 的独立编程式编译包，**零 Vite 依赖、纯内存返回产物、不强制写盘**。",
+          "它适合邮件 HTML 模板、PDF 和离线报表导出、CMS 发布钩子，以及不依赖 Vite 的自定义构建脚本。",
+          "如果目标是完整多页静态站（需要开发服务器、UnoCSS 自动扫描和 Rolldown 拆包），仍推荐直接使用 `vite-plugin-vue-static`。"
+        ],
+        "code": {
+          "lang": "bash",
+          "title": "安装 @vue-static-template/node",
+          "content": "pnpm add @vue-static-template/node"
+        },
+        "tip": {
+          "title": "定位边界",
+          "body": "本包适合离线、批处理和低频任务（如发邮件、导出报表、生成静态资源），不对标 EJS 或 Eta 这类高并发 HTTP 请求级服务端模板渲染。"
+        }
+      },
+      {
+        "id": "compile-file-and-source",
+        "heading": "compileFile()、compileSource() 和纯内存 files 映射",
+        "paragraphs": [
+          "根据输入来源，可以直接调用 `compileFile()` 编译磁盘上的 `.vue` 文件，或调用 `compileSource()` 编译内存里的 SFC 源码字符串。",
+          "默认不传 `template` 时，返回干净的 HTML 片段和纯内存 `files` 映射（`Record<string, string>`，包含 `assets/css/*` 和 `assets/js/*`）。你可以按需写盘、上传对象存储，或继续送入下一步流水线。",
+          "内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.json`、`.ts`、`.mts`、`.js`、`.mjs` 和 `.cjs`）。它同样支持 `node_modules` 中的 `.vue` 源码包。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "编译文件和源码字符串，获取纯内存 files 映射",
+          "content": "import { compileFile, compileSource } from '@vue-static-template/node'\n\nconst pageResult = await compileFile('templates/invoice.vue', {\n  rootDir: process.cwd(),\n  alias: { '@': './templates', '#ui': './components/ui' },\n  props: { orderId: 'INV-2026-001', total: 1280 },\n})\n\n// 纯内存结果：html / body / css / files / styles / scripts / npmImports / usedFiles\nconsole.log(Object.keys(pageResult.files))\n\nconst inlineResult = await compileSource(\n  '<script setup lang=\"ts\">const { name } = defineProps<{ name: string }>()</script><template><p>你好，{{ name }}</p></template>',\n  {\n    filePath: 'templates/greeting.vue',\n    props: { name: '小明' },\n  },\n)\nconsole.log(inlineResult.html)"
+        }
+      },
+      {
+        "id": "template-inline-css-and-cache",
+        "heading": "HTML 壳组装、结构化注入和 createCompiler() 缓存",
+        "paragraphs": [
+          "需要直接输出完整 HTML 文档时，传入 `template` 选项即可。它支持 3 种写法：`true`（内置 HTML5 壳）、模板文件路径（如 `'./index.html'`）或原始 HTML 字符串。",
+          "同时开启 `inlineCss: true` 后，全部编译 CSS 会内联进 `<head><style>`，并从 `files` 中省略 CSS 文件。这样能直接得到自包含单文件 HTML，适合邮件客户端、PDF 打印和离线报表。",
+          "你可以通过 `htmlAttrs`、`head`（`metas`、`links`、`styles`、`scripts`、`tags`）和 `body` 做结构化注入。需要连续编译多份模板时，改用 `createCompiler()` 复用解析和模块缓存，源文件变更后调用 `clearCache()` 清空缓存。"
+        ],
+        "codes": [
+          {
+            "lang": "ts",
+            "title": "场景 1：生成自包含邮件 / 报表单文件 HTML（template + inlineCss）",
+            "content": "import { compileFile } from '@vue-static-template/node'\n\nconst { html } = await compileFile('emails/welcome.vue', {\n  rootDir: process.cwd(),\n  alias: { '#ui': 'emails/components' },\n  template: true,\n  inlineCss: true,\n  lang: 'zh-CN',\n  title: '欢迎注册',\n  props: {\n    userName: '小明',\n    verifyUrl: 'https://example.com/verify?token=abc',\n  },\n})"
+          },
+          {
+            "lang": "ts",
+            "title": "场景 2：createCompiler() 复用缓存和结构化注入",
+            "content": "import { createCompiler } from '@vue-static-template/node'\n\nconst compiler = createCompiler({\n  rootDir: process.cwd(),\n  template: './index.html',\n  htmlAttrs: { lang: 'zh-CN', class: 'theme-light' },\n  head: {\n    metas: [{ name: 'robots', content: 'noindex' }],\n    links: [{ rel: 'stylesheet', href: './brand.css' }],\n  },\n  body: {\n    attrs: { class: 'antialiased' },\n  },\n})\n\nconst first = await compiler.compile('reports/q1.vue', { htmlFileName: 'q1.html' })\nconst second = await compiler.compile('reports/q2.vue', { htmlFileName: 'q2.html' })\n\n// 监听文件变更或结束批次后清理缓存\ncompiler.clearCache()"
+          }
+        ]
+      },
+      {
+        "id": "bare-esm-and-unocss",
+        "heading": "裸 ESM 依赖、外部 UnoCSS 和下游打包",
+        "paragraphs": [
+          "`@vue-static-template/node` 不内置打包器。组件交互脚本如果引用了第三方 npm 包（如 `lodash-es`），编译出的 JS 会默认保留标准裸 ESM 导入，并把包名汇总在 `result.npmImports` 中。",
+          "你可以根据部署方式自由衔接后续工具："
+        ],
+        "bullets": [
+          "**浏览器 Import Map**：通过 `head.scripts` 注入 `<script type=\"importmap\">`，浏览器直接按映射拉取依赖。",
+          "**CDN 重写**：传入 `resolveImport`（例如 `(pkg) => 'https://esm.sh/' + pkg`），在输出 JS 时直接改写模块路径。",
+          "**下游打包器**：把纯内存 `files` 写盘或直接交给 `tsdown`、`rolldown`、`esbuild` 或 `vite` 做二次打包和压缩。",
+          "**外部组合 UnoCSS**：把 `body` 交给 `@unocss/core` 的 `createGenerator()` 生成原子样式，再经 `injectHtmlShell()` 或 `head.styles` 注入页面。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "配合 resolveImport 或 Import Map 和外部 UnoCSS 组合",
+          "content": "import { createGenerator, presetWind3 } from 'unocss'\nimport { compileFile, injectHtmlShell } from '@vue-static-template/node'\n\nconst compiled = await compileFile('pages/landing.vue', {\n  rootDir: process.cwd(),\n  resolveImport: (pkg) => `https://esm.sh/${pkg}`,\n})\n\nconst uno = await createGenerator({ presets: [presetWind3()] })\nconst { css: unoCss } = await uno.generate(compiled.body)\n\nconst fullHtml = injectHtmlShell('<!doctype html><html><head></head><body><!-- vue-static-outlet --></body></html>', {\n  bodyHtml: compiled.body,\n  inlineStyles: [unoCss, compiled.css],\n  scriptSrcs: compiled.scripts.map((s) => `./${s.fileName}`),\n  meta: compiled.meta,\n})"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "core-and-browser",
+    "group": "脱离 Vite 和内核",
+    "badgeClass": "bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700",
+    "title": "编译内核和浏览器编译",
+    "summary": "了解零文件系统依赖的 @vue-static-template/core：自定义 StaticDataResolver、浏览器内实时编译入口 ./browser，以及 CompilerRuntime 适配层。",
+    "sections": [
+      {
+        "id": "pure-compiler-and-resolver",
+        "heading": "纯编译内核和自定义 StaticDataResolver",
+        "paragraphs": [
+          "`@vue-static-template/core` 是整个项目的纯编译内核，**不包含任何文件系统读写，也不负责 HTML 文档壳组装**。",
+          "只需要编译单个 SFC 字符串时，调用 `compileSfc()` 即可直接拿到 `{ html, css, js, hasInteraction, usedNpmPackages }`。",
+          "需要编译带子组件、嵌套布局和静态数据导入的完整页面时，调用 `compilePage()` 并传入自定义的 `StaticDataResolver`。只要实现 `resolveImport`、`readFile` 和 `loadStaticData` 三个方法，就能把编译器接到内存虚拟文件系统、数据库或任意自定义构建工具上。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "用内存虚拟文件系统实现 StaticDataResolver 并调用 compilePage()",
+          "content": "import { compilePage, type StaticDataResolver } from '@vue-static-template/core'\n\nconst vfs: Record<string, string> = {\n  '/Badge.vue': '<template><span class=\"badge\"><slot /></span></template>',\n  '/index.vue': [\n    '<script setup lang=\"ts\">',\n    \"import Badge from './Badge.vue'\",\n    \"const title = '内存虚拟编译'\",\n    '</script>',\n    '<template><main><h1>{{ title }}</h1><Badge>0 B JS</Badge></main></template>',\n  ].join('\\n'),\n}\n\nconst resolver: StaticDataResolver = {\n  resolveImport(specifier) {\n    return specifier.startsWith('./') ? `/${specifier.slice(2)}` : null\n  },\n  readFile(filePath) {\n    return vfs[filePath] ?? ''\n  },\n  async loadStaticData() {\n    return {}\n  },\n}\n\nconst result = await compilePage({ entryFile: '/index.vue', resolver })"
+        }
+      },
+      {
+        "id": "browser-entry",
+        "heading": "浏览器内实时编译（@vue-static-template/core/browser）",
+        "paragraphs": [
+          "内核专门提供了 `@vue-static-template/core/browser` 入口。整条编译路径不引入 `node:*` 模块或原生 `oxc-*` 二进制，打包后可直接在浏览器或 Web Worker 中运行。",
+          "该入口导出 `compileSfc`（别名 `compileSfcBrowser`）和 `compilePage`（别名 `compilePageBrowser`）。同时导出 `formatCode`、`browserRuntime` 和 `VueStaticCompileError`。",
+          "本站的在线游乐场（`/playground/`）就是直接引入 `@vue-static-template/core/browser`，在浏览器本地实时编译你输入的 SFC，即时渲染运行预览并展示产物代码。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "在浏览器中实时编译 SFC 并捕获语法诊断错误",
+          "content": "import {\n  compileSfcBrowser,\n  VueStaticCompileError,\n} from '@vue-static-template/core/browser'\n\nexport async function compileInPlayground(source: string) {\n  try {\n    const result = await compileSfcBrowser(source, 'Playground.vue', {\n      format: true,\n    })\n    return { ok: true as const, ...result }\n  } catch (err) {\n    if (err instanceof VueStaticCompileError) {\n      return { ok: false as const, diagnostic: err.diagnostic }\n    }\n    throw err\n  }\n}"
+        }
+      },
+      {
+        "id": "compiler-runtime",
+        "heading": "CompilerRuntime 适配层和内置轻量排版",
+        "paragraphs": [
+          "`@vue-static-template/core` 之所以能同时运行在 Node.js 和浏览器，是因为底层适配全部收敛在 `CompilerRuntime` 接口之后。它隔离了 AST 解析、TypeScript 类型擦除和代码排版三项能力。",
+          "默认入口自动注入 `nodeRuntime`（基于原生 `oxc-parser` 和 `oxc-transform`），`./browser` 入口自动注入 `browserRuntime`（纯 JS 浏览器实现）。如果你需要适配 Edge Runtime、自定义沙箱或测试环境，也可以给 `compileSfc()` 和 `compilePage()` 传入自定义 `runtime`。",
+          "两个运行时共用同一套零依赖的内置轻量排版器（`format: true`），因此 Node.js 和浏览器端格式化出的 HTML、CSS 和 JS 完全一致。需要接入 Prettier 或其他格式化器时，传入 `format` 回调函数即可。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "CompilerRuntime 接口和自定义 format 回调",
+          "content": "import {\n  compileSfc,\n  formatCode,\n  type CompilerRuntime,\n  type FormatParser,\n} from '@vue-static-template/core'\n\n// 通过 format 回调接入自定义格式化器（Node.js 和浏览器端通用）\nconst compiled = await compileSfc(source, 'Card.vue', {\n  format: async (code: string, parser: FormatParser) => {\n    return formatCode(code, parser, true)\n  },\n})\n\n// 需要替换底层解析与 TS 擦除实现时，实现 CompilerRuntime 的 4 个方法即可：\n// parseScriptAst / parseJsExpression / stripTypeScript / formatCode\nexport type CustomRuntime = CompilerRuntime"
+        },
+        "tip": {
+          "title": "单向边界约束",
+          "body": "如果只需要在 Node.js 里编译 .vue 文件并组装 HTML，优先使用 @vue-static-template/node；只有需要自建解析器、接入非磁盘数据源或在浏览器内编译时，才需要直接面向 @vue-static-template/core。"
         }
       }
     ]

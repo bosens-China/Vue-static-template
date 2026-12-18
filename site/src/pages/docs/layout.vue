@@ -8,30 +8,37 @@ const navGroups = [
   {
     title: '开始使用',
     items: [
-      { slug: 'introduction', label: '设计初衷与心智模型' },
+      { slug: 'introduction', label: '设计初衷和选包指南' },
       { slug: 'quick-start', label: '快速上手' },
     ],
   },
   {
-    title: '核心指南',
+    title: 'Vite 站点开发',
     items: [
-      { slug: 'syntax', label: '模板与基础语法' },
-      { slug: 'reactivity', label: '轻响应式与局部交互' },
-      { slug: 'layouts-and-routing', label: '多页路由与嵌套布局' },
-      { slug: 'best-practices', label: '动静拆分与多页性能' },
+      { slug: 'syntax', label: '模板和基础语法' },
+      { slug: 'reactivity', label: '轻响应式和局部交互' },
+      { slug: 'layouts-and-routing', label: '多页路由和嵌套布局' },
+      { slug: 'vite-and-unocss', label: 'CSS、Vite 8 构建和拆包' },
+      { slug: 'best-practices', label: '动静拆分和多页性能' },
     ],
   },
   {
-    title: '生态与工程',
+    title: '组件和工程化',
     items: [
-      { slug: 'vite-and-unocss', label: 'Vite、UnoCSS 和拆包' },
-      { slug: 'components', label: 'Vue 组件改造与生态接入' },
-      { slug: 'engineering-and-ai', label: '工程化配置与 AI 协作' },
+      { slug: 'components', label: 'Vue 组件改造和生态接入' },
+      { slug: 'engineering-and-ai', label: '工程化配置和 AI 协作' },
+    ],
+  },
+  {
+    title: '脱离 Vite 和内核',
+    items: [
+      { slug: 'node-compiler', label: 'Node.js 编程式编译' },
+      { slug: 'core-and-browser', label: '编译内核和浏览器编译' },
     ],
   },
 ]
 
-const apiHref = `${rootPrefix}api/core.html`
+const apiHref = `${rootPrefix}api/vite-plugin.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
 const sidebarOpen = ref(false)

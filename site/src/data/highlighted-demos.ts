@@ -12,33 +12,35 @@ const snippetsPath = path.resolve(import.meta.dirname, './demo-snippets.json')
 const snippets = JSON.parse(fs.readFileSync(snippetsPath, 'utf-8')) as DemoSnippets
 
 const sourceTreeCode = `src/pages/
-├── layout.vue              # 顶栏导航 + 深浅色切换
+├── layout.vue              # 顶栏导航和深浅色切换
 ├── index.vue               # 首页
 ├── 404.vue                 # 404.html
 ├── docs/
-│   ├── layout.vue          # 指南侧栏 + 移动端抽屉
-│   ├── [slug].paths.ts     # Node.js 原生 ESM 批量数据
-│   └── [slug].vue          # 6 篇文档共享 docs-slug.css
+│   ├── layout.vue          # 指南侧栏和移动端抽屉
+│   ├── [slug].paths.ts     # 11 篇指南批量数据
+│   └── [slug].vue          # 共享 docs-slug.css
 ├── api/
-│   ├── layout.vue          # API 侧栏 + 移动端抽屉
-│   ├── [slug].paths.ts     # 3 篇 API 参考批量数据
+│   ├── layout.vue          # API 侧栏和移动端抽屉
+│   ├── [slug].paths.ts     # 4 篇 API 参考批量数据
 │   └── [slug].vue          # 共享 api-slug.css
-└── playground/index.vue    # 浏览器内实时 SFC 编译器游乐场`
+└── playground/index.vue    # 浏览器内实时 SFC 编译游乐场`
 
 const distTreeCode = `dist/
 ├── index.html / 404.html
-├── docs/*.html                 # 6 篇指南页面（仅 HTML）
-├── api/*.html                  # 3 篇 API 参考页面（仅 HTML）
-├── playground/index.html       # 实时编译游乐场页面
+├── llms.txt / llms-full.txt        # AI 友好文档索引和全文
+├── docs/*.{html,md}                # 11 篇指南页面和单篇 Markdown
+├── api/*.{html,md}                 # 4 篇 API 参考页面和单篇 Markdown
+├── playground/index.html           # 实时编译游乐场页面
 └── assets/
-    ├── css/
-    │   ├── uno.css / transitions.css
-    │   ├── pages/              # 按页拆分的页面样式与 UnoCSS
-    │   └── components/         # layout / docs-slug / api-slug / ui-*
+    ├── css/                        # 默认经 Vite 8 Lightning CSS 压缩
+    │   ├── uno-[hash].css          # UnoCSS 原子样式
+    │   ├── transitions-[hash].css  # 原生视图过渡样式
+    │   ├── pages/                  # 仅页面自身 <style> 产物
+    │   └── components/             # layout / docs-slug / api-slug / ui-*
     └── js/
-        ├── pages/              # index / docs/* / api-slug / playground
-        ├── components/         # layout / theme-toggle / demo-block / ui-*
-        └── vendor/             # Tree-shaken 独立拆包（lodash-es / core browser）`
+        ├── pages/                  # 可读业务入口（index / docs-slug / api-slug / playground）
+        ├── components/             # 可读交互组件（layout / theme-toggle / demo-block / ui-*）
+        └── vendor/                 # Tree-shaken 且压缩（lodash-es-[hash].js / core browser）`
 
 const virtualHomeDemoEntry = path.resolve(siteSrcRoot, 'pages/__home-counter-demo.vue')
 

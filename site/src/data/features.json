@@ -2,31 +2,31 @@
   {
     "icon": "01",
     "title": "零运行时纯静态展开",
-    "description": "纯静态页面和静态组件只输出 HTML 和 CSS，不含框架运行时、水合注释和空 JS 文件。"
+    "description": "纯静态页面和组件只输出 HTML 和 CSS，不含框架运行时、水合注释和空 JS 文件。"
   },
   {
     "icon": "02",
-    "title": "极简轻响应式编译",
-    "description": "显式使用 ref() 和 computed() 时，基于 oxc-parser 与 magic-string 编译出人类可读的原生 DOM 更新代码。"
+    "title": "按需轻响应式编译",
+    "description": "显式使用 ref() 和 computed() 时，经 oxc-parser 和 magic-string 编译出可读的原生 DOM 更新代码。"
   },
   {
     "icon": "03",
-    "title": "src/pages/ 多页 SSG 与嵌套布局",
-    "description": "目录即路由，支持 layout.vue 嵌套布局、(group)/ 路由分组、404.vue 和 definePageMeta 页面元数据。"
+    "title": "多页 SSG 和嵌套布局",
+    "description": "基于 src/pages/ 约定路由，支持 layout.vue 嵌套布局、(group)/ 分组、404.vue 和 definePageMeta。"
   },
   {
     "icon": "04",
-    "title": "全局 CSS、UnoCSS 与 Lightning CSS",
-    "description": "保留 index.html 全局样式表并支持 unocss/vite，全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（build.cssMinify: false 可展开可读），scoped 样式按需挂载 data-v-* 并跨页去重。"
+    "title": "现代 CSS 和 Lightning CSS",
+    "description": "支持全局样式表、UnoCSS 和按需 data-v-* 跨页去重；全部 CSS 默认经 Lightning CSS 压缩（可设 build.cssMinify: false 展开）。"
   },
   {
     "icon": "05",
-    "title": "Vite 8 原生管线与独立 Node 编译",
-    "description": "站点构建走 Vite 8（Rolldown + Oxc），业务 JS 保持可读、第三方包自动 Tree-shaking 拆至 vendor/；另提供无 Vite 依赖的 @vue-static-template/node 编程式编译包。"
+    "title": "Vite 8 原生管线和智能拆包",
+    "description": "接入 Vite 8（Rolldown + Oxc），业务 JS 保持可读且不带哈希，第三方依赖自动 Tree-shaking 并压缩拆至 vendor/。"
   },
   {
     "icon": "06",
-    "title": "渐进式页面切换",
-    "description": "多页站点自动启用浏览器原生 @view-transition 过渡样式与 Speculation Rules 预渲染；单页项目零额外开销。"
+    "title": "渐进式多页过渡",
+    "description": "多页站点自动注入 modulepreload、@view-transition 和 Speculation Rules 预渲染，单页项目零额外开销。"
   }
 ]

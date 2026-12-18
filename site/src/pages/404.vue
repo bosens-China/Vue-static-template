@@ -7,7 +7,7 @@ const { rootPrefix = './' } = defineProps<{
 
 definePageMeta({
   title: '404 · 页面未找到 · Vue Static Template',
-  description: '您访问的页面不存在，可返回站点首页、文档目录或游乐场继续浏览。',
+  description: '你访问的页面不存在，可返回站点首页、文档目录或游乐场继续浏览。',
   lang: 'zh-CN',
 })
 

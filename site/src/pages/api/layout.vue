@@ -1,12 +1,15 @@
 <script setup lang="ts">
-const { currentPath = '/api/core', rootPrefix = '../' } = defineProps<{
+const { currentPath = '/api/vite-plugin', rootPrefix = '../' } = defineProps<{
   currentPath?: string
   rootPrefix?: string
 }>()
 
-const isCore = currentPath === '/api/core'
-const isVitePlugin = currentPath === '/api/vite-plugin'
-const isMacros = currentPath === '/api/macros'
+const apiItems = [
+  { slug: 'vite-plugin', label: 'vite-plugin-vue-static' },
+  { slug: 'node', label: '@vue-static-template/node' },
+  { slug: 'core', label: '@vue-static-template/core' },
+  { slug: 'macros', label: '编译宏、原语和内置 Props' },
+]
 const docsHref = `${rootPrefix}docs/introduction.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
@@ -45,25 +48,12 @@ function toggleSidebar() {
           </p>
           <nav class="flex flex-col gap-0.5 text-sm">
             <a
-              href="./core.html"
+              v-for="item in apiItems"
+              :href="'./' + item.slug + '.html'"
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isCore }"
+              :class="{ 'sidebar-active': currentPath === '/api/' + item.slug }"
             >
-              @vue-static-template/core
-            </a>
-            <a
-              href="./vite-plugin.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isVitePlugin }"
-            >
-              vite-plugin-vue-static
-            </a>
-            <a
-              href="./macros.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isMacros }"
-            >
-              编译宏、原语和内置 Props
+              {{ item.label }}
             </a>
           </nav>
         </div>
@@ -90,28 +80,13 @@ function toggleSidebar() {
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
-                href="./core.html"
+                v-for="item in apiItems"
+                :href="'./' + item.slug + '.html'"
                 data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isCore }"
+                :class="{ 'sidebar-active': currentPath === '/api/' + item.slug }"
               >
-                @vue-static-template/core
-              </a>
-              <a
-                href="./vite-plugin.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isVitePlugin }"
-              >
-                vite-plugin-vue-static
-              </a>
-              <a
-                href="./macros.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isMacros }"
-              >
-                编译宏、原语和内置 Props
+                {{ item.label }}
               </a>
             </nav>
           </div>

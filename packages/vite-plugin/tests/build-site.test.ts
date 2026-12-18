@@ -40,12 +40,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'syntax',
       'reactivity',
       'layouts-and-routing',
-      'best-practices',
       'vite-and-unocss',
+      'best-practices',
       'components',
       'engineering-and-ai',
+      'node-compiler',
+      'core-and-browser',
     ]
-    const expectedApiSlugs = ['core', 'vite-plugin', 'macros']
+    const expectedApiSlugs = ['vite-plugin', 'node', 'core', 'macros']
 
     // Layout A invariant: outside assets/, ONLY .html, favicon.svg, and staticFiles (llms*.txt / *.md) exist
     const nonHtmlOutsideAssets = files.filter(
@@ -83,10 +85,12 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'playground/index.html',
       'assets/css/components/docs-slug.css',
       'assets/css/components/api-slug.css',
+      'assets/css/components/page-toc.css',
       'assets/js/pages/docs-slug.js',
       'assets/js/pages/api-slug.js',
       'assets/js/pages/playground/index.js',
       'assets/js/components/demo-block.js',
+      'assets/js/components/page-toc.js',
       'assets/js/components/quick-start-counter-demo.js',
       'assets/js/components/syntax-directives-demo.js',
       'assets/js/components/ui-interactive-demo.js',
@@ -111,7 +115,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ]
     for (const name of omittedJs) expect(files).not.toContain(`assets/js/components/${name}.js`)
 
-    // Deduplicated batch entry JS: uniform api/*.html -> api-slug.js; 6 demo-free docs/*.html -> docs-slug.js
+    // Deduplicated batch entry JS: uniform api/*.html -> api-slug.js; 8 demo-free docs/*.html -> docs-slug.js
     expect(files.filter((f) => f.startsWith('assets/js/pages/api/'))).toEqual([])
     const demoDocSlugs = new Set(['quick-start', 'reactivity', 'components'])
     expect(files).not.toContain('assets/js/pages/docs/introduction.js')
@@ -127,6 +131,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         `../${unoFile}`,
         `../${transFile}`,
         '../assets/css/components/docs-slug.css',
+        '../assets/css/components/page-toc.css',
         expectedJs,
       ])
       expect(html).not.toContain('<!--[-->')
@@ -136,7 +141,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(files).toContain(`api/${slug}.html`)
       expect(files).toContain(`api/${slug}.md`)
       const html = read(`api/${slug}.html`)
-      expectAll(html, ['../assets/css/components/api-slug.css', '../assets/js/pages/api-slug.js'])
+      expectAll(html, [
+        '../assets/css/components/api-slug.css',
+        '../assets/css/components/page-toc.css',
+        '../assets/js/pages/api-slug.js',
+      ])
       expect(html).not.toContain('<!--[-->')
     }
 
@@ -189,21 +198,56 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 
     const sharedDocJs = read('assets/js/pages/docs-slug.js')
-    expectAll(sharedDocJs, ['../components/docs-layout.js', '../components/layout.js'])
+    expectAll(sharedDocJs, [
+      '../components/docs-layout.js',
+      '../components/layout.js',
+      '../components/page-toc.js',
+    ])
     expect(sharedDocJs).not.toContain('demo-block.js')
+
+    expectAll(read('assets/js/pages/api-slug.js'), [
+      '../components/api-layout.js',
+      '../components/layout.js',
+      '../components/page-toc.js',
+    ])
+
+    const tocTokens = [
+      'initPageToc',
+      'aria-current',
+      'toc-link-active',
+      'requestAnimationFrame',
+      'scrollTop',
+      'scrollHeight',
+      'clientHeight',
+      'hashchange',
+    ]
+    expectAll(read('assets/js/components/page-toc.js'), tocTokens)
 
     const quickStartDocJs = read('assets/js/pages/docs/quick-start.js')
     expectAll(quickStartDocJs, [
       '../../components/demo-block.js',
       '../../components/quick-start-counter-demo.js',
+      '../../components/page-toc.js',
     ])
     expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
 
-    // Demos start collapsed by default and docs render build-time inline code tags
-    expect(read('docs/introduction.html')).toContain('data-prerender="eager"')
-    expect(read('docs/introduction.html')).toContain('class="doc-inline-code"')
-    expect(read('docs/quick-start.html')).toContain('class="shiki')
-    expect(read('docs/quick-start.html')).toContain('style="display: none"')
+    // Demos start collapsed by default and docs render build-time inline code tags without raw **
+    expectAll(read('docs/introduction.html'), ['data-prerender="eager"', 'class="doc-inline-code"'])
+    expect(read('docs/introduction.html')).not.toContain('**')
+    expect(read('docs/best-practices.html')).not.toContain('**')
+    expectAll(read('docs/quick-start.html'), ['class="shiki', 'style="display: none"'])
+    expectAll(read('docs/node-compiler.html'), ['@vue-static-template/node', 'compileFile'])
+    expectAll(read('docs/node-compiler.md'), ['@vue-static-template/node', 'compileFile'])
+    expectAll(read('docs/core-and-browser.html'), ['@vue-static-template/core', 'CompilerRuntime'])
+    expectAll(read('docs/core-and-browser.md'), ['@vue-static-template/core', 'CompilerRuntime'])
+    const apiNodeTokens = [
+      '@vue-static-template/node',
+      'createCompiler',
+      'createNodeResolver',
+      'injectHtmlShell',
+    ]
+    expectAll(read('api/node.html'), apiNodeTokens)
+    expectAll(read('api/node.md'), ['@vue-static-template/node', 'injectHtmlShell'])
 
     const componentsDocHtml = read('docs/components.html')
     expectAll(componentsDocHtml, [
@@ -213,6 +257,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       '<details',
       ...[
         'demo-block.js',
+        'page-toc.js',
         'ui-interactive-demo.js',
         'ui-dialog.js',
         'ui-tabs.js',
@@ -230,7 +275,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expectAll(apiCoreHtml, [
       'compileSfcBrowser',
       'CompilerRuntime',
-      ...['api-layout.js', 'layout.js', 'theme-toggle.js'].map(
+      ...['api-layout.js', 'layout.js', 'page-toc.js', 'theme-toggle.js'].map(
         (dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`,
       ),
     ])
@@ -313,9 +358,13 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(await server.transformIndexHtml('/docs/engineering-and-ai', rawHtml)).toContain(
         'eslint.config.mjs',
       )
+      expect(await server.transformIndexHtml('/docs/node-compiler', rawHtml)).toContain(
+        '@vue-static-template/node',
+      )
       expect(await server.transformIndexHtml('/api/core', rawHtml)).toContain(
         'compilePage(options)',
       )
+      expect(await server.transformIndexHtml('/api/node', rawHtml)).toContain('injectHtmlShell')
       expect(await server.transformIndexHtml('/playground/', rawHtml)).toContain(
         '/__vue-static/assets/js/pages/playground/index.js',
       )
@@ -329,6 +378,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         ],
         ['/__vue-static/assets/js/vendor/site/playground/editor.js', 'createPlaygroundEditor'],
         ['/__vue-static/assets/js/components/counter.js', 'initCounter'],
+        ['/__vue-static/assets/js/components/page-toc.js', 'initPageToc'],
         ['/__vue-static/assets/js/vendor/lodash-es.js', 'debounce'],
       ]
       for (const [modUrl, expectedToken] of moduleChecks) {
