@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+
 const { currentPath = '/api/vite-plugin', rootPrefix = '../' } = defineProps<{
   currentPath?: string
   rootPrefix?: string

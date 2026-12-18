@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
+import { computed, definePageMeta, ref, useTemplateRef } from 'vite-plugin-vue-static'
 import {
   buildPreviewDoc,
   copyTextWithReset,

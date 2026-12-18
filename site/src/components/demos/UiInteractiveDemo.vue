@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
 import UiDialog from '../ui/UiDialog.vue'
 import UiSwitch from '../ui/controls/UiSwitch.vue'
 import UiTabs from '../ui/controls/UiTabs.vue'

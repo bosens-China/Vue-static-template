@@ -6,7 +6,12 @@ import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
 import { vueStatic } from '../src/index.js'
 import { createSiteLlmsFiles } from '../../../site/src/data/llms.js'
-import { createTempTracker, listFilesRecursive, repoRoot } from './helpers.js'
+import {
+  assertValidStaticLinks,
+  createTempTracker,
+  listFilesRecursive,
+  repoRoot,
+} from './helpers.js'
 
 const { createTempDir, cleanup } = createTempTracker()
 
@@ -40,10 +45,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'syntax',
       'reactivity',
       'layouts-and-routing',
-      'vite-and-unocss',
+      'css-and-unocss',
+      'vite-build',
       'best-practices',
       'components',
-      'engineering-and-ai',
+      'typescript',
+      'eslint',
+      'formatting',
+      'ai',
       'node-compiler',
       'core-and-browser',
     ]
@@ -94,6 +103,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'assets/js/components/quick-start-counter-demo.js',
       'assets/js/components/syntax-directives-demo.js',
       'assets/js/components/ui-interactive-demo.js',
+      'assets/search-index.json',
+      'assets/js/components/site-search.js',
       'assets/js/components/theme-toggle.js',
       'assets/js/components/ui-dialog.js',
       'assets/js/components/ui-tabs.js',
@@ -158,7 +169,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       '--shiki-light:',
       '--shiki-dark:',
       'data-prefetch="eager"',
+      'data-root-prefix="./"',
     ])
+    expect(homeHtml).not.toContain('compiler-sfc')
+    expect(homeHtml).not.toContain('codemirror')
+    expect(read('assets/js/components/layout.js')).not.toContain('rootPrefix')
     expect(homeHtml).not.toMatch(/<span[^>]*i-lucide-sun[^>]*data-v-theme-toggle/)
     expect(homeHtml).not.toMatch(/href="[^"]*playground\/index\.html"[^>]*data-prefetch="eager"/)
 
@@ -189,8 +204,13 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       (f) => f.startsWith('assets/js/vendor/') && f.endsWith('.js'),
     )
     expect(vendorJsFiles.length).toBeGreaterThan(0)
+    expect(vendorJsFiles.some((f) => f.includes('vite-plugin-vue-static'))).toBe(false)
     for (const vf of vendorJsFiles) {
-      expect(read(vf), `Node builtin leak in ${vf}`).not.toMatch(/from\s+['"]node:/)
+      const code = read(vf)
+      expect(code, `Node builtin leak in ${vf}`).not.toMatch(/from\s+['"]node:/)
+      expect(code, `Plugin import leak in ${vf}`).not.toMatch(
+        /from\s+['"]vite-plugin-vue-static['"]/,
+      )
     }
 
     const demoBlockJs = read('assets/js/components/demo-block.js')
@@ -232,14 +252,29 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
 
     // Demos start collapsed by default and docs render build-time inline code tags without raw **
-    expectAll(read('docs/introduction.html'), ['data-prerender="eager"', 'class="doc-inline-code"'])
+    expectAll(read('docs/introduction.html'), [
+      'data-prerender="eager"',
+      'class="doc-inline-code"',
+      'data-root-prefix="../"',
+    ])
+    expect(read('docs/introduction.html')).not.toMatch(/assets\/js\/vendor\/[^"]*compiler-sfc/)
+    expect(read('docs/introduction.html')).not.toMatch(/assets\/js\/vendor\/[^"]*codemirror/)
     expect(read('docs/introduction.html')).not.toContain('**')
     expect(read('docs/best-practices.html')).not.toContain('**')
     expectAll(read('docs/quick-start.html'), ['class="shiki', 'style="display: none"'])
     expectAll(read('docs/node-compiler.html'), ['@vue-static-template/node', 'compileFile'])
     expectAll(read('docs/node-compiler.md'), ['@vue-static-template/node', 'compileFile'])
+    expectAll(read('docs/ai.html'), ['npx skills add bosens-China/Vue-static-template', 'llms.txt'])
+    expectAll(read('docs/ai.md'), ['npx skills add bosens-China/Vue-static-template'])
     expectAll(read('docs/core-and-browser.html'), ['@vue-static-template/core', 'CompilerRuntime'])
     expectAll(read('docs/core-and-browser.md'), ['@vue-static-template/core', 'CompilerRuntime'])
+    const searchIndex = JSON.parse(read('assets/search-index.json')) as Array<{ path: string }>
+    expect(searchIndex.length).toBeGreaterThan(20)
+    for (const entry of searchIndex) {
+      const [filePart, hashPart] = entry.path.split('#')
+      expect(files, `Invalid search path ${entry.path}`).toContain(filePart)
+      if (hashPart) expect(read(filePart!)).toContain(`id="${hashPart}"`)
+    }
     const apiNodeTokens = [
       '@vue-static-template/node',
       'createCompiler',
@@ -293,41 +328,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(read(lodashVendor!)).toContain('debounce')
     expect(files.some((f) => f.includes('shiki') || f.includes('marked'))).toBe(false)
 
-    // Verify every relative href/src across all HTML files and every relative import across all JS files
-    const attrRe = /\b(?:href|src)="([^"]+)"/g
-    for (const htmlFile of files.filter((f) => f.endsWith('.html'))) {
-      const content = read(htmlFile)
-      const dir = path.posix.dirname(htmlFile)
-      attrRe.lastIndex = 0
-      let match = attrRe.exec(content)
-      while (match !== null) {
-        const rawTarget = match[1] ?? ''
-        if (rawTarget.startsWith('#')) {
-          expect(content, `Missing anchor #${rawTarget.slice(1)} in ${htmlFile}`).toContain(
-            `id="${rawTarget.slice(1)}"`,
-          )
-        } else if (!rawTarget.startsWith('http://') && !rawTarget.startsWith('https://')) {
-          const cleanTarget = rawTarget.split('#')[0] ?? rawTarget
-          const resolved = path.posix.normalize(path.posix.join(dir, cleanTarget))
-          expect(files, `Broken link "${rawTarget}" in ${htmlFile}`).toContain(resolved)
-        }
-        match = attrRe.exec(content)
-      }
-    }
-
-    const importRe = /^\s*import\s+(?:(?!\bfrom\b)[^;])*?\s+from\s+['"](\.\.?\/[^'"]+)['"]/gm
-    for (const jsFile of files.filter((f) => f.endsWith('.js'))) {
-      const content = read(jsFile)
-      const dir = path.posix.dirname(jsFile)
-      importRe.lastIndex = 0
-      let match = importRe.exec(content)
-      while (match !== null) {
-        const spec = match[1] ?? ''
-        const resolved = path.posix.normalize(path.posix.join(dir, spec))
-        expect(files, `Broken JS import "${spec}" in ${jsFile}`).toContain(resolved)
-        match = importRe.exec(content)
-      }
-    }
+    assertValidStaticLinks(files, read)
   }, 30_000)
 
   it('serves multi-page & batch routes and resolves Layout A virtual modules in dev server mode', async () => {
@@ -355,8 +356,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(await server.transformIndexHtml('/docs/reactivity', rawHtml)).toContain(
         'class="doc-inline-code"',
       )
-      expect(await server.transformIndexHtml('/docs/engineering-and-ai', rawHtml)).toContain(
+      expect(await server.transformIndexHtml('/docs/eslint', rawHtml)).toContain(
         'eslint.config.mjs',
+      )
+      expect(await server.transformIndexHtml('/docs/ai', rawHtml)).toContain(
+        'npx skills add bosens-China/Vue-static-template',
       )
       expect(await server.transformIndexHtml('/docs/node-compiler', rawHtml)).toContain(
         '@vue-static-template/node',
@@ -377,6 +381,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
           'compileSfcBrowser',
         ],
         ['/__vue-static/assets/js/vendor/site/playground/editor.js', 'createPlaygroundEditor'],
+        ['/__vue-static/assets/js/components/site-search.js', 'initSiteSearch'],
+        ['/__vue-static/assets/js/vendor/site/search/engine.js', 'searchIndexedEntries'],
         ['/__vue-static/assets/js/components/counter.js', 'initCounter'],
         ['/__vue-static/assets/js/components/page-toc.js', 'initPageToc'],
         ['/__vue-static/assets/js/vendor/lodash-es.js', 'debounce'],

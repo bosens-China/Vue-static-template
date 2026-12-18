@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vite-plugin-vue-static'
 import UiButton from './UiButton.vue'
 
 const {

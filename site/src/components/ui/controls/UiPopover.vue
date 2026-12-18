@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useId } from 'vite-plugin-vue-static'
+
 const { triggerLabel = '打开浮层', title = '' } = defineProps<{
   triggerLabel?: string
   title?: string

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
 import UiButton from './ui/UiButton.vue'
 
 const isDark = ref(document.documentElement.classList.contains('dark'))

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { debounce } from 'lodash-es'
+import { computed, ref } from 'vite-plugin-vue-static'
 import UiButton from './ui/UiButton.vue'
 
 const { label = '点赞', start = 0 } = defineProps<{

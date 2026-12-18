@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+
 const { label = '', checked = false } = defineProps<{
   label?: string
   checked?: boolean

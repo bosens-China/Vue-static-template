@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { expect } from 'vitest'
+
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 export function createTempTracker() {
@@ -52,4 +54,41 @@ export function listFilesRecursive(dir: string, base = dir): string[] {
   }
 
   return results.sort()
+}
+
+export function assertValidStaticLinks(files: string[], read: (rel: string) => string): void {
+  const attrRe = /\b(?:href|src)="([^"]+)"/g
+  for (const htmlFile of files.filter((f) => f.endsWith('.html'))) {
+    const content = read(htmlFile)
+    const dir = path.posix.dirname(htmlFile)
+    attrRe.lastIndex = 0
+    let match = attrRe.exec(content)
+    while (match !== null) {
+      const rawTarget = match[1] ?? ''
+      if (rawTarget.startsWith('#')) {
+        expect(content, `Missing anchor #${rawTarget.slice(1)} in ${htmlFile}`).toContain(
+          `id="${rawTarget.slice(1)}"`,
+        )
+      } else if (!rawTarget.startsWith('http://') && !rawTarget.startsWith('https://')) {
+        const cleanTarget = rawTarget.split('#')[0] ?? rawTarget
+        const resolved = path.posix.normalize(path.posix.join(dir, cleanTarget))
+        expect(files, `Broken link "${rawTarget}" in ${htmlFile}`).toContain(resolved)
+      }
+      match = attrRe.exec(content)
+    }
+  }
+
+  const importRe = /^\s*import\s+(?:(?!\bfrom\b)[^;])*?\s+from\s+['"](\.\.?\/[^'"]+)['"]/gm
+  for (const jsFile of files.filter((f) => f.endsWith('.js'))) {
+    const content = read(jsFile)
+    const dir = path.posix.dirname(jsFile)
+    importRe.lastIndex = 0
+    let match = importRe.exec(content)
+    while (match !== null) {
+      const spec = match[1] ?? ''
+      const resolved = path.posix.normalize(path.posix.join(dir, spec))
+      expect(files, `Broken JS import "${spec}" in ${jsFile}`).toContain(resolved)
+      match = importRe.exec(content)
+    }
+  }
 }

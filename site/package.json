@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./playground/editor": "./src/playground/editor.ts"
+    "./playground/editor": "./src/playground/editor.ts",
+    "./search/engine": "./src/search/engine.ts"
   },
   "scripts": {
     "dev": "vite",

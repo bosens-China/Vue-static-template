@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+
 const { label = '点赞计数', initial = 1 } = defineProps<{
   label?: string
   initial?: number

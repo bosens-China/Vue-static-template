@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { definePageMeta } from 'vite-plugin-vue-static'
 import UiButton from '@/components/ui/UiButton.vue'
 
 const { rootPrefix = './' } = defineProps<{

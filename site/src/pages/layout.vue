@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+import SiteSearch from '@/components/SiteSearch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 
@@ -149,6 +151,8 @@ function toggleMobileMenu() {
               游乐场
             </a>
           </nav>
+
+          <SiteSearch :rootPrefix="rootPrefix" />
 
           <ThemeToggle />
 

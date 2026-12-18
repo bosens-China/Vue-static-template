@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { definePageMeta, ref } from 'vite-plugin-vue-static'
 import features from '@/data/features.json'
 import { distTreeHtml, homeCounterDemo, sourceTreeHtml } from '@/data/highlighted-demos'
 import FeatureCard from '@/components/FeatureCard.vue'

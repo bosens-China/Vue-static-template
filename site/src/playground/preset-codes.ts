@@ -1,4 +1,6 @@
 export const COUNTER_PRESET_CODE = `<script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+
 const count = ref(1)
 const doubled = computed(() => count.value * 2)
 const statusText = computed(() =>

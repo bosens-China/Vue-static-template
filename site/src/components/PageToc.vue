@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vite-plugin-vue-static'
+
 interface TocItem {
   id: string
   heading: string

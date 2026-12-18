@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, ref, useId, useTemplateRef } from 'vite-plugin-vue-static'
+
 const inputId = useId()
 const draftInput = useTemplateRef('draftInput')
 

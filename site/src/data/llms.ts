@@ -37,7 +37,73 @@ interface DocEntry {
   sections: DocSection[]
 }
 
+export interface SearchIndexItem {
+  kind: 'doc' | 'api' | 'page'
+  group: string
+  pageTitle: string
+  heading: string
+  path: string
+  content: string
+}
+
 const DEFAULT_SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template/'
+
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function buildSectionSearchText(entry: DocEntry, section: DocSection, isFirst: boolean): string {
+  const parts: string[] = []
+  if (isFirst) parts.push(entry.summary)
+  for (const p of section.paragraphs) parts.push(p)
+  if (section.bullets) parts.push(...section.bullets)
+  if (section.tip) parts.push(`${section.tip.title} ${section.tip.body}`)
+  const codeBlocks = section.codes ?? (section.code ? [section.code] : [])
+  for (const block of codeBlocks) {
+    if (block.title) parts.push(block.title)
+  }
+  if (section.signature?.title) parts.push(section.signature.title)
+  if (section.table) {
+    for (const row of section.table.rows) parts.push(row.join(' '))
+  }
+  return stripInlineMarkdown(parts.join(' '))
+}
+
+function buildSearchIndex(docs: DocEntry[], apis: DocEntry[]): SearchIndexItem[] {
+  const items: SearchIndexItem[] = []
+  const appendEntries = (entries: DocEntry[], kind: 'doc' | 'api', prefix: string) => {
+    for (const entry of entries) {
+      entry.sections.forEach((section, index) => {
+        items.push({
+          kind,
+          group: entry.group,
+          pageTitle: entry.title,
+          heading: section.heading,
+          path: `${prefix}/${entry.slug}.html#${section.id}`,
+          content: buildSectionSearchText(entry, section, index === 0),
+        })
+      })
+    }
+  }
+
+  appendEntries(docs, 'doc', 'docs')
+  appendEntries(apis, 'api', 'api')
+  items.push({
+    kind: 'page',
+    group: '在线工具',
+    pageTitle: '在线游乐场',
+    heading: '浏览器内实时编译和预览',
+    path: 'playground/index.html',
+    content:
+      '基于 @vue-static-template/core/browser 的在线游乐场 Playground，实时编写 Vue 3 SFC 并查看编译产物 HTML、CSS 和原生 JS 预览。',
+  })
+
+  return items
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -186,9 +252,12 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
     '',
   ].join('\n')
 
+  const searchIndex = buildSearchIndex(docs, apis)
+
   return {
     'llms.txt': llmsIndex,
     'llms-full.txt': `${fullParts.join('\n\n---\n\n')}\n`,
+    'assets/search-index.json': JSON.stringify(searchIndex),
     ...docFiles,
   }
 }

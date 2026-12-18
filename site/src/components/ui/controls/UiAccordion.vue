@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useId } from 'vite-plugin-vue-static'
+
 interface AccordionItem {
   title: string
   content: string
