@@ -1,0 +1,139 @@
+import path from 'node:path'
+import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
+
+const VENDOR_DIR_PREFIX = 'assets/js/vendor/'
+
+interface SpanReplacement {
+  start: number
+  end: number
+  text: string
+}
+
+export interface RewrittenScriptsResult {
+  scripts: CompiledAsset[]
+  localDeps: Map<string, string[]>
+}
+
+function formatSingleQuotedString(value: string): string {
+  const escaped = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+  return `'${escaped}'`
+}
+
+function normalizePosixPath(fileName: string): string {
+  return fileName.replace(/\\/g, '/').replace(/^\/+/, '')
+}
+
+function extractVendorPackage(fromFileName: string, specifier: string): string | null {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+    return null
+  }
+  const normalizedFrom = normalizePosixPath(fromFileName)
+  const dir = path.posix.dirname(normalizedFrom)
+  const target = path.posix.normalize(path.posix.join(dir, specifier))
+  if (!target.startsWith(VENDOR_DIR_PREFIX) || !target.endsWith('.js')) {
+    return null
+  }
+  return target.slice(VENDOR_DIR_PREFIX.length, -'.js'.length)
+}
+
+function resolveLocalDep(fromFileName: string, specifier: string): string | null {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+    return null
+  }
+  const normalizedFrom = normalizePosixPath(fromFileName)
+  const dir = path.posix.dirname(normalizedFrom)
+  return path.posix.normalize(path.posix.join(dir, specifier))
+}
+
+function applyReplacements(code: string, replacements: SpanReplacement[]): string {
+  if (replacements.length === 0) {
+    return code
+  }
+  const sorted = [...replacements].sort((a, b) => b.start - a.start)
+  let output = code
+  for (const rep of sorted) {
+    output = `${output.slice(0, rep.start)}${rep.text}${output.slice(rep.end)}`
+  }
+  return output
+}
+
+export function rewriteScriptAssets(
+  scripts: CompiledAsset[],
+  npmImports: string[],
+  resolveImport?: (specifier: string) => string,
+): RewrittenScriptsResult {
+  const npmSet = new Set(npmImports)
+  const localDeps = new Map<string, string[]>()
+  const rewrittenScripts: CompiledAsset[] = []
+
+  for (const script of scripts) {
+    const fileName = normalizePosixPath(script.fileName)
+    const deps: string[] = []
+    const replacements: SpanReplacement[] = []
+    const parsed = nodeRuntime.parseScriptAst(script.code, false)
+
+    if (!parsed.error) {
+      for (const stmt of parsed.program.body) {
+        let sourceNode: { value: string; start: number; end: number } | null = null
+        if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') {
+          sourceNode = stmt.source
+        } else if (stmt.type === 'ExportNamedDeclaration' && stmt.source) {
+          sourceNode = stmt.source
+        }
+        if (!sourceNode) continue
+
+        const spec = sourceNode.value
+        const vendorPkg = extractVendorPackage(fileName, spec)
+        if (vendorPkg && npmSet.has(vendorPkg)) {
+          const finalSpec = resolveImport ? resolveImport(vendorPkg) : vendorPkg
+          replacements.push({
+            start: sourceNode.start,
+            end: sourceNode.end,
+            text: formatSingleQuotedString(finalSpec),
+          })
+          continue
+        }
+
+        const localTarget = resolveLocalDep(fileName, spec)
+        if (localTarget && !deps.includes(localTarget)) {
+          deps.push(localTarget)
+        }
+      }
+    }
+
+    localDeps.set(fileName, deps)
+    rewrittenScripts.push({
+      fileName,
+      code: applyReplacements(script.code, replacements),
+    })
+  }
+
+  return { scripts: rewrittenScripts, localDeps }
+}
+
+export function collectModulePreloads(
+  entryScriptFiles: string[],
+  allScripts: CompiledAsset[],
+  localDeps: Map<string, string[]>,
+): string[] {
+  const available = new Set(allScripts.map((s) => normalizePosixPath(s.fileName)))
+  const entries = new Set(entryScriptFiles.map((f) => normalizePosixPath(f)))
+  const visited = new Set<string>(entries)
+  const queue = [...entries]
+  const preloads: string[] = []
+
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    const deps = localDeps.get(current) ?? []
+    for (const dep of deps) {
+      if (visited.has(dep)) continue
+      visited.add(dep)
+      if (available.has(dep) && !entries.has(dep)) {
+        preloads.push(dep)
+        queue.push(dep)
+      }
+    }
+  }
+
+  return preloads
+}

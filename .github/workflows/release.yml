@@ -52,6 +52,7 @@ jobs:
         run: |
           mkdir -p .release-tarballs
           pnpm --filter @vue-static-template/core pack --pack-destination "$PWD/.release-tarballs"
+          pnpm --filter @vue-static-template/node pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter vite-plugin-vue-static pack --pack-destination "$PWD/.release-tarballs"
           ls -la .release-tarballs
 
@@ -60,11 +61,14 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           CORE_TGZ=$(ls .release-tarballs/vue-static-template-core-*.tgz)
+          NODE_TGZ=$(ls .release-tarballs/vue-static-template-node-*.tgz)
           PLUGIN_TGZ=$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)
           if [ "$DRY_RUN" = "true" ]; then
             npm publish "$CORE_TGZ" --access public --dry-run
+            npm publish "$NODE_TGZ" --access public --dry-run
             npm publish "$PLUGIN_TGZ" --access public --dry-run
           else
             npm publish "$CORE_TGZ" --access public
+            npm publish "$NODE_TGZ" --access public
             npm publish "$PLUGIN_TGZ" --access public
           fi

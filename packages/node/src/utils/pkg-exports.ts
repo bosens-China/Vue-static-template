@@ -1,0 +1,213 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+const EXPORT_CONDITIONS = ['import', 'node', 'default'] as const
+const FALLBACK_EXTENSIONS = ['.mjs', '.js', '.cjs'] as const
+const FALLBACK_INDEX_FILES = ['index.mjs', 'index.js', 'index.cjs'] as const
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFile(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isFile()
+  } catch {
+    return false
+  }
+}
+
+function parseBareSpecifier(specifier: string): { pkgName: string; subpath: string } | null {
+  if (
+    !specifier ||
+    specifier.startsWith('.') ||
+    specifier.startsWith('/') ||
+    specifier.includes(':')
+  ) {
+    return null
+  }
+  const parts = specifier.split('/')
+  if (specifier.startsWith('@')) {
+    if (parts.length < 2 || parts[0]!.length <= 1 || !parts[1]) {
+      return null
+    }
+    const pkgName = `${parts[0]!}/${parts[1]!}`
+    const subpath = parts.length > 2 ? `./${parts.slice(2).join('/')}` : '.'
+    return { pkgName, subpath }
+  }
+  if (!parts[0]) return null
+  const pkgName = parts[0]
+  const subpath = parts.length > 1 ? `./${parts.slice(1).join('/')}` : '.'
+  return { pkgName, subpath }
+}
+
+function resolveWithinPkgDir(pkgDir: string, relTarget: string): string | null {
+  const candidate = path.resolve(pkgDir, relTarget)
+  if (candidate !== pkgDir && !candidate.startsWith(`${pkgDir}${path.sep}`)) {
+    return null
+  }
+  return candidate
+}
+
+function resolveExportTarget(target: unknown): string | null {
+  if (typeof target === 'string') {
+    return target
+  }
+  if (Array.isArray(target)) {
+    for (const entry of target) {
+      const matched = resolveExportTarget(entry)
+      if (matched !== null) return matched
+    }
+    return null
+  }
+  if (isRecord(target)) {
+    for (const condition of EXPORT_CONDITIONS) {
+      if (Object.hasOwn(target, condition)) {
+        const matched = resolveExportTarget(target[condition])
+        if (matched !== null) return matched
+      }
+    }
+  }
+  return null
+}
+
+function resolveExportsField(exportsField: unknown, subpath: string): string | null {
+  if (typeof exportsField === 'string' || Array.isArray(exportsField)) {
+    return subpath === '.' ? resolveExportTarget(exportsField) : null
+  }
+  if (!isRecord(exportsField)) {
+    return null
+  }
+  const keys = Object.keys(exportsField)
+  if (keys.length === 0) {
+    return null
+  }
+  const isSubpathMap = keys.some((key) => key.startsWith('.'))
+  if (!isSubpathMap) {
+    return subpath === '.' ? resolveExportTarget(exportsField) : null
+  }
+  if (Object.hasOwn(exportsField, subpath)) {
+    return resolveExportTarget(exportsField[subpath])
+  }
+
+  const patternMatches: Array<{
+    key: string
+    prefixLen: number
+    suffixLen: number
+    match: string
+  }> = []
+  for (const key of keys) {
+    const starIdx = key.indexOf('*')
+    if (starIdx === -1 || key.indexOf('*', starIdx + 1) !== -1) continue
+    const prefix = key.slice(0, starIdx)
+    const suffix = key.slice(starIdx + 1)
+    if (
+      subpath.length >= prefix.length + suffix.length &&
+      subpath.startsWith(prefix) &&
+      subpath.endsWith(suffix)
+    ) {
+      const captured = subpath.slice(prefix.length, subpath.length - suffix.length)
+      patternMatches.push({
+        key,
+        prefixLen: prefix.length,
+        suffixLen: suffix.length,
+        match: captured,
+      })
+    }
+  }
+  patternMatches.sort((a, b) => b.prefixLen - a.prefixLen || b.suffixLen - a.suffixLen)
+
+  for (const candidate of patternMatches) {
+    const rawTarget = resolveExportTarget(exportsField[candidate.key])
+    if (rawTarget !== null) {
+      return rawTarget.replace(/\*/g, candidate.match)
+    }
+  }
+  return null
+}
+
+function resolveFallbackFile(pkgDir: string, relPath: string): string | null {
+  const base = resolveWithinPkgDir(pkgDir, relPath)
+  if (!base) return null
+  if (isFile(base)) return base
+  for (const ext of FALLBACK_EXTENSIONS) {
+    if (isFile(`${base}${ext}`)) return `${base}${ext}`
+  }
+  for (const indexFile of FALLBACK_INDEX_FILES) {
+    const indexPath = path.join(base, indexFile)
+    if (isFile(indexPath)) return indexPath
+  }
+  return null
+}
+
+function resolvePackageJsonEntry(
+  pkgDir: string,
+  pkgJsonPath: string,
+  subpath: string,
+): string | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'))
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed)) return null
+
+  if (Object.hasOwn(parsed, 'exports') && parsed.exports !== undefined) {
+    const target = resolveExportsField(parsed.exports, subpath)
+    if (!target || !target.startsWith('./')) return null
+    const candidate = resolveWithinPkgDir(pkgDir, target)
+    return candidate && isFile(candidate) ? candidate : null
+  }
+
+  if (subpath === '.') {
+    if (typeof parsed.module === 'string') {
+      const hit = resolveFallbackFile(pkgDir, parsed.module)
+      if (hit) return hit
+    }
+    if (typeof parsed.main === 'string') {
+      const hit = resolveFallbackFile(pkgDir, parsed.main)
+      if (hit) return hit
+    }
+    for (const indexFile of FALLBACK_INDEX_FILES) {
+      const candidate = path.join(pkgDir, indexFile)
+      if (isFile(candidate)) return candidate
+    }
+    return null
+  }
+
+  return resolveFallbackFile(pkgDir, subpath)
+}
+
+export function resolveEsmBarePackage(
+  specifier: string,
+  importer: string,
+  rootDir: string,
+): string | null {
+  const parsed = parseBareSpecifier(specifier)
+  if (!parsed) return null
+
+  const { pkgName, subpath } = parsed
+  const visitedDirs = new Set<string>()
+  const startDirs = [path.dirname(path.resolve(importer)), path.resolve(rootDir)]
+
+  for (const startDir of startDirs) {
+    let current = startDir
+    while (true) {
+      if (!visitedDirs.has(current)) {
+        visitedDirs.add(current)
+        const pkgDir = path.join(current, 'node_modules', pkgName)
+        const pkgJsonPath = path.join(pkgDir, 'package.json')
+        if (isFile(pkgJsonPath)) {
+          const resolved = resolvePackageJsonEntry(pkgDir, pkgJsonPath, subpath)
+          if (resolved) return resolved
+        }
+      }
+      const parent = path.dirname(current)
+      if (parent === current) break
+      current = parent
+    }
+  }
+
+  return null
+}
