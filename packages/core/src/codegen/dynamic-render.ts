@@ -7,10 +7,17 @@ import {
   type TemplateElementNode,
 } from '../sfc/parse.js'
 import { BOOLEAN_HTML_ATTRS, toCamelCase } from '../utils/html.js'
-import { collectBindingNames, parseJsExpression } from '../utils/ast.js'
 import { shouldScopeTemplateElement, type ScopedCssMatcher } from '../utils/css-match.js'
 import type { DynamicForBlock, DynamicIfBlock } from '../compiler/context.js'
 import { buildEventListenerStatement } from './dom-helpers.js'
+import {
+  buildForLocalVars,
+  buildStaticSubs,
+  collectNestedIfChain,
+  emitForLoopHeader,
+  emitNestedForLoop,
+  findForDirective,
+} from './helpers/dynamic-for.js'
 import { rewriteTemplateExpr } from './signal-codegen.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -82,21 +89,13 @@ export function generateDynamicForFunction(
   const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
   const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
 
-  const localVars = extractForPatternBindings(block.valueVar)
-  if (block.indexVar) localVars.add(block.indexVar)
-  if (block.keyVar) localVars.add(block.keyVar)
+  const localVars = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
 
   const lines: string[] = []
   lines.push(`function ${fnName}(${skipParam}) {`)
   lines.push(`  if (!${block.varName}) return`)
   lines.push(`  const frag = document.createDocumentFragment()`)
-  lines.push(`  const __source = ${sourceCode}`)
-  lines.push(
-    `  const __entries = typeof __source === 'number' ? Array.from({ length: __source }, (_, i) => [i + 1, i, i]) : Array.isArray(__source) ? __source.map((v, i) => [v, i, i]) : __source && typeof __source === 'object' ? Object.entries(__source).map(([k, v], i) => [v, k, i]) : []`,
-  )
-  lines.push(
-    `  for (const [${block.valueVar}${block.indexVar ? `, ${block.indexVar}` : ''}${block.keyVar ? `, ${block.keyVar}` : ''}] of __entries) {`,
-  )
+  emitForLoopHeader(lines, '  ', sourceCode, block.valueVar, block.indexVar, block.keyVar)
   emitDomNodes(
     [block.templateNode],
     'frag',
@@ -116,37 +115,6 @@ export function generateDynamicForFunction(
   )
   lines.push(`}`)
   return lines.join('\n')
-}
-
-function buildStaticSubs(
-  staticScope: Record<string, unknown>,
-  reactiveVarNames: ReadonlySet<string>,
-  excludedStaticNames: ReadonlySet<string>,
-): Map<string, unknown> {
-  const subs = new Map<string, unknown>()
-  for (const [k, v] of Object.entries(staticScope)) {
-    if (!reactiveVarNames.has(k) && !excludedStaticNames.has(k) && typeof v !== 'function') {
-      subs.set(k, v)
-    }
-  }
-  return subs
-}
-
-function extractForPatternBindings(pattern: string): Set<string> {
-  const names = new Set<string>()
-  try {
-    const { expr } = parseJsExpression(`(${pattern}) => {}`)
-    if (expr.type === 'ArrowFunctionExpression') {
-      for (const param of expr.params) {
-        collectBindingNames(param, names)
-      }
-      if (names.size > 0) return names
-    }
-  } catch {
-    // Fallback to trimmed raw identifier
-  }
-  if (pattern.trim()) names.add(pattern.trim())
-  return names
 }
 
 function emitDomNodes(
@@ -185,43 +153,14 @@ function emitDomNodes(
         (p): p is TemplateDirectiveNode => p.type === NODE_TYPES.DIRECTIVE && p.name === 'if',
       )
       if (ifDir) {
-        const branches: Array<{ cond: string | null; el: TemplateElementNode }> = [
-          { cond: ifDir.exp?.content.trim() ?? 'false', el: node },
-        ]
-        while (i + 1 < nodes.length) {
-          const next = nodes[i + 1]!
-          if (next.type === NODE_TYPES.TEXT && !next.content.trim()) {
-            i++
-            continue
-          }
-          if (next.type === NODE_TYPES.ELEMENT) {
-            const elseIf = next.props.find(
-              (p): p is TemplateDirectiveNode =>
-                p.type === NODE_TYPES.DIRECTIVE && p.name === 'else-if',
-            )
-            const elseDir = next.props.find(
-              (p): p is TemplateDirectiveNode =>
-                p.type === NODE_TYPES.DIRECTIVE && p.name === 'else',
-            )
-            if (elseIf) {
-              branches.push({ cond: elseIf.exp?.content.trim() ?? 'false', el: next })
-              i++
-              continue
-            }
-            if (elseDir) {
-              branches.push({ cond: null, el: next })
-              i++
-              break
-            }
-          }
-          break
-        }
+        const { branches, nextIndex } = collectNestedIfChain(nodes, i, ifDir, node)
+        i = nextIndex
         branches.forEach((br, bIdx) => {
           const kw = bIdx === 0 ? 'if' : br.cond !== null ? 'else if' : 'else'
           const condCode =
             br.cond !== null ? ` (${rwDynExpr(br.cond, ctx, staticSubs, localVars)})` : ''
           lines.push(`${indent}${kw}${condCode} {`)
-          emitSingleElement(
+          emitElementOrFor(
             br.el,
             parentVar,
             staticSubs,
@@ -237,9 +176,49 @@ function emitDomNodes(
         continue
       }
 
-      emitSingleElement(node, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
+      emitElementOrFor(node, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
     }
   }
+}
+
+function emitElementOrFor(
+  el: TemplateElementNode,
+  parentVar: string,
+  staticSubs: ReadonlyMap<string, unknown>,
+  localVars: ReadonlySet<string>,
+  ctx: DynamicRenderCodegenContext,
+  counter: { id: number },
+  lines: string[],
+  indent: string,
+  inSvg: boolean,
+): void {
+  const forDir = findForDirective(el)
+  if (forDir) {
+    emitNestedForLoop({
+      forDir,
+      localVars,
+      counter,
+      lines,
+      indent,
+      rewriteExpr: (raw, locals) => rwDynExpr(raw, ctx, staticSubs, locals),
+      emitBody: (nextLocalVars, bodyIndent) => {
+        emitSingleElement(
+          el,
+          parentVar,
+          staticSubs,
+          nextLocalVars,
+          ctx,
+          counter,
+          lines,
+          bodyIndent,
+          inSvg,
+        )
+      },
+    })
+    return
+  }
+
+  emitSingleElement(el, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
 }
 
 function emitSingleElement(

@@ -8,6 +8,10 @@ import type {
   DynamicForBlock,
   DynamicIfBlock,
 } from '../compiler/context.js'
+import { parseForExpression } from '../compiler/render-helpers.js'
+import { buildForLocalVars, findForDirective } from './helpers/dynamic-for.js'
+
+const EMPTY_SET: ReadonlySet<string> = new Set()
 
 export interface TrackedUpdateEntry {
   line: string
@@ -87,8 +91,9 @@ export function collectIfBlockRefDeps(
   computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
 ): Set<string> {
   const deps = new Set<string>()
-  const addFromRawExpr = (raw: string): void => {
+  const addFromRawExpr = (raw: string, localVars: ReadonlySet<string>): void => {
     for (const id of extractFreeIdentifiers(raw)) {
+      if (localVars.has(id)) continue
       if (refNames.has(id)) deps.add(id)
       else if (computedNames.has(id)) {
         for (const r of computedRefDeps.get(id) ?? []) deps.add(r)
@@ -97,8 +102,8 @@ export function collectIfBlockRefDeps(
   }
 
   for (const br of block.branches) {
-    if (br.condition) addFromRawExpr(br.condition)
-    collectTemplateNodeExprDeps(br.nodes, addFromRawExpr)
+    if (br.condition) addFromRawExpr(br.condition, EMPTY_SET)
+    collectTemplateNodeExprDeps(br.nodes, addFromRawExpr, EMPTY_SET)
   }
   return deps
 }
@@ -110,8 +115,9 @@ export function collectForBlockRefDeps(
   computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
 ): Set<string> {
   const deps = new Set<string>()
-  const addFromRawExpr = (raw: string): void => {
+  const addFromRawExpr = (raw: string, localVars: ReadonlySet<string>): void => {
     for (const id of extractFreeIdentifiers(raw)) {
+      if (localVars.has(id)) continue
       if (refNames.has(id)) deps.add(id)
       else if (computedNames.has(id)) {
         for (const r of computedRefDeps.get(id) ?? []) deps.add(r)
@@ -119,25 +125,51 @@ export function collectForBlockRefDeps(
     }
   }
 
-  addFromRawExpr(block.sourceExpr)
-  collectTemplateNodeExprDeps([block.templateNode], addFromRawExpr)
+  addFromRawExpr(block.sourceExpr, EMPTY_SET)
+  const outerLocals = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
+  collectTemplateNodeExprDeps([block.templateNode], addFromRawExpr, outerLocals)
   return deps
 }
 
 function collectTemplateNodeExprDeps(
   nodes: TemplateChildNode[],
-  onExpr: (raw: string) => void,
+  onExpr: (raw: string, localVars: ReadonlySet<string>) => void,
+  localVars: ReadonlySet<string>,
 ): void {
   for (const node of nodes) {
     if (node.type === NODE_TYPES.INTERPOLATION) {
-      onExpr(node.content.content.trim())
+      onExpr(node.content.content.trim(), localVars)
     } else if (node.type === NODE_TYPES.ELEMENT) {
-      for (const prop of node.props) {
-        if (prop.type === NODE_TYPES.DIRECTIVE && prop.name !== 'on' && prop.exp) {
-          onExpr(prop.exp.content.trim())
+      const forDir = findForDirective(node)
+      let childLocals = localVars
+      if (forDir?.exp) {
+        const raw = forDir.exp.content.trim()
+        try {
+          const parsed = parseForExpression(raw, '<v-for>', forDir.loc.start.line)
+          onExpr(parsed.sourceExpr, localVars)
+          childLocals = buildForLocalVars(
+            localVars,
+            parsed.valuePattern,
+            parsed.indexVar,
+            parsed.keyVar,
+          )
+        } catch {
+          onExpr(raw, localVars)
         }
       }
-      collectTemplateNodeExprDeps(node.children, onExpr)
+      for (const prop of node.props) {
+        if (
+          prop.type === NODE_TYPES.DIRECTIVE &&
+          prop.name !== 'on' &&
+          prop.name !== 'for' &&
+          prop.exp
+        ) {
+          const isConditional =
+            prop.name === 'if' || prop.name === 'else-if' || prop.name === 'else'
+          onExpr(prop.exp.content.trim(), isConditional ? localVars : childLocals)
+        }
+      }
+      collectTemplateNodeExprDeps(node.children, onExpr, childLocals)
     }
   }
 }
