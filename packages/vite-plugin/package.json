@@ -1,7 +1,7 @@
 {
   "name": "vite-plugin-vue-static",
   "version": "0.1.0",
-  "description": "Vite plugin for Vue Static Template: zero-VDOM multi-page SSG, nested layouts, UnoCSS splitting, and readable static HTML/CSS/JS output.",
+  "description": "Vite 8 plugin for Vue Static Template: zero-VDOM multi-page SSG, nested layouts, Lightning CSS minification, and readable static HTML/JS output.",
   "type": "module",
   "author": "yliu",
   "license": "MIT",
@@ -48,7 +48,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.json",
+    "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
