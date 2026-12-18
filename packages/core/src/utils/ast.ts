@@ -1,14 +1,44 @@
+import { walk, type Node as EstreeNode } from 'estree-walker'
 import type { Expression, Node, Program, Statement } from 'oxc-parser'
+import { Scope, analyze, extract_names } from 'periscopic'
 import { getCompilerRuntime } from '../runtime/adapter.js'
 
 export type AstNode = Node
 export type AstProgram = Program
 export type AstStatement = Statement
 export type AstExpression = Expression
+export type AstScope = Scope
 
 export interface OffsetLineCol {
   line: number
   column: number
+}
+
+const TS_UNWRAP_EXPR_TYPES = new Set(
+  'TSAsExpression TSSatisfiesExpression TSNonNullExpression TSTypeAssertion TSInstantiationExpression'.split(
+    ' ',
+  ),
+)
+const TS_RUNTIME_NODE_TYPES = new Set([
+  ...TS_UNWRAP_EXPR_TYPES,
+  'TSParameterProperty',
+  'TSEnumDeclaration',
+  'TSEnumMember',
+  'TSEnumBody',
+])
+const TS_TYPE_ONLY_KEYS = new Set(
+  'typeAnnotation typeParameters typeArguments superTypeParameters superTypeArguments returnType implements'.split(
+    ' ',
+  ),
+)
+const PROJECT_SKIP_KEYS = new Set([
+  ...'start end loc extra raw range tokens comments'.split(' '),
+  ...TS_TYPE_ONLY_KEYS,
+])
+
+interface RawAstRecord {
+  type: string
+  [key: string]: unknown
 }
 
 export function offsetToLineCol(source: string, offset: number): OffsetLineCol {
@@ -44,146 +74,242 @@ export function isAstNode(value: unknown): value is Node {
   )
 }
 
+function isTypeOnlyNode(node: RawAstRecord): boolean {
+  if (node.type === 'ImportDeclaration' || node.type === 'ImportSpecifier') {
+    return node.importKind === 'type'
+  }
+  if (
+    node.type === 'ExportNamedDeclaration' ||
+    node.type === 'ExportAllDeclaration' ||
+    node.type === 'ExportSpecifier'
+  ) {
+    return node.exportKind === 'type'
+  }
+  if (node.type === 'TSEnumDeclaration') return node.declare === true
+  if (node.type.startsWith('TS')) return !TS_RUNTIME_NODE_TYPES.has(node.type)
+  return false
+}
+
 export type AstVisitor = (node: Node, parent: Node | null, key: string | null) => boolean | void
 
-export function walkAst(
-  node: Node,
-  visitor: AstVisitor,
-  parent: Node | null = null,
-  parentKey: string | null = null,
-): void {
-  const shouldDescend = visitor(node, parent, parentKey)
-  if (shouldDescend === false) {
-    return
-  }
-
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'start' || key === 'end' || key === 'loc' || key === 'raw') {
-      continue
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (isAstNode(item)) {
-          walkAst(item, visitor, node, key)
-        }
+export function walkAst(node: Node, visitor: AstVisitor): void {
+  walk(node as unknown as EstreeNode, {
+    enter(cur, parent, prop) {
+      const key = typeof prop === 'string' ? prop : null
+      if (visitor(cur as unknown as Node, (parent as unknown as Node) ?? null, key) === false) {
+        this.skip()
       }
-    } else if (isAstNode(value)) {
-      walkAst(value, visitor, node, key)
-    }
+    },
+  })
+}
+
+export interface RuntimeAstHandlers {
+  enter?: AstVisitor
+  leave?: (node: Node, parent: Node | null, key: string | null) => void
+}
+
+/** Walk runtime AST nodes via `estree-walker`, skipping TS type-only declarations and fields. */
+export function walkRuntimeAst(node: Node, handlers: RuntimeAstHandlers): void {
+  walk(node as unknown as EstreeNode, {
+    enter(cur, parent, prop) {
+      const key = typeof prop === 'string' ? prop : null
+      if (
+        (key !== null && TS_TYPE_ONLY_KEYS.has(key)) ||
+        isTypeOnlyNode(cur as unknown as RawAstRecord)
+      ) {
+        this.skip()
+        return
+      }
+      if (
+        handlers.enter?.(cur as unknown as Node, (parent as unknown as Node) ?? null, key) === false
+      ) {
+        this.skip()
+      }
+    },
+    leave: handlers.leave
+      ? (cur, parent, prop) => {
+          handlers.leave!(
+            cur as unknown as Node,
+            (parent as unknown as Node) ?? null,
+            typeof prop === 'string' ? prop : null,
+          )
+        }
+      : undefined,
+  })
+}
+
+/** True when a node is in a non-reference key/label position (`obj.prop`, `{ k: 1 }`, `label:`). */
+export function isNonReferenceKeyPosition(parent: Node | null, key: string | null): boolean {
+  if (!parent || !key) return false
+  switch (parent.type) {
+    case 'MemberExpression':
+      return !parent.computed && key === 'property'
+    case 'Property':
+    case 'MethodDefinition':
+    case 'PropertyDefinition':
+      return !parent.computed && key === 'key'
+    case 'LabeledStatement':
+    case 'BreakStatement':
+    case 'ContinueStatement':
+      return key === 'label'
+    case 'MetaProperty':
+      return true
+    default:
+      return false
   }
 }
 
 export function collectBindingNames(pattern: Node, out: Set<string> = new Set()): Set<string> {
-  switch (pattern.type) {
-    case 'Identifier':
-      out.add(pattern.name)
-      break
-    case 'AssignmentPattern':
-      collectBindingNames(pattern.left, out)
-      break
-    case 'RestElement':
-      collectBindingNames(pattern.argument, out)
-      break
-    case 'ArrayPattern':
-      for (const el of pattern.elements) {
-        if (el) collectBindingNames(el, out)
+  const raw = pattern as unknown as RawAstRecord
+  const target =
+    raw.type === 'TSParameterProperty' && isAstNode(raw.parameter) ? raw.parameter : pattern
+  for (const name of extract_names(target as unknown as EstreeNode)) out.add(name)
+  return out
+}
+
+function projectChild(value: unknown, cloneToOrig: Map<EstreeNode, Node>): EstreeNode | null {
+  return isAstNode(value) ? projectToEstree(value as unknown as RawAstRecord, cloneToOrig) : null
+}
+
+function projectToEstree(
+  node: RawAstRecord,
+  cloneToOrig: Map<EstreeNode, Node>,
+): EstreeNode | null {
+  if (TS_UNWRAP_EXPR_TYPES.has(node.type)) return projectChild(node.expression, cloneToOrig)
+  if (node.type === 'TSParameterProperty') return projectChild(node.parameter, cloneToOrig)
+  if (node.type === 'ImportNamespaceSpecifier') {
+    const local = projectChild(node.local, cloneToOrig)
+    return local ? ({ type: 'ImportDefaultSpecifier', local } as unknown as EstreeNode) : null
+  }
+  if (node.type === 'MetaProperty') return { type: 'ThisExpression' } as unknown as EstreeNode
+  if (isTypeOnlyNode(node)) return null
+  if (node.type === 'TSEnumDeclaration') {
+    const id = projectChild(node.id, cloneToOrig)
+    if (!id) return null
+    const initExprs: EstreeNode[] = []
+    for (const m of Array.isArray(node.members) ? node.members : []) {
+      const init = isAstNode(m)
+        ? projectChild((m as unknown as RawAstRecord).initializer, cloneToOrig)
+        : null
+      if (init) initExprs.push(init)
+    }
+    const init =
+      initExprs.length > 0 ? { type: 'SequenceExpression', expressions: initExprs } : null
+    return {
+      type: 'VariableDeclaration',
+      kind: 'const',
+      declarations: [{ type: 'VariableDeclarator', id, init }],
+    } as unknown as EstreeNode
+  }
+
+  const clone: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(node)) {
+    if (PROJECT_SKIP_KEYS.has(k)) continue
+    if (Array.isArray(v)) {
+      const arr: unknown[] = []
+      for (const item of v) {
+        if (item === null) arr.push(null)
+        else if (isAstNode(item)) {
+          const projected = projectToEstree(item as unknown as RawAstRecord, cloneToOrig)
+          if (projected !== null) arr.push(projected)
+        } else arr.push(item)
       }
-      break
-    case 'ObjectPattern':
-      for (const prop of pattern.properties) {
-        if (prop.type === 'RestElement') {
-          collectBindingNames(prop.argument, out)
-        } else {
-          collectBindingNames(prop.value, out)
-        }
+      clone[k] = arr
+    } else if (isAstNode(v)) {
+      clone[k] = projectToEstree(v as unknown as RawAstRecord, cloneToOrig)
+    } else {
+      clone[k] = v
+    }
+  }
+
+  const estreeNode = clone as unknown as EstreeNode
+  cloneToOrig.set(estreeNode, node as unknown as Node)
+  return estreeNode
+}
+
+export interface AstScopeAnalysis {
+  /** Free (unbound) runtime identifiers referenced anywhere in the analyzed AST. */
+  globals: Set<string>
+  /** Root lexical scope produced by `periscopic`. */
+  rootScope: Scope
+  /** Maps original AST scope-creating nodes to their `periscopic` `Scope`. */
+  scopeMap: WeakMap<Node, Scope>
+}
+
+/** Perform TS-safe lexical scope analysis on an `oxc-parser` or Babel AST via `periscopic`. */
+export function analyzeAstScope(node: Node): AstScopeAnalysis {
+  const cloneToOrig = new Map<EstreeNode, Node>()
+  const projected = projectToEstree(node as unknown as RawAstRecord, cloneToOrig)
+  if (!projected) {
+    return { globals: new Set(), rootScope: new Scope(null, false), scopeMap: new WeakMap() }
+  }
+
+  const root: EstreeNode =
+    projected.type === 'Program'
+      ? projected
+      : projected.type.endsWith('Statement') || projected.type.endsWith('Declaration')
+        ? ({ type: 'Program', sourceType: 'module', body: [projected] } as unknown as EstreeNode)
+        : ({ type: 'ExpressionStatement', expression: projected } as unknown as EstreeNode)
+
+  const { map, scope, globals } = analyze(root)
+  const scopeMap = new WeakMap<Node, Scope>()
+  for (const [cloned, orig] of cloneToOrig) {
+    const nodeScope = map.get(cloned)
+    if (nodeScope) scopeMap.set(orig, nodeScope)
+  }
+  return { globals: new Set(globals.keys()), rootScope: scope, scopeMap }
+}
+
+export type ScopedAstVisitor = (
+  node: Node,
+  parent: Node | null,
+  key: string | null,
+  scope: Scope,
+) => boolean | void
+
+/** Walk runtime AST nodes while tracking the active `periscopic` lexical `Scope`. */
+export function walkScopedRuntimeAst(
+  root: Node,
+  visitor: ScopedAstVisitor,
+  analysis: AstScopeAnalysis = analyzeAstScope(root),
+): void {
+  const scopeStack: Scope[] = [analysis.rootScope]
+  const pushedNodes = new WeakSet<Node>()
+
+  walkRuntimeAst(root, {
+    enter(node, parent, key) {
+      const enteredScope = analysis.scopeMap.get(node)
+      const activeScope = enteredScope ?? scopeStack[scopeStack.length - 1]!
+      if (visitor(node, parent, key, activeScope) === false) return false
+      if (enteredScope) {
+        scopeStack.push(enteredScope)
+        pushedNodes.add(node)
       }
-      break
-    default:
-      break
+      return undefined
+    },
+    leave(node) {
+      if (pushedNodes.has(node)) scopeStack.pop()
+    },
+  })
+}
+
+export function collectFreeIdentifiersFromNode(
+  node: Node,
+  initialLocals?: ReadonlySet<string>,
+  out: Set<string> = new Set(),
+): Set<string> {
+  for (const name of analyzeAstScope(node).globals) {
+    if (!initialLocals || !initialLocals.has(name)) out.add(name)
   }
   return out
 }
 
 export function extractFreeIdentifiers(exprCode: string): Set<string> {
-  const identifiers = new Set<string>()
-  let parsed: { expr: Expression; offsetShift: number }
   try {
-    parsed = parseJsExpression(exprCode)
+    return collectFreeIdentifiersFromNode(parseJsExpression(exprCode).expr)
   } catch {
-    return identifiers
+    return new Set()
   }
-
-  const visit = (node: Node, scoped: Set<string>): void => {
-    if (node.type === 'Identifier') {
-      if (!scoped.has(node.name)) {
-        identifiers.add(node.name)
-      }
-      return
-    }
-
-    if (node.type === 'MemberExpression') {
-      visit(node.object, scoped)
-      if (node.computed) {
-        visit(node.property, scoped)
-      }
-      return
-    }
-
-    if (node.type === 'Property') {
-      if (node.computed) {
-        visit(node.key, scoped)
-      }
-      visit(node.value, scoped)
-      return
-    }
-
-    if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
-      const inner = new Set(scoped)
-      for (const param of node.params) {
-        collectBindingNames(param, inner)
-      }
-      if (node.body) visit(node.body, inner)
-      return
-    }
-
-    if (node.type === 'VariableDeclarator') {
-      if (node.init) visit(node.init, scoped)
-      return
-    }
-
-    if (
-      node.type === 'TSAsExpression' ||
-      node.type === 'TSNonNullExpression' ||
-      node.type === 'TSSatisfiesExpression' ||
-      node.type === 'TSTypeAssertion'
-    ) {
-      visit(node.expression, scoped)
-      return
-    }
-
-    for (const [key, value] of Object.entries(node)) {
-      if (
-        key === 'start' ||
-        key === 'end' ||
-        key === 'typeAnnotation' ||
-        key === 'typeParameters' ||
-        key === 'typeArguments' ||
-        key === 'returnType'
-      ) {
-        continue
-      }
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (isAstNode(item)) visit(item, scoped)
-        }
-      } else if (isAstNode(value)) {
-        visit(value, scoped)
-      }
-    }
-  }
-
-  visit(parsed.expr, new Set())
-  return identifiers
 }
 
 export function sliceNodeSource(source: string, node: { start: number; end: number }): string {
@@ -191,11 +317,7 @@ export function sliceNodeSource(source: string, node: { start: number; end: numb
 }
 
 export function getStringLiteralValue(node: Node | null | undefined): string | null {
-  if (!node) return null
-  if (node.type === 'Literal' && typeof node.value === 'string') {
-    return node.value
-  }
-  return null
+  return node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null
 }
 
 export function stripTsExpressionForEval(expr: string, astExpr: Expression): string {
@@ -215,6 +337,5 @@ export function stripTsExpressionForEval(expr: string, astExpr: Expression): str
     return undefined
   })
   if (!hasTs) return expr
-  const stripped = getCompilerRuntime().stripTypeScript(`(${expr})`, 'expr.ts').trim()
-  return stripped.replace(/;\s*$/, '')
+  return getCompilerRuntime().stripTypeScript(`(${expr})`, 'expr.ts').trim().replace(/;\s*$/, '')
 }

@@ -1,7 +1,7 @@
-import type { Expression, Node } from 'oxc-parser'
+import type { Expression } from 'oxc-parser'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
-import { collectBindingNames, parseJsExpression, walkAst } from '../../utils/ast.js'
+import { collectFreeIdentifiersFromNode, parseJsExpression } from '../../utils/ast.js'
 import { evaluateStaticExpression, isPureStaticExpression } from '../../utils/expr.js'
 import { isJsonSerializableValue } from './local-imports.js'
 
@@ -122,55 +122,7 @@ export function findBrowserReferencedIdsWithFolding(
     if (foldedStmtIndices.has(idx)) continue
     const stmt = body[idx]
     if (!stmt || stmt.type === 'ImportDeclaration') continue
-    collectIds(stmt, new Set(), refs)
+    collectFreeIdentifiersFromNode(stmt, undefined, refs)
   }
   return refs
-}
-
-function collectIds(node: Node, locals: Set<string>, out: Set<string>): void {
-  if (node.type === 'Identifier') {
-    if (!locals.has(node.name)) out.add(node.name)
-    return
-  }
-  if (node.type === 'MemberExpression') {
-    collectIds(node.object, locals, out)
-    if (node.computed) collectIds(node.property, locals, out)
-    return
-  }
-  if (node.type === 'Property') {
-    if (node.computed) collectIds(node.key, locals, out)
-    collectIds(node.value, locals, out)
-    return
-  }
-  if (
-    node.type === 'FunctionDeclaration' ||
-    node.type === 'FunctionExpression' ||
-    node.type === 'ArrowFunctionExpression'
-  ) {
-    const inner = new Set(locals)
-    if ('id' in node && node.id) inner.add(node.id.name)
-    for (const p of node.params) collectBindingNames(p, inner)
-    if (node.body) collectIds(node.body, inner, out)
-    return
-  }
-  if (node.type === 'VariableDeclarator') {
-    if (node.init) collectIds(node.init, locals, out)
-    return
-  }
-  walkAst(node, (child, parent, key) => {
-    if (child === node) return undefined
-    if (
-      key === 'typeAnnotation' ||
-      key === 'typeParameters' ||
-      key === 'typeArguments' ||
-      key === 'returnType'
-    ) {
-      return false
-    }
-    if (parent === node) {
-      collectIds(child, locals, out)
-      return false
-    }
-    return false
-  })
 }

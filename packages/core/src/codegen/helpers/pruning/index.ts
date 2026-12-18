@@ -2,11 +2,15 @@ import type { ComponentRenderBindings } from '../../../compiler/context.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../../sfc/parse.js'
 import { detectSignalRuntimeUsage } from '../../../sfc/script-props.js'
-import { extractFreeIdentifiers, parseJsExpression } from '../../../utils/ast.js'
+import {
+  collectFreeIdentifiersFromNode,
+  extractFreeIdentifiers,
+  parseJsExpression,
+} from '../../../utils/ast.js'
 import { computedGetterName } from '../../../utils/expr.js'
 import { buildComputedRefDeps } from '../../ref-deps.js'
 import { buildForLocalVars } from '../dynamic-for.js'
-import { collectFreeIdsFromNode, collectRefMutationsAndEscapes, isPureExpression } from './ast.js'
+import { collectRefMutationsAndEscapes, isPureExpression } from './ast.js'
 import { collectTemplateNodesIds, computePureComputeds, isLazyWatchCall } from './watch.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -146,8 +150,7 @@ export function pruneDeadScriptState(
   for (const idx of analyzed.browserStatementIndices) {
     const stmt = body[idx]
     if (!stmt) continue
-    const referencedIds = new Set<string>()
-    collectFreeIdsFromNode(stmt, EMPTY_SET, referencedIds)
+    const referencedIds = collectFreeIdentifiersFromNode(stmt)
 
     if (
       (refStmtIndices.has(idx) || computedStmtIndices.has(idx)) &&

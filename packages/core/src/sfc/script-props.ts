@@ -2,11 +2,12 @@ import type { CallExpression, ImportDeclaration, Node, Program } from 'oxc-parse
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
 import {
-  collectBindingNames,
+  collectFreeIdentifiersFromNode,
   getStringLiteralValue,
+  isNonReferenceKeyPosition,
   offsetToLineCol,
   sliceNodeSource,
-  walkAst,
+  walkRuntimeAst,
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import type { ParsedSfc } from './parse.js'
@@ -100,63 +101,10 @@ export function findReferencedIdentifiersInBrowserScript(
   for (const idx of analyzed.browserStatementIndices) {
     const stmt = body[idx]
     if (!stmt || stmt.type === 'ImportDeclaration') continue
-    collectReferencedIds(stmt, new Set(), refs)
+    collectFreeIdentifiersFromNode(stmt, undefined, refs)
   }
 
   return refs
-}
-
-function collectReferencedIds(node: Node, locals: Set<string>, out: Set<string>): void {
-  if (node.type === 'Identifier') {
-    if (!locals.has(node.name)) out.add(node.name)
-    return
-  }
-
-  if (node.type === 'MemberExpression') {
-    collectReferencedIds(node.object, locals, out)
-    if (node.computed) collectReferencedIds(node.property, locals, out)
-    return
-  }
-
-  if (node.type === 'Property') {
-    if (node.computed) collectReferencedIds(node.key, locals, out)
-    collectReferencedIds(node.value, locals, out)
-    return
-  }
-
-  if (
-    node.type === 'FunctionDeclaration' ||
-    node.type === 'FunctionExpression' ||
-    node.type === 'ArrowFunctionExpression'
-  ) {
-    const inner = new Set(locals)
-    if ('id' in node && node.id) inner.add(node.id.name)
-    for (const p of node.params) collectBindingNames(p, inner)
-    if (node.body) collectReferencedIds(node.body, inner, out)
-    return
-  }
-
-  if (node.type === 'VariableDeclarator') {
-    if (node.init) collectReferencedIds(node.init, locals, out)
-    return
-  }
-
-  walkAst(node, (child, parent, key) => {
-    if (child === node) return undefined
-    if (
-      key === 'typeAnnotation' ||
-      key === 'typeParameters' ||
-      key === 'typeArguments' ||
-      key === 'returnType'
-    ) {
-      return false
-    }
-    if (parent === node) {
-      collectReferencedIds(child, locals, out)
-      return false
-    }
-    return false
-  })
 }
 
 export function resolveStaticPropValues(
@@ -260,60 +208,33 @@ export function detectSignalRuntimeUsage(
     }
   }
 
-  const visitRuntimeUsage = (node: Node): void => {
-    if (node.type === 'ImportDeclaration') return
-    if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
-      const name = node.callee.name
-      if (isComposableName(name)) {
-        result.useSignalRuntime = true
-      } else if (SIGNAL_TRIGGER_APIS.has(name)) {
-        result.useSignalRuntime = true
-        result.usedReactivityApis.add(name)
-      } else if (name === 'ref' || name === 'computed') {
-        result.usedReactivityApis.add(name)
-        if (!topLevelRefCompStarts.has(node.start)) {
-          result.useSignalRuntime = true
-        }
-      }
-    } else if (node.type === 'Identifier' && importedSignalApis.has(node.name)) {
-      result.useSignalRuntime = true
-      result.usedReactivityApis.add(node.name)
-    }
-
-    if (node.type === 'MemberExpression') {
-      visitRuntimeUsage(node.object)
-      if (node.computed) visitRuntimeUsage(node.property)
-      return
-    }
-    if (node.type === 'Property') {
-      if (node.computed) visitRuntimeUsage(node.key)
-      visitRuntimeUsage(node.value)
-      return
-    }
-    for (const [k, v] of Object.entries(node)) {
-      if (
-        k === 'start' ||
-        k === 'end' ||
-        k === 'typeAnnotation' ||
-        k === 'typeArguments' ||
-        k === 'returnType'
-      ) {
-        continue
-      }
-      if (Array.isArray(v)) {
-        for (const item of v) {
-          if (item && typeof item === 'object' && 'type' in item) {
-            visitRuntimeUsage(item as Node)
-          }
-        }
-      } else if (v && typeof v === 'object' && 'type' in v) {
-        visitRuntimeUsage(v as Node)
-      }
-    }
-  }
-
   ast.body.forEach((stmt, index) => {
     if (includedIndices && !includedIndices.has(index)) return
-    visitRuntimeUsage(stmt)
+    if (stmt.type === 'ImportDeclaration') return
+    walkRuntimeAst(stmt, {
+      enter(node, parent, key) {
+        if (node.type === 'ImportDeclaration' || isNonReferenceKeyPosition(parent, key)) {
+          return false
+        }
+        if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+          const name = node.callee.name
+          if (isComposableName(name)) {
+            result.useSignalRuntime = true
+          } else if (SIGNAL_TRIGGER_APIS.has(name)) {
+            result.useSignalRuntime = true
+            result.usedReactivityApis.add(name)
+          } else if (name === 'ref' || name === 'computed') {
+            result.usedReactivityApis.add(name)
+            if (!topLevelRefCompStarts.has(node.start)) {
+              result.useSignalRuntime = true
+            }
+          }
+        } else if (node.type === 'Identifier' && importedSignalApis.has(node.name)) {
+          result.useSignalRuntime = true
+          result.usedReactivityApis.add(node.name)
+        }
+        return undefined
+      },
+    })
   })
 }

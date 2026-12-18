@@ -1,5 +1,11 @@
 import type { CallExpression, Node } from 'oxc-parser'
-import { collectBindingNames, isAstNode } from '../../../utils/ast.js'
+import {
+  type AstScope,
+  type AstScopeAnalysis,
+  analyzeAstScope,
+  isNonReferenceKeyPosition,
+  walkScopedRuntimeAst,
+} from '../../../utils/ast.js'
 
 /** Methods safe ONLY when called on a known local `ref.value` (no in-place mutation of the ref). */
 const REF_VALUE_READ_METHODS = new Set(
@@ -29,9 +35,6 @@ const PURE_EXPR_METHODS = new Set(
 )
 
 const PURE_REF_UNWRAP_FNS = new Set(['unref', 'isRef', 'toValue'])
-const SKIP_AST_KEYS = new Set(
-  'start end typeAnnotation typeParameters typeArguments returnType'.split(' '),
-)
 
 function isPureCall(node: CallExpression): boolean {
   const argsPure = node.arguments.every((a) =>
@@ -104,99 +107,18 @@ export function isPureExpression(node: Node): boolean {
   }
 }
 
-/** Visit default values (`AssignmentPattern.right`) and computed keys inside binding patterns. */
-function visitPatternExpressions(
-  pattern: Node,
-  locals: ReadonlySet<string>,
-  recurse: (child: Node, nextLocals: ReadonlySet<string>) => void,
-): void {
-  if (pattern.type === 'AssignmentPattern') {
-    recurse(pattern.right, locals)
-    visitPatternExpressions(pattern.left, locals, recurse)
-    return
-  }
-  if (pattern.type === 'ObjectPattern') {
-    for (const prop of pattern.properties) {
-      if (prop.type === 'RestElement') {
-        visitPatternExpressions(prop.argument, locals, recurse)
-      } else {
-        if (prop.computed) recurse(prop.key, locals)
-        visitPatternExpressions(prop.value, locals, recurse)
-      }
-    }
-    return
-  }
-  if (pattern.type === 'ArrayPattern') {
-    for (const el of pattern.elements) {
-      if (el) visitPatternExpressions(el, locals, recurse)
-    }
-    return
-  }
-  if (pattern.type === 'RestElement') {
-    visitPatternExpressions(pattern.argument, locals, recurse)
-  }
-}
-
-function walkScopedChildren(
-  node: Node,
-  locals: ReadonlySet<string>,
-  recurse: (child: Node, nextLocals: ReadonlySet<string>) => void,
-): void {
-  if (node.type === 'Property') {
-    if (node.computed) recurse(node.key, locals)
-    recurse(node.value, locals)
-    return
-  }
-  if (
-    node.type === 'FunctionDeclaration' ||
-    node.type === 'FunctionExpression' ||
-    node.type === 'ArrowFunctionExpression'
-  ) {
-    const inner = new Set(locals)
-    if ('id' in node && node.id) inner.add(node.id.name)
-    for (const p of node.params) {
-      visitPatternExpressions(p, inner, recurse)
-      collectBindingNames(p, inner)
-    }
-    if (node.body) recurse(node.body, inner)
-    return
-  }
-  if (node.type === 'VariableDeclarator') {
-    visitPatternExpressions(node.id, locals, recurse)
-    if (node.init) recurse(node.init, locals)
-    return
-  }
-  if (node.type === 'BlockStatement') {
-    const inner = new Set(locals)
-    for (const st of node.body) {
-      if (st.type === 'FunctionDeclaration' && st.id) inner.add(st.id.name)
-      else if (st.type === 'VariableDeclaration') {
-        for (const d of st.declarations) collectBindingNames(d.id, inner)
-      }
-    }
-    for (const st of node.body) recurse(st, inner)
-    return
-  }
-  for (const [k, v] of Object.entries(node)) {
-    if (SKIP_AST_KEYS.has(k)) continue
-    if (Array.isArray(v)) {
-      for (const item of v) if (isAstNode(item)) recurse(item, locals)
-    } else if (isAstNode(v)) {
-      recurse(v, locals)
-    }
-  }
-}
+type ShadowCheck = (name: string) => boolean
 
 function isDirectRefValue(
   node: Node,
   refNames: ReadonlySet<string>,
-  locals: ReadonlySet<string>,
+  isShadowed: ShadowCheck,
 ): string | null {
   if (
     node.type === 'MemberExpression' &&
     !node.computed &&
     node.object.type === 'Identifier' &&
-    !locals.has(node.object.name) &&
+    !isShadowed(node.object.name) &&
     refNames.has(node.object.name) &&
     node.property.type === 'Identifier' &&
     node.property.name === 'value'
@@ -209,11 +131,12 @@ function isDirectRefValue(
 function getRootRefValueName(
   node: Node,
   refNames: ReadonlySet<string>,
-  locals: ReadonlySet<string>,
+  isShadowed: ShadowCheck,
 ): string | null {
-  const direct = isDirectRefValue(node, refNames, locals)
+  const direct = isDirectRefValue(node, refNames, isShadowed)
   if (direct) return direct
-  if (node.type === 'MemberExpression') return getRootRefValueName(node.object, refNames, locals)
+  if (node.type === 'MemberExpression')
+    return getRootRefValueName(node.object, refNames, isShadowed)
   if (
     node.type === 'TSNonNullExpression' ||
     node.type === 'ParenthesizedExpression' ||
@@ -221,7 +144,7 @@ function getRootRefValueName(
     node.type === 'TSSatisfiesExpression' ||
     node.type === 'ChainExpression'
   ) {
-    return getRootRefValueName(node.expression, refNames, locals)
+    return getRootRefValueName(node.expression, refNames, isShadowed)
   }
   return null
 }
@@ -230,141 +153,137 @@ function getRootRefValueName(
 function collectLhsRefWrites(
   target: Node,
   refNames: ReadonlySet<string>,
-  locals: ReadonlySet<string>,
+  isShadowed: ShadowCheck,
   out: Set<string>,
+  scanSubtree: (sub: Node) => void,
 ): void {
-  const mutated = getRootRefValueName(target, refNames, locals)
+  const mutated = getRootRefValueName(target, refNames, isShadowed)
   if (mutated) {
     out.add(mutated)
     return
   }
   if (target.type === 'AssignmentPattern') {
-    collectLhsRefWrites(target.left, refNames, locals, out)
-    collectRefMutationsAndEscapes(target.right, refNames, locals, out)
+    collectLhsRefWrites(target.left, refNames, isShadowed, out, scanSubtree)
+    scanSubtree(target.right)
     return
   }
   if (target.type === 'ArrayPattern') {
     for (const el of target.elements) {
-      if (el) collectLhsRefWrites(el, refNames, locals, out)
+      if (el) collectLhsRefWrites(el, refNames, isShadowed, out, scanSubtree)
     }
     return
   }
   if (target.type === 'ObjectPattern') {
     for (const prop of target.properties) {
       if (prop.type === 'RestElement') {
-        collectLhsRefWrites(prop.argument, refNames, locals, out)
+        collectLhsRefWrites(prop.argument, refNames, isShadowed, out, scanSubtree)
       } else {
-        if (prop.computed) collectRefMutationsAndEscapes(prop.key, refNames, locals, out)
-        collectLhsRefWrites(prop.value, refNames, locals, out)
+        if (prop.computed) scanSubtree(prop.key)
+        collectLhsRefWrites(prop.value, refNames, isShadowed, out, scanSubtree)
       }
     }
     return
   }
   if (target.type === 'RestElement') {
-    collectLhsRefWrites(target.argument, refNames, locals, out)
+    collectLhsRefWrites(target.argument, refNames, isShadowed, out, scanSubtree)
     return
   }
-  collectRefMutationsAndEscapes(target, refNames, locals, out)
-}
-
-export function collectFreeIdsFromNode(
-  node: Node,
-  locals: ReadonlySet<string>,
-  out: Set<string>,
-): void {
-  if (node.type === 'Identifier') {
-    if (!locals.has(node.name)) out.add(node.name)
-    return
-  }
-  if (node.type === 'MemberExpression') {
-    collectFreeIdsFromNode(node.object, locals, out)
-    if (node.computed) collectFreeIdsFromNode(node.property, locals, out)
-    return
-  }
-  walkScopedChildren(node, locals, (child, next) => collectFreeIdsFromNode(child, next, out))
+  scanSubtree(target)
 }
 
 export function collectRefMutationsAndEscapes(
-  node: Node,
+  root: Node,
   refNames: ReadonlySet<string>,
-  locals: ReadonlySet<string>,
+  initialLocals: ReadonlySet<string>,
   out: Set<string>,
 ): void {
-  if (node.type === 'Identifier') {
-    if (!locals.has(node.name) && refNames.has(node.name)) out.add(node.name)
-    return
-  }
-  if (node.type === 'AssignmentExpression') {
-    collectLhsRefWrites(node.left, refNames, locals, out)
-    collectRefMutationsAndEscapes(node.right, refNames, locals, out)
-    return
-  }
-  if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
-    if (node.left.type === 'VariableDeclaration') {
-      const inner = new Set(locals)
-      for (const d of node.left.declarations) {
-        visitPatternExpressions(d.id, inner, (c, next) =>
-          collectRefMutationsAndEscapes(c, refNames, next, out),
-        )
-        collectBindingNames(d.id, inner)
-      }
-      collectRefMutationsAndEscapes(node.right, refNames, locals, out)
-      collectRefMutationsAndEscapes(node.body, refNames, inner, out)
-    } else {
-      collectLhsRefWrites(node.left, refNames, locals, out)
-      collectRefMutationsAndEscapes(node.right, refNames, locals, out)
-      collectRefMutationsAndEscapes(node.body, refNames, locals, out)
+  const analysis = analyzeAstScope(root)
+
+  const scan = (entry: Node, baseScope: AstScope): void => {
+    const subAnalysis: AstScopeAnalysis = {
+      globals: analysis.globals,
+      rootScope: baseScope,
+      scopeMap: analysis.scopeMap,
     }
-    return
-  }
-  if (
-    node.type === 'UpdateExpression' ||
-    (node.type === 'UnaryExpression' && node.operator === 'delete')
-  ) {
-    const mutated = getRootRefValueName(node.argument, refNames, locals)
-    if (mutated) out.add(mutated)
-    else collectRefMutationsAndEscapes(node.argument, refNames, locals, out)
-    return
-  }
-  if (node.type === 'CallExpression') {
-    const firstArg = node.arguments[0]
-    if (
-      node.callee.type === 'Identifier' &&
-      !locals.has(node.callee.name) &&
-      PURE_REF_UNWRAP_FNS.has(node.callee.name) &&
-      node.arguments.length === 1 &&
-      firstArg?.type === 'Identifier' &&
-      refNames.has(firstArg.name) &&
-      !locals.has(firstArg.name)
-    ) {
-      return
-    }
-    if (node.callee.type === 'MemberExpression') {
-      const rootRef = getRootRefValueName(node.callee.object, refNames, locals)
-      if (rootRef) {
-        const methodName =
-          !node.callee.computed && node.callee.property.type === 'Identifier'
-            ? node.callee.property.name
-            : null
-        if (!methodName || !REF_VALUE_READ_METHODS.has(methodName)) out.add(rootRef)
-        if (node.callee.computed) {
-          collectRefMutationsAndEscapes(node.callee.property, refNames, locals, out)
+
+    walkScopedRuntimeAst(
+      entry,
+      (node, parent, key, scope) => {
+        if (node.type === 'ImportDeclaration' || isNonReferenceKeyPosition(parent, key)) {
+          return false
         }
-        for (const arg of node.arguments) collectRefMutationsAndEscapes(arg, refNames, locals, out)
-        return
-      }
-    }
-    collectRefMutationsAndEscapes(node.callee, refNames, locals, out)
-    for (const arg of node.arguments) collectRefMutationsAndEscapes(arg, refNames, locals, out)
-    return
+
+        const isShadowed: ShadowCheck = (name) => initialLocals.has(name) || scope.has(name)
+
+        if (node.type === 'Identifier') {
+          if (!isShadowed(node.name) && refNames.has(node.name)) {
+            out.add(node.name)
+          }
+          return false
+        }
+
+        if (node.type === 'AssignmentExpression') {
+          collectLhsRefWrites(node.left, refNames, isShadowed, out, (sub) => scan(sub, scope))
+          scan(node.right, scope)
+          return false
+        }
+
+        if (
+          (node.type === 'ForOfStatement' || node.type === 'ForInStatement') &&
+          node.left.type !== 'VariableDeclaration'
+        ) {
+          collectLhsRefWrites(node.left, refNames, isShadowed, out, (sub) => scan(sub, scope))
+          scan(node.right, scope)
+          scan(node.body, scope)
+          return false
+        }
+
+        if (
+          node.type === 'UpdateExpression' ||
+          (node.type === 'UnaryExpression' && node.operator === 'delete')
+        ) {
+          const mutated = getRootRefValueName(node.argument, refNames, isShadowed)
+          if (mutated) out.add(mutated)
+          return undefined
+        }
+
+        if (node.type === 'CallExpression') {
+          const firstArg = node.arguments[0]
+          if (
+            node.callee.type === 'Identifier' &&
+            !isShadowed(node.callee.name) &&
+            PURE_REF_UNWRAP_FNS.has(node.callee.name) &&
+            node.arguments.length === 1 &&
+            firstArg?.type === 'Identifier' &&
+            refNames.has(firstArg.name) &&
+            !isShadowed(firstArg.name)
+          ) {
+            return false
+          }
+          if (node.callee.type === 'MemberExpression') {
+            const rootRef = getRootRefValueName(node.callee.object, refNames, isShadowed)
+            if (rootRef) {
+              const methodName =
+                !node.callee.computed && node.callee.property.type === 'Identifier'
+                  ? node.callee.property.name
+                  : null
+              if (!methodName || !REF_VALUE_READ_METHODS.has(methodName)) {
+                out.add(rootRef)
+              }
+            }
+          }
+          return undefined
+        }
+
+        if (node.type === 'MemberExpression' && isDirectRefValue(node, refNames, isShadowed)) {
+          return false
+        }
+
+        return undefined
+      },
+      subAnalysis,
+    )
   }
-  if (node.type === 'MemberExpression') {
-    if (isDirectRefValue(node, refNames, locals)) return
-    collectRefMutationsAndEscapes(node.object, refNames, locals, out)
-    if (node.computed) collectRefMutationsAndEscapes(node.property, refNames, locals, out)
-    return
-  }
-  walkScopedChildren(node, locals, (child, next) =>
-    collectRefMutationsAndEscapes(child, refNames, next, out),
-  )
+
+  scan(root, analysis.rootScope)
 }

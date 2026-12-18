@@ -3,15 +3,14 @@ import { parseForExpression } from '../../../compiler/render-helpers.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import { NODE_TYPES, type TemplateChildNode } from '../../../sfc/parse.js'
 import {
+  collectFreeIdentifiersFromNode,
   extractFreeIdentifiers,
   getStringLiteralValue,
   parseJsExpression,
 } from '../../../utils/ast.js'
 import { toCamelCase } from '../../../utils/html.js'
 import { buildForLocalVars, findForDirective } from '../dynamic-for.js'
-import { collectFreeIdsFromNode, isPureExpression } from './ast.js'
-
-const EMPTY_SET: ReadonlySet<string> = new Set()
+import { isPureExpression } from './ast.js'
 
 function extractPureGetterBody(node: Node): Expression | null {
   if (
@@ -54,8 +53,7 @@ export function computePureComputeds(
     }
     const bodyExpr = extractPureGetterBody(getterAst)
     if (!bodyExpr) continue
-    const ids = new Set<string>()
-    collectFreeIdsFromNode(bodyExpr, EMPTY_SET, ids)
+    const ids = collectFreeIdentifiersFromNode(bodyExpr)
     candidateDeps.set(name, ids)
   }
 
@@ -158,8 +156,7 @@ function resolveWatchSourceRefs(
   }
   const bodyExpr = extractPureGetterBody(sourceNode)
   if (!bodyExpr) return null
-  const ids = new Set<string>()
-  collectFreeIdsFromNode(bodyExpr, EMPTY_SET, ids)
+  const ids = collectFreeIdentifiersFromNode(bodyExpr)
   const out = new Set<string>()
   for (const id of ids) {
     if (refNames.has(id)) out.add(id)
