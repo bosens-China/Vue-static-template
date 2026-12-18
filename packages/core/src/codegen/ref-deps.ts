@@ -142,11 +142,11 @@ function collectTemplateNodeExprDeps(
   }
 }
 
-export function buildRefUpdatePlan(
+export function buildTrackedUpdateEntries(
   analyzed: AnalyzedScript,
   bindings: ComponentRenderBindings,
   resolveElVar: (name: string) => string,
-): RefUpdatePlan {
+): TrackedUpdateEntry[] {
   const refNames = new Set(analyzed.refs.keys())
   const computedNames = new Set(analyzed.computeds.keys())
   const computedRefDeps = buildComputedRefDeps(analyzed)
@@ -201,13 +201,14 @@ export function buildRefUpdatePlan(
   }
   for (const mb of bindings.modelBindings) {
     const el = resolveElVar(mb.varName)
+    const valExpr = analyzed.useSignalRuntime ? `unref(${mb.targetVar})` : mb.targetVar
     let line = ''
     if (mb.tag === 'input' && mb.inputType === 'checkbox') {
-      line = `if (${el}) ${el}.checked = Boolean(${mb.targetVar})`
+      line = `if (${el}) ${el}.checked = Boolean(${valExpr})`
     } else if (mb.tag === 'input' && mb.inputType === 'radio') {
-      line = `if (${el}) ${el}.checked = ${el}.value === String(${mb.targetVar} ?? '')`
+      line = `if (${el}) ${el}.checked = ${el}.value === String(${valExpr} ?? '')`
     } else {
-      line = `if (${el} && ${el}.value !== String(${mb.targetVar} ?? '')) ${el}.value = String(${mb.targetVar} ?? '')`
+      line = `if (${el} && ${el}.value !== String(${valExpr} ?? '')) ${el}.value = String(${valExpr} ?? '')`
     }
     entries.push({ line, deps: new Set(refNames.has(mb.targetVar) ? [mb.targetVar] : []) })
   }
@@ -225,6 +226,17 @@ export function buildRefUpdatePlan(
       skipInitial: Boolean(block.prerendered),
     })
   })
+
+  return entries
+}
+
+export function buildRefUpdatePlan(
+  analyzed: AnalyzedScript,
+  bindings: ComponentRenderBindings,
+  resolveElVar: (name: string) => string,
+): RefUpdatePlan {
+  const refNames = new Set(analyzed.refs.keys())
+  const entries = buildTrackedUpdateEntries(analyzed, bindings, resolveElVar)
 
   if (entries.length === 0) {
     return { refUpdateFnMap: new Map(), updateFunctions: [], initLines: [], hasAnyUpdates: false }

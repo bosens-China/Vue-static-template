@@ -10,11 +10,8 @@ import {
   serializeAttributes,
   toCamelCase,
 } from '../utils/html.js'
-import {
-  evaluateStaticExpression,
-  isDynamicExpression,
-  rewriteExpressionForRuntime,
-} from '../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../utils/expr.js'
+import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
 import { elementMatchesScopedCss } from '../utils/css-match.js'
 import { nextScopedCounter, registerElementRef } from './context.js'
 import {
@@ -68,8 +65,6 @@ export async function renderElement(
 
   const attrs = new Map<string, string | boolean>()
   const reactiveVars = opts.analyzed.reactiveVarNames
-  const computedNames = new Set(opts.analyzed.computeds.keys())
-  const templateRefNames = new Set(opts.analyzed.templateRefs.keys())
   const excludedProps = opts.isRoot
     ? undefined
     : new Set([
@@ -160,7 +155,7 @@ export async function renderElement(
           opts.bindings.attrBindings.push({
             ...ref,
             targetAttr: '*',
-            expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+            expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
           })
         }
         continue
@@ -195,7 +190,7 @@ export async function renderElement(
         opts.bindings.attrBindings.push({
           ...ref,
           targetAttr: attrName,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
           staticClass: attrName === 'class' ? staticClass : undefined,
           staticStyle: attrName === 'style' ? staticStyle : undefined,
           isBoolean: BOOLEAN_HTML_ATTRS.has(attrName),
@@ -214,7 +209,7 @@ export async function renderElement(
         const ref = ensureRef('show')
         opts.bindings.showBindings.push({
           ...ref,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
         })
         if (tryEvalInitialValue(expr, scope, opts.analyzed) === false) {
           staticStyle = mergeStyleStrings(staticStyle, 'display: none')
@@ -232,7 +227,7 @@ export async function renderElement(
         const ref = ensureRef('html')
         opts.bindings.htmlBindings.push({
           ...ref,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
         })
         htmlDirectiveContent = ''
       }
@@ -256,12 +251,12 @@ export async function renderElement(
       opts.bindings.eventBindings.push({
         ...ref,
         eventName: prop.arg.content,
-        handlerExpr: rewriteExpressionForRuntime(
+        handlerExpr: rewriteTemplateExpr(
           prop.exp.content.trim(),
-          computedNames,
-          templateRefNames,
+          opts.analyzed,
           staticSubs,
           new Set(['$event']),
+          true,
         ),
         modifiers: prop.modifiers.map(getModifierName),
       })
@@ -365,7 +360,7 @@ export async function renderElement(
         const ref = ensureRef(expr)
         opts.bindings.textBindings.push({
           ...ref,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
         })
         const initialVal = tryEvalInitialValue(expr, scope, opts.analyzed)
         return `<${el.tag}${serializeAttributes(attrs)}>${escapeHtml(initialVal)}</${el.tag}>`

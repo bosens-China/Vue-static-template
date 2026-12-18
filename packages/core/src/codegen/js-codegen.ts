@@ -10,8 +10,15 @@ import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
 import { CLASS_HELPER_CODE, STYLE_HELPER_CODE, buildEventListenerStatement } from './dom-helpers.js'
 import { generateDynamicForFunction, generateDynamicIfFunction } from './dynamic-render.js'
-import { buildRefUpdatePlan } from './ref-deps.js'
+import { buildRefUpdatePlan, buildTrackedUpdateEntries } from './ref-deps.js'
 import { transformUserScript } from './script-transform.js'
+import {
+  addSignalRuntimeImport,
+  buildSignalEffectLines,
+  transformSignalUserScript,
+} from './signal-codegen.js'
+
+const EMPTY_SET: ReadonlySet<string> = new Set()
 
 export interface JsCodegenOptions {
   sfc: ParsedSfc
@@ -24,6 +31,7 @@ export interface JsCodegenOptions {
   scopeMatcher: ScopedCssMatcher | null
   runtimePropNames: Set<string>
   jsFileName: string
+  localModuleImportMap?: ReadonlyMap<string, string>
 }
 
 export interface JsCodegenResult {
@@ -43,7 +51,10 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     scopeMatcher,
     runtimePropNames,
     jsFileName,
+    localModuleImportMap = new Map(),
   } = opts
+
+  const useSignalRuntime = analyzed.useSignalRuntime
 
   const queryRoot = isRoot ? 'document' : 'root'
   const { vendorPrefix, compImportPrefix } = computeJsImportPrefixes(jsFileName)
@@ -107,45 +118,88 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
 
   const varRenames = new Map<string, string>()
+  const templateRefElVarByKey = new Map<string, string>()
+  const reservedUserNames = new Set<string>([
+    ...analyzed.templateRefs.keys(),
+    ...analyzed.refs.keys(),
+    ...analyzed.computeds.keys(),
+    ...analyzed.composableBindings,
+    ...analyzed.props.map((p) => p.localName),
+  ])
+  const usedQueryVarNames = new Set<string>()
   const queryLines: string[] = []
   for (const [selectorKey, { varName, attrName, attrValue }] of bindings.elementVarBySelector) {
-    if (attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
+    if (!useSignalRuntime && attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
       const existingName = userTemplateRefByKey.get(attrValue)!
       if (existingName !== varName) varRenames.set(varName, existingName)
       continue
     }
+    let finalVarName = varName
+    if (
+      useSignalRuntime &&
+      (reservedUserNames.has(finalVarName) || usedQueryVarNames.has(finalVarName))
+    ) {
+      let candidate = `__${varName}`
+      let idx = 2
+      while (reservedUserNames.has(candidate) || usedQueryVarNames.has(candidate)) {
+        candidate = `__${varName}${idx++}`
+      }
+      finalVarName = candidate
+      varRenames.set(varName, finalVarName)
+    }
+    usedQueryVarNames.add(finalVarName)
+    if (useSignalRuntime && attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
+      templateRefElVarByKey.set(attrValue, finalVarName)
+    }
     if (!isRoot && bindings.rootElementSelectors.has(selectorKey)) {
-      queryLines.push(`const ${varName} = root`)
+      queryLines.push(`const ${finalVarName} = root`)
     } else {
       queryLines.push(
-        `const ${varName} = ${queryRoot}.querySelector('[${attrName}="${attrValue}"]')`,
+        `const ${finalVarName} = ${queryRoot}.querySelector('[${attrName}="${attrValue}"]')`,
       )
     }
   }
   const resolveElVar = (name: string): string => varRenames.get(name) ?? name
 
-  const updatePlan = buildRefUpdatePlan(analyzed, bindings, resolveElVar)
+  const updatePlan = useSignalRuntime ? null : buildRefUpdatePlan(analyzed, bindings, resolveElVar)
+  const signalEffectLines = useSignalRuntime
+    ? buildSignalEffectLines(buildTrackedUpdateEntries(analyzed, bindings, resolveElVar))
+    : []
 
-  const transformedScript = transformUserScript({
-    sfc,
-    analyzed,
-    queryRoot,
-    vendorPrefix,
-    refNames,
-    computedNames,
-    templateRefNames,
-    emitVarName: analyzed.emitVarName,
-    refUpdateFnMap: updatePlan.refUpdateFnMap,
-    rootElementSelectors: bindings.rootElementSelectors,
-    topImports,
-    usedNpmPackages,
-  })
+  const transformedScript = useSignalRuntime
+    ? transformSignalUserScript({
+        sfc,
+        analyzed,
+        queryRoot,
+        vendorPrefix,
+        emitVarName: analyzed.emitVarName,
+        rootElementSelectors: bindings.rootElementSelectors,
+        templateRefElVarByKey,
+        localModuleImportMap,
+        topImports,
+        usedNpmPackages,
+      })
+    : transformUserScript({
+        sfc,
+        analyzed,
+        queryRoot,
+        vendorPrefix,
+        refNames,
+        computedNames,
+        templateRefNames,
+        emitVarName: analyzed.emitVarName,
+        refUpdateFnMap: updatePlan!.refUpdateFnMap,
+        rootElementSelectors: bindings.rootElementSelectors,
+        topImports,
+        usedNpmPackages,
+      })
 
   const helperLines: string[] = []
   if (bindings.needsClassHelper) helperLines.push(CLASS_HELPER_CODE)
   if (bindings.needsStyleHelper) helperLines.push(STYLE_HELPER_CODE)
 
   const dynamicRenderCtx = {
+    analyzed,
     computedNames,
     templateRefNames,
     scopeAttr,
@@ -163,10 +217,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
 
   const listenerLines = buildListenerLines(
     bindings,
-    updatePlan.refUpdateFnMap,
-    computedNames,
-    templateRefNames,
+    updatePlan?.refUpdateFnMap ?? new Map(),
+    useSignalRuntime ? EMPTY_SET : computedNames,
+    useSignalRuntime ? EMPTY_SET : templateRefNames,
     resolveElVar,
+    useSignalRuntime,
   )
 
   const childInitLines: string[] = []
@@ -180,10 +235,28 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     )
   }
 
+  if (useSignalRuntime) {
+    addSignalRuntimeImport({
+      analyzed,
+      effectLines: signalEffectLines,
+      emittedCodeParts: [
+        ...signalEffectLines,
+        ...dynamicFnLines,
+        ...listenerLines,
+        ...childInitLines,
+      ],
+      vendorPrefix,
+      topImports,
+      usedNpmPackages,
+    })
+  }
+
   if (queryLines.length > 0) bodyChunks.push(queryLines.join('\n'))
   if (transformedScript) bodyChunks.push(transformedScript)
   if (dynamicFnLines.length > 0) bodyChunks.push(dynamicFnLines.join('\n\n'))
-  if (updatePlan.updateFunctions.length > 0) {
+  if (useSignalRuntime) {
+    if (signalEffectLines.length > 0) bodyChunks.push(signalEffectLines.join('\n'))
+  } else if (updatePlan && updatePlan.updateFunctions.length > 0) {
     for (const fn of updatePlan.updateFunctions) {
       bodyChunks.push(`function ${fn.name}() {\n${fn.lines.map((l) => `  ${l}`).join('\n')}\n}`)
     }
@@ -232,31 +305,33 @@ function buildListenerLines(
   computedNames: ReadonlySet<string>,
   templateRefNames: ReadonlySet<string>,
   resolveElVar: (name: string) => string,
+  useSignalRuntime = false,
 ): string[] {
   const lines: string[] = []
   for (const mb of bindings.modelBindings) {
     const el = resolveElVar(mb.varName)
-    const updateFn = refUpdateFnMap.get(mb.targetVar)
+    const targetLhs = useSignalRuntime ? `${mb.targetVar}.value` : mb.targetVar
+    const updateFn = useSignalRuntime ? undefined : refUpdateFnMap.get(mb.targetVar)
     const updateCall = updateFn ? `; ${updateFn}()` : ''
     if (mb.tag === 'input' && mb.inputType === 'checkbox') {
       lines.push(
-        `${el}?.addEventListener('change', () => { ${mb.targetVar} = ${el}.checked${updateCall} })`,
+        `${el}?.addEventListener('change', () => { ${targetLhs} = ${el}.checked${updateCall} })`,
       )
     } else if (mb.tag === 'input' && mb.inputType === 'radio') {
       lines.push(
-        `${el}?.addEventListener('change', () => { if (${el}.checked) { ${mb.targetVar} = ${el}.value${updateCall} } })`,
+        `${el}?.addEventListener('change', () => { if (${el}.checked) { ${targetLhs} = ${el}.value${updateCall} } })`,
       )
     } else if (mb.tag === 'select') {
       lines.push(
-        `${el}?.addEventListener('change', () => { ${mb.targetVar} = ${el}.value${updateCall} })`,
+        `${el}?.addEventListener('change', () => { ${targetLhs} = ${el}.value${updateCall} })`,
       )
     } else if (mb.tag === 'input' && mb.inputType === 'number') {
       lines.push(
-        `${el}?.addEventListener('input', () => { ${mb.targetVar} = ${el}.value === '' ? '' : Number(${el}.value)${updateCall} })`,
+        `${el}?.addEventListener('input', () => { ${targetLhs} = ${el}.value === '' ? '' : Number(${el}.value)${updateCall} })`,
       )
     } else {
       lines.push(
-        `${el}?.addEventListener('input', () => { ${mb.targetVar} = ${el}.value${updateCall} })`,
+        `${el}?.addEventListener('input', () => { ${targetLhs} = ${el}.value${updateCall} })`,
       )
     }
   }

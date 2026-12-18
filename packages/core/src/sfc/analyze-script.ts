@@ -1,17 +1,26 @@
 import { hasRuntimeImportSpecifier } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
-import { getStringLiteralValue, offsetToLineCol, sliceNodeSource } from '../utils/ast.js'
+import {
+  collectBindingNames,
+  getStringLiteralValue,
+  offsetToLineCol,
+  sliceNodeSource,
+} from '../utils/ast.js'
 import { isPureStaticExpression } from '../utils/expr.js'
 import type { ParsedSfc } from './parse.js'
 import {
+  detectSignalRuntimeUsage,
   extractDestructuredProps,
   extractEmitEventNames,
   extractPageMeta,
   extractTypePropNames,
+  hasComposableSpecifier,
+  isComposableName,
 } from './script-props.js'
 
 export {
   findReferencedIdentifiersInBrowserScript,
+  isComposableName,
   resolveStaticPropValues,
 } from './script-props.js'
 
@@ -30,6 +39,11 @@ export interface StaticDataImportInfo {
 }
 
 export interface NpmImportInfo {
+  specifier: string
+  statementIndex: number
+}
+
+export interface LocalBrowserImportInfo {
   specifier: string
   statementIndex: number
 }
@@ -68,6 +82,7 @@ export interface AnalyzedScript {
   componentImports: Map<string, ComponentImportInfo>
   staticDataImports: StaticDataImportInfo[]
   npmImports: NpmImportInfo[]
+  localBrowserImports: LocalBrowserImportInfo[]
   props: PropDefInfo[]
   propsStatementIndex: number | null
   emitVarName: string | null
@@ -79,10 +94,14 @@ export interface AnalyzedScript {
   refs: Map<string, RefDefInfo>
   computeds: Map<string, ComputedDefInfo>
   templateRefs: Map<string, TemplateRefDefInfo>
+  composableBindings: Set<string>
+  composableObjectVars: Set<string>
   staticConsts: StaticConstInfo[]
   browserStatementIndices: Set<number>
   reactiveVarNames: Set<string>
   hasTopLevelBrowserLogic: boolean
+  useSignalRuntime: boolean
+  usedReactivityApis: Set<string>
 }
 
 export function isBareNpmSpecifier(specifier: string): boolean {
@@ -100,6 +119,7 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
     componentImports: new Map(),
     staticDataImports: [],
     npmImports: [],
+    localBrowserImports: [],
     props: [],
     propsStatementIndex: null,
     emitVarName: null,
@@ -111,10 +131,14 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
     refs: new Map(),
     computeds: new Map(),
     templateRefs: new Map(),
+    composableBindings: new Set(),
+    composableObjectVars: new Set(),
     staticConsts: [],
     browserStatementIndices: new Set(),
     reactiveVarNames: new Set(),
     hasTopLevelBrowserLogic: false,
+    useSignalRuntime: false,
+    usedReactivityApis: new Set(),
   }
 
   if (!sfc.scriptAst || sfc.scriptContent === null) {
@@ -148,7 +172,16 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
           result.hasTopLevelBrowserLogic = true
+          if (hasComposableSpecifier(stmt)) result.useSignalRuntime = true
         }
+        return
+      }
+
+      if (!spec.endsWith('.json') && hasComposableSpecifier(stmt)) {
+        result.localBrowserImports.push({ specifier: spec, statementIndex: index })
+        result.browserStatementIndices.add(index)
+        result.hasTopLevelBrowserLogic = true
+        result.useSignalRuntime = true
         return
       }
 
@@ -289,6 +322,22 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
           result.browserStatementIndices.add(index)
           return
         }
+
+        if (isComposableName(calleeName)) {
+          const boundNames = new Set<string>()
+          collectBindingNames(decl.id, boundNames)
+          for (const bound of boundNames) {
+            result.composableBindings.add(bound)
+            result.reactiveVarNames.add(bound)
+          }
+          if (decl.id.type === 'Identifier') {
+            result.composableObjectVars.add(decl.id.name)
+          }
+          result.useSignalRuntime = true
+          result.browserStatementIndices.add(index)
+          result.hasTopLevelBrowserLogic = true
+          return
+        }
       }
 
       if (
@@ -320,5 +369,6 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
     }
   })
 
+  detectSignalRuntimeUsage(sfc.scriptAst, result)
   return result
 }

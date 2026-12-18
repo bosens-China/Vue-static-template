@@ -1,11 +1,8 @@
 import { NODE_TYPES, type TemplateElementNode, type TemplatePropNode } from '../../sfc/parse.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import { toCamelCase, toKebabCase, toPascalCase } from '../../utils/html.js'
-import {
-  evaluateStaticExpression,
-  isDynamicExpression,
-  rewriteExpressionForRuntime,
-} from '../../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
+import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { buildStaticSubstitutions, collectPropDerivedNames } from '../render-helpers.js'
 import type { RenderComponentOptions } from '../static-render.js'
 import type { FallthroughLayer } from './index.js'
@@ -46,8 +43,6 @@ export function partitionChildProps(
   const extraStaticAttrs: Array<[string, unknown]> = []
 
   const reactiveVars = opts.analyzed.reactiveVarNames
-  const computedNames = new Set(opts.analyzed.computeds.keys())
-  const templateRefNames = new Set(opts.analyzed.templateRefs.keys())
   const excludedProps = opts.isRoot
     ? undefined
     : new Set([
@@ -105,7 +100,7 @@ export function partitionChildProps(
       } else {
         runtimeProps.push({
           key: propKey,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
         })
       }
       continue
@@ -121,11 +116,12 @@ export function partitionChildProps(
       ) {
         eventCallbacks.push({
           callbackName,
-          handlerExpr: rewriteExpressionForRuntime(
+          handlerExpr: rewriteTemplateExpr(
             prop.exp.content.trim(),
-            computedNames,
-            templateRefNames,
+            opts.analyzed,
             staticSubs,
+            new Set(),
+            true,
           ),
         })
       } else {

@@ -6,6 +6,9 @@ export interface ComputedRef<T = unknown> {
   readonly value: T
 }
 
+export type MaybeRef<T = unknown> = T | Ref<T> | ComputedRef<T>
+export type MaybeRefOrGetter<T = unknown> = MaybeRef<T> | (() => T)
+
 export interface TemplateRef<T extends Element | null = Element | null> {
   readonly value: T
 }

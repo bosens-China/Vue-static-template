@@ -1,13 +1,24 @@
 import type { ImportDeclaration } from 'oxc-parser'
 import type { PageMeta } from './types.js'
-
-export interface Ref<T = unknown> {
-  value: T
-}
-
-export interface ComputedRef<T = unknown> {
-  readonly value: T
-}
+export {
+  computed,
+  effect,
+  isRef,
+  ref,
+  toValue,
+  unref,
+  watch,
+  watchEffect,
+  type ComputedRef,
+  type MaybeRef,
+  type MaybeRefOrGetter,
+  type OnCleanup,
+  type Ref,
+  type WatchCallback,
+  type WatchOptions,
+  type WatchSource,
+  type WatchStopHandle,
+} from './runtime/reactivity.js'
 
 type DomElement = typeof globalThis extends { Element: { prototype: infer E } } ? E : unknown
 type DomHtmlElement = typeof globalThis extends { HTMLElement: { prototype: infer E } }
@@ -18,22 +29,41 @@ export interface TemplateRef<T extends DomElement | null = DomElement | null> {
   readonly value: T
 }
 
+export const REACTIVITY_RUNTIME_PACKAGE = '@vue-static-template/core/reactivity'
+
 export const FRAMEWORK_MACRO_SOURCES: ReadonlySet<string> = new Set([
   'vite-plugin-vue-static',
+  'vite-plugin-vue-static/reactivity',
   '@vue-static-template/node',
+  '@vue-static-template/node/reactivity',
   '@vue-static-template/core',
   '@vue-static-template/core/browser',
+  REACTIVITY_RUNTIME_PACKAGE,
 ])
 
-export const ALLOWED_COMPILE_TIME_SYMBOLS: ReadonlySet<string> = new Set([
+export const REACTIVITY_RUNTIME_SYMBOLS: ReadonlySet<string> = new Set([
   'ref',
   'computed',
+  'effect',
+  'watch',
+  'watchEffect',
+  'isRef',
+  'unref',
+  'toValue',
+])
+
+export const COMPILE_TIME_ONLY_SYMBOLS: ReadonlySet<string> = new Set([
   'useTemplateRef',
   'useId',
   'definePageMeta',
   'defineProps',
   'defineEmits',
   'defineSlots',
+])
+
+export const ALLOWED_COMPILE_TIME_SYMBOLS: ReadonlySet<string> = new Set([
+  ...REACTIVITY_RUNTIME_SYMBOLS,
+  ...COMPILE_TIME_ONLY_SYMBOLS,
 ])
 
 export function getImportedSpecifierName(
@@ -98,16 +128,6 @@ function compileTimeOnlyError(name: string): Error {
   return new Error(
     `\`${name}()\` is a Vue Static Template compile-time primitive/macro and can only be used inside \`.vue\` \`<script setup lang="ts">\` files.`,
   )
-}
-
-export function ref<T>(value: T): Ref<T>
-export function ref<T = undefined>(): Ref<T | undefined>
-export function ref<T>(_value?: T): Ref<T | undefined> {
-  throw compileTimeOnlyError('ref')
-}
-
-export function computed<T>(_getter: () => T): ComputedRef<T> {
-  throw compileTimeOnlyError('computed')
 }
 
 export function useTemplateRef<T extends DomElement = DomHtmlElement>(

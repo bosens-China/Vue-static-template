@@ -10,8 +10,8 @@ import {
   bindDestructuredPattern,
   evaluateStaticExpression,
   isDynamicExpression,
-  rewriteExpressionForRuntime,
 } from '../utils/expr.js'
+import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
 import { buildForEntries } from '../utils/initial-eval.js'
 import {
   nextScopedCounter,
@@ -82,12 +82,7 @@ export async function renderTemplateNodes(
         const varName = registerElementRef(opts.bindings, 'data-bind', bindId, expr)
         const excludedProps = opts.isRoot ? undefined : getChildRuntimeExcluded(opts.analyzed)
         const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
-        const runtimeExpr = rewriteExpressionForRuntime(
-          expr,
-          new Set(opts.analyzed.computeds.keys()),
-          new Set(opts.analyzed.templateRefs.keys()),
-          staticSubs,
-        )
+        const runtimeExpr = rewriteTemplateExpr(expr, opts.analyzed, staticSubs)
         opts.bindings.textBindings.push({
           attrName: 'data-bind',
           attrValue: bindId,

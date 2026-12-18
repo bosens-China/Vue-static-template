@@ -37,6 +37,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./reactivity": {
+      "types": "./dist/reactivity.d.ts",
+      "browser": "./dist/reactivity.js",
+      "import": "./dist/reactivity.js"
+    },
     "./browser": {
       "types": "./dist/browser.d.ts",
       "browser": "./dist/browser.js",

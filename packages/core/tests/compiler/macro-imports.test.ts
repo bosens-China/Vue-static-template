@@ -223,10 +223,10 @@ import { onMounted } from 'vue'
     await expect(
       compileSfc(
         `<script setup lang="ts">
-import { watch } from 'vue'
+import { reactive } from 'vue'
 </script>
 <template><div>hi</div></template>`,
-        '/virtual/Watch.vue',
+        '/virtual/Reactive.vue',
       ),
     ).rejects.toThrow(/BANNED_VUE_API/)
 
@@ -254,15 +254,21 @@ const count = myRef(0)
     }
   })
 
-  it('throws a clear compile-time-only error when stub functions are called directly at runtime', () => {
+  it('throws a compile-time-only error for macro stubs while allowing runtime ref/computed in composables', () => {
+    const count = ref(1)
+    const doubled = computed(() => count.value * 2)
+    expect(doubled.value).toBe(2)
+    count.value = 3
+    expect(doubled.value).toBe(6)
+
+    const bCount = browserRef(2)
+    const bDoubled = browserComputed(() => bCount.value * 2)
+    expect(bDoubled.value).toBe(4)
+
     const cases: Array<[string, () => unknown]> = [
-      ['ref', () => ref(0)],
-      ['computed', () => computed(() => 1)],
       ['useTemplateRef', () => useTemplateRef('box')],
       ['useId', () => useId()],
       ['definePageMeta', () => definePageMeta({ title: 'Test' })],
-      ['ref', () => browserRef(0)],
-      ['computed', () => browserComputed(() => 1)],
       ['useTemplateRef', () => browserUseTemplateRef('box')],
       ['useId', () => browserUseId()],
       ['definePageMeta', () => browserDefinePageMeta({ title: 'Test' })],

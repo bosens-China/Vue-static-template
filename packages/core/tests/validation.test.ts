@@ -162,7 +162,7 @@ const emit = defineEmits(['change'])
     )
   })
 
-  it('rejects reactive, watch, watchEffect, lifecycles, provide/inject', async () => {
+  it('rejects reactive, watchPostEffect, watchSyncEffect, lifecycles, provide/inject', async () => {
     await expectCompileError(
       `<script setup lang="ts">const state = reactive({ a: 1 })</script>
 <template><div>hi</div></template>`,
@@ -171,13 +171,13 @@ const emit = defineEmits(['change'])
     await expectCompileError(
       `<script setup lang="ts">
 const count = ref(0)
-watch(count, () => {})
+watchPostEffect(() => { console.log(count.value) })
 </script>
 <template><div>{{ count }}</div></template>`,
       'BANNED_VUE_API',
     )
     await expectCompileError(
-      `<script setup lang="ts">watchEffect(() => {})</script>
+      `<script setup lang="ts">watchSyncEffect(() => {})</script>
 <template><div>hi</div></template>`,
       'BANNED_VUE_API',
     )

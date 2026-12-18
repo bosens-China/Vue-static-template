@@ -1,3 +1,4 @@
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import {
   NODE_TYPES,
   getModifierName,
@@ -8,11 +9,14 @@ import {
 import { BOOLEAN_HTML_ATTRS, toCamelCase } from '../utils/html.js'
 import { collectBindingNames, parseJsExpression } from '../utils/ast.js'
 import { shouldScopeTemplateElement, type ScopedCssMatcher } from '../utils/css-match.js'
-import { rewriteExpressionForRuntime } from '../utils/expr.js'
 import type { DynamicForBlock, DynamicIfBlock } from '../compiler/context.js'
 import { buildEventListenerStatement } from './dom-helpers.js'
+import { rewriteTemplateExpr } from './signal-codegen.js'
+
+const EMPTY_SET: ReadonlySet<string> = new Set()
 
 export interface DynamicRenderCodegenContext {
+  analyzed: AnalyzedScript
   computedNames: ReadonlySet<string>
   templateRefNames: ReadonlySet<string>
   scopeAttr: string | null
@@ -21,13 +25,24 @@ export interface DynamicRenderCodegenContext {
   excludedStaticNames: ReadonlySet<string>
 }
 
+function rwDynExpr(
+  raw: string,
+  ctx: DynamicRenderCodegenContext,
+  staticSubs: ReadonlyMap<string, unknown>,
+  localVars?: ReadonlySet<string>,
+  isEvent = false,
+): string {
+  return rewriteTemplateExpr(raw, ctx.analyzed, staticSubs, localVars, isEvent)
+}
+
 export function generateDynamicIfFunction(
   block: DynamicIfBlock,
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
+  const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
   const lines: string[] = []
-  lines.push(`function ${fnName}() {`)
+  lines.push(`function ${fnName}(${skipParam}) {`)
   lines.push(`  if (!${block.varName}) return`)
   lines.push(`  const frag = document.createDocumentFragment()`)
 
@@ -39,15 +54,17 @@ export function generateDynamicIfFunction(
     )
     const keyword = index === 0 ? 'if' : branch.condition !== null ? 'else if' : 'else'
     const cond =
-      branch.condition !== null
-        ? ` (${rewriteExpressionForRuntime(branch.condition, ctx.computedNames, ctx.templateRefNames, staticSubs)})`
-        : ''
+      branch.condition !== null ? ` (${rwDynExpr(branch.condition, ctx, staticSubs)})` : ''
     lines.push(`  ${keyword}${cond} {`)
     emitDomNodes(branch.nodes, 'frag', staticSubs, new Set(), ctx, { id: 0 }, lines, '    ', false)
     lines.push(`  }`)
   })
 
-  lines.push(`  ${block.varName}.replaceChildren(frag)`)
+  lines.push(
+    skipParam
+      ? `  if (!__skipDom) ${block.varName}.replaceChildren(frag)`
+      : `  ${block.varName}.replaceChildren(frag)`,
+  )
   lines.push(`}`)
   return lines.join('\n')
 }
@@ -62,19 +79,15 @@ export function generateDynamicForFunction(
     ctx.reactiveVarNames,
     ctx.excludedStaticNames,
   )
-  const sourceCode = rewriteExpressionForRuntime(
-    block.sourceExpr,
-    ctx.computedNames,
-    ctx.templateRefNames,
-    staticSubs,
-  )
+  const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
+  const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
 
   const localVars = extractForPatternBindings(block.valueVar)
   if (block.indexVar) localVars.add(block.indexVar)
   if (block.keyVar) localVars.add(block.keyVar)
 
   const lines: string[] = []
-  lines.push(`function ${fnName}() {`)
+  lines.push(`function ${fnName}(${skipParam}) {`)
   lines.push(`  if (!${block.varName}) return`)
   lines.push(`  const frag = document.createDocumentFragment()`)
   lines.push(`  const __source = ${sourceCode}`)
@@ -96,7 +109,11 @@ export function generateDynamicForFunction(
     false,
   )
   lines.push(`  }`)
-  lines.push(`  ${block.varName}.replaceChildren(frag)`)
+  lines.push(
+    skipParam
+      ? `  if (!__skipDom) ${block.varName}.replaceChildren(frag)`
+      : `  ${block.varName}.replaceChildren(frag)`,
+  )
   lines.push(`}`)
   return lines.join('\n')
 }
@@ -156,13 +173,7 @@ function emitDomNodes(
     }
 
     if (node.type === NODE_TYPES.INTERPOLATION) {
-      const exprCode = rewriteExpressionForRuntime(
-        node.content.content.trim(),
-        ctx.computedNames,
-        ctx.templateRefNames,
-        staticSubs,
-        localVars,
-      )
+      const exprCode = rwDynExpr(node.content.content.trim(), ctx, staticSubs, localVars)
       lines.push(
         `${indent}${parentVar}.appendChild(document.createTextNode(String(${exprCode} ?? '')))`,
       )
@@ -208,9 +219,7 @@ function emitDomNodes(
         branches.forEach((br, bIdx) => {
           const kw = bIdx === 0 ? 'if' : br.cond !== null ? 'else if' : 'else'
           const condCode =
-            br.cond !== null
-              ? ` (${rewriteExpressionForRuntime(br.cond, ctx.computedNames, ctx.templateRefNames, staticSubs, localVars)})`
-              : ''
+            br.cond !== null ? ` (${rwDynExpr(br.cond, ctx, staticSubs, localVars)})` : ''
           lines.push(`${indent}${kw}${condCode} {`)
           emitSingleElement(
             br.el,
@@ -295,13 +304,7 @@ function emitSingleElement(
 
     if (prop.name === 'bind') {
       if (!prop.arg) {
-        const exprCode = rewriteExpressionForRuntime(
-          prop.exp?.content.trim() ?? '{}',
-          ctx.computedNames,
-          ctx.templateRefNames,
-          staticSubs,
-          localVars,
-        )
+        const exprCode = rwDynExpr(prop.exp?.content.trim() ?? '{}', ctx, staticSubs, localVars)
         lines.push(
           `${indent}for (const [__k, __v] of Object.entries(${exprCode} ?? {})) { if (__v != null && __v !== false) ${varName}.setAttribute(__k, __v === true ? '' : String(__v)) }`,
         )
@@ -310,10 +313,9 @@ function emitSingleElement(
 
       const attrName = prop.arg.content
       if (attrName === 'key') continue
-      const exprCode = rewriteExpressionForRuntime(
+      const exprCode = rwDynExpr(
         prop.exp?.content.trim() || toCamelCase(attrName),
-        ctx.computedNames,
-        ctx.templateRefNames,
+        ctx,
         staticSubs,
         localVars,
       )
@@ -339,39 +341,36 @@ function emitSingleElement(
     }
 
     if (prop.name === 'show') {
-      const exprCode = rewriteExpressionForRuntime(
-        prop.exp?.content.trim() ?? 'true',
-        ctx.computedNames,
-        ctx.templateRefNames,
-        staticSubs,
-        localVars,
-      )
+      const exprCode = rwDynExpr(prop.exp?.content.trim() ?? 'true', ctx, staticSubs, localVars)
       lines.push(`${indent}${varName}.style.display = (${exprCode}) ? '' : 'none'`)
       continue
     }
 
     if (prop.name === 'html') {
       hasHtmlDirective = true
-      const exprCode = rewriteExpressionForRuntime(
-        prop.exp?.content.trim() ?? "''",
-        ctx.computedNames,
-        ctx.templateRefNames,
-        staticSubs,
-        localVars,
-      )
+      const exprCode = rwDynExpr(prop.exp?.content.trim() ?? "''", ctx, staticSubs, localVars)
       lines.push(`${indent}${varName}.innerHTML = String(${exprCode} ?? '')`)
       continue
     }
 
     if (prop.name === 'on' && prop.arg && prop.exp) {
+      const evtExpr = ctx.analyzed.useSignalRuntime
+        ? rwDynExpr(
+            prop.exp.content.trim(),
+            ctx,
+            staticSubs,
+            new Set([...localVars, '$event']),
+            true,
+          )
+        : prop.exp.content.trim()
       lines.push(
         `${indent}${buildEventListenerStatement(
           varName,
           prop.arg.content,
-          prop.exp.content.trim(),
+          evtExpr,
           prop.modifiers.map(getModifierName),
-          ctx.computedNames,
-          ctx.templateRefNames,
+          ctx.analyzed.useSignalRuntime ? EMPTY_SET : ctx.computedNames,
+          ctx.analyzed.useSignalRuntime ? EMPTY_SET : ctx.templateRefNames,
           staticSubs,
           localVars,
         )}`,

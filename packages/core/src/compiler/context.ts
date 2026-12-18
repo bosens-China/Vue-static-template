@@ -1,4 +1,10 @@
-import type { CompiledAsset, StaticDataResolver } from '../types.js'
+import {
+  VueStaticCompileError,
+  type CompiledAsset,
+  type CompiledLocalModule,
+  type StaticDataResolver,
+} from '../types.js'
+import { posixDirname, posixRelative } from '../utils/path.js'
 import {
   getCompilerRuntime,
   withCompilerRuntime,
@@ -242,12 +248,14 @@ export class CompilePageContext {
   readonly npmImports = new Set<string>()
   readonly componentStyles = new Map<string, CompiledAsset>()
   readonly componentScripts = new Map<string, CompiledAsset>()
+  readonly localModules = new Map<string, CompiledLocalModule>()
 
   private readonly parsedCache = new Map<string, ParsedSfc>()
   private readonly analyzedCache = new Map<string, AnalyzedScript>()
   private readonly staticDataCache = new Map<string, Record<string, unknown>>()
   private readonly identities = new Map<string, ComponentIdentity>()
   private readonly usedKebabNames = new Map<string, string>()
+  private readonly localModuleBySource = new Map<string, string>()
   private readonly instanceCounters = new Map<string, number>()
   private readonly compiledComponents = new Map<string, CompiledComponentCacheEntry>()
   private useIdSeq = 0
@@ -344,5 +352,42 @@ export class CompilePageContext {
 
   setCompiledComponent(filePath: string, entry: CompiledComponentCacheEntry): void {
     this.compiledComponents.set(filePath, entry)
+  }
+
+  resolveLocalBrowserImports(
+    analyzed: AnalyzedScript,
+    importerFile: string,
+    jsFileName: string,
+  ): Map<string, string> {
+    const map = new Map<string, string>()
+    if (!this.resolver || analyzed.localBrowserImports.length === 0) return map
+
+    const fromDir = posixDirname(jsFileName.replace(/\\/g, '/').replace(/^\/+/, ''))
+    for (const imp of analyzed.localBrowserImports) {
+      const sourcePath = this.resolver.resolveImport(imp.specifier, importerFile)
+      if (!sourcePath) {
+        throw new VueStaticCompileError({
+          code: 'LOCAL_MODULE_NOT_FOUND',
+          message: `Cannot find composable/local module \`${imp.specifier}\` imported from ${importerFile}.`,
+          file: importerFile,
+        })
+      }
+      this.usedFiles.add(sourcePath)
+      let targetFile = this.localModuleBySource.get(sourcePath)
+      if (!targetFile) {
+        const base = componentBaseNameFromPath(sourcePath)
+        let candidate = `assets/js/composables/${base}.js`
+        let suffix = 2
+        while (this.localModules.has(candidate)) {
+          candidate = `assets/js/composables/${base}-${suffix++}.js`
+        }
+        targetFile = candidate
+        this.localModuleBySource.set(sourcePath, targetFile)
+        this.localModules.set(targetFile, { fileName: targetFile, sourcePath })
+      }
+      const rel = posixRelative(fromDir, targetFile)
+      map.set(imp.specifier, rel.startsWith('.') ? rel : `./${rel}`)
+    }
+    return map
   }
 }

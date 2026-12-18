@@ -31,12 +31,8 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
   shallowReadonly: 'Unsupported `shallowReadonly()`. Declare static values with `const` instead.',
   toRefs: 'Unsupported `toRefs()`. Use `ref()` or Vue 3.5 `defineProps` destructuring instead.',
   toRef: 'Unsupported `toRef()`. Use `ref()` or Vue 3.5 `defineProps` destructuring instead.',
-  watch:
-    'Unsupported `watch()`. Run side effects inside named event handlers or derive values with `computed()`.',
-  watchEffect:
-    'Unsupported `watchEffect()`. Run side effects inside named event handlers or derive values with `computed()`.',
-  watchPostEffect: 'Unsupported `watchPostEffect()`. Use named event handlers instead.',
-  watchSyncEffect: 'Unsupported `watchSyncEffect()`. Use named event handlers instead.',
+  watchPostEffect: 'Unsupported `watchPostEffect()`. Use `watchEffect()` or `watch()` instead.',
+  watchSyncEffect: 'Unsupported `watchSyncEffect()`. Use `watchEffect()` or `watch()` instead.',
   provide: 'Unsupported `provide()`. Pass data explicitly through component props.',
   inject: 'Unsupported `inject()`. Receive data explicitly through component props.',
   defineComponent: 'Unsupported `defineComponent()`. Use `<script setup lang="ts">` directly.',
@@ -102,7 +98,7 @@ export function validateScript(sfc: ParsedSfc): void {
               if (!ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName)) {
                 raise(
                   'UNSUPPORTED_VUE_API',
-                  `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
+                  `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, effect, watch, watchEffect, isRef, unref, toValue, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
                   spec,
                 )
               }

@@ -15,11 +15,8 @@ import {
   normalizeStyle,
   toCamelCase,
 } from '../../utils/html.js'
-import {
-  evaluateStaticExpression,
-  isDynamicExpression,
-  rewriteExpressionForRuntime,
-} from '../../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
+import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { nextScopedCounter, registerElementRef, type ComponentRenderBindings } from '../context.js'
 import {
   buildStaticSubstitutions,
@@ -151,8 +148,6 @@ export function applyFallthroughLayers(
   // Pass 2: register dynamic fallthrough bindings & native event listeners into each layer's parent bindings
   for (const layer of layers) {
     const reactiveVars = layer.analyzed.reactiveVarNames
-    const computedNames = new Set(layer.analyzed.computeds.keys())
-    const templateRefNames = new Set(layer.analyzed.templateRefs.keys())
     const excludedProps = layer.isRoot
       ? undefined
       : new Set([
@@ -202,7 +197,7 @@ export function applyFallthroughLayers(
             layer.bindings.attrBindings.push({
               ...ref,
               targetAttr: '*',
-              expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+              expr: rewriteTemplateExpr(expr, layer.analyzed, staticSubs),
             })
           }
           continue
@@ -226,7 +221,7 @@ export function applyFallthroughLayers(
         layer.bindings.attrBindings.push({
           ...ref,
           targetAttr: attrName,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, layer.analyzed, staticSubs),
           staticClass: attrName === 'class' ? state.staticClass : undefined,
           staticStyle: attrName === 'style' ? state.staticStyle : undefined,
           isBoolean: BOOLEAN_HTML_ATTRS.has(attrName),
@@ -240,7 +235,7 @@ export function applyFallthroughLayers(
         const ref = ensureLayerRef('show')
         layer.bindings.showBindings.push({
           ...ref,
-          expr: rewriteExpressionForRuntime(expr, computedNames, templateRefNames, staticSubs),
+          expr: rewriteTemplateExpr(expr, layer.analyzed, staticSubs),
         })
         if (tryEvalInitialValue(expr, layer.scope, layer.analyzed) === false) {
           state.staticStyle = mergeStyleStrings(state.staticStyle, 'display: none')
@@ -253,12 +248,12 @@ export function applyFallthroughLayers(
         layer.bindings.eventBindings.push({
           ...ref,
           eventName: prop.arg.content,
-          handlerExpr: rewriteExpressionForRuntime(
+          handlerExpr: rewriteTemplateExpr(
             prop.exp.content.trim(),
-            computedNames,
-            templateRefNames,
+            layer.analyzed,
             staticSubs,
             new Set(['$event']),
+            true,
           ),
           modifiers: prop.modifiers.map(getModifierName),
         })

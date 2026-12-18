@@ -1,4 +1,5 @@
-import type { CallExpression, Node } from 'oxc-parser'
+import type { CallExpression, ImportDeclaration, Node, Program } from 'oxc-parser'
+import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
 import {
   collectBindingNames,
@@ -206,4 +207,108 @@ export function extractPageMeta(call: CallExpression): PageMeta | undefined {
     }
   }
   return metaObj
+}
+
+const SIGNAL_TRIGGER_APIS = new Set(['effect', 'watch', 'watchEffect', 'isRef', 'unref', 'toValue'])
+
+export function isComposableName(name: string): boolean {
+  return /^use[A-Z]/.test(name) && name !== 'useTemplateRef' && name !== 'useId'
+}
+
+export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
+  for (const s of stmt.specifiers) {
+    if (s.type === 'ImportDefaultSpecifier' && isComposableName(s.local.name)) return true
+    if (s.type === 'ImportSpecifier' && s.importKind !== 'type') {
+      const imported = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value
+      if (isComposableName(imported) || isComposableName(s.local.name)) return true
+    }
+  }
+  return false
+}
+
+export function detectSignalRuntimeUsage(ast: Program, result: AnalyzedScript): void {
+  const topLevelRefCompStarts = new Set<number>()
+  const importedSignalApis = new Set<string>()
+
+  for (const stmt of ast.body) {
+    if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
+      const src = stmt.source.value
+      if (src === 'vue' || FRAMEWORK_MACRO_SOURCES.has(src)) {
+        for (const spec of stmt.specifiers) {
+          if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
+            const name = getImportedSpecifierName(spec.imported)
+            if (SIGNAL_TRIGGER_APIS.has(name)) importedSignalApis.add(spec.local.name)
+          }
+        }
+      }
+      continue
+    }
+    if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
+      const decl = stmt.declarations[0]!
+      if (
+        decl.id.type === 'Identifier' &&
+        decl.init?.type === 'CallExpression' &&
+        decl.init.callee.type === 'Identifier' &&
+        (decl.init.callee.name === 'ref' || decl.init.callee.name === 'computed')
+      ) {
+        topLevelRefCompStarts.add(decl.init.start)
+      }
+    }
+  }
+
+  const visitRuntimeUsage = (node: Node): void => {
+    if (node.type === 'ImportDeclaration') return
+    if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+      const name = node.callee.name
+      if (isComposableName(name)) {
+        result.useSignalRuntime = true
+      } else if (SIGNAL_TRIGGER_APIS.has(name)) {
+        result.useSignalRuntime = true
+        result.usedReactivityApis.add(name)
+      } else if (name === 'ref' || name === 'computed') {
+        result.usedReactivityApis.add(name)
+        if (!topLevelRefCompStarts.has(node.start)) {
+          result.useSignalRuntime = true
+        }
+      }
+    } else if (node.type === 'Identifier' && importedSignalApis.has(node.name)) {
+      result.useSignalRuntime = true
+      result.usedReactivityApis.add(node.name)
+    }
+
+    if (node.type === 'MemberExpression') {
+      visitRuntimeUsage(node.object)
+      if (node.computed) visitRuntimeUsage(node.property)
+      return
+    }
+    if (node.type === 'Property') {
+      if (node.computed) visitRuntimeUsage(node.key)
+      visitRuntimeUsage(node.value)
+      return
+    }
+    for (const [k, v] of Object.entries(node)) {
+      if (
+        k === 'start' ||
+        k === 'end' ||
+        k === 'typeAnnotation' ||
+        k === 'typeArguments' ||
+        k === 'returnType'
+      ) {
+        continue
+      }
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (item && typeof item === 'object' && 'type' in item) {
+            visitRuntimeUsage(item as Node)
+          }
+        }
+      } else if (v && typeof v === 'object' && 'type' in v) {
+        visitRuntimeUsage(v as Node)
+      }
+    }
+  }
+
+  for (const stmt of ast.body) {
+    visitRuntimeUsage(stmt)
+  }
 }

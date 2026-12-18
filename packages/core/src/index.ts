@@ -24,6 +24,7 @@ export {
   type StaticDataResolver,
   type CompiledComponent,
   type CompiledAsset,
+  type CompiledLocalModule,
   type CompilePageOptions,
   type CompilePageResult,
   type CompileSfcOptions,
@@ -42,12 +43,25 @@ export {
 export {
   computed,
   definePageMeta,
+  effect,
+  isRef,
   ref,
+  toValue,
+  unref,
   useId,
   useTemplateRef,
+  watch,
+  watchEffect,
   type ComputedRef,
+  type MaybeRef,
+  type MaybeRefOrGetter,
+  type OnCleanup,
   type Ref,
   type TemplateRef,
+  type WatchCallback,
+  type WatchOptions,
+  type WatchSource,
+  type WatchStopHandle,
 } from './macros.js'
 
 export { nodeRuntime } from './runtime/node.js'

@@ -100,6 +100,11 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
         pageRendered.analyzed,
         pageRendered.bindings,
       )
+      const localModuleImportMap = ctx.resolveLocalBrowserImports(
+        pageRendered.analyzed,
+        options.entryFile,
+        pageScriptFileName,
+      )
       return generateComponentJs({
         sfc: pageRendered.sfc,
         analyzed: pageRendered.analyzed,
@@ -111,6 +116,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
         scopeMatcher: pageRendered.scopeMatcher,
         runtimePropNames,
         jsFileName: pageScriptFileName,
+        localModuleImportMap,
       })
     })
     rootJs = jsRes.code
@@ -143,6 +149,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     npmImports: [...ctx.npmImports],
     usedFiles: [...ctx.usedFiles],
   }
+  if (ctx.localModules.size > 0) result.localModules = [...ctx.localModules.values()]
   if (mergedMeta) result.meta = mergedMeta
   return result
 }
@@ -340,6 +347,7 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
       const compJsFile = isRoot
         ? 'assets/js/pages/index.js'
         : `assets/js/components/${rendered.identity.kebabName}.js`
+      const compLocalMap = ctx.resolveLocalBrowserImports(rendered.analyzed, filePath, compJsFile)
       const jsRes = ctx.withRuntime(() =>
         generateComponentJs({
           sfc: rendered.sfc,
@@ -352,6 +360,7 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
           scopeMatcher: rendered.scopeMatcher,
           runtimePropNames,
           jsFileName: compJsFile,
+          localModuleImportMap: compLocalMap,
         }),
       )
       js = jsRes.code

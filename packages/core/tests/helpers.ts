@@ -4,11 +4,17 @@ import type { StaticDataResolver } from '../src/index.js'
 export function createMemoryResolver(files: Record<string, string>): StaticDataResolver {
   return {
     resolveImport(specifier, importer) {
-      if (!specifier.startsWith('.')) return null
-      const resolved = path.posix.normalize(
-        path.posix.join(path.posix.dirname(importer), specifier),
-      )
-      return resolved in files ? resolved : null
+      let base: string | null = null
+      if (specifier.startsWith('@/')) {
+        base = path.posix.normalize(`/src/${specifier.slice(2)}`)
+      } else if (specifier.startsWith('.')) {
+        base = path.posix.normalize(path.posix.join(path.posix.dirname(importer), specifier))
+      }
+      if (!base) return null
+      for (const candidate of [base, `${base}.ts`, `${base}.js`, `${base}.vue`, `${base}.json`]) {
+        if (candidate in files) return candidate
+      }
+      return null
     },
     readFile(filePath) {
       const content = files[filePath]
