@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CodeBlock from '@/components/code/CodeBlock.vue'
 import PageToc from '@/components/PageToc.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 
@@ -89,25 +90,14 @@ const {
           </span>
         </div>
 
-        <div
+        <CodeBlock
           v-if="section.signature"
-          class="rounded-xl overflow-hidden border border-border bg-muted/20"
-        >
-          <div
-            class="flex items-center justify-between px-4 py-2 border-b border-border bg-muted/40 text-xs text-muted-foreground"
-          >
-            <span class="font-semibold text-foreground/80">类型签名</span>
-            <span class="font-mono">{{ section.signature.title }}</span>
-          </div>
-          <div
-            v-if="section.signature.highlightedHtml"
-            v-html="section.signature.highlightedHtml"
-          ></div>
-          <pre
-            v-else
-            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-            >{{ section.signature.content }}</pre>
-        </div>
+          label="类型签名"
+          :title="section.signature.title"
+          :content="section.signature.content"
+          :highlightedHtml="section.signature.highlightedHtml"
+          tone="subtle"
+        />
 
         <p
           v-for="paragraph in section.paragraphs"
@@ -147,22 +137,14 @@ const {
           </table>
         </div>
 
-        <div
+        <CodeBlock
           v-for="block in section.codes"
-          class="rounded-xl overflow-hidden border border-border bg-muted/30"
-        >
-          <div
-            class="flex items-center justify-between px-4 py-2 border-b border-border text-xs text-muted-foreground"
-          >
-            <span class="font-mono">{{ block.title }}</span>
-            <span class="uppercase">{{ block.lang }}</span>
-          </div>
-          <div v-if="block.highlightedHtml" v-html="block.highlightedHtml"></div>
-          <pre
-            v-else
-            class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-            >{{ block.content }}</pre>
-        </div>
+          :key="block.title"
+          :title="block.title"
+          :lang="block.lang"
+          :content="block.content"
+          :highlightedHtml="block.highlightedHtml"
+        />
 
         <UiAlert
           v-if="section.tip"

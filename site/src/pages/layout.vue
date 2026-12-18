@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vite-plugin-vue-static'
+import { initCodeBlockCopy } from 'site/code/copy'
 import SiteSearch from '@/components/SiteSearch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -28,6 +29,8 @@ const menuAriaLabel = computed(() => (mobileMenuOpen.value ? '关闭导航菜单
 function toggleMobileMenu() {
   mobileMenuOpen.value = !mobileMenuOpen.value
 }
+
+initCodeBlockCopy()
 </script>
 
 <template>
