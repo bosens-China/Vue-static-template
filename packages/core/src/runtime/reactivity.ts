@@ -1,11 +1,13 @@
+import type { ComputedRef as VueComputedRef, Ref as VueRef } from '@vue/reactivity'
+
 const REF_BRAND = '__v_isRef'
 
-export interface Ref<T = unknown> {
+export interface Ref<T = unknown> extends VueRef<T, T> {
   value: T
   readonly [REF_BRAND]?: true
 }
 
-export interface ComputedRef<T = unknown> {
+export interface ComputedRef<T = unknown> extends VueComputedRef<T> {
   readonly value: T
   readonly [REF_BRAND]?: true
 }
@@ -111,7 +113,7 @@ export function ref<T>(initialValue?: T): Ref<T | undefined> {
       current = next
       trigger(subs)
     },
-  }
+  } as Ref<T | undefined>
 }
 
 export function computed<T>(getter: () => T): ComputedRef<T> {
@@ -146,7 +148,7 @@ export function computed<T>(getter: () => T): ComputedRef<T> {
       }
       return cached
     },
-  }
+  } as ComputedRef<T>
 }
 
 export function effect(fn: () => void): WatchStopHandle {

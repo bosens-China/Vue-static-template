@@ -32,6 +32,7 @@ import {
 } from './child-render.js'
 import { renderForEntriesHtml, type RenderComponentOptions } from './static-render.js'
 import { applyFallthroughLayers, applyFallthroughScopedCss } from './fallthrough/index.js'
+import { tryRenderSoleSlotDynamicFor } from './variants/slot-for.js'
 
 export async function renderElement(
   el: TemplateElementNode,
@@ -317,6 +318,17 @@ export async function renderElement(
   if (htmlDirectiveContent === null && meaningful.length === 1) {
     const only = meaningful[0]!
     if (only.type === NODE_TYPES.ELEMENT) {
+      if (only.tag === 'slot') {
+        const hoisted = await tryRenderSoleSlotDynamicFor(
+          el,
+          only,
+          attrs,
+          opts,
+          inheritParentScope,
+          instanceAttr,
+        )
+        if (hoisted !== null) return hoisted
+      }
       const childFor = findDirective(only, 'for')
       if (childFor && !findDirective(only, 'if')) {
         const parsed = parseForExpression(

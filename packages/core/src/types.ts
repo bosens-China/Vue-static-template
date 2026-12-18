@@ -42,6 +42,7 @@ export interface CompiledComponent {
 export interface CompiledAsset {
   fileName: string
   code: string
+  sourceFile?: string
 }
 
 export interface CompiledLocalModule {
@@ -77,6 +78,7 @@ export interface CompilePageResult {
   scripts: CompiledAsset[]
   npmImports: string[]
   localModules?: CompiledLocalModule[]
+  warnings?: CompileDiagnostic[]
   usedFiles: string[]
   meta?: PageMeta
 }

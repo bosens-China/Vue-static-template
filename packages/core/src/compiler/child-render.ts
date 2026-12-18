@@ -12,6 +12,7 @@ import { createRenderBindings, type DynamicIfBranch } from './context.js'
 import { findDirective, type ParsedForExpr } from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
 import { partitionChildProps } from './fallthrough/partition.js'
+import { isComponentInteractiveRecursive } from './variants/component-variants.js'
 
 export type NodesRenderer = (
   nodes: TemplateChildNode[],
@@ -124,6 +125,7 @@ export async function renderChildComponentTag(
   }
 
   const { analyzed: childAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
+  const childIsInteractive = isComponentInteractiveRecursive(opts.pageCtx, childFilePath)
   const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } = partitionChildProps(
     el,
     childAnalyzed,
@@ -132,11 +134,14 @@ export async function renderChildComponentTag(
     localStaticVars,
     inheritParentScope,
     forwardedInstanceAttr,
+    childIsInteractive,
   )
   const slots = collectSlots(el, scope, opts)
 
   return opts.compileChildComponent({
     childFilePath,
+    parentFilePath: opts.sfc.filePath,
+    parentComponentPrefix: opts.isRoot ? undefined : opts.componentPrefix,
     passedProps,
     runtimeProps,
     eventCallbacks,

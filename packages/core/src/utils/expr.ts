@@ -5,6 +5,7 @@ import {
   extractFreeIdentifiers,
   isAstNode,
   parseJsExpression,
+  stripTsExpressionForEval,
   walkAst,
 } from './ast.js'
 
@@ -41,7 +42,7 @@ export function isPureStaticExpression(
       return false
     }
     if (cur.type === 'CallExpression' && cur.callee.type === 'Identifier') {
-      if (!PURE_GLOBALS.has(cur.callee.name)) {
+      if (!PURE_GLOBALS.has(cur.callee.name) && !knownStaticBindings.has(cur.callee.name)) {
         pure = false
         return false
       }
@@ -98,8 +99,9 @@ export function evaluateStaticExpression(
   const trimmed = expr.trim()
   if (!trimmed) return undefined
 
+  let parsedExpr: Expression
   try {
-    parseJsExpression(trimmed)
+    parsedExpr = parseJsExpression(trimmed).expr
   } catch (err) {
     throw new VueStaticCompileError({
       code: 'INVALID_EXPRESSION',
@@ -110,11 +112,12 @@ export function evaluateStaticExpression(
     })
   }
 
+  const jsExpr = stripTsExpressionForEval(trimmed, parsedExpr)
   const keys = Object.keys(scope)
   const values = keys.map((k) => scope[k])
 
   try {
-    const fn = new Function(...keys, `"use strict"; return (${trimmed});`) as (
+    const fn = new Function(...keys, `"use strict"; return (${jsExpr});`) as (
       ...args: unknown[]
     ) => unknown
     return fn(...values)

@@ -3,32 +3,31 @@ import type {
   CompilePageResult,
   CompileSfcOptions,
   CompiledComponent,
-  PageMeta,
 } from '../types.js'
 import { applyFormatOption } from '../format.js'
 import { compileStylesWithMatcher } from '../sfc/style.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
-import type { ScopedCssMatcher } from '../utils/css-match.js'
-import { evaluateStaticExpression } from '../utils/expr.js'
-import { CompilePageContext, createRenderBindings } from './context.js'
+import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
   buildLayoutProps,
   collectRuntimePropNames,
   computeHasInteraction,
   formatCompiledAssets,
-  isComponentInteractiveStaticCheck,
   kebabFromStyleFileName,
-  loadComponentStaticData,
   mergePageMeta,
   normalizePagePrefix,
 } from './render-helpers.js'
-import {
-  renderTemplateNodes,
-  type ChildComponentCompiler,
-  type SlotEntry,
-} from './static-render.js'
+import { renderTemplateNodes, type ChildComponentCompiler } from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
-import type { FallthroughLayer } from './fallthrough/index.js'
+import type { InternalCompileArgs, InternalCompileResult } from './variants/binding-types.js'
+import {
+  createLayoutDefaultSlots,
+  isComponentInteractiveRecursive,
+  nextChildInstanceId,
+  registerComponentScriptVariant,
+  reportStaticChildDynamicPropWarnings,
+} from './variants/component-variants.js'
+import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const ctx = new CompilePageContext(options.resolver, options.runtime)
@@ -59,28 +58,10 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       options.routePath,
       mergedMeta?.title,
     )
-    const layoutSlots = new Map<string, SlotEntry>([
-      [
-        'default',
-        {
-          propsParam: null,
-          nodes: [],
-          rawHtml: finalHtml,
-          parentScope: pageRendered.staticScope,
-          parentScopeAttr: pageRendered.scopeAttr,
-          parentScopeMatcher: pageRendered.scopeMatcher,
-          parentComponentPrefix: pageRendered.identity.kebabName,
-          parentIsRoot: true,
-          parentReactiveVars: pageRendered.analyzed.reactiveVarNames,
-          parentBindings: pageRendered.bindings,
-          parentSfc: pageRendered.sfc,
-          parentAnalyzed: pageRendered.analyzed,
-          parentSlots: new Map(),
-        },
-      ],
-    ])
+    const layoutSlots = createLayoutDefaultSlots(finalHtml, pageRendered)
     finalHtml = await compileAndRegisterChild(ctx, {
       childFilePath: layoutPath,
+      parentFilePath: options.entryFile,
       passedProps: layoutProps,
       runtimeProps: layoutRuntimeProps,
       eventCallbacks: [],
@@ -117,6 +98,8 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
         runtimePropNames,
         jsFileName: pageScriptFileName,
         localModuleImportMap,
+        resolveUtilImportPath: (spec) =>
+          ctx.registerLocalModuleImport(spec, options.entryFile, pageScriptFileName, 'utils'),
       })
     })
     rootJs = jsRes.code
@@ -126,7 +109,9 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   const styles = await formatCompiledAssets(
     [
       ...ctx.componentStyles.values(),
-      ...(pageRendered.css.trim() ? [{ fileName: pageStyleFileName, code: pageRendered.css }] : []),
+      ...(pageRendered.css.trim()
+        ? [{ fileName: pageStyleFileName, code: pageRendered.css, sourceFile: options.entryFile }]
+        : []),
     ],
     'css',
     formatOption,
@@ -134,7 +119,9 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   )
   const scripts = await formatCompiledAssets(
     [
-      ...(rootJs.trim() ? [{ fileName: pageScriptFileName, code: rootJs }] : []),
+      ...(rootJs.trim()
+        ? [{ fileName: pageScriptFileName, code: rootJs, sourceFile: options.entryFile }]
+        : []),
       ...ctx.componentScripts.values(),
     ],
     'js',
@@ -150,6 +137,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     usedFiles: [...ctx.usedFiles],
   }
   if (ctx.localModules.size > 0) result.localModules = [...ctx.localModules.values()]
+  if (ctx.warnings.length > 0) result.warnings = [...ctx.warnings]
   if (mergedMeta) result.meta = mergedMeta
   return result
 }
@@ -190,35 +178,19 @@ export async function compileSfc(
   }
 }
 
-interface InternalCompileArgs {
-  ctx: CompilePageContext
-  filePath: string
-  passedProps: Record<string, unknown>
-  slots: Map<string, SlotEntry>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  isRoot: boolean
-  inlineSource?: string
-  instanceAttr?: string
-  preferredKebab?: string
-  fallthroughLayers?: FallthroughLayer[]
-}
-
 async function renderComponentStage(args: InternalCompileArgs) {
   const { ctx, filePath, passedProps, slots, parentScopeAttr, parentScopeMatcher, isRoot } = args
   const { inlineSource, instanceAttr, preferredKebab, fallthroughLayers } = args
 
   const identity = ctx.getIdentity(filePath, preferredKebab)
-  const { sfc, analyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
-  const baseScope = await loadComponentStaticData(ctx, analyzed, filePath)
+  const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
+  const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
 
-  const staticScope = ctx.withRuntime(() => {
-    const scope = resolveStaticPropValues(analyzed, passedProps, baseScope, filePath)
-    for (const u of analyzed.useIdVars) scope[u.name] = ctx.nextUseId()
-    for (const sc of analyzed.staticConsts) {
-      scope[sc.name] = evaluateStaticExpression(sc.initExpr, scope, filePath)
-    }
-    return scope
+  const { staticScope, analyzed } = ctx.withRuntime(() => {
+    const scope = resolveStaticPropValues(rawAnalyzed, passedProps, baseScope, filePath)
+    for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId()
+    const effectiveAnalyzed = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+    return { staticScope: scope, analyzed: effectiveAnalyzed }
   })
 
   const { css, scopedMatcher } = compileStylesWithMatcher(sfc.styles, identity.scopeAttr)
@@ -227,6 +199,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
     ctx.componentStyles.set(identity.kebabName, {
       fileName: `assets/css/components/${identity.kebabName}.css`,
       code: css,
+      sourceFile: filePath,
     })
   }
 
@@ -275,13 +248,26 @@ async function compileAndRegisterChild(
   ctx: CompilePageContext,
   args: Parameters<ChildComponentCompiler>[0],
 ): Promise<string> {
-  const { childFilePath, passedProps, runtimeProps, eventCallbacks, slots } = args
+  const {
+    childFilePath,
+    parentFilePath,
+    parentComponentPrefix,
+    passedProps,
+    runtimeProps,
+    eventCallbacks,
+    slots,
+  } = args
   const { parentScopeAttr, parentScopeMatcher, parentBindings, fallthroughLayers } = args
   const { forwardedInstanceAttr } = args
   const childId = ctx.getIdentity(childFilePath)
-  const { analyzed: childAnalyzed, sfc: childSfc } = ctx.loadAndParseSfc(childFilePath)
-  const childInstanceId = isComponentInteractiveStaticCheck(childAnalyzed, childSfc)
-    ? ctx.nextInstanceId(childId.kebabName)
+  const childIsInteractive = isComponentInteractiveRecursive(ctx, childFilePath)
+  const childInstanceId = childIsInteractive
+    ? nextChildInstanceId(
+        parentBindings,
+        childId.kebabName,
+        nextScopedCounter,
+        parentComponentPrefix,
+      )
     : undefined
 
   const childCompiled = await compileComponentInternal({
@@ -297,9 +283,16 @@ async function compileAndRegisterChild(
   })
 
   if (childCompiled.hasInteraction) {
-    const finalInstanceId = childInstanceId ?? ctx.nextInstanceId(childId.kebabName)
+    const finalInstanceId =
+      childInstanceId ??
+      nextChildInstanceId(
+        parentBindings,
+        childId.kebabName,
+        nextScopedCounter,
+        parentComponentPrefix,
+      )
     parentBindings.childInits.push({
-      componentKebab: childId.kebabName,
+      componentKebab: childCompiled.scriptKebab || childId.kebabName,
       componentPascal: childId.pascalName,
       instanceId: finalInstanceId,
       runtimeProps: runtimeProps.filter((p) => childCompiled.runtimePropNames.has(p.key)),
@@ -314,17 +307,14 @@ async function compileAndRegisterChild(
     }
     return outHtml
   }
-  return childCompiled.html
-}
 
-interface InternalCompileResult {
-  html: string
-  css: string
-  js: string
-  hasInteraction: boolean
-  usedNpmPackages: string[]
-  runtimePropNames: Set<string>
-  pageMeta?: PageMeta
+  reportStaticChildDynamicPropWarnings(
+    ctx,
+    runtimeProps,
+    childId.pascalName,
+    parentFilePath ?? childFilePath,
+  )
+  return childCompiled.html
 }
 
 async function compileComponentInternal(args: InternalCompileArgs): Promise<InternalCompileResult> {
@@ -336,53 +326,38 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
   )
 
   let js = ''
+  let scriptKebab: string | undefined
   let usedNpmPackages: string[] = []
 
   if (hasInteraction) {
-    const cached = !isRoot ? ctx.getCompiledComponent(filePath) : undefined
-    if (cached && cached.js) {
-      js = cached.js
-      usedNpmPackages = cached.usedNpmPackages
-    } else {
-      const compJsFile = isRoot
-        ? 'assets/js/pages/index.js'
-        : `assets/js/components/${rendered.identity.kebabName}.js`
-      const compLocalMap = ctx.resolveLocalBrowserImports(rendered.analyzed, filePath, compJsFile)
-      const jsRes = ctx.withRuntime(() =>
-        generateComponentJs({
-          sfc: rendered.sfc,
-          analyzed: rendered.analyzed,
-          bindings: rendered.bindings,
-          staticScope: rendered.staticScope,
-          isRoot,
-          componentPascalName: rendered.identity.pascalName,
-          scopeAttr: rendered.scopeAttr,
-          scopeMatcher: rendered.scopeMatcher,
-          runtimePropNames,
-          jsFileName: compJsFile,
-          localModuleImportMap: compLocalMap,
-        }),
-      )
-      js = jsRes.code
-      usedNpmPackages = jsRes.usedNpmPackages
-      for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
-      if (!isRoot && js.trim() && !ctx.componentScripts.has(rendered.identity.kebabName)) {
-        ctx.componentScripts.set(rendered.identity.kebabName, {
-          fileName: compJsFile,
-          code: js,
-        })
-      }
-      if (!isRoot) {
-        ctx.setCompiledComponent(filePath, {
-          identity: rendered.identity,
-          hasInteraction,
-          js,
-          css: rendered.css,
-          usedNpmPackages,
-          runtimePropNames,
-          emitEventNames: rendered.analyzed.emitEvents,
-        })
-      }
+    const compJsFile = isRoot
+      ? 'assets/js/pages/index.js'
+      : `assets/js/components/${rendered.identity.kebabName}.js`
+    const compLocalMap = ctx.resolveLocalBrowserImports(rendered.analyzed, filePath, compJsFile)
+    const jsRes = ctx.withRuntime(() =>
+      generateComponentJs({
+        sfc: rendered.sfc,
+        analyzed: rendered.analyzed,
+        bindings: rendered.bindings,
+        staticScope: rendered.staticScope,
+        isRoot,
+        componentPascalName: rendered.identity.pascalName,
+        scopeAttr: rendered.scopeAttr,
+        scopeMatcher: rendered.scopeMatcher,
+        runtimePropNames,
+        jsFileName: compJsFile,
+        localModuleImportMap: compLocalMap,
+        resolveUtilImportPath: (spec) =>
+          ctx.registerLocalModuleImport(spec, filePath, compJsFile, 'utils'),
+      }),
+    )
+    js = jsRes.code
+    usedNpmPackages = jsRes.usedNpmPackages
+    for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
+
+    if (!isRoot && js.trim()) {
+      const reg = registerComponentScriptVariant(ctx, rendered.identity.kebabName, js, filePath)
+      scriptKebab = reg.scriptKebab
     }
   }
 
@@ -390,6 +365,7 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
     html: rendered.html,
     css: rendered.css,
     js,
+    scriptKebab,
     hasInteraction,
     usedNpmPackages,
     runtimePropNames,

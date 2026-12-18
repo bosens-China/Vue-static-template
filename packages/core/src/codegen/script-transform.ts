@@ -31,11 +31,13 @@ export interface ScriptTransformArgs {
   emitVarName: string | null
   refUpdateFnMap: ReadonlyMap<string, string>
   rootElementSelectors: ReadonlySet<string>
+  foldedRefInits?: ReadonlyMap<string, string>
   topImports: string[]
   usedNpmPackages: string[]
 }
 
 interface RewriteCtx {
+  source: string
   ms: MagicString
   refNames: ReadonlySet<string>
   computedNames: ReadonlySet<string>
@@ -56,6 +58,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
     emitVarName,
     refUpdateFnMap,
     rootElementSelectors,
+    foldedRefInits,
     topImports,
     usedNpmPackages,
   } = args
@@ -65,6 +68,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
   const program = parseScriptAst(source, false).program
   const ms = new MagicString(source)
   const rwCtx: RewriteCtx = {
+    source,
     ms,
     refNames,
     computedNames,
@@ -105,8 +109,11 @@ export function transformUserScript(args: ScriptTransformArgs): string {
         const varName = decl.id.name
         if (analyzed.refs.has(varName) && decl.init?.type === 'CallExpression') {
           ms.overwrite(stmt.start, decl.id.end, `let ${varName}`)
+          const folded = foldedRefInits?.get(varName)
           const arg = decl.init.arguments[0]
-          if (arg) {
+          if (folded !== undefined) {
+            ms.overwrite(decl.init.start, decl.init.end, folded)
+          } else if (arg) {
             ms.remove(decl.init.start, arg.start)
             ms.remove(arg.end, decl.init.end)
             rewriteInnerExpressions(arg, rwCtx)
@@ -144,7 +151,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
     const mutatedRefs = rewriteInnerExpressions(stmt, rwCtx)
     const calls = formatUpdateCalls(mutatedRefs, refUpdateFnMap)
     if (calls && isDirectMutationStmt(stmt)) {
-      ms.appendRight(stmt.end, `\n${calls}`)
+      appendUpdateCallsAfterStmt(stmt, calls, rwCtx)
     }
   })
 
@@ -205,7 +212,7 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
     ) {
       if (node.type === 'ArrowFunctionExpression' && node.body.type !== 'BlockStatement') {
         const bodyMutated = rewriteInnerExpressions(node.body, ctx)
-        const calls = formatUpdateCalls(bodyMutated, refUpdateFnMap, '; ')
+        const calls = formatUpdateCalls(bodyMutated, refUpdateFnMap, ' ')
         if (calls) {
           ms.prependLeft(node.body.start, '{ ')
           ms.appendRight(node.body.end, `; ${calls} }`)
@@ -307,9 +314,14 @@ function rewriteStatementList(stmts: Statement[], ctx: RewriteCtx): void {
     const mutatedRefs = rewriteInnerExpressions(stmt, ctx)
     const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap)
     if (calls && isDirectMutationStmt(stmt)) {
-      ctx.ms.appendRight(stmt.end, `\n${calls}`)
+      appendUpdateCallsAfterStmt(stmt, calls, ctx)
     }
   }
+}
+
+function appendUpdateCallsAfterStmt(stmt: Statement, calls: string, ctx: RewriteCtx): void {
+  const endsWithSemi = ctx.source.slice(stmt.start, stmt.end).trimEnd().endsWith(';')
+  ctx.ms.appendRight(stmt.end, endsWithSemi ? `\n${calls}` : `;\n${calls}`)
 }
 
 function rewriteBranchStatement(stmt: Statement, ctx: RewriteCtx): void {
@@ -318,7 +330,7 @@ function rewriteBranchStatement(stmt: Statement, ctx: RewriteCtx): void {
     return
   }
   const mutatedRefs = rewriteInnerExpressions(stmt, ctx)
-  const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap, '; ')
+  const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap, ' ')
   if (calls && isDirectMutationStmt(stmt)) {
     ctx.ms.prependLeft(stmt.start, '{ ')
     ctx.ms.appendRight(stmt.end, `; ${calls} }`)
@@ -337,7 +349,7 @@ function formatUpdateCalls(
       fns.push(fnName)
     }
   }
-  return fns.map((fn) => `${fn}()`).join(sep)
+  return fns.map((fn) => `${fn}();`).join(sep)
 }
 
 function isDirectMutationStmt(stmt: Statement): boolean {

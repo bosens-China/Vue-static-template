@@ -1,5 +1,6 @@
 import {
   VueStaticCompileError,
+  type CompileDiagnostic,
   type CompiledAsset,
   type CompiledLocalModule,
   type StaticDataResolver,
@@ -10,125 +11,30 @@ import {
   withCompilerRuntime,
   type CompilerRuntime,
 } from '../runtime/adapter.js'
-import {
-  parseSfc,
-  type ParsedSfc,
-  type TemplateChildNode,
-  type TemplateElementNode,
-} from '../sfc/parse.js'
+import { parseSfc, type ParsedSfc } from '../sfc/parse.js'
 import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { analyzeScript, type AnalyzedScript } from '../sfc/analyze-script.js'
-import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { componentBaseNameFromPath, toPascalCase } from '../utils/html.js'
-import type { FallthroughLayer } from './fallthrough/index.js'
+import type { ComponentIdentity, ComponentRenderBindings } from './variants/binding-types.js'
 
-export interface ComponentIdentity {
-  filePath: string
-  kebabName: string
-  pascalName: string
-  scopeAttr: string
-}
-
-export interface TextBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  expr: string
-}
-
-export interface HtmlBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  expr: string
-}
-
-export interface AttrBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  targetAttr: string
-  expr: string
-  staticClass?: string
-  staticStyle?: string
-  isBoolean?: boolean
-}
-
-export interface ShowBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  expr: string
-}
-
-export interface ModelBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  targetVar: string
-  tag: string
-  inputType: string
-}
-
-export interface EventBinding {
-  attrName: string
-  attrValue: string
-  varName: string
-  eventName: string
-  handlerExpr: string
-  modifiers: string[]
-}
-
-export interface DynamicIfBranch {
-  condition: string | null
-  nodes: TemplateChildNode[]
-  staticScope: Record<string, unknown>
-}
-
-export interface DynamicIfBlock {
-  hostId: string
-  varName: string
-  branches: DynamicIfBranch[]
-  prerendered?: boolean
-}
-
-export interface DynamicForBlock {
-  listId: string
-  varName: string
-  sourceExpr: string
-  valueVar: string
-  indexVar: string | null
-  keyVar: string | null
-  templateNode: TemplateElementNode
-  staticScope: Record<string, unknown>
-  prerendered?: boolean
-}
-
-export interface ChildInitCall {
-  componentKebab: string
-  componentPascal: string
-  instanceId: string
-  runtimeProps: Array<{ key: string; expr: string }>
-  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
-}
-
-export interface ComponentRenderBindings {
-  textBindings: TextBinding[]
-  htmlBindings: HtmlBinding[]
-  attrBindings: AttrBinding[]
-  showBindings: ShowBinding[]
-  modelBindings: ModelBinding[]
-  eventBindings: EventBinding[]
-  dynamicIfBlocks: DynamicIfBlock[]
-  dynamicForBlocks: DynamicForBlock[]
-  childInits: ChildInitCall[]
-  elementVarBySelector: Map<string, { varName: string; attrName: string; attrValue: string }>
-  rootElementSelectors: Set<string>
-  usedRefCounters: Map<string, number>
-  needsClassHelper: boolean
-  needsStyleHelper: boolean
-}
+export type {
+  AttrBinding,
+  ChildComponentCompiler,
+  ChildInitCall,
+  ComponentIdentity,
+  ComponentRenderBindings,
+  DynamicForBlock,
+  DynamicIfBlock,
+  DynamicIfBranch,
+  EventBinding,
+  HtmlBinding,
+  ModelBinding,
+  RenderComponentOptions,
+  ShowBinding,
+  SlotEntry,
+  TextBinding,
+} from './variants/binding-types.js'
 
 export function createRenderBindings(): ComponentRenderBindings {
   return {
@@ -184,63 +90,6 @@ export function registerElementRef(
   return candidate
 }
 
-export interface SlotEntry {
-  propsParam: string | null
-  nodes: TemplateChildNode[]
-  rawHtml?: string
-  parentScope: Record<string, unknown>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  parentComponentPrefix: string
-  parentIsRoot: boolean
-  parentReactiveVars: ReadonlySet<string>
-  parentBindings: ComponentRenderBindings
-  parentSfc: ParsedSfc
-  parentAnalyzed: AnalyzedScript
-  parentSlots: Map<string, SlotEntry>
-}
-
-export interface RenderComponentOptions {
-  sfc: ParsedSfc
-  analyzed: AnalyzedScript
-  staticScope: Record<string, unknown>
-  scopeAttr: string | null
-  scopeMatcher: ScopedCssMatcher | null
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  componentPrefix: string
-  isRoot: boolean
-  slots: Map<string, SlotEntry>
-  bindings: ComponentRenderBindings
-  pageCtx: CompilePageContext
-  compileChildComponent: ChildComponentCompiler
-  instanceAttr?: string
-  fallthroughLayers?: FallthroughLayer[]
-}
-
-export type ChildComponentCompiler = (args: {
-  childFilePath: string
-  passedProps: Record<string, unknown>
-  runtimeProps: Array<{ key: string; expr: string }>
-  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
-  slots: Map<string, SlotEntry>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-  parentBindings: ComponentRenderBindings
-  fallthroughLayers?: FallthroughLayer[]
-  forwardedInstanceAttr?: string
-}) => Promise<string>
-
-export interface CompiledComponentCacheEntry {
-  identity: ComponentIdentity
-  hasInteraction: boolean
-  js: string
-  css: string
-  usedNpmPackages: string[]
-  runtimePropNames: Set<string>
-  emitEventNames: string[]
-}
-
 export class CompilePageContext {
   readonly resolver: StaticDataResolver | null
   readonly runtime: CompilerRuntime
@@ -249,6 +98,7 @@ export class CompilePageContext {
   readonly componentStyles = new Map<string, CompiledAsset>()
   readonly componentScripts = new Map<string, CompiledAsset>()
   readonly localModules = new Map<string, CompiledLocalModule>()
+  readonly warnings: CompileDiagnostic[] = []
 
   private readonly parsedCache = new Map<string, ParsedSfc>()
   private readonly analyzedCache = new Map<string, AnalyzedScript>()
@@ -256,8 +106,6 @@ export class CompilePageContext {
   private readonly identities = new Map<string, ComponentIdentity>()
   private readonly usedKebabNames = new Map<string, string>()
   private readonly localModuleBySource = new Map<string, string>()
-  private readonly instanceCounters = new Map<string, number>()
-  private readonly compiledComponents = new Map<string, CompiledComponentCacheEntry>()
   private useIdSeq = 0
 
   constructor(resolver: StaticDataResolver | null, runtime?: CompilerRuntime) {
@@ -269,15 +117,22 @@ export class CompilePageContext {
     return withCompilerRuntime(this.runtime, fn)
   }
 
+  addWarning(diagnostic: CompileDiagnostic): void {
+    const duplicate = this.warnings.some(
+      (w) =>
+        w.code === diagnostic.code &&
+        w.file === diagnostic.file &&
+        w.line === diagnostic.line &&
+        w.message === diagnostic.message,
+    )
+    if (!duplicate) {
+      this.warnings.push(diagnostic)
+    }
+  }
+
   nextUseId(): string {
     this.useIdSeq += 1
     return `v-id-${this.useIdSeq}`
-  }
-
-  nextInstanceId(kebabName: string): string {
-    const next = (this.instanceCounters.get(kebabName) ?? 0) + 1
-    this.instanceCounters.set(kebabName, next)
-    return `${kebabName}-${next}`
   }
 
   getIdentity(filePath: string, preferredKebab?: string): ComponentIdentity {
@@ -346,12 +201,37 @@ export class CompilePageContext {
     return data
   }
 
-  getCompiledComponent(filePath: string): CompiledComponentCacheEntry | undefined {
-    return this.compiledComponents.get(filePath)
-  }
-
-  setCompiledComponent(filePath: string, entry: CompiledComponentCacheEntry): void {
-    this.compiledComponents.set(filePath, entry)
+  registerLocalModuleImport(
+    specifier: string,
+    importerFile: string,
+    jsFileName: string,
+    bucket: 'composables' | 'utils' = 'composables',
+  ): string | null {
+    if (!this.resolver) return null
+    const sourcePath = this.resolver.resolveImport(specifier, importerFile)
+    if (!sourcePath) {
+      throw new VueStaticCompileError({
+        code: 'LOCAL_MODULE_NOT_FOUND',
+        message: `Cannot find composable/local module \`${specifier}\` imported from ${importerFile}.`,
+        file: importerFile,
+      })
+    }
+    this.usedFiles.add(sourcePath)
+    let targetFile = this.localModuleBySource.get(sourcePath)
+    if (!targetFile) {
+      const base = componentBaseNameFromPath(sourcePath)
+      let candidate = `assets/js/${bucket}/${base}.js`
+      let suffix = 2
+      while (this.localModules.has(candidate)) {
+        candidate = `assets/js/${bucket}/${base}-${suffix++}.js`
+      }
+      targetFile = candidate
+      this.localModuleBySource.set(sourcePath, targetFile)
+      this.localModules.set(targetFile, { fileName: targetFile, sourcePath })
+    }
+    const fromDir = posixDirname(jsFileName.replace(/\\/g, '/').replace(/^\/+/, ''))
+    const rel = posixRelative(fromDir, targetFile)
+    return rel.startsWith('.') ? rel : `./${rel}`
   }
 
   resolveLocalBrowserImports(
@@ -360,33 +240,14 @@ export class CompilePageContext {
     jsFileName: string,
   ): Map<string, string> {
     const map = new Map<string, string>()
-    if (!this.resolver || analyzed.localBrowserImports.length === 0) return map
-
-    const fromDir = posixDirname(jsFileName.replace(/\\/g, '/').replace(/^\/+/, ''))
     for (const imp of analyzed.localBrowserImports) {
-      const sourcePath = this.resolver.resolveImport(imp.specifier, importerFile)
-      if (!sourcePath) {
-        throw new VueStaticCompileError({
-          code: 'LOCAL_MODULE_NOT_FOUND',
-          message: `Cannot find composable/local module \`${imp.specifier}\` imported from ${importerFile}.`,
-          file: importerFile,
-        })
-      }
-      this.usedFiles.add(sourcePath)
-      let targetFile = this.localModuleBySource.get(sourcePath)
-      if (!targetFile) {
-        const base = componentBaseNameFromPath(sourcePath)
-        let candidate = `assets/js/composables/${base}.js`
-        let suffix = 2
-        while (this.localModules.has(candidate)) {
-          candidate = `assets/js/composables/${base}-${suffix++}.js`
-        }
-        targetFile = candidate
-        this.localModuleBySource.set(sourcePath, targetFile)
-        this.localModules.set(targetFile, { fileName: targetFile, sourcePath })
-      }
-      const rel = posixRelative(fromDir, targetFile)
-      map.set(imp.specifier, rel.startsWith('.') ? rel : `./${rel}`)
+      const rel = this.registerLocalModuleImport(
+        imp.specifier,
+        importerFile,
+        jsFileName,
+        'composables',
+      )
+      if (rel) map.set(imp.specifier, rel)
     }
     return map
   }

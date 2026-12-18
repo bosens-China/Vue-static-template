@@ -18,7 +18,7 @@ import { collectPropDerivedNames } from '../utils/initial-eval.js'
 export { collectPropDerivedNames }
 import { toKebabCase, toPascalCase } from '../utils/html.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
-import { CompilePageContext, type ComponentRenderBindings } from './context.js'
+import type { ComponentRenderBindings } from './context.js'
 
 export interface ParsedForExpr {
   valuePattern: string
@@ -102,11 +102,11 @@ export function buildStaticSubstitutions(
   return map
 }
 
-export function tryEvalInitialValue(
+export function tryEvalInitialPropValue(
   expr: string,
   staticScope: Record<string, unknown>,
   analyzed: AnalyzedScript,
-): unknown {
+): { ok: true; value: unknown } | { ok: false } {
   const evalScope: Record<string, unknown> = { ...staticScope }
   for (const [name, refDef] of analyzed.refs) {
     try {
@@ -130,10 +130,19 @@ export function tryEvalInitialValue(
     }
   }
   try {
-    return evaluateStaticExpression(expr, evalScope, '<initial>')
+    return { ok: true, value: evaluateStaticExpression(expr, evalScope, '<initial>') }
   } catch {
-    return ''
+    return { ok: false }
   }
+}
+
+export function tryEvalInitialValue(
+  expr: string,
+  staticScope: Record<string, unknown>,
+  analyzed: AnalyzedScript,
+): unknown {
+  const res = tryEvalInitialPropValue(expr, staticScope, analyzed)
+  return res.ok ? res.value : ''
 }
 
 export function checkDynamicTreeHelpers(
@@ -290,39 +299,6 @@ export function collectRuntimePropNames(
   return runtimeProps
 }
 
-export async function loadComponentStaticData(
-  ctx: CompilePageContext,
-  analyzed: AnalyzedScript,
-  filePath: string,
-): Promise<Record<string, unknown>> {
-  const baseScope: Record<string, unknown> = {}
-  for (const dataImp of analyzed.staticDataImports) {
-    if (!ctx.resolver) {
-      throw new VueStaticCompileError({
-        code: 'RESOLVER_REQUIRED',
-        message: `Static data import \`${dataImp.specifier}\` requires a \`resolver\` option in \`compilePage()\`.`,
-        file: filePath,
-      })
-    }
-    const resolved = ctx.resolver.resolveImport(dataImp.specifier, filePath)
-    if (!resolved) {
-      throw new VueStaticCompileError({
-        code: 'STATIC_DATA_NOT_FOUND',
-        message: `Cannot find static data module \`${dataImp.specifier}\` imported from ${filePath}.`,
-        file: filePath,
-      })
-    }
-    const mod = await ctx.loadStaticDataModule(resolved)
-    for (const b of dataImp.bindings) {
-      if (b.importedName === 'default')
-        baseScope[b.localName] = 'default' in mod ? mod.default : mod
-      else if (b.importedName === '*') baseScope[b.localName] = mod
-      else baseScope[b.localName] = mod[b.importedName]
-    }
-  }
-  return baseScope
-}
-
 export function mergePageMeta(base?: PageMeta, override?: PageMeta): PageMeta | undefined {
   if (!base && !override) return undefined
   const merged: PageMeta = {}
@@ -377,6 +353,7 @@ export async function formatCompiledAssets(
     out.push({
       fileName: item.fileName,
       code: await applyFormatOption(item.code, parser, format, runtime),
+      ...(item.sourceFile ? { sourceFile: item.sourceFile } : {}),
     })
   }
   return out

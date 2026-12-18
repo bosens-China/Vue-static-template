@@ -76,6 +76,24 @@ export function validateScript(sfc: ParsedSfc): void {
       )
     }
 
+    walkAst(stmt, (node) => {
+      if (
+        node.type === 'FunctionDeclaration' ||
+        node.type === 'FunctionExpression' ||
+        node.type === 'ArrowFunctionExpression'
+      ) {
+        return false
+      }
+      if (node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await)) {
+        raise(
+          'NO_TOP_LEVEL_AWAIT',
+          'Top-level `await` in `<script setup lang="ts">` is not supported because SFC scripts do not execute asynchronously at build time. Move async loading (such as `highlightCode` or `renderMarkdown`) into a `.ts` static data module or `[param].paths.ts` and pass the result via props.',
+          node,
+        )
+      }
+      return undefined
+    })
+
     if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
       const sourcePkg = stmt.source.value
       const isVue = sourcePkg === 'vue'

@@ -1,17 +1,21 @@
-export interface Ref<T = unknown> {
+import type {
+  ComputedRef as VueComputedRef,
+  Ref as VueRef,
+  ShallowRef as VueShallowRef,
+} from '@vue/reactivity'
+
+export interface Ref<T = unknown> extends VueRef<T, T> {
   value: T
 }
 
-export interface ComputedRef<T = unknown> {
+export interface ComputedRef<T = unknown> extends VueComputedRef<T> {
   readonly value: T
 }
 
 export type MaybeRef<T = unknown> = T | Ref<T> | ComputedRef<T>
 export type MaybeRefOrGetter<T = unknown> = MaybeRef<T> | (() => T)
 
-export interface TemplateRef<T extends Element | null = Element | null> {
-  readonly value: T
-}
+export type TemplateRef<T extends Element | null = Element | null> = Readonly<VueShallowRef<T>>
 
 export interface PageMeta {
   title?: string

@@ -197,3 +197,24 @@ export function getStringLiteralValue(node: Node | null | undefined): string | n
   }
   return null
 }
+
+export function stripTsExpressionForEval(expr: string, astExpr: Expression): string {
+  let hasTs = false
+  walkAst(astExpr, (node) => {
+    if (hasTs) return false
+    if (
+      node.type.startsWith('TS') ||
+      ('typeAnnotation' in node && Boolean(node.typeAnnotation)) ||
+      ('typeArguments' in node && Boolean(node.typeArguments)) ||
+      ('typeParameters' in node && Boolean(node.typeParameters)) ||
+      ('returnType' in node && Boolean(node.returnType))
+    ) {
+      hasTs = true
+      return false
+    }
+    return undefined
+  })
+  if (!hasTs) return expr
+  const stripped = getCompilerRuntime().stripTypeScript(`(${expr})`, 'expr.ts').trim()
+  return stripped.replace(/;\s*$/, '')
+}

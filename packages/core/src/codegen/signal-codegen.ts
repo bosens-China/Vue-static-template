@@ -198,6 +198,7 @@ export interface SignalScriptTransformArgs {
   rootElementSelectors: ReadonlySet<string>
   templateRefElVarByKey: ReadonlyMap<string, string>
   localModuleImportMap: ReadonlyMap<string, string>
+  foldedRefInits?: ReadonlyMap<string, string>
   topImports: string[]
   usedNpmPackages: string[]
 }
@@ -212,6 +213,7 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
     rootElementSelectors,
     templateRefElVarByKey,
     localModuleImportMap,
+    foldedRefInits,
     topImports,
     usedNpmPackages,
   } = args
@@ -265,6 +267,12 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
       const decl = stmt.declarations[0]!
       if (decl.id.type === 'Identifier' && decl.init) {
+        const folded = foldedRefInits?.get(decl.id.name)
+        if (folded !== undefined && decl.init.type === 'CallExpression' && decl.init.arguments[0]) {
+          const arg = decl.init.arguments[0]
+          ms.overwrite(arg.start, arg.end, folded)
+          return
+        }
         const tplRef = analyzed.templateRefs.get(decl.id.name)
         if (tplRef) {
           const existingElVar = templateRefElVarByKey.get(tplRef.refKey)

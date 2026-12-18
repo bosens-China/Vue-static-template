@@ -3,13 +3,17 @@ import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import { toCamelCase, toKebabCase, toPascalCase } from '../../utils/html.js'
 import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
-import { buildStaticSubstitutions, collectPropDerivedNames } from '../render-helpers.js'
+import {
+  buildStaticSubstitutions,
+  collectPropDerivedNames,
+  tryEvalInitialPropValue,
+} from '../render-helpers.js'
 import type { RenderComponentOptions } from '../static-render.js'
 import type { FallthroughLayer } from './index.js'
 
 export interface PartitionedChildProps {
   passedProps: Record<string, unknown>
-  runtimeProps: Array<{ key: string; expr: string }>
+  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }>
   eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
   fallthroughLayers: FallthroughLayer[] | undefined
 }
@@ -22,6 +26,7 @@ export function partitionChildProps(
   localStaticVars: ReadonlySet<string>,
   inheritParentScope: boolean,
   forwardedInstanceAttr?: string,
+  childIsInteractive = false,
 ): PartitionedChildProps {
   const declaredPropKeys = new Set<string>()
   for (const p of childAnalyzed.props) {
@@ -37,7 +42,7 @@ export function partitionChildProps(
   }
 
   const passedProps: Record<string, unknown> = {}
-  const runtimeProps: Array<{ key: string; expr: string }> = []
+  const runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }> = []
   const eventCallbacks: Array<{ callbackName: string; handlerExpr: string }> = []
   const fallthroughProps: TemplatePropNode[] = []
   const extraStaticAttrs: Array<[string, unknown]> = []
@@ -98,9 +103,15 @@ export function partitionChildProps(
         passedProps[propKey] = val
         runtimeProps.push({ key: propKey, expr: JSON.stringify(val) })
       } else {
+        const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed)
+        if (initialVal.ok && initialVal.value !== undefined) {
+          passedProps[propKey] = initialVal.value
+        }
         runtimeProps.push({
           key: propKey,
           expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
+          isDynamic: true,
+          line: prop.loc.start.line,
         })
       }
       continue
@@ -149,7 +160,7 @@ export function partitionChildProps(
       bindings: opts.bindings,
       scopeAttr: opts.scopeAttr,
       scopeMatcher: opts.scopeMatcher,
-      isComponentRoot: Boolean(inheritParentScope && forwardedInstanceAttr),
+      isComponentRoot: Boolean(inheritParentScope && forwardedInstanceAttr && !childIsInteractive),
     })
   }
   if (inheritParentScope && opts.fallthroughLayers?.length) {

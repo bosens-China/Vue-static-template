@@ -93,7 +93,9 @@ const { title } = defineProps<{ title: string }>()
       (s) => s.fileName === 'assets/js/components/layout.js',
     )!.code
     expect(layoutJs).toContain("import { initThemeToggle } from './theme-toggle.js'")
-    expect(layoutJs).toContain('initThemeToggle(root.querySelector(\'[data-c="theme-toggle-1"]\'))')
+    expect(layoutJs).toContain(
+      'initThemeToggle(root.querySelector(\'[data-c="layout--theme-toggle-1"]\'))',
+    )
 
     const toggleJs = docPage.scripts.find(
       (s) => s.fileName === 'assets/js/components/theme-toggle.js',

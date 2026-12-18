@@ -1,15 +1,21 @@
 import type { ParsedSfc } from '../sfc/parse.js'
-import {
-  findReferencedIdentifiersInBrowserScript,
-  type AnalyzedScript,
-} from '../sfc/analyze-script.js'
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { toPascalCase } from '../utils/html.js'
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
-import { CLASS_HELPER_CODE, STYLE_HELPER_CODE, buildEventListenerStatement } from './dom-helpers.js'
+import { CLASS_HELPER_CODE, STYLE_HELPER_CODE } from './dom-helpers.js'
 import { generateDynamicForFunction, generateDynamicIfFunction } from './dynamic-render.js'
+import { buildListenerLines } from './helpers/listeners.js'
+import {
+  resolveRuntimeLocalUtilImports,
+  serializeStaticVarOrThrow,
+} from './helpers/local-imports.js'
+import {
+  computeFoldedRefInits,
+  findBrowserReferencedIdsWithFolding,
+} from './helpers/static-folding.js'
 import { buildRefUpdatePlan, buildTrackedUpdateEntries } from './ref-deps.js'
 import { transformUserScript } from './script-transform.js'
 import {
@@ -32,6 +38,7 @@ export interface JsCodegenOptions {
   runtimePropNames: Set<string>
   jsFileName: string
   localModuleImportMap?: ReadonlyMap<string, string>
+  resolveUtilImportPath?: (specifier: string) => string | null
 }
 
 export interface JsCodegenResult {
@@ -52,6 +59,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     runtimePropNames,
     jsFileName,
     localModuleImportMap = new Map(),
+    resolveUtilImportPath,
   } = opts
 
   const useSignalRuntime = analyzed.useSignalRuntime
@@ -67,17 +75,38 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const usedNpmPackages: string[] = []
   const bodyChunks: string[] = []
 
-  const importedChildren = new Set<string>()
+  const importedChildAlias = new Map<string, string>()
+  const usedInitFnNames = new Set<string>()
   for (const child of bindings.childInits) {
-    if (!importedChildren.has(child.componentKebab)) {
-      importedChildren.add(child.componentKebab)
+    if (!importedChildAlias.has(child.componentKebab)) {
+      const exportFn = `init${child.componentPascal}`
+      let localFn = exportFn
+      let suffix = 2
+      while (usedInitFnNames.has(localFn)) {
+        localFn = `${exportFn}${suffix++}`
+      }
+      usedInitFnNames.add(localFn)
+      importedChildAlias.set(child.componentKebab, localFn)
+      const importSpec = localFn === exportFn ? exportFn : `${exportFn} as ${localFn}`
       topImports.push(
-        `import { init${child.componentPascal} } from '${compImportPrefix}${child.componentKebab}.js'`,
+        `import { ${importSpec} } from '${compImportPrefix}${child.componentKebab}.js'`,
       )
     }
   }
 
-  const browserReferencedIds = findReferencedIdentifiersInBrowserScript(sfc, analyzed)
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
+  const excludedStaticNames = isRoot
+    ? new Set<string>()
+    : new Set<string>([...propNames, ...propDerivedConsts.keys()])
+
+  const foldedRefInits = computeFoldedRefInits(
+    analyzed,
+    staticScope,
+    excludedStaticNames,
+    sfc.filePath,
+  )
+
+  const browserReferencedIds = findBrowserReferencedIdsWithFolding(sfc, analyzed, foldedRefInits)
   const addBindingIds = (expr: string): void => {
     for (const id of extractFreeIdentifiers(expr)) browserReferencedIds.add(id)
   }
@@ -91,10 +120,15 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
   for (const b of bindings.dynamicForBlocks) addBindingIds(b.sourceExpr)
 
-  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
-  const excludedStaticNames = isRoot
-    ? new Set<string>()
-    : new Set<string>([...propNames, ...propDerivedConsts.keys()])
+  const { utilImportLines, importedBindingNames } = resolveRuntimeLocalUtilImports({
+    analyzed,
+    browserReferencedIds,
+    runtimePropNames,
+    staticScope,
+    resolveUtilImportPath,
+    filePath: sfc.filePath,
+  })
+  topImports.push(...utilImportLines)
 
   const staticVarNames = new Set<string>()
   for (const imp of analyzed.staticDataImports) {
@@ -104,11 +138,19 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   for (const u of analyzed.useIdVars) staticVarNames.add(u.name)
 
   for (const name of staticVarNames) {
-    if (!browserReferencedIds.has(name) || runtimePropNames.has(name)) continue
+    if (
+      !browserReferencedIds.has(name) ||
+      runtimePropNames.has(name) ||
+      importedBindingNames.has(name)
+    ) {
+      continue
+    }
     if (!isRoot && propDerivedConsts.has(name)) {
       bodyChunks.push(`const ${name} = ${propDerivedConsts.get(name)!}`)
     } else if (name in staticScope) {
-      bodyChunks.push(`const ${name} = ${JSON.stringify(staticScope[name])}`)
+      bodyChunks.push(
+        `const ${name} = ${serializeStaticVarOrThrow(name, staticScope[name], sfc.filePath)}`,
+      )
     }
   }
 
@@ -176,6 +218,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         rootElementSelectors: bindings.rootElementSelectors,
         templateRefElVarByKey,
         localModuleImportMap,
+        foldedRefInits,
         topImports,
         usedNpmPackages,
       })
@@ -190,6 +233,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         emitVarName: analyzed.emitVarName,
         refUpdateFnMap: updatePlan!.refUpdateFnMap,
         rootElementSelectors: bindings.rootElementSelectors,
+        foldedRefInits,
         topImports,
         usedNpmPackages,
       })
@@ -230,8 +274,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     for (const rp of child.runtimeProps) entries.push(`${rp.key}: ${rp.expr}`)
     for (const cb of child.eventCallbacks) entries.push(`${cb.callbackName}: ${cb.handlerExpr}`)
     const propsArg = entries.length > 0 ? `, { ${entries.join(', ')} }` : ''
+    const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
     childInitLines.push(
-      `init${child.componentPascal}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`,
+      `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`,
     )
   }
 
@@ -297,60 +342,6 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     code: [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n'),
     usedNpmPackages: [...new Set(usedNpmPackages)],
   }
-}
-
-function buildListenerLines(
-  bindings: ComponentRenderBindings,
-  refUpdateFnMap: ReadonlyMap<string, string>,
-  computedNames: ReadonlySet<string>,
-  templateRefNames: ReadonlySet<string>,
-  resolveElVar: (name: string) => string,
-  useSignalRuntime = false,
-): string[] {
-  const lines: string[] = []
-  for (const mb of bindings.modelBindings) {
-    const el = resolveElVar(mb.varName)
-    const targetLhs = useSignalRuntime ? `${mb.targetVar}.value` : mb.targetVar
-    const updateFn = useSignalRuntime ? undefined : refUpdateFnMap.get(mb.targetVar)
-    const updateCall = updateFn ? `; ${updateFn}()` : ''
-    if (mb.tag === 'input' && mb.inputType === 'checkbox') {
-      lines.push(
-        `${el}?.addEventListener('change', () => { ${targetLhs} = ${el}.checked${updateCall} })`,
-      )
-    } else if (mb.tag === 'input' && mb.inputType === 'radio') {
-      lines.push(
-        `${el}?.addEventListener('change', () => { if (${el}.checked) { ${targetLhs} = ${el}.value${updateCall} } })`,
-      )
-    } else if (mb.tag === 'select') {
-      lines.push(
-        `${el}?.addEventListener('change', () => { ${targetLhs} = ${el}.value${updateCall} })`,
-      )
-    } else if (mb.tag === 'input' && mb.inputType === 'number') {
-      lines.push(
-        `${el}?.addEventListener('input', () => { ${targetLhs} = ${el}.value === '' ? '' : Number(${el}.value)${updateCall} })`,
-      )
-    } else {
-      lines.push(
-        `${el}?.addEventListener('input', () => { ${targetLhs} = ${el}.value${updateCall} })`,
-      )
-    }
-  }
-
-  const emptySubs = new Map<string, unknown>()
-  for (const eb of bindings.eventBindings) {
-    const el = resolveElVar(eb.varName)
-    const stmt = buildEventListenerStatement(
-      el,
-      eb.eventName,
-      eb.handlerExpr,
-      eb.modifiers,
-      computedNames,
-      templateRefNames,
-      emptySubs,
-    )
-    lines.push(`if (${el}) ${stmt}`)
-  }
-  return lines
 }
 
 function indentBlock(text: string, spaces: number): string {

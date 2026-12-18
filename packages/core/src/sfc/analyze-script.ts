@@ -1,3 +1,4 @@
+import type { Statement } from 'oxc-parser'
 import { hasRuntimeImportSpecifier } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
 import {
@@ -104,6 +105,25 @@ export interface AnalyzedScript {
   usedReactivityApis: Set<string>
 }
 
+function isTypeOnlyExport(stmt: Statement): boolean {
+  if (stmt.type === 'ExportAllDeclaration') {
+    return stmt.exportKind === 'type'
+  }
+  if (stmt.type !== 'ExportNamedDeclaration') {
+    return false
+  }
+  if (stmt.exportKind === 'type') return true
+  if (stmt.declaration) {
+    return (
+      stmt.declaration.type === 'TSInterfaceDeclaration' ||
+      stmt.declaration.type === 'TSTypeAliasDeclaration' ||
+      stmt.declaration.type === 'TSDeclareFunction' ||
+      stmt.declaration.type === 'TSModuleDeclaration'
+    )
+  }
+  return stmt.specifiers.length > 0 && stmt.specifiers.every((s) => s.exportKind === 'type')
+}
+
 export function isBareNpmSpecifier(specifier: string): boolean {
   if (specifier === 'vue') return false
   return (
@@ -206,7 +226,8 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
     if (
       stmt.type === 'TSInterfaceDeclaration' ||
       stmt.type === 'TSTypeAliasDeclaration' ||
-      stmt.type === 'EmptyStatement'
+      stmt.type === 'EmptyStatement' ||
+      isTypeOnlyExport(stmt)
     ) {
       return
     }

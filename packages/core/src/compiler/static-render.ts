@@ -35,7 +35,11 @@ import { renderElement } from './element-render.js'
 
 export type { ChildComponentCompiler, RenderComponentOptions, SlotEntry }
 
-const INLINE_IF_HOST_TAGS = new Set('a,b,code,em,i,img,label,small,span,strong,svg'.split(','))
+const INLINE_HOST_TAGS = new Set(
+  'a,abbr,b,button,cite,code,em,i,img,input,kbd,label,mark,output,q,select,small,span,strong,sub,sup,svg,textarea,time'.split(
+    ',',
+  ),
+)
 
 export async function renderTemplateNodes(
   nodes: TemplateChildNode[],
@@ -213,7 +217,7 @@ async function renderIfChain(
       chain.map((c) => c.el),
       opts.bindings,
     )
-    const hostTag = INLINE_IF_HOST_TAGS.has(firstEl.tag.toLowerCase()) ? 'span' : 'div'
+    const hostTag = INLINE_HOST_TAGS.has(firstEl.tag.toLowerCase()) ? 'span' : 'div'
     return {
       branchHtml: `<${hostTag} data-if="${hostId}">${prerender.html}</${hostTag}>`,
       consumedTo: cursor,
@@ -292,7 +296,8 @@ async function renderForElement(
       prerendered: prerender.ok,
     })
     checkDynamicTreeHelpers([strippedEl], opts.bindings)
-    return `<div data-list="${listId}">${prerender.html}</div>`
+    const hostTag = INLINE_HOST_TAGS.has(strippedEl.tag.toLowerCase()) ? 'span' : 'div'
+    return `<${hostTag} data-list="${listId}" style="display: contents">${prerender.html}</${hostTag}>`
   }
 
   const sourceVal = evaluateStaticExpression(

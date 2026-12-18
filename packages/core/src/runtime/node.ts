@@ -39,9 +39,10 @@ function parseJsExpressionNode(code: string): JsExpressionParseResult {
 }
 
 function stripTypeScriptNode(code: string, filename = 'component.ts'): string {
-  return oxcTransform(filename, code, {
+  const transformed = oxcTransform(filename, code, {
     typescript: { onlyRemoveTypeImports: true },
-  }).code.trim()
+  }).code
+  return transformed.replace(/^[ \t]*export\s*\{\s*\}\s*;?[ \t]*$/gm, '').trim()
 }
 
 export const nodeRuntime: CompilerRuntime = {
