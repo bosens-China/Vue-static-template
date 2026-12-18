@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
-import type { UserConfig } from 'vite'
+import type { UserConfig, ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
@@ -249,20 +249,56 @@ export function resolveVendorChunkName(
   return null
 }
 
+function collectPagesVendorBindings(pages: Iterable<CachedPageCompilation>): VendorBindings[] {
+  const scripts: CompiledAsset[] = []
+  const npm = new Set<string>()
+  for (const entry of pages) {
+    scripts.push(...entry.result.scripts)
+    for (const pkg of entry.result.npmImports) npm.add(pkg)
+  }
+  return collectVendorBindings(scripts, Array.from(npm))
+}
+
 export function loadDevVendorModule(
   vendorFile: string,
   cachedPages: Iterable<CachedPageCompilation>,
 ): string {
-  const allScripts: CompiledAsset[] = []
-  const allNpm = new Set<string>()
-  for (const entry of cachedPages) {
-    allScripts.push(...entry.result.scripts)
-    for (const pkg of entry.result.npmImports) allNpm.add(pkg)
+  const pkgFromFile = vendorFile.replace(/\.js$/, '')
+  if (DIRECT_REACTIVITY_IDS.has(pkgFromFile)) {
+    return `export * from ${JSON.stringify(REACTIVITY_PKG)}\n`
   }
-  const bindings = collectVendorBindings(allScripts, Array.from(allNpm))
-  const matched = bindings.find((b) => b.fileName === vendorFile)
-  if (matched) return createVendorEntrySource(matched)
-  return `export * from ${JSON.stringify(vendorFile.replace(/\.js$/, ''))}\n`
+  const matched = collectPagesVendorBindings(cachedPages).find((b) => b.fileName === vendorFile)
+  if (matched) {
+    const specifier = JSON.stringify(matched.pkgName)
+    return matched.hasDefault
+      ? `export { default } from ${specifier}\nexport * from ${specifier}\n`
+      : `export * from ${specifier}\n`
+  }
+  return `export * from ${JSON.stringify(pkgFromFile)}\n`
+}
+
+export function invalidateDevVendorModules(
+  compiled: CachedPageCompilation,
+  previousPages: Iterable<CachedPageCompilation>,
+  server: ViteDevServer | undefined,
+  virtualPrefix: string,
+): void {
+  if (!server) return
+  const defaultFiles = collectVendorBindings(compiled.result.scripts, compiled.result.npmImports)
+    .filter((b) => b.hasDefault && !DIRECT_REACTIVITY_IDS.has(b.pkgName))
+    .map((b) => b.fileName)
+  if (defaultFiles.length === 0) return
+
+  const prevDefaults = new Set(
+    collectPagesVendorBindings(previousPages)
+      .filter((b) => b.hasDefault)
+      .map((b) => b.fileName),
+  )
+  for (const fileName of defaultFiles) {
+    if (prevDefaults.has(fileName)) continue
+    const mod = server.moduleGraph.getModuleById(`${virtualPrefix}assets/js/vendor/${fileName}`)
+    if (mod) server.moduleGraph.invalidateModule(mod)
+  }
 }
 
 export function createBuildRolldownConfig(params: {

@@ -372,23 +372,21 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         '/__vue-static/assets/js/pages/playground/index.js',
       )
 
-      const moduleChecks: Array<[string, string]> = [
-        ['/__vue-static/assets/js/pages/index.js', 'initCounter'],
-        ['/__vue-static/assets/js/pages/playground/index.js', 'compileSfcBrowser'],
-        [
-          '/__vue-static/assets/js/vendor/@vue-static-template/core/browser.js',
-          'compileSfcBrowser',
-        ],
-        ['/__vue-static/assets/js/vendor/site/playground/editor.js', 'mountPlaygroundWorkspace'],
-        ['/__vue-static/assets/js/components/site-search.js', 'initSiteSearch'],
-        ['/__vue-static/assets/js/vendor/site/search/engine.js', 'searchIndexedEntries'],
-        ['/__vue-static/assets/js/components/counter.js', 'initCounter'],
-        ['/__vue-static/assets/js/components/page-toc.js', 'initPageToc'],
-        ['/__vue-static/assets/js/vendor/lodash-es.js', 'debounce'],
+      const js = '/__vue-static/assets/js'
+      const moduleChecks: Array<[string, RegExp | string]> = [
+        [`${js}/pages/index.js`, 'initCounter'],
+        [`${js}/pages/playground/index.js`, 'compileSfcBrowser'],
+        [`${js}/vendor/@vue-static-template/core/browser.js`, /export \* from ".*browser\.js/],
+        [`${js}/vendor/site/playground/editor.js`, /export \* from ".*editor\.ts/],
+        [`${js}/components/site-search.js`, 'initSiteSearch'],
+        [`${js}/vendor/site/search/engine.js`, /export \* from ".*engine\.ts/],
+        [`${js}/components/counter.js`, 'initCounter'],
+        [`${js}/components/page-toc.js`, 'initPageToc'],
+        [`${js}/vendor/lodash-es.js`, /export \* from ".*lodash-es/],
       ]
       for (const [modUrl, expectedToken] of moduleChecks) {
         const mod = await server.transformRequest(modUrl)
-        expect(mod?.code).toContain(expectedToken)
+        expect(mod?.code).toMatch(expectedToken)
       }
     } finally {
       await server.close()

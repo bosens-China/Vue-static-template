@@ -22,6 +22,7 @@ import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files
 import { findUnoContext, generateSiteUnoCss } from './assets/unocss.js'
 import {
   createBuildRolldownConfig,
+  invalidateDevVendorModules,
   loadDevVendorModule,
   resolvePluginModuleId,
 } from './assets/vendor.js'
@@ -110,6 +111,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     const compiled: CachedPageCompilation = { route, result }
     if (resolvedConfig.command === 'serve') {
       resolveDevComponentScriptVariants(compiled, cachedPages.values())
+      invalidateDevVendorModules(compiled, cachedPages.values(), devServer, VIRTUAL_PREFIX)
     }
     emitCompileWarnings(result.warnings, emittedWarnings, resolvedConfig)
     cachedPages.set(route.htmlFileName, compiled)
@@ -281,10 +283,10 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         return code !== undefined ? { code, moduleType: 'js' as const } : null
       }
 
-      if (cachedPages.size === 0) return null
       if (relName.startsWith(VENDOR_PREFIX)) {
         return loadDevVendorModule(relName.slice(VENDOR_PREFIX.length), cachedPages.values())
       }
+      if (cachedPages.size === 0) return null
 
       for (const entry of cachedPages.values()) {
         const script = entry.result.scripts.find((s) => s.fileName === relName)
