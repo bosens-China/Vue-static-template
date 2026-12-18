@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.1](https://github.com/bosens-China/Vue-static-template/compare/v0.4.0...v0.4.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **core:** allow pure Set, Map, and RegExp constructors in static evaluation ([76dae99](https://github.com/bosens-China/Vue-static-template/commit/76dae99aefd19192ba68d28b3e961744d36264dd))
+* **core:** preserve data-c root anchor for template and slot fragment roots ([7b9574d](https://github.com/bosens-China/Vue-static-template/commit/7b9574dd7fdb6f41f25e93de545bd1855c848717))
+* **core:** support nested v-for in dynamic template codegen ([f6afe12](https://github.com/bosens-China/Vue-static-template/commit/f6afe122ebc3afcb3eeaf9afd40635fe6e5f645c))
+* **vite-plugin:** export full reactivity barrel in dev mode ([022dd47](https://github.com/bosens-China/Vue-static-template/commit/022dd4750ee8ada39d823cd0c18de75d3bd2c850))
+
 ## [0.4.0](https://github.com/bosens-China/Vue-static-template/compare/v0.3.0...v0.4.0) (2026-12-18)
 
 
