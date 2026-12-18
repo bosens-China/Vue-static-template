@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, definePageMeta, ref, useTemplateRef } from 'vite-plugin-vue-static'
 import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
+import { useClipboard } from '@/composables/useClipboard'
 import {
   buildDistFilesFromSfc,
   buildPreviewDoc,
-  copyTextWithReset,
   formatCompileError,
   formatDistSummary,
   formatJsSize,
@@ -39,7 +39,7 @@ const compileState = ref('compiling')
 const statusText = ref('正在初始化编译器⋯⋯')
 const errorHeader = ref('')
 const errorMessage = ref('')
-const copied = ref(false)
+const { copied, copy, reset: resetCopied } = useClipboard()
 
 const editorHost = useTemplateRef<HTMLDivElement>('editorHost')
 const treeHost = useTemplateRef<HTMLDivElement>('treeHost')
@@ -71,7 +71,7 @@ function selectDistFile(filePath: string) {
   if (!target) return
   activeFilePath = target.path
   activeFileMeta.value = `dist/${target.path} · ${target.sizeText}`
-  copied.value = false
+  resetCopied()
   if (treeHost.value) {
     renderDistTree({
       host: treeHost.value,
@@ -133,7 +133,7 @@ function selectPreset(presetId: string) {
   activePresetSummary.value = found.summary
   currentSource = found.code
   editor?.setValue(found.code)
-  copied.value = false
+  resetCopied()
   void runCompile()
 }
 
@@ -148,15 +148,13 @@ function handleTabClick(event: Event) {
   const tab = (event.currentTarget as HTMLElement | null)?.dataset.tab
   if (!tab) return
   activeTab.value = tab
-  copied.value = false
+  resetCopied()
   if (tab === 'dist') selectDistFile(activeFilePath)
 }
 function copyActiveOutput() {
   const target =
     currentDistFiles.find((file) => file.path === activeFilePath) ?? currentDistFiles[0]
-  copyTextWithReset(target?.code ?? '', (v) => {
-    copied.value = v
-  })
+  copy(target?.code ?? '')
 }
 void runCompile()
 </script>

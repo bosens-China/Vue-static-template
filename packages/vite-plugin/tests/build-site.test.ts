@@ -83,9 +83,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     const unoFile = files.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
     const transFile = files.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
     const lodashVendor = files.find((f) => /^assets\/js\/vendor\/lodash-es-[\w-]+\.js$/.test(f))
-    expect(unoFile).toBeDefined()
-    expect(transFile).toBeDefined()
-    expect(lodashVendor).toBeDefined()
+    const reactivityVendor = files.find((f) =>
+      /^assets\/js\/vendor\/reactivity-[\w-]+\.js$/.test(f),
+    )
+    expect([unoFile, transFile, lodashVendor, reactivityVendor].every(Boolean)).toBe(true)
 
     const requiredAssets = [
       'index.html',
@@ -98,6 +99,9 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'assets/js/pages/docs-slug.js',
       'assets/js/pages/api-slug.js',
       'assets/js/pages/playground/index.js',
+      'assets/js/composables/use-clipboard.js',
+      'assets/js/composables/use-dark.js',
+      'assets/js/composables/use-dialog.js',
       'assets/js/components/demo-block.js',
       'assets/js/components/page-toc.js',
       'assets/js/components/quick-start-counter-demo.js',
@@ -113,17 +117,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ]
     for (const asset of requiredAssets) expect(files).toContain(asset)
 
-    const omittedJs = [
-      'ui-primitives-demo',
-      'ui-native-overlay-demo',
-      'feature-card',
-      'ui-button',
-      'ui-badge',
-      'ui-card',
-      'ui-alert',
-      'ui-accordion',
-      'ui-popover',
-    ]
+    const omittedJs =
+      'ui-primitives-demo,ui-native-overlay-demo,feature-card,ui-button,ui-badge,ui-card,ui-alert,ui-accordion,ui-popover'.split(
+        ',',
+      )
     for (const name of omittedJs) expect(files).not.toContain(`assets/js/components/${name}.js`)
 
     // Deduplicated batch entry JS: uniform api/*.html -> api-slug.js; 8 demo-free docs/*.html -> docs-slug.js
@@ -198,7 +195,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
     // Static v-for member accesses (e.g. tab.id) should fold to plain string literals instead of object literals
     expect(playgroundJs).not.toContain('}.id')
-    expect(playgroundJs).toContain('activeTab === "dist"')
+    expect(playgroundJs).toContain('unref(activeTab) === "dist"')
 
     const vendorJsFiles = files.filter(
       (f) => f.startsWith('assets/js/vendor/') && f.endsWith('.js'),
@@ -214,7 +211,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     }
 
     const demoBlockJs = read('assets/js/components/demo-block.js')
-    expectAll(demoBlockJs, ['selectVue', 'selectDist', 'handleTreeClick', 'navigator.clipboard'])
+    expectAll(demoBlockJs, ['selectVue', 'selectDist', 'handleTreeClick', 'use-clipboard.js'])
+    expect(read('assets/js/composables/use-clipboard.js')).toContain('navigator.clipboard')
     expect(demoBlockJs).not.toContain('ui-button.css')
     expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
 

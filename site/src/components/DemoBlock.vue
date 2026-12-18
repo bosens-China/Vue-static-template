@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
+import { useClipboard } from '@/composables/useClipboard'
 import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 import UiBadge from './ui/UiBadge.vue'
 import UiButton from './ui/UiButton.vue'
@@ -34,7 +35,7 @@ const hasOutputFiles = outputFiles.length > 0
 const showCode = ref(defaultExpanded)
 const activeTab = ref('vue')
 const activeFile = ref('index.html')
-const copied = ref(false)
+const { copied, copy, reset: resetCopied } = useClipboard()
 const vuePanel = useTemplateRef<HTMLDivElement>('vuePanel')
 const distTreeHost = useTemplateRef<HTMLElement>('distTreeHost')
 const distPanelsHost = useTemplateRef<HTMLDivElement>('distPanelsHost')
@@ -65,12 +66,12 @@ function toggleCode() {
 
 function selectVue() {
   activeTab.value = 'vue'
-  copied.value = false
+  resetCopied()
 }
 
 function selectDist() {
   activeTab.value = 'dist'
-  copied.value = false
+  resetCopied()
   syncActiveFile()
 }
 
@@ -81,33 +82,8 @@ function handleTreeClick(event: Event) {
   const path = button?.dataset.file
   if (!path) return
   activeFile.value = path
-  copied.value = false
+  resetCopied()
   syncActiveFile()
-}
-
-function markCopied() {
-  copied.value = true
-  setTimeout(() => {
-    copied.value = false
-  }, 1600)
-}
-
-function copyWithFallback(text: string) {
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  try {
-    document.execCommand('copy')
-    markCopied()
-  } catch {
-    // Ignore clipboard fallback errors
-  } finally {
-    textarea.remove()
-  }
 }
 
 function readCodeText(container: HTMLElement | null): string {
@@ -128,19 +104,7 @@ function copyCode() {
       }
     }
   }
-  if (!text) return
-  if (navigator.clipboard) {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        markCopied()
-      })
-      .catch(() => {
-        copyWithFallback(text)
-      })
-    return
-  }
-  copyWithFallback(text)
+  copy(text)
 }
 </script>
 

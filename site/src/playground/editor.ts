@@ -74,17 +74,6 @@ export function postPreviewTheme(frame: HTMLIFrameElement | null, dark: boolean)
   frame?.contentWindow?.postMessage({ type: 'vst-theme', dark }, '*')
 }
 
-export function copyTextWithReset(text: string, setCopied: (value: boolean) => void): void {
-  if (!text || !navigator.clipboard) return
-  navigator.clipboard.writeText(text).then(
-    () => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    },
-    () => undefined,
-  )
-}
-
 export interface PlaygroundEditorOptions {
   parent: HTMLElement
   initialDoc: string

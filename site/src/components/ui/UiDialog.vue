@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vite-plugin-vue-static'
+import { useDialog } from '@/composables/useDialog'
 import UiButton from './UiButton.vue'
 
 const {
@@ -14,21 +15,8 @@ const {
   closeLabel?: string
 }>()
 
-const dialogEl = useTemplateRef('dialogEl')
-
-function openDialog() {
-  dialogEl.value?.showModal()
-}
-
-function closeDialog() {
-  dialogEl.value?.close()
-}
-
-function handleBackdropClick(event: MouseEvent) {
-  if (event.target === dialogEl.value) {
-    dialogEl.value?.close()
-  }
-}
+const dialogEl = useTemplateRef<HTMLDialogElement>('dialogEl')
+const { open: openDialog, close: closeDialog, handleBackdropClick } = useDialog(dialogEl)
 </script>
 
 <template>

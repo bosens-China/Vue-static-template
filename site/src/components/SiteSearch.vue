@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
+import { useDialog } from '@/composables/useDialog'
 import {
   loadSearchIndex,
   renderSearchResults,
@@ -15,6 +16,7 @@ const { rootPrefix = './' } = defineProps<{
 const dialogEl = useTemplateRef<HTMLDialogElement>('searchDialog')
 const inputEl = useTemplateRef<HTMLInputElement>('searchInput')
 const resultsEl = useTemplateRef<HTMLDivElement>('resultsHost')
+const { open: showSearchDialog, close: closeSearch, handleBackdropClick } = useDialog(dialogEl)
 
 const query = ref('')
 const statusText = ref('输入关键词搜索文档和 API')
@@ -72,18 +74,12 @@ async function ensureIndexLoaded() {
 }
 
 function openSearch() {
-  const dialog = dialogEl.value
-  if (!dialog) return
-  if (!dialog.open) dialog.showModal()
+  showSearchDialog()
   void ensureIndexLoaded()
   window.requestAnimationFrame(() => {
     inputEl.value?.focus()
     inputEl.value?.select()
   })
-}
-
-function closeSearch() {
-  dialogEl.value?.close()
 }
 
 function clearQuery() {
@@ -94,12 +90,6 @@ function clearQuery() {
 
 function handleInput() {
   runSearch()
-}
-
-function handleBackdropClick(event: MouseEvent) {
-  if (event.target === dialogEl.value) {
-    dialogEl.value?.close()
-  }
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
