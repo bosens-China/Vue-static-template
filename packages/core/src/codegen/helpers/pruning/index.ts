@@ -10,6 +10,7 @@ import {
 import { computedGetterName } from '../../../utils/expr.js'
 import { buildComputedRefDeps } from '../../ref-deps.js'
 import { buildForLocalVars } from '../dynamic-for.js'
+import { buildSignalToPropMap } from '../props/index.js'
 import { collectRefMutationsAndEscapes, isPureExpression } from './ast.js'
 import { collectTemplateNodesIds, computePureComputeds, isLazyWatchCall } from './watch.js'
 
@@ -43,6 +44,7 @@ function collectTemplateRefsAndIds(
   computedNames: ReadonlySet<string>,
   computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
   getterToComp: ReadonlyMap<string, string>,
+  sigToProp: ReadonlyMap<string, string>,
 ): {
   templateReadIds: Set<string>
   templateWrittenRefs: Set<string>
@@ -52,7 +54,7 @@ function collectTemplateRefsAndIds(
   const templateWrittenRefs = new Set<string>()
   const addExprIds = (expr: string): void => {
     for (const rawId of extractFreeIdentifiers(expr)) {
-      templateReadIds.add(getterToComp.get(rawId) ?? rawId)
+      templateReadIds.add(sigToProp.get(rawId) ?? getterToComp.get(rawId) ?? rawId)
     }
   }
 
@@ -88,7 +90,19 @@ function collectTemplateRefsAndIds(
   }
   for (const c of bindings.childInits) {
     for (const rp of c.runtimeProps) addExprIds(rp.expr)
-    for (const cb of c.eventCallbacks) addExprIds(cb.handlerExpr)
+    for (const cb of c.eventCallbacks) {
+      addExprIds(cb.handlerExpr)
+      if (cb.modelTargetVar && refNames.has(cb.modelTargetVar)) {
+        templateWrittenRefs.add(cb.modelTargetVar)
+      } else {
+        try {
+          const parsed = parseJsExpression(cb.handlerExpr)
+          collectRefMutationsAndEscapes(parsed.expr, refNames, EMPTY_SET, templateWrittenRefs)
+        } catch {
+          // Ignore unparseable handler snippets
+        }
+      }
+    }
   }
 
   const templateUsedRefs = new Set<string>()
@@ -122,7 +136,9 @@ export function pruneDeadScriptState(
   for (const name of computedNames) getterToComp.set(computedGetterName(name), name)
 
   const knownStaticIds = new Set<string>([
-    ...analyzed.props.map((p) => p.localName),
+    ...analyzed.props
+      .filter((p) => !analyzed.reactivePropNames.has(p.localName))
+      .map((p) => p.localName),
     ...analyzed.staticConsts.map((c) => c.name),
     ...analyzed.useIdVars.map((u) => u.name),
   ])
@@ -131,12 +147,14 @@ export function pruneDeadScriptState(
   }
 
   const pureComputeds = computePureComputeds(analyzed, refNames, knownStaticIds)
+  const sigToProp = buildSignalToPropMap(analyzed)
   const { templateReadIds, templateWrittenRefs, templateUsedRefs } = collectTemplateRefsAndIds(
     bindings,
     refNames,
     computedNames,
     computedRefDeps,
     getterToComp,
+    sigToProp,
   )
 
   const refStmtIndices = new Set([...analyzed.refs.values()].map((r) => r.statementIndex))

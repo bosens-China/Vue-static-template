@@ -13,6 +13,7 @@ import {
 import { evaluateStaticExpression, isDynamicExpression } from '../utils/expr.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
 import { elementMatchesScopedCss } from '../utils/css-match.js'
+import { applyInitialDynamicAttr } from '../utils/initial-eval.js'
 import { nextScopedCounter, registerElementRef } from './context.js'
 import {
   buildStaticSubstitutions,
@@ -200,6 +201,7 @@ export async function renderElement(
           staticStyle: attrName === 'style' ? staticStyle : undefined,
           isBoolean: BOOLEAN_HTML_ATTRS.has(attrName),
         })
+        applyInitialDynamicAttr(attrName, expr, scope, opts.analyzed, attrs)
       }
       continue
     }
@@ -327,7 +329,9 @@ export async function renderElement(
           el,
           only,
           attrs,
+          scope,
           opts,
+          localStaticVars,
           inheritParentScope,
           instanceAttr,
         )

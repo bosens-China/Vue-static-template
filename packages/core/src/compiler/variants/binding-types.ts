@@ -17,6 +17,7 @@ export interface InternalCompileArgs {
   instanceAttr?: string
   preferredKebab?: string
   fallthroughLayers?: FallthroughLayer[]
+  reactivePropKeys?: ReadonlySet<string>
 }
 
 export interface InternalCompileResult {
@@ -27,6 +28,7 @@ export interface InternalCompileResult {
   hasInteraction: boolean
   usedNpmPackages: string[]
   runtimePropNames: Set<string>
+  reactiveRuntimePropNames: Set<string>
   pageMeta?: PageMeta
 }
 
@@ -112,12 +114,18 @@ export interface DynamicForBlock {
   prerendered?: boolean
 }
 
+export interface ChildEventCallback {
+  callbackName: string
+  handlerExpr: string
+  modelTargetVar?: string
+}
+
 export interface ChildInitCall {
   componentKebab: string
   componentPascal: string
   instanceId: string
-  runtimeProps: Array<{ key: string; expr: string }>
-  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
+  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean }>
+  eventCallbacks: ChildEventCallback[]
 }
 
 export interface ComponentRenderBindings {
@@ -177,7 +185,7 @@ export type ChildComponentCompiler = (args: {
   parentComponentPrefix?: string
   passedProps: Record<string, unknown>
   runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }>
-  eventCallbacks: Array<{ callbackName: string; handlerExpr: string }>
+  eventCallbacks: ChildEventCallback[]
   slots: Map<string, SlotEntry>
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null

@@ -258,26 +258,47 @@ function reset() { matchCount.value = 0 }
     expect(js).not.toContain('const catalog =')
   })
 
-  it('DF-07: renders initial ref value and emits STATIC_CHILD_DYNAMIC_PROP warning for pure static child', async () => {
+  it('DF-07: upgrades static child with dynamic prop to reactive update and still warns when dynamic prop is unused', async () => {
     const resolver = createMemResolver({
       '/src/components/LuProgress.vue': `<script setup lang="ts">
 const { value = 0 } = defineProps<{ value?: number }>()
 </script>
 <template><progress :value="value" max="100"></progress></template>`,
+      '/src/components/StaticBanner.vue': `<script setup lang="ts">
+const { value = 0, show = false } = defineProps<{ value?: number; show?: boolean }>()
+</script>
+<template><div><span v-if="show">{{ value }}</span><span>Static</span></div></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
 import { ref } from 'vue'
 import LuProgress from '../components/LuProgress.vue'
 const heroProgress = ref(72)
 </script>
 <template><LuProgress :value="heroProgress" /></template>`,
+      '/src/pages/ignored.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+import StaticBanner from '../components/StaticBanner.vue'
+const heroProgress = ref(72)
+</script>
+<template><StaticBanner :value="heroProgress" :show="false" /></template>`,
     })
 
     const res = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
     expect(res.html).toContain('value="72"')
-    expect(res.warnings).toHaveLength(1)
-    expect(res.warnings![0]!.code).toBe('STATIC_CHILD_DYNAMIC_PROP')
-    expect(res.warnings![0]!.line).toBe(6)
-    expect(res.warnings![0]!.message).toContain('LuProgress')
+    expect(res.warnings).toBeUndefined()
+    const progressJs =
+      res.scripts.find((s) => s.fileName === 'assets/js/components/lu-progress.js')?.code ?? ''
+    expect(progressJs).toContain('update(__next)')
+    expect(progressJs).toContain('setAttribute("value"')
+
+    const ignored = await compilePage({
+      entryFile: '/src/pages/ignored.vue',
+      resolver,
+      format: false,
+    })
+    expect(ignored.warnings).toHaveLength(1)
+    expect(ignored.warnings![0]!.code).toBe('STATIC_CHILD_DYNAMIC_PROP')
+    expect(ignored.warnings![0]!.line).toBe(6)
+    expect(ignored.warnings![0]!.message).toContain('StaticBanner')
   })
 
   it('DF-09: hoists data-list onto <tbody> for sole slot dynamic v-for and uses display:contents span for inline siblings', async () => {

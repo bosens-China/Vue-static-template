@@ -5,7 +5,6 @@ import type {
   CompiledComponent,
 } from '../types.js'
 import { applyFormatOption } from '../format.js'
-import { compileStylesWithMatcher } from '../sfc/style.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
 import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
@@ -20,18 +19,26 @@ import {
 import { renderTemplateNodes, type ChildComponentCompiler } from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
 import { pruneDeadScriptState } from '../codegen/helpers/pruning/index.js'
+import { applyReactivePropsOverlay } from '../codegen/helpers/props/index.js'
 import type { InternalCompileArgs, InternalCompileResult } from './variants/binding-types.js'
 import {
+  collectDynamicPropKeys,
+  collectReactiveRuntimePropNames,
   createLayoutDefaultSlots,
+  finalizeChildCompiledOutput,
   isComponentInteractiveRecursive,
   nextChildInstanceId,
   registerComponentScriptVariant,
-  reportStaticChildDynamicPropWarnings,
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
-  const ctx = new CompilePageContext(options.resolver, options.runtime, options.identityRegistry)
+  const ctx = new CompilePageContext(
+    options.resolver,
+    options.runtime,
+    options.identityRegistry,
+    options.compileCache,
+  )
   const formatOption = options.format ?? true
   const pagePrefix = normalizePagePrefix(options.pagePrefix)
   const rootPrefix = options.rootPrefix ?? './'
@@ -193,11 +200,19 @@ async function renderComponentStage(args: InternalCompileArgs) {
   const { staticScope, analyzed } = ctx.withRuntime(() => {
     const scope = resolveStaticPropValues(rawAnalyzed, passedProps, baseScope, filePath)
     for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId()
-    const effectiveAnalyzed = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
-    return { staticScope: scope, analyzed: effectiveAnalyzed }
+    const effective = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+    return {
+      staticScope: scope,
+      analyzed: applyReactivePropsOverlay(effective, args.reactivePropKeys),
+    }
   })
 
-  const { css, scopedMatcher } = compileStylesWithMatcher(sfc.styles, identity.scopeAttr)
+  const { css, scopedMatcher } = ctx.compileComponentStyles(
+    filePath,
+    sfc.styles,
+    identity.scopeAttr,
+    inlineSource,
+  )
   const scopeAttr = scopedMatcher ? identity.scopeAttr : null
   if (!isRoot && css.trim() && !ctx.componentStyles.has(identity.kebabName)) {
     ctx.componentStyles.set(identity.kebabName, {
@@ -264,8 +279,10 @@ async function compileAndRegisterChild(
   const { parentScopeAttr, parentScopeMatcher, parentBindings, fallthroughLayers } = args
   const { forwardedInstanceAttr } = args
   const childId = ctx.getIdentity(childFilePath)
-  const childIsInteractive = isComponentInteractiveRecursive(ctx, childFilePath)
-  const childInstanceId = childIsInteractive
+  const reactivePropKeys = collectDynamicPropKeys(runtimeProps)
+  const childMayBeInteractive =
+    isComponentInteractiveRecursive(ctx, childFilePath) || reactivePropKeys.size > 0
+  const childInstanceId = childMayBeInteractive
     ? nextChildInstanceId(
         parentBindings,
         childId.kebabName,
@@ -284,48 +301,23 @@ async function compileAndRegisterChild(
     isRoot: false,
     instanceAttr: childInstanceId ?? forwardedInstanceAttr,
     fallthroughLayers,
+    reactivePropKeys,
   })
 
-  if (childCompiled.hasInteraction) {
-    const finalInstanceId =
-      childInstanceId ??
-      nextChildInstanceId(
-        parentBindings,
-        childId.kebabName,
-        nextScopedCounter,
-        parentComponentPrefix,
-      )
-    parentBindings.childInits.push({
-      componentKebab: childCompiled.scriptKebab || childId.kebabName,
-      componentPascal: childId.pascalName,
-      instanceId: finalInstanceId,
-      runtimeProps: runtimeProps.filter((p) => childCompiled.runtimePropNames.has(p.key)),
-      eventCallbacks,
-    })
-    let outHtml = childCompiled.html
-    if (!childInstanceId) {
-      outHtml = `<div data-c="${finalInstanceId}" style="display: contents">${outHtml}</div>`
-    }
-    if (forwardedInstanceAttr && childInstanceId) {
-      return `<div data-c="${forwardedInstanceAttr}" style="display: contents">${outHtml}</div>`
-    }
-    return outHtml
-  }
-
-  reportStaticChildDynamicPropWarnings(
+  return finalizeChildCompiledOutput({
     ctx,
+    childCompiled,
+    childId,
+    childInstanceId,
+    parentBindings,
+    parentComponentPrefix,
+    parentFilePath,
+    childFilePath,
     runtimeProps,
-    childId.pascalName,
-    parentFilePath ?? childFilePath,
-  )
-  if (childInstanceId) {
-    const cleanHtml = childCompiled.html.replace(` data-c="${childInstanceId}"`, '')
-    if (forwardedInstanceAttr) {
-      return `<div data-c="${forwardedInstanceAttr}" style="display: contents">${cleanHtml}</div>`
-    }
-    return cleanHtml
-  }
-  return childCompiled.html
+    eventCallbacks,
+    forwardedInstanceAttr,
+    nextScoped: nextScopedCounter,
+  })
 }
 
 async function compileComponentInternal(args: InternalCompileArgs): Promise<InternalCompileResult> {
@@ -338,6 +330,7 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
   const runtimePropNames = ctx.withRuntime(() =>
     collectRuntimePropNames(rendered.sfc, prunedAnalyzed, rendered.bindings),
   )
+  const reactiveRuntimePropNames = collectReactiveRuntimePropNames(prunedAnalyzed, runtimePropNames)
 
   let js = ''
   let scriptKebab: string | undefined
@@ -383,6 +376,7 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
     hasInteraction,
     usedNpmPackages,
     runtimePropNames,
+    reactiveRuntimePropNames,
     pageMeta: rendered.pageMeta,
   }
 }

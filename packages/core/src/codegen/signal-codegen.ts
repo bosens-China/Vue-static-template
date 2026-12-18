@@ -6,6 +6,7 @@ import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { collectBindingNames, isAstNode, parseJsExpression, parseScriptAst } from '../utils/ast.js'
 import { applyPatches, rewriteExpressionForRuntime } from '../utils/expr.js'
+import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
 import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
 import type { TrackedUpdateEntry } from './ref-deps.js'
 
@@ -33,7 +34,7 @@ export function rewriteTemplateExpr(
   analyzed: AnalyzedScript,
   staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string> = EMPTY_SET,
-  isEventHandler = false,
+  isEventHandler: boolean | 'callback' = false,
 ): string {
   if (!analyzed.useSignalRuntime) {
     return rewriteExpressionForRuntime(
@@ -53,7 +54,15 @@ export function rewriteTemplateExpr(
     localVars,
   )
   const { unwrapNames, objectVars } = buildSignalUnwrapSets(analyzed)
-  return rewriteSignalExpr(staticRewritten, unwrapNames, objectVars, localVars, isEventHandler)
+  const propSignalMap = buildPropSignalMap(analyzed)
+  return rewriteSignalExpr(
+    staticRewritten,
+    unwrapNames,
+    objectVars,
+    localVars,
+    isEventHandler,
+    propSignalMap,
+  )
 }
 
 export function rewriteSignalExpr(
@@ -61,7 +70,8 @@ export function rewriteSignalExpr(
   unwrapNames: ReadonlySet<string>,
   objectVars: ReadonlySet<string>,
   localVars: ReadonlySet<string> = EMPTY_SET,
-  isEventHandler = false,
+  isEventHandler: boolean | 'callback' = false,
+  propSignalMap?: ReadonlyMap<string, string>,
 ): string {
   let parsed: { expr: Expression; offsetShift: number }
   try {
@@ -78,30 +88,48 @@ export function rewriteSignalExpr(
     const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
 
     if (node.type === 'Identifier') {
-      if (!locals.has(node.name) && unwrapNames.has(node.name)) {
-        patches.push({ start, end, replacement: `unref(${node.name})` })
+      if (!locals.has(node.name)) {
+        const propSig = propSignalMap?.get(node.name)
+        if (propSig) {
+          patches.push({ start, end, replacement: `${propSig}.value` })
+        } else if (unwrapNames.has(node.name)) {
+          patches.push({ start, end, replacement: `unref(${node.name})` })
+        }
       }
       return
     }
 
     if (node.type === 'CallExpression') {
       if (node.callee.type === 'MemberExpression') {
-        if (
-          node.callee.object.type === 'Identifier' &&
-          !locals.has(node.callee.object.name) &&
-          unwrapNames.has(node.callee.object.name)
-        ) {
+        if (node.callee.object.type === 'Identifier' && !locals.has(node.callee.object.name)) {
           const objStart = node.callee.object.start - shift
           const objEnd = node.callee.object.end - shift
-          patches.push({
-            start: objStart,
-            end: objEnd,
-            replacement: `unref(${node.callee.object.name})`,
-          })
+          const propSig = propSignalMap?.get(node.callee.object.name)
+          if (propSig) {
+            patches.push({ start: objStart, end: objEnd, replacement: `${propSig}.value` })
+          } else if (unwrapNames.has(node.callee.object.name)) {
+            patches.push({
+              start: objStart,
+              end: objEnd,
+              replacement: `unref(${node.callee.object.name})`,
+            })
+          }
         } else if (node.callee.object.type !== 'Identifier') {
           visit(node.callee.object, locals)
         }
         if (node.callee.computed) visit(node.callee.property, locals)
+      } else if (
+        node.callee.type === 'Identifier' &&
+        !locals.has(node.callee.name) &&
+        propSignalMap?.has(node.callee.name)
+      ) {
+        const cStart = node.callee.start - shift
+        const cEnd = node.callee.end - shift
+        patches.push({
+          start: cStart,
+          end: cEnd,
+          replacement: `${propSignalMap.get(node.callee.name)!}.value`,
+        })
       } else if (node.callee.type !== 'Identifier') {
         visit(node.callee, locals)
       }
@@ -116,6 +144,10 @@ export function rewriteSignalExpr(
         !locals.has(node.object.name) &&
         node.property.type === 'Identifier'
       ) {
+        if (propSignalMap?.has(node.object.name)) {
+          visit(node.object, locals)
+          return
+        }
         if (node.property.name === 'value') {
           return
         }
@@ -137,8 +169,13 @@ export function rewriteSignalExpr(
     if (node.type === 'Property') {
       if (node.shorthand && node.key.type === 'Identifier' && node.value.type === 'Identifier') {
         const name = node.value.name
-        if (!locals.has(name) && unwrapNames.has(name)) {
-          patches.push({ start, end, replacement: `${name}: unref(${name})` })
+        if (!locals.has(name)) {
+          const propSig = propSignalMap?.get(name)
+          if (propSig) {
+            patches.push({ start, end, replacement: `${name}: ${propSig}.value` })
+          } else if (unwrapNames.has(name)) {
+            patches.push({ start, end, replacement: `${name}: unref(${name})` })
+          }
         }
         return
       }
@@ -170,10 +207,33 @@ export function rewriteSignalExpr(
 
   const initialLocals = new Set(localVars)
   if (isEventHandler) {
-    if (parsed.expr.type === 'Identifier' || parsed.expr.type === 'MemberExpression') {
+    if (parsed.expr.type === 'Identifier') {
+      const propSig = propSignalMap?.get(parsed.expr.name)
+      if (!propSig) return expr
+      return isEventHandler === 'callback'
+        ? `(...__args) => ${propSig}.value?.(...__args)`
+        : `${propSig}.value?.($event)`
+    }
+    if (parsed.expr.type === 'MemberExpression') {
+      if (parsed.expr.object.type === 'Identifier' && propSignalMap?.has(parsed.expr.object.name)) {
+        visit(parsed.expr, initialLocals)
+        const target = applyPatches(expr, patches)
+        return isEventHandler === 'callback'
+          ? `(...__args) => ${target}?.(...__args)`
+          : `${target}?.($event)`
+      }
       return expr
     }
     if (parsed.expr.type === 'CallExpression') {
+      if (parsed.expr.callee.type === 'Identifier' && propSignalMap?.has(parsed.expr.callee.name)) {
+        visit(parsed.expr.callee, initialLocals)
+      } else if (
+        parsed.expr.callee.type === 'MemberExpression' &&
+        parsed.expr.callee.object.type === 'Identifier' &&
+        propSignalMap?.has(parsed.expr.callee.object.name)
+      ) {
+        visit(parsed.expr.callee.object, initialLocals)
+      }
       for (const arg of parsed.expr.arguments) visit(arg, initialLocals)
       return applyPatches(expr, patches)
     }
@@ -193,6 +253,7 @@ export interface SignalScriptTransformArgs {
   templateRefElVarByKey: ReadonlyMap<string, string>
   localModuleImportMap: ReadonlyMap<string, string>
   foldedRefInits?: ReadonlyMap<string, string>
+  propSignalMap?: ReadonlyMap<string, string>
   topImports: string[]
   usedNpmPackages: string[]
 }
@@ -208,6 +269,7 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
     templateRefElVarByKey,
     localModuleImportMap,
     foldedRefInits,
+    propSignalMap,
     topImports,
     usedNpmPackages,
   } = args
@@ -273,6 +335,10 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
     }
   })
 
+  if (propSignalMap && propSignalMap.size > 0) {
+    rewriteReactivePropRefs(program, analyzed.browserStatementIndices, propSignalMap, ms)
+  }
+
   const editedTs = ms.toString().trim()
   if (!editedTs) return ''
   return getCompilerRuntime().stripTypeScript(editedTs, 'component.ts')
@@ -297,11 +363,15 @@ export function addSignalRuntimeImport(params: {
   analyzed: AnalyzedScript
   effectLines: string[]
   emittedCodeParts: string[]
+  extraApis?: readonly string[]
   vendorPrefix: string
   topImports: string[]
   usedNpmPackages: string[]
 }): void {
   const needed = new Set<string>(params.analyzed.usedReactivityApis)
+  if (params.extraApis) {
+    for (const api of params.extraApis) needed.add(api)
+  }
   if (params.effectLines.length > 0) needed.add('effect')
   const combined = params.emittedCodeParts.join('\n')
   if (/\bunref\s*\(/.test(combined)) needed.add('unref')

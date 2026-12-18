@@ -44,23 +44,37 @@ function setHigh() { val.value = clamp(200) }
     expect(res.html).toContain('<link rel="modulepreload" href="./assets/js/utils/range.js"')
   })
 
-  it('forwards STATIC_CHILD_DYNAMIC_PROP warnings and renders initial ref value in HTML', async () => {
+  it('syncs reactive props to static-authored child and still forwards STATIC_CHILD_DYNAMIC_PROP when ignored', async () => {
     const rootDir = makeProject({
       'src/components/StaticMeter.vue': `<script setup lang="ts">
 const { pct = 0 } = defineProps<{ pct?: number }>()
 </script>
 <template><meter :value="pct" max="100"></meter></template>`,
+      'src/components/IgnoredMeter.vue': `<script setup lang="ts">
+const { pct = 0, enabled = false } = defineProps<{ pct?: number; enabled?: boolean }>()
+</script>
+<template><div><meter v-if="enabled" :value="pct" max="100"></meter><span>off</span></div></template>`,
       'src/pages/index.vue': `<script setup lang="ts">
 import { ref } from '@vue-static-template/node'
 import StaticMeter from '../components/StaticMeter.vue'
 const pct = ref(65)
 </script>
 <template><StaticMeter :pct="pct" /></template>`,
+      'src/pages/ignored.vue': `<script setup lang="ts">
+import { ref } from '@vue-static-template/node'
+import IgnoredMeter from '../components/IgnoredMeter.vue'
+const pct = ref(65)
+</script>
+<template><IgnoredMeter :pct="pct" :enabled="false" /></template>`,
     })
 
     const res = await compileFile('src/pages/index.vue', { rootDir })
     expect(res.body).toContain('value="65"')
-    expect(res.warnings).toHaveLength(1)
-    expect(res.warnings![0]!.code).toBe('STATIC_CHILD_DYNAMIC_PROP')
+    expect(res.warnings).toBeUndefined()
+    expect(res.files['assets/js/components/static-meter.js']).toContain('update(__next)')
+
+    const ignored = await compileFile('src/pages/ignored.vue', { rootDir })
+    expect(ignored.warnings).toHaveLength(1)
+    expect(ignored.warnings![0]!.code).toBe('STATIC_CHILD_DYNAMIC_PROP')
   })
 })

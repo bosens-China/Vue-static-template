@@ -16,8 +16,11 @@ import {
 import { extractFreeIdentifiers } from '../utils/ast.js'
 import { collectPropDerivedNames } from '../utils/initial-eval.js'
 export { collectPropDerivedNames }
-import { toKebabCase, toPascalCase } from '../utils/html.js'
+import { toCamelCase, toKebabCase, toPascalCase } from '../utils/html.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
+import { buildSignalToPropMap } from '../codegen/helpers/props/index.js'
+import { collectTemplateNodesIds } from '../codegen/helpers/pruning/watch.js'
+import { buildForLocalVars } from '../codegen/helpers/dynamic-for.js'
 import type { ComponentRenderBindings } from './context.js'
 
 export interface ParsedForExpr {
@@ -275,18 +278,38 @@ export function collectRuntimePropNames(
   for (const b of bindings.showBindings) addIds(b.expr)
   for (const b of bindings.eventBindings) addIds(b.handlerExpr)
   for (const b of bindings.dynamicIfBlocks) {
-    for (const br of b.branches) if (br.condition) addIds(br.condition)
-  }
-  for (const b of bindings.dynamicForBlocks) addIds(b.sourceExpr)
-
-  // Transitively include props referenced by any prop-derived static consts used in runtime expressions
-  const { propDerivedConsts } = collectPropDerivedNames(analyzed)
-  for (let pass = 0; pass < propDerivedConsts.size; pass++) {
-    for (const [constName, initExpr] of propDerivedConsts) {
-      if (referenced.has(constName)) {
-        addIds(initExpr)
-      }
+    for (const br of b.branches) {
+      if (br.condition) addIds(br.condition)
+      collectTemplateNodesIds(br.nodes, referenced, new Set())
     }
+  }
+  for (const b of bindings.dynamicForBlocks) {
+    addIds(b.sourceExpr)
+    const locals = buildForLocalVars(new Set(), b.valueVar, b.indexVar, b.keyVar)
+    collectTemplateNodesIds([b.templateNode], referenced, locals)
+  }
+  for (const c of bindings.childInits) {
+    for (const rp of c.runtimeProps) addIds(rp.expr)
+    for (const cb of c.eventCallbacks) addIds(cb.handlerExpr)
+  }
+
+  const sigToProp = buildSignalToPropMap(analyzed)
+  for (const [sigName, propName] of sigToProp) {
+    if (referenced.has(sigName)) referenced.add(propName)
+  }
+
+  // Transitively include props referenced by prop-derived static consts and prop default expressions
+  const { propDerivedConsts } = collectPropDerivedNames(analyzed)
+  const maxPasses = propDerivedConsts.size + analyzed.props.length
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const prevSize = referenced.size
+    for (const [constName, initExpr] of propDerivedConsts) {
+      if (referenced.has(constName)) addIds(initExpr)
+    }
+    for (const prop of analyzed.props) {
+      if (referenced.has(prop.localName) && prop.defaultExpr) addIds(prop.defaultExpr)
+    }
+    if (referenced.size === prevSize) break
   }
 
   const runtimeProps = new Set<string>()
@@ -294,6 +317,7 @@ export function collectRuntimePropNames(
     if (referenced.has(prop.localName)) {
       runtimeProps.add(prop.localName)
       runtimeProps.add(prop.propName)
+      runtimeProps.add(toCamelCase(prop.propName))
     }
   }
   return runtimeProps
@@ -354,6 +378,7 @@ export async function formatCompiledAssets(
       fileName: item.fileName,
       code: await applyFormatOption(item.code, parser, format, runtime),
       ...(item.sourceFile ? { sourceFile: item.sourceFile } : {}),
+      ...(item.baseFileName ? { baseFileName: item.baseFileName } : {}),
     })
   }
   return out

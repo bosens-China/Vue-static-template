@@ -1,7 +1,16 @@
 import { VueStaticCompileError } from '../types.js'
-import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../sfc/parse.js'
+import {
+  NODE_TYPES,
+  type TemplateChildNode,
+  type TemplateDirectiveNode,
+  type TemplateElementNode,
+} from '../sfc/parse.js'
 import { toCamelCase } from '../utils/html.js'
-import { bindDestructuredPattern, evaluateStaticExpression } from '../utils/expr.js'
+import {
+  bindDestructuredPattern,
+  evaluateStaticExpression,
+  isDynamicExpression,
+} from '../utils/expr.js'
 import {
   buildForEntries,
   buildInitialReactiveScope,
@@ -22,6 +31,34 @@ export type NodesRenderer = (
   applyParentScope: boolean,
 ) => Promise<string>
 
+export function resolveStaticSlotNameDirective(
+  prop: TemplateDirectiveNode,
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string>,
+): string | null {
+  const expr = prop.exp ? prop.exp.content.trim() : 'name'
+  if (!expr) return null
+  if (isDynamicExpression(expr, opts.analyzed.reactiveVarNames, localStaticVars)) {
+    throw new VueStaticCompileError({
+      code: 'NO_DYNAMIC_SLOT_NAME',
+      message: `Reactive \`<slot :name="${expr}">\` is not supported because slots are resolved at compile time. Use a static expression or render panels with static \`v-for\` and toggle visibility with \`v-show\`.`,
+      file: opts.sfc.filePath,
+      line: prop.loc.start.line,
+      column: prop.loc.start.column,
+    })
+  }
+  const value = evaluateStaticExpression(
+    expr,
+    scope,
+    opts.sfc.filePath,
+    prop.loc.start.line,
+    prop.loc.start.column,
+  )
+  if (value === null || value === undefined || value === '') return null
+  return String(value)
+}
+
 export async function renderSlotElement(
   el: TemplateElementNode,
   scope: Record<string, unknown>,
@@ -29,13 +66,16 @@ export async function renderSlotElement(
   localStaticVars: ReadonlySet<string>,
   renderNodes: NodesRenderer,
 ): Promise<string> {
-  let slotName = 'default'
+  let slotName: string | null = 'default'
   const slotProps: Record<string, unknown> = {}
 
   for (const prop of el.props) {
     if (prop.type === NODE_TYPES.ATTRIBUTE) {
-      if (prop.name === 'name' && prop.value) slotName = prop.value.content
-      else slotProps[toCamelCase(prop.name)] = prop.value ? prop.value.content : true
+      if (prop.name === 'name') {
+        if (prop.value) slotName = prop.value.content
+      } else {
+        slotProps[toCamelCase(prop.name)] = prop.value ? prop.value.content : true
+      }
     } else if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'bind') {
       if (!prop.arg) {
         const val = evaluateStaticExpression(
@@ -45,6 +85,8 @@ export async function renderSlotElement(
           prop.loc.start.line,
         )
         if (val && typeof val === 'object') Object.assign(slotProps, val)
+      } else if (prop.arg.content === 'name') {
+        slotName = resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars)
       } else {
         const expr = prop.exp?.content.trim() || toCamelCase(prop.arg.content)
         slotProps[toCamelCase(prop.arg.content)] = evaluateStaticExpression(
@@ -57,7 +99,7 @@ export async function renderSlotElement(
     }
   }
 
-  const provided = opts.slots.get(slotName)
+  const provided = slotName !== null ? opts.slots.get(slotName) : undefined
   if (!provided) {
     return renderNodes(el.children, scope, opts, localStaticVars, false)
   }

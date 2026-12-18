@@ -2,7 +2,7 @@ import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '..
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from './ast.js'
 import { evaluateStaticExpression } from './expr.js'
-import { toPascalCase } from './html.js'
+import { BOOLEAN_HTML_ATTRS, toPascalCase } from './html.js'
 
 export interface InitialReactiveScope {
   scope: Record<string, unknown>
@@ -15,6 +15,12 @@ export function buildInitialReactiveScope(
 ): InitialReactiveScope {
   const scope: Record<string, unknown> = { ...staticScope }
   const evaluatedReactive = new Set<string>()
+
+  for (const propName of analyzed.reactivePropNames) {
+    if (propName in staticScope) {
+      evaluatedReactive.add(propName)
+    }
+  }
 
   for (const [name, refDef] of analyzed.refs) {
     try {
@@ -124,6 +130,24 @@ export function buildForEntries(sourceVal: unknown): ForLoopEntry[] {
     })
   }
   return entries
+}
+
+export function applyInitialDynamicAttr(
+  attrName: string,
+  expr: string,
+  staticScope: Record<string, unknown>,
+  analyzed: AnalyzedScript,
+  attrs: Map<string, string | boolean>,
+): void {
+  if (attrName === 'class' || attrName === 'style') return
+  const initial = buildInitialReactiveScope(staticScope, analyzed)
+  const res = tryEvaluateInitialExpr(expr, initial, analyzed.reactiveVarNames)
+  if (!res.ok) return
+  if (BOOLEAN_HTML_ATTRS.has(attrName)) {
+    if (res.value) attrs.set(attrName, true)
+  } else if (res.value !== null && res.value !== undefined && res.value !== false) {
+    attrs.set(attrName, String(res.value))
+  }
 }
 
 export function collectPropDerivedNames(analyzed: AnalyzedScript): {

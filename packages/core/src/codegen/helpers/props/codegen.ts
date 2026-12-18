@@ -1,0 +1,281 @@
+import type { ComponentRenderBindings } from '../../../compiler/context.js'
+import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
+import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
+import { extractFreeIdentifiers } from '../../../utils/ast.js'
+import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
+import {
+  formatPropAccess,
+  formatPropKeyExpr,
+  formatPropWithDefault,
+  rewritePropExprForSignal,
+} from './index.js'
+
+export function collectChildInitImports(
+  childInits: readonly ChildInitCall[],
+  compImportPrefix: string,
+  topImports: string[],
+): Map<string, string> {
+  const importedChildAlias = new Map<string, string>()
+  const usedInitFnNames = new Set<string>()
+  for (const child of childInits) {
+    if (importedChildAlias.has(child.componentKebab)) continue
+    const exportFn = `init${child.componentPascal}`
+    let localFn = exportFn
+    let suffix = 2
+    while (usedInitFnNames.has(localFn)) localFn = `${exportFn}${suffix++}`
+    usedInitFnNames.add(localFn)
+    importedChildAlias.set(child.componentKebab, localFn)
+    const importSpec = localFn === exportFn ? exportFn : `${exportFn} as ${localFn}`
+    topImports.push(`import { ${importSpec} } from '${compImportPrefix}${child.componentKebab}.js'`)
+  }
+  return importedChildAlias
+}
+
+export function addBindingReferencedIds(
+  bindings: ComponentRenderBindings,
+  analyzed: AnalyzedScript,
+  runtimePropNames: ReadonlySet<string>,
+  out: Set<string>,
+): void {
+  const add = (expr: string): void => {
+    for (const id of extractFreeIdentifiers(expr)) out.add(id)
+  }
+  for (const b of bindings.textBindings) add(b.expr)
+  for (const b of bindings.htmlBindings) add(b.expr)
+  for (const b of bindings.attrBindings) add(b.expr)
+  for (const b of bindings.showBindings) add(b.expr)
+  for (const b of bindings.eventBindings) add(b.handlerExpr)
+  for (const b of bindings.dynamicIfBlocks) {
+    for (const br of b.branches) if (br.condition) add(br.condition)
+  }
+  for (const b of bindings.dynamicForBlocks) add(b.sourceExpr)
+  for (const c of bindings.childInits) {
+    for (const rp of c.runtimeProps) add(rp.expr)
+    for (const cb of c.eventCallbacks) add(cb.handlerExpr)
+  }
+  for (const prop of analyzed.props) {
+    if (runtimePropNames.has(prop.localName) && prop.defaultExpr) add(prop.defaultExpr)
+  }
+}
+
+export function allocateChildHandles(
+  childInits: readonly ChildInitCall[],
+  reservedNames: ReadonlySet<string>,
+): Map<number, string> {
+  const handles = new Map<number, string>()
+  const used = new Set(reservedNames)
+  let seq = 0
+  childInits.forEach((child, index) => {
+    if (!child.runtimeProps.some((p) => p.isDynamic)) return
+    let candidate = `__child${++seq}`
+    while (used.has(candidate)) {
+      candidate = `__child${++seq}`
+    }
+    used.add(candidate)
+    handles.set(index, candidate)
+  })
+  return handles
+}
+
+export interface ChildInitCodegenResult {
+  childHandleDecls: string[]
+  childInitLines: string[]
+  childSyncLines: string[]
+}
+
+export function buildChildInitAndSyncLines(params: {
+  childInits: readonly ChildInitCall[]
+  importedChildAlias: ReadonlyMap<string, string>
+  queryRoot: string
+  useSignalRuntime: boolean
+  refUpdateFnMap?: ReadonlyMap<string, string>
+  childHandleMap: ReadonlyMap<number, string>
+}): ChildInitCodegenResult {
+  const {
+    childInits,
+    importedChildAlias,
+    queryRoot,
+    useSignalRuntime,
+    refUpdateFnMap,
+    childHandleMap,
+  } = params
+  const childHandleDecls: string[] = []
+  const childInitLines: string[] = []
+  const childSyncLines: string[] = []
+
+  childInits.forEach((child, index) => {
+    const entries: string[] = []
+    for (const rp of child.runtimeProps) {
+      entries.push(`${formatPropKeyExpr(rp.key)}: ${rp.expr}`)
+    }
+    const handlersByCallback = new Map<string, string[]>()
+    for (const cb of child.eventCallbacks) {
+      let expr = cb.handlerExpr
+      if (cb.modelTargetVar && !useSignalRuntime) {
+        const updateFn = refUpdateFnMap?.get(cb.modelTargetVar)
+        if (updateFn && expr.endsWith(' }')) {
+          expr = `${expr.slice(0, -2)}; ${updateFn}() }`
+        }
+      }
+      const list = handlersByCallback.get(cb.callbackName) ?? []
+      list.push(expr)
+      handlersByCallback.set(cb.callbackName, list)
+    }
+    for (const [cbName, handlers] of handlersByCallback) {
+      const merged =
+        handlers.length === 1
+          ? handlers[0]!
+          : `(...__args) => { ${handlers.map((h) => `(${h})(...__args)`).join('; ')} }`
+      entries.push(`${cbName}: ${merged}`)
+    }
+
+    const propsArg = entries.length > 0 ? `, { ${entries.join(', ')} }` : ''
+    const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
+    const callExpr = `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`
+    const handleVar = childHandleMap.get(index)
+
+    if (!handleVar) {
+      childInitLines.push(callExpr)
+      return
+    }
+
+    if (useSignalRuntime) {
+      childInitLines.push(`const ${handleVar} = ${callExpr}`)
+      for (const rp of child.runtimeProps) {
+        if (!rp.isDynamic) continue
+        childSyncLines.push(
+          `watch(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) })`,
+        )
+      }
+    } else {
+      childHandleDecls.push(`let ${handleVar}`)
+      childInitLines.push(`${handleVar} = ${callExpr}`)
+    }
+  })
+
+  return { childHandleDecls, childInitLines, childSyncLines }
+}
+
+export function buildSignalPropPreamble(params: {
+  analyzed: AnalyzedScript
+  activeReactiveProps: readonly PropDefInfo[]
+  runtimePropNames: ReadonlySet<string>
+  propSignalMap: ReadonlyMap<string, string>
+  takenNames: ReadonlySet<string>
+}): { propsParamName: string; preambleCode: string } {
+  const { analyzed, activeReactiveProps, runtimePropNames, propSignalMap, takenNames } = params
+  let propsParamName = '__props'
+  let idx = 2
+  while (takenNames.has(propsParamName)) propsParamName = `__props${idx++}`
+
+  const activeLocalSet = new Set(activeReactiveProps.map((p) => p.localName))
+  const lines: string[] = []
+  const pendingStatic: string[] = []
+  const seenDeclared = new Set<string>()
+  const flushStatic = (): void => {
+    if (pendingStatic.length === 0) return
+    lines.push(`const { ${pendingStatic.join(', ')} } = ${propsParamName}`)
+    pendingStatic.length = 0
+  }
+
+  for (const prop of analyzed.props) {
+    if (!runtimePropNames.has(prop.localName) || seenDeclared.has(prop.localName)) continue
+    seenDeclared.add(prop.localName)
+    const wireKey = toCamelCase(prop.propName)
+    const rewrittenDefault =
+      prop.defaultExpr !== null ? rewritePropExprForSignal(prop.defaultExpr, propSignalMap) : null
+    if (activeLocalSet.has(prop.localName)) {
+      const sigName = propSignalMap.get(prop.localName)
+      if (!sigName) continue
+      flushStatic()
+      const access = formatPropAccess(propsParamName, wireKey)
+      lines.push(`const ${sigName} = ref(${formatPropWithDefault(access, rewrittenDefault)})`)
+    } else {
+      const def = rewrittenDefault !== null ? ` = ${rewrittenDefault}` : ''
+      pendingStatic.push(
+        wireKey === prop.localName
+          ? `${prop.localName}${def}`
+          : `${formatPropKeyExpr(wireKey)}: ${prop.localName}${def}`,
+      )
+    }
+  }
+  for (const evt of analyzed.emitEvents) {
+    const cbName = toEmitCallbackName(evt)
+    if (!seenDeclared.has(cbName)) {
+      seenDeclared.add(cbName)
+      pendingStatic.push(cbName)
+    }
+  }
+  flushStatic()
+
+  return { propsParamName, preambleCode: lines.join('\n') }
+}
+
+export function buildChildSecondParam(params: {
+  analyzed: AnalyzedScript
+  runtimePropNames: ReadonlySet<string>
+  useSignalPropBox: boolean
+  propsParamName: string
+}): string {
+  const { analyzed, runtimePropNames, useSignalPropBox, propsParamName } = params
+  if (useSignalPropBox) return `, ${propsParamName} = {}`
+
+  const entries: string[] = []
+  const seen = new Set<string>()
+  for (const prop of analyzed.props) {
+    if (runtimePropNames.has(prop.localName)) {
+      const wireKey = toCamelCase(prop.propName)
+      const def = prop.defaultExpr ? ` = ${prop.defaultExpr}` : ''
+      entries.push(
+        wireKey === prop.localName
+          ? `${prop.localName}${def}`
+          : `${formatPropKeyExpr(wireKey)}: ${prop.localName}${def}`,
+      )
+      seen.add(prop.localName)
+    }
+  }
+  for (const evt of analyzed.emitEvents) {
+    const cbName = toEmitCallbackName(evt)
+    if (!seen.has(cbName)) {
+      seen.add(cbName)
+      entries.push(cbName)
+    }
+  }
+  return entries.length > 0 ? `, { ${entries.join(', ')} } = {}` : ''
+}
+
+export function buildChildUpdateReturnBlock(params: {
+  activeReactiveProps: readonly PropDefInfo[]
+  useSignalRuntime: boolean
+  propSignalMap: ReadonlyMap<string, string>
+  refUpdateFnMap?: ReadonlyMap<string, string>
+}): string {
+  const { activeReactiveProps, useSignalRuntime, propSignalMap, refUpdateFnMap } = params
+  if (activeReactiveProps.length === 0) return ''
+
+  const clauses: string[] = []
+  for (const prop of activeReactiveProps) {
+    const wireKey = toCamelCase(prop.propName)
+    const access = formatPropAccess('__next', wireKey)
+    const effectiveDefault =
+      useSignalRuntime && prop.defaultExpr !== null
+        ? rewritePropExprForSignal(prop.defaultExpr, propSignalMap)
+        : prop.defaultExpr
+    const resolved = formatPropWithDefault(access, effectiveDefault)
+    if (useSignalRuntime) {
+      const sigName = propSignalMap.get(prop.localName)
+      if (!sigName) continue
+      clauses.push(
+        `    if (${JSON.stringify(wireKey)} in __next) {\n      ${sigName}.value = ${resolved}\n    }`,
+      )
+    } else {
+      const updateFn = refUpdateFnMap?.get(prop.localName)
+      const updateSuffix = updateFn ? `; ${updateFn}()` : ''
+      clauses.push(
+        `    if (${JSON.stringify(wireKey)} in __next) {\n      const __v = ${resolved}\n      if ((typeof __v === 'object' && __v !== null) || !Object.is(${prop.localName}, __v)) { ${prop.localName} = __v${updateSuffix} }\n    }`,
+      )
+    }
+  }
+  if (clauses.length === 0) return ''
+  return `return {\n  update(__next) {\n${clauses.join('\n')}\n  },\n}`
+}

@@ -1,8 +1,6 @@
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { extractFreeIdentifiers } from '../utils/ast.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
-import { toEmitCallbackName } from '../utils/html.js'
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
 import { CLASS_HELPER_CODE, STYLE_HELPER_CODE } from './dom-helpers.js'
@@ -12,6 +10,20 @@ import {
   resolveRuntimeLocalUtilImports,
   serializeStaticVarOrThrow,
 } from './helpers/local-imports.js'
+import {
+  buildPropSignalMap,
+  collectActiveReactiveProps,
+  rewritePropExprForSignal,
+} from './helpers/props/index.js'
+import {
+  addBindingReferencedIds,
+  allocateChildHandles,
+  buildChildInitAndSyncLines,
+  buildChildSecondParam,
+  buildChildUpdateReturnBlock,
+  buildSignalPropPreamble,
+  collectChildInitImports,
+} from './helpers/props/codegen.js'
 import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
   computeFoldedRefInits,
@@ -64,6 +76,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   } = opts
 
   const useSignalRuntime = analyzed.useSignalRuntime
+  const propSignalMap = useSignalRuntime ? buildPropSignalMap(analyzed) : new Map<string, string>()
+  const activeReactiveProps = isRoot ? [] : collectActiveReactiveProps(analyzed, runtimePropNames)
+  const useSignalPropBox = !isRoot && useSignalRuntime && activeReactiveProps.length > 0
 
   const queryRoot = isRoot ? 'document' : 'root'
   const { vendorPrefix, compImportPrefix } = computeJsImportPrefixes(jsFileName)
@@ -76,24 +91,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const usedNpmPackages: string[] = []
   const bodyChunks: string[] = []
 
-  const importedChildAlias = new Map<string, string>()
-  const usedInitFnNames = new Set<string>()
-  for (const child of bindings.childInits) {
-    if (!importedChildAlias.has(child.componentKebab)) {
-      const exportFn = `init${child.componentPascal}`
-      let localFn = exportFn
-      let suffix = 2
-      while (usedInitFnNames.has(localFn)) {
-        localFn = `${exportFn}${suffix++}`
-      }
-      usedInitFnNames.add(localFn)
-      importedChildAlias.set(child.componentKebab, localFn)
-      const importSpec = localFn === exportFn ? exportFn : `${exportFn} as ${localFn}`
-      topImports.push(
-        `import { ${importSpec} } from '${compImportPrefix}${child.componentKebab}.js'`,
-      )
-    }
-  }
+  const importedChildAlias = collectChildInitImports(
+    bindings.childInits,
+    compImportPrefix,
+    topImports,
+  )
 
   const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
   const excludedStaticNames = isRoot
@@ -108,18 +110,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   )
 
   const browserReferencedIds = findBrowserReferencedIdsWithFolding(sfc, analyzed, foldedRefInits)
-  const addBindingIds = (expr: string): void => {
-    for (const id of extractFreeIdentifiers(expr)) browserReferencedIds.add(id)
-  }
-  for (const b of bindings.textBindings) addBindingIds(b.expr)
-  for (const b of bindings.htmlBindings) addBindingIds(b.expr)
-  for (const b of bindings.attrBindings) addBindingIds(b.expr)
-  for (const b of bindings.showBindings) addBindingIds(b.expr)
-  for (const b of bindings.eventBindings) addBindingIds(b.handlerExpr)
-  for (const b of bindings.dynamicIfBlocks) {
-    for (const br of b.branches) if (br.condition) addBindingIds(br.condition)
-  }
-  for (const b of bindings.dynamicForBlocks) addBindingIds(b.sourceExpr)
+  addBindingReferencedIds(bindings, analyzed, runtimePropNames, browserReferencedIds)
 
   const { utilImportLines, importedBindingNames } = resolveRuntimeLocalUtilImports({
     analyzed,
@@ -138,6 +129,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   for (const c of analyzed.staticConsts) staticVarNames.add(c.name)
   for (const u of analyzed.useIdVars) staticVarNames.add(u.name)
 
+  const staticValueChunks: string[] = []
+  const propDerivedChunks: string[] = []
   for (const name of staticVarNames) {
     if (
       !browserReferencedIds.has(name) ||
@@ -147,9 +140,13 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       continue
     }
     if (!isRoot && propDerivedConsts.has(name)) {
-      bodyChunks.push(`const ${name} = ${propDerivedConsts.get(name)!}`)
+      const rawExpr = propDerivedConsts.get(name)!
+      const finalExpr = useSignalPropBox
+        ? rewritePropExprForSignal(rawExpr, propSignalMap)
+        : rawExpr
+      propDerivedChunks.push(`const ${name} = ${finalExpr}`)
     } else if (name in staticScope) {
-      bodyChunks.push(
+      staticValueChunks.push(
         `const ${name} = ${serializeStaticVarOrThrow(name, staticScope[name], sfc.filePath)}`,
       )
     }
@@ -203,8 +200,14 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     }
   }
   const resolveElVar = (name: string): string => varRenames.get(name) ?? name
+  const childHandleMap = allocateChildHandles(
+    bindings.childInits,
+    new Set([...reservedUserNames, ...usedQueryVarNames, ...propSignalMap.values()]),
+  )
 
-  const updatePlan = useSignalRuntime ? null : buildRefUpdatePlan(analyzed, bindings, resolveElVar)
+  const updatePlan = useSignalRuntime
+    ? null
+    : buildRefUpdatePlan(analyzed, bindings, resolveElVar, childHandleMap)
   const signalEffectLines = useSignalRuntime
     ? buildSignalEffectLines(buildTrackedUpdateEntries(analyzed, bindings, resolveElVar))
     : []
@@ -220,6 +223,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         templateRefElVarByKey,
         localModuleImportMap,
         foldedRefInits,
+        propSignalMap,
         topImports,
         usedNpmPackages,
       })
@@ -269,19 +273,41 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     useSignalRuntime,
   )
 
-  const childInitLines: string[] = []
-  for (const child of bindings.childInits) {
-    const entries: string[] = []
-    for (const rp of child.runtimeProps) entries.push(`${rp.key}: ${rp.expr}`)
-    for (const cb of child.eventCallbacks) entries.push(`${cb.callbackName}: ${cb.handlerExpr}`)
-    const propsArg = entries.length > 0 ? `, { ${entries.join(', ')} }` : ''
-    const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
-    childInitLines.push(
-      `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`,
-    )
+  const { childHandleDecls, childInitLines, childSyncLines } = buildChildInitAndSyncLines({
+    childInits: bindings.childInits,
+    importedChildAlias,
+    queryRoot,
+    useSignalRuntime,
+    refUpdateFnMap: updatePlan?.refUpdateFnMap,
+    childHandleMap,
+  })
+
+  let propsParamName = '__props'
+  let signalPreambleCode = ''
+  if (useSignalPropBox) {
+    const built = buildSignalPropPreamble({
+      analyzed,
+      activeReactiveProps,
+      runtimePropNames,
+      propSignalMap,
+      takenNames: new Set([
+        ...reservedUserNames,
+        ...usedQueryVarNames,
+        ...propSignalMap.values(),
+        ...childHandleMap.values(),
+      ]),
+    })
+    propsParamName = built.propsParamName
+    signalPreambleCode = built.preambleCode
   }
+  if (staticValueChunks.length > 0) bodyChunks.push(...staticValueChunks)
+  if (signalPreambleCode) bodyChunks.push(signalPreambleCode)
+  if (propDerivedChunks.length > 0) bodyChunks.push(...propDerivedChunks)
 
   if (useSignalRuntime) {
+    const extraApis: string[] = []
+    if (useSignalPropBox) extraApis.push('ref')
+    if (childSyncLines.length > 0) extraApis.push('watch')
     addSignalRuntimeImport({
       analyzed,
       effectLines: signalEffectLines,
@@ -290,7 +316,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         ...dynamicFnLines,
         ...listenerLines,
         ...childInitLines,
+        ...childSyncLines,
       ],
+      extraApis,
       vendorPrefix,
       topImports,
       usedNpmPackages,
@@ -298,6 +326,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
 
   if (queryLines.length > 0) bodyChunks.push(queryLines.join('\n'))
+  if (childHandleDecls.length > 0) bodyChunks.push(childHandleDecls.join('\n'))
   if (transformedScript) bodyChunks.push(transformedScript)
   if (dynamicFnLines.length > 0) bodyChunks.push(dynamicFnLines.join('\n\n'))
   if (useSignalRuntime) {
@@ -312,6 +341,16 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   }
   if (listenerLines.length > 0) bodyChunks.push(listenerLines.join('\n'))
   if (childInitLines.length > 0) bodyChunks.push(childInitLines.join('\n'))
+  if (childSyncLines.length > 0) bodyChunks.push(childSyncLines.join('\n'))
+  if (!isRoot && activeReactiveProps.length > 0) {
+    const returnBlock = buildChildUpdateReturnBlock({
+      activeReactiveProps,
+      useSignalRuntime,
+      propSignalMap,
+      refUpdateFnMap: updatePlan?.refUpdateFnMap,
+    })
+    if (returnBlock) bodyChunks.push(returnBlock)
+  }
 
   const bodyText = bodyChunks.filter(Boolean).join('\n\n')
   const importsText = [...new Set(topImports)].join('\n')
@@ -321,27 +360,12 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   if (isRoot) {
     code = [importsText, helpersText, bodyText].filter(Boolean).join('\n\n')
   } else {
-    const params: string[] = []
-    const seenParamNames = new Set<string>()
-    for (const prop of analyzed.props) {
-      if (runtimePropNames.has(prop.localName)) {
-        const def = prop.defaultExpr ? ` = ${prop.defaultExpr}` : ''
-        params.push(
-          prop.propName === prop.localName
-            ? `${prop.localName}${def}`
-            : `${prop.propName}: ${prop.localName}${def}`,
-        )
-        seenParamNames.add(prop.localName)
-      }
-    }
-    for (const evt of analyzed.emitEvents) {
-      const cbName = toEmitCallbackName(evt)
-      if (!seenParamNames.has(cbName)) {
-        seenParamNames.add(cbName)
-        params.push(cbName)
-      }
-    }
-    const secondParam = params.length > 0 ? `, { ${params.join(', ')} } = {}` : ''
+    const secondParam = buildChildSecondParam({
+      analyzed,
+      runtimePropNames,
+      useSignalPropBox,
+      propsParamName,
+    })
     const fnBlock = `export function init${componentPascalName}(root${secondParam}) {\n  if (!root) return\n\n${indentBlock(bodyText, 2)}\n}`
     code = [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n')
   }

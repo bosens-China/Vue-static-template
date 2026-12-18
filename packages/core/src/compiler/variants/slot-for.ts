@@ -1,7 +1,7 @@
 import { NODE_TYPES, type TemplateElementNode } from '../../sfc/parse.js'
 import { isDynamicExpression } from '../../utils/expr.js'
 import { serializeAttributes } from '../../utils/html.js'
-import { tryPrerenderDynamicFor } from '../child-render.js'
+import { resolveStaticSlotNameDirective, tryPrerenderDynamicFor } from '../child-render.js'
 import { nextScopedCounter, registerElementRef, type RenderComponentOptions } from '../context.js'
 import {
   checkDynamicTreeHelpers,
@@ -22,21 +22,36 @@ export async function tryRenderSoleSlotDynamicFor(
   hostEl: TemplateElementNode,
   slotEl: TemplateElementNode,
   attrs: Map<string, string | boolean>,
+  scope: Record<string, unknown>,
   opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string>,
   inheritParentScope: boolean,
   instanceAttr: string | undefined,
 ): Promise<string | null> {
-  let slotName = 'default'
   for (const prop of slotEl.props) {
-    if (prop.type === NODE_TYPES.ATTRIBUTE && prop.name === 'name' && prop.value) {
-      slotName = prop.value.content
-    } else if (prop.type === NODE_TYPES.DIRECTIVE) {
-      // Any directive on `<slot>` (v-if, v-for, v-show, scoped v-bind, etc.) must run through normal slot rendering
+    if (
+      prop.type === NODE_TYPES.DIRECTIVE &&
+      !(prop.name === 'bind' && prop.arg?.content === 'name')
+    ) {
+      // Any non-`:name` directive on `<slot>` (v-if, v-for, v-show, scoped v-bind, etc.) must run through normal slot rendering
       return null
     }
   }
 
-  const provided = opts.slots.get(slotName)
+  let slotName: string | null = 'default'
+  for (const prop of slotEl.props) {
+    if (prop.type === NODE_TYPES.ATTRIBUTE && prop.name === 'name') {
+      if (prop.value) slotName = prop.value.content
+    } else if (
+      prop.type === NODE_TYPES.DIRECTIVE &&
+      prop.name === 'bind' &&
+      prop.arg?.content === 'name'
+    ) {
+      slotName = resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars)
+    }
+  }
+
+  const provided = slotName !== null ? opts.slots.get(slotName) : undefined
   if (!provided || provided.rawHtml !== undefined || provided.propsParam) {
     return null
   }

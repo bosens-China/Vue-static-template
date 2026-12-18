@@ -10,6 +10,7 @@ import type {
 } from '../compiler/context.js'
 import { parseForExpression } from '../compiler/render-helpers.js'
 import { buildForLocalVars, findForDirective } from './helpers/dynamic-for.js'
+import { formatPropKeyExpr } from './helpers/props/index.js'
 import { wrapNullishFallback } from './helpers/shared-transform.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -18,6 +19,7 @@ export interface TrackedUpdateEntry {
   line: string
   deps: Set<string>
   skipInitial?: boolean
+  childSync?: { handleVar: string; key: string; expr: string }
 }
 
 export interface RefUpdatePlan {
@@ -32,7 +34,7 @@ export function refUpdateFnName(refName: string): string {
 }
 
 export function buildComputedRefDeps(analyzed: AnalyzedScript): Map<string, Set<string>> {
-  const refNames = new Set(analyzed.refs.keys())
+  const refNames = new Set([...analyzed.refs.keys(), ...analyzed.reactivePropNames])
   const computedNames = new Set(analyzed.computeds.keys())
   const directDeps = new Map<string, Set<string>>()
 
@@ -179,8 +181,9 @@ export function buildTrackedUpdateEntries(
   analyzed: AnalyzedScript,
   bindings: ComponentRenderBindings,
   resolveElVar: (name: string) => string,
+  childHandleMap?: ReadonlyMap<number, string>,
 ): TrackedUpdateEntry[] {
-  const refNames = new Set(analyzed.refs.keys())
+  const refNames = new Set([...analyzed.refs.keys(), ...analyzed.reactivePropNames])
   const computedNames = new Set(analyzed.computeds.keys())
   const computedRefDeps = buildComputedRefDeps(analyzed)
   const getterToComp = new Map<string, string>()
@@ -260,17 +263,60 @@ export function buildTrackedUpdateEntries(
       skipInitial: Boolean(block.prerendered),
     })
   })
+  if (!analyzed.useSignalRuntime && childHandleMap && childHandleMap.size > 0) {
+    bindings.childInits.forEach((child, i) => {
+      const handleVar = childHandleMap.get(i)
+      if (!handleVar) return
+      for (const rp of child.runtimeProps) {
+        if (!rp.isDynamic) continue
+        entries.push({
+          line: `${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: ${rp.expr} })`,
+          deps: exprDeps(rp.expr),
+          skipInitial: true,
+          childSync: { handleVar, key: rp.key, expr: rp.expr },
+        })
+      }
+    })
+  }
 
   return entries
+}
+
+function coalesceTrackedEntries(
+  matched: readonly TrackedUpdateEntry[],
+): Array<{ line: string; skipInitial: boolean }> {
+  const out: Array<{ line: string; skipInitial: boolean }> = []
+  const byHandle = new Map<string, { props: string[]; outIdx: number }>()
+  for (const entry of matched) {
+    if (entry.childSync) {
+      const { handleVar, key, expr } = entry.childSync
+      const pair = `${formatPropKeyExpr(key)}: ${expr}`
+      const existing = byHandle.get(handleVar)
+      if (existing) {
+        existing.props.push(pair)
+        out[existing.outIdx] = {
+          line: `${handleVar}?.update({ ${existing.props.join(', ')} })`,
+          skipInitial: true,
+        }
+      } else {
+        byHandle.set(handleVar, { props: [pair], outIdx: out.length })
+        out.push({ line: `${handleVar}?.update({ ${pair} })`, skipInitial: true })
+      }
+    } else {
+      out.push({ line: entry.line, skipInitial: Boolean(entry.skipInitial) })
+    }
+  }
+  return out
 }
 
 export function buildRefUpdatePlan(
   analyzed: AnalyzedScript,
   bindings: ComponentRenderBindings,
   resolveElVar: (name: string) => string,
+  childHandleMap?: ReadonlyMap<number, string>,
 ): RefUpdatePlan {
-  const refNames = new Set(analyzed.refs.keys())
-  const entries = buildTrackedUpdateEntries(analyzed, bindings, resolveElVar)
+  const refNames = new Set([...analyzed.refs.keys(), ...analyzed.reactivePropNames])
+  const entries = buildTrackedUpdateEntries(analyzed, bindings, resolveElVar, childHandleMap)
 
   if (entries.length === 0) {
     return { refUpdateFnMap: new Map(), updateFunctions: [], initLines: [], hasAnyUpdates: false }
@@ -278,25 +324,34 @@ export function buildRefUpdatePlan(
 
   const refUpdateFnMap = new Map<string, string>()
   const updateFunctions: Array<{ name: string; lines: string[] }> = []
-  const coveredLines = new Set<string>()
+  const coveredEntries = new Set<TrackedUpdateEntry>()
+  const skippedInitLines = new Set<string>()
 
   for (const refName of refNames) {
-    const lines = entries.filter((e) => e.deps.has(refName)).map((e) => e.line)
-    if (lines.length === 0) continue
+    const matched = entries.filter((e) => e.deps.has(refName))
+    if (matched.length === 0) continue
+    const coalesced = coalesceTrackedEntries(matched)
+    const lines = coalesced.map((c) => c.line)
+    for (const c of coalesced) {
+      if (c.skipInitial) skippedInitLines.add(c.line)
+    }
     const fnName = refUpdateFnName(refName)
     refUpdateFnMap.set(refName, fnName)
     updateFunctions.push({ name: fnName, lines })
-    for (const l of lines) coveredLines.add(l)
+    for (const e of matched) coveredEntries.add(e)
   }
 
   // Fallback for any dynamic binding not tied to a `ref` (e.g. mutated `let` var)
-  const uncovered = entries.filter((e) => !coveredLines.has(e.line)).map((e) => e.line)
-  if (uncovered.length > 0) {
-    updateFunctions.push({ name: 'update', lines: uncovered })
+  const uncoveredEntries = entries.filter((e) => !coveredEntries.has(e))
+  if (uncoveredEntries.length > 0) {
+    const coalesced = coalesceTrackedEntries(uncoveredEntries)
+    for (const c of coalesced) {
+      if (c.skipInitial) skippedInitLines.add(c.line)
+    }
+    updateFunctions.push({ name: 'update', lines: coalesced.map((c) => c.line) })
   }
 
-  // Build deduplicated initial render/hydration calls (skipping pre-rendered v-if/v-for blocks)
-  const skippedInitLines = new Set(entries.filter((e) => e.skipInitial).map((e) => e.line))
+  // Build deduplicated initial render/hydration calls (skipping pre-rendered v-if/v-for & child sync)
   const initLines: string[] = []
   const seenInit = new Set<string>()
   for (const fn of updateFunctions) {
