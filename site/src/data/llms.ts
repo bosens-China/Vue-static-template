@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { StaticFileEntry } from 'vite-plugin-vue-static'
+import type { StaticFilesMap } from 'vite-plugin-vue-static'
 
 interface DocCodeBlock {
   lang: string
@@ -38,6 +38,31 @@ interface DocEntry {
 }
 
 const DEFAULT_SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template/'
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/** Build-time inline Markdown helper (`code` and **bold**) for static docs rendering (0 B JS). */
+export function renderInlineMarkdown(text: string): string {
+  const escaped = escapeHtml(text)
+  const parts = escaped.split(/(`[^`]+`)/g)
+  return parts
+    .map((part) => {
+      if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+        return `<code class="doc-inline-code">${part.slice(1, -1)}</code>`
+      }
+      return part.replace(
+        /\*\*([^*]+)\*\*/g,
+        '<strong class="font-semibold text-foreground">$1</strong>',
+      )
+    })
+    .join('')
+}
 
 function escapeCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
@@ -115,22 +140,22 @@ function loadJsonEntries(fileName: string): DocEntry[] {
   return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as DocEntry[]
 }
 
-export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFileEntry[] {
+export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMap {
   const baseUrl = siteOrigin.endsWith('/') ? siteOrigin : `${siteOrigin}/`
   const docs = loadJsonEntries('docs-articles.json')
   const apis = loadJsonEntries('api-reference.json')
 
-  const entries: StaticFileEntry[] = []
+  const docFiles: StaticFilesMap = {}
   const docLinks: string[] = []
   const apiLinks: string[] = []
   const fullParts: string[] = [
-    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 SFC 编译器，默认输出格式化、可读、零运行时的纯 HTML、CSS 和轻响应式 JS。',
+    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 SFC 编译器，由 `@vue-static-template/core`、`@vue-static-template/node` 和 `vite-plugin-vue-static` 三层包组成。默认输出轻量排版可读的 HTML 与轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩。',
   ]
 
   for (const doc of docs) {
     const relPath = `docs/${doc.slug}.md`
     const markdown = renderEntryMarkdown(doc, false)
-    entries.push({ fileName: relPath, content: markdown })
+    docFiles[relPath] = markdown
     docLinks.push(`- [${doc.title}](${baseUrl}${relPath}): ${doc.summary}`)
     fullParts.push(markdown.trim())
   }
@@ -138,7 +163,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   for (const api of apis) {
     const relPath = `api/${api.slug}.md`
     const markdown = renderEntryMarkdown(api, true)
-    entries.push({ fileName: relPath, content: markdown })
+    docFiles[relPath] = markdown
     apiLinks.push(`- [${api.title}](${baseUrl}${relPath}): ${api.summary}`)
     fullParts.push(markdown.trim())
   }
@@ -146,7 +171,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const llmsIndex = [
     '# Vue Static Template',
     '',
-    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core` 和 `vite-plugin-vue-static` 组成。构建输出经 Prettier 格式化的原生 HTML、CSS 和轻响应式 JS，无 VDOM 与水合注释。',
+    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，由 `@vue-static-template/core`、`@vue-static-template/node` 和 `vite-plugin-vue-static` 组成。默认输出轻量排版可读的原生 HTML 与轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩，无 VDOM 与水合注释。',
     '',
     '## 完整上下文',
     '',
@@ -162,10 +187,9 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
     '',
   ].join('\n')
 
-  entries.unshift(
-    { fileName: 'llms.txt', content: llmsIndex },
-    { fileName: 'llms-full.txt', content: `${fullParts.join('\n\n---\n\n')}\n` },
-  )
-
-  return entries
+  return {
+    'llms.txt': llmsIndex,
+    'llms-full.txt': `${fullParts.join('\n\n---\n\n')}\n`,
+    ...docFiles,
+  }
 }

@@ -4,7 +4,7 @@
     "group": "编译内核 API",
     "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
     "title": "@vue-static-template/core",
-    "summary": "独立的 Vue 3 SFC 静态编译器与轻响应式代码生成内核，同时提供 Node.js 默认入口与零 Node.js 依赖的浏览器入口（@vue-static-template/core/browser）。",
+    "summary": "纯编译内核 @vue-static-template/core（零文件系统与 HTML 壳组装，含 Node.js 默认入口与零 Node.js 依赖的 ./browser 入口），以及配套的独立 Node.js 编程式编译包 @vue-static-template/node。",
     "sections": [
       {
         "id": "compile-page",
@@ -13,7 +13,7 @@
         "signature": {
           "lang": "ts",
           "title": "@vue-static-template/core",
-          "content": "function compilePage(options: CompilePageOptions): Promise<CompilePageResult>\n\ninterface CompilePageOptions {\n  entryFile: string\n  resolver: StaticDataResolver\n  props?: Record<string, unknown>\n  layouts?: string[]\n  pagePrefix?: string\n  routePath?: string\n  rootPrefix?: string\n  styleFileName?: string\n  scriptFileName?: string\n  metaOverride?: PageMeta\n  format?: boolean\n  runtime?: CompilerRuntime\n}\n\ninterface CompilePageResult {\n  html: string\n  styles: CompiledAsset[]\n  scripts: CompiledAsset[]\n  npmImports: string[]\n  usedFiles: string[]\n  meta?: PageMeta\n}"
+          "content": "function compilePage(options: CompilePageOptions): Promise<CompilePageResult>\n\ninterface CompilePageOptions {\n  entryFile: string\n  resolver: StaticDataResolver\n  props?: Record<string, unknown>\n  layouts?: string[]\n  pagePrefix?: string\n  routePath?: string\n  rootPrefix?: string\n  styleFileName?: string\n  scriptFileName?: string\n  metaOverride?: PageMeta\n  format?: FormatOption\n  runtime?: CompilerRuntime\n}\n\ninterface CompilePageResult {\n  html: string\n  styles: CompiledAsset[]\n  scripts: CompiledAsset[]\n  npmImports: string[]\n  usedFiles: string[]\n  meta?: PageMeta\n}"
         },
         "paragraphs": [
           "compilePage 是编译完整页面的主入口，负责子组件递归展开、嵌套 layout.vue 按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 <slot />）、scoped CSS 去重和轻响应式 JS 模块生成。调用后返回可直接写入磁盘的 HTML、样式、脚本和页面元数据。"
@@ -47,7 +47,11 @@
               "PageMeta",
               "合并覆盖页面内静态 definePageMeta，并同步注入布局 pageTitle"
             ],
-            ["format?", "boolean", "默认 true；是否使用运行时 formatter 格式化输出代码"],
+            [
+              "format?",
+              "boolean | CodeFormatter",
+              "默认 true；使用内置轻量排版器，设为 false 关闭，或传入自定义回调"
+            ],
             [
               "runtime?",
               "CompilerRuntime",
@@ -62,7 +66,7 @@
         },
         "tip": {
           "title": "注意事项",
-          "body": "Node.js 入口默认挂载 nodeRuntime（基于 oxc-parser、oxc-transform 和 Prettier）。静态 v-if 为假的分支连同其中的子组件不会被加入 usedFiles、styles 或 scripts。"
+          "body": "Node.js 入口默认挂载 nodeRuntime（基于 oxc-parser、oxc-transform 和零依赖内置轻量排版器）。静态 v-if 为假的分支连同其中的子组件不会被加入 usedFiles、styles 或 scripts。"
         }
       },
       {
@@ -72,7 +76,7 @@
         "signature": {
           "lang": "ts",
           "title": "@vue-static-template/core",
-          "content": "function compileSfc(\n  source: string,\n  filePath: string,\n  options?: CompileSfcOptions,\n): Promise<CompiledComponent>\n\ninterface CompileSfcOptions {\n  props?: Record<string, unknown>\n  format?: boolean\n  runtime?: CompilerRuntime\n}\n\ninterface CompiledComponent {\n  id: string\n  name: string\n  filePath: string\n  html: string\n  css: string\n  js: string\n  hasInteraction: boolean\n  usedNpmPackages: string[]\n  initCall?: string\n}"
+          "content": "function compileSfc(\n  source: string,\n  filePath: string,\n  options?: CompileSfcOptions,\n): Promise<CompiledComponent>\n\ninterface CompileSfcOptions {\n  props?: Record<string, unknown>\n  format?: FormatOption\n  runtime?: CompilerRuntime\n}\n\ninterface CompiledComponent {\n  id: string\n  name: string\n  filePath: string\n  html: string\n  css: string\n  js: string\n  hasInteraction: boolean\n  usedNpmPackages: string[]\n}"
         },
         "paragraphs": [
           "compileSfc 对单个 .vue 字符串执行解析、规范校验、静态求值和代码生成，适合在构建期脚本、文档 Demo 产物对照和单元测试中独立调用。"
@@ -87,63 +91,13 @@
               "boolean",
               "组件是否包含响应式状态、事件或 DOM 交互（false 时 js 为空）"
             ],
-            ["usedNpmPackages", "string[]", "组件浏览器端脚本实际引用的第三方 npm 包名列表"],
-            ["initCall?", "string", "存在交互时生成的初始化调用标识（如 initCounter）"]
+            ["usedNpmPackages", "string[]", "组件浏览器端脚本实际引用的第三方 npm 包名列表"]
           ]
         },
         "code": {
           "lang": "ts",
           "title": "示例：独立编译单个 SFC 字符串",
           "content": "import { compileSfc } from '@vue-static-template/core'\n\nconst source = `<script setup lang=\"ts\">\nconst count = ref(0)\nfunction inc() { count.value++ }\n</script>\n<template><button @click=\"inc\">{{ count }}</button></template>`\n\nconst compiled = await compileSfc(source, 'Counter.vue', { format: true })\nconsole.log(compiled.html, compiled.js)"
-        }
-      },
-      {
-        "id": "render-html-document",
-        "heading": "renderHtmlDocument(options) 与 createNodeResolver(options?)",
-        "badge": "Node.js · 邮件/离线渲染",
-        "signature": {
-          "lang": "ts",
-          "title": "@vue-static-template/core",
-          "content": "function createNodeResolver(options?: NodeResolverOptions): StaticDataResolver\n\nfunction renderHtmlDocument(\n  options: RenderHtmlDocumentOptions,\n): Promise<RenderHtmlDocumentResult>\n\ninterface NodeResolverOptions {\n  rootDir?: string\n  alias?: Record<string, string>\n}\n\ninterface RenderHtmlDocumentOptions {\n  entryFile: string\n  props?: Record<string, unknown>\n  layouts?: string[]\n  resolver?: StaticDataResolver\n  rootDir?: string\n  alias?: Record<string, string>\n  metaOverride?: PageMeta\n  lang?: string\n  title?: string\n  extraHead?: string\n  inlineStyles?: boolean\n  format?: boolean\n}"
-        },
-        "paragraphs": [
-          "面向非实时 Node.js 场景（邮件 HTML 模板、账单/报表导出和离线脚本生成）的一站式文档渲染入口。默认使用 createNodeResolver() 解析相对路径、自定义 alias 和符合规范的 node_modules .vue 源码组件，并将页面和组件 CSS 自动内联至 <head> 中的 <style> 标签。"
-        ],
-        "table": {
-          "headers": ["选项", "类型与默认值", "说明"],
-          "rows": [
-            ["entryFile", "string", "必填；入口 .vue 模板路径（支持相对 rootDir 或绝对路径）"],
-            [
-              "props?",
-              "Record<string, unknown>",
-              "传递给模板的静态数据（如收件人、链接和订单明细）"
-            ],
-            [
-              "rootDir? / alias?",
-              "string / Record<string, string>",
-              "默认 resolver 的根目录和自定义路径别名映射"
-            ],
-            [
-              "inlineStyles?",
-              "boolean（默认 true）",
-              "是否将全部编译后的样式合并内联进 <head> 的 <style> 标签"
-            ],
-            ["extraHead?", "string", "附加到 <head> 末尾的自定义标签（如邮件客户端兼容 meta）"],
-            [
-              "format?",
-              "boolean（默认 false）",
-              "离线批渲染默认关闭 Prettier 格式化以减少耗时，按需可开启"
-            ]
-          ]
-        },
-        "code": {
-          "lang": "ts",
-          "title": "示例：在 Node.js 中渲染自包含邮件 HTML",
-          "content": "import { renderHtmlDocument } from '@vue-static-template/core'\n\nconst { html } = await renderHtmlDocument({\n  rootDir: process.cwd(),\n  entryFile: 'emails/welcome.vue',\n  alias: { '#ui': 'emails/components' },\n  props: { userName: '小明', verifyUrl: 'https://example.com/verify' },\n})"
-        },
-        "tip": {
-          "title": "适用边界",
-          "body": "renderHtmlDocument() 面向离线、异步任务和邮件发送等低频场景，不对标高并发 HTTP 请求级服务端渲染；若需构建完整多页站点请使用 vite-plugin-vue-static。"
         }
       },
       {
@@ -156,8 +110,8 @@
           "content": "export function compileSfcBrowser(\n  source: string,\n  filePath?: string,\n  options?: CompileSfcOptions,\n): Promise<CompiledComponent>\n\nexport function compilePageBrowser(\n  options: CompilePageOptions,\n): Promise<CompilePageResult>\n\nexport const compileSfc: typeof compileSfcBrowser\nexport const compilePage: typeof compilePageBrowser\nexport function formatCode(code: string, parser: FormatParser): Promise<string>\nexport const browserRuntime: CompilerRuntime"
         },
         "paragraphs": [
-          "浏览器专用子路径入口，不含任何 node:* 内置模块、本地二进制（oxc-*）或 Node.js 版 Prettier，可直接打包运行在纯静态托管页面（如 GitHub Pages 在线游乐场）中。",
-          "内部复用 @vue/compiler-sfc 浏览器版 babelParse 解析脚本，通过 AST 驱动的 MagicString 擦除 TypeScript 类型，并内置轻量 HTML、CSS 和 JS 格式化器。"
+          "浏览器专用子路径入口，不含任何 node:* 内置模块或本地二进制（oxc-*），可直接打包运行在纯静态托管页面（如 GitHub Pages 在线游乐场）中。",
+          "内部复用 @vue/compiler-sfc 浏览器版 babelParse 解析脚本，通过 AST 驱动的 MagicString 擦除 TypeScript 类型，并与 Node.js 入口共用同一套内置轻量排版器。"
         ],
         "table": {
           "headers": ["导出符号", "类型", "用途"],
@@ -174,7 +128,7 @@
             ],
             ["formatCode", "function", "调用内置轻量格式化器整理 HTML、CSS 和 JS 输出"],
             ["browserRuntime", "CompilerRuntime", "默认绑定的浏览器端编译器运行时实例"],
-            ["VueStaticCompileError", "class", "与 Node.js 入口完全一致的结构化中文编译异常类"]
+            ["VueStaticCompileError", "class", "与 Node.js 入口完全一致的结构化英文编译异常类"]
           ]
         },
         "code": {
@@ -184,7 +138,7 @@
         },
         "tip": {
           "title": "注意事项",
-          "body": "在浏览器项目中请始终导入 @vue-static-template/core/browser，不要直接导入主入口 @vue-static-template/core（主入口依赖 Node.js 版 oxc 与 Prettier）。"
+          "body": "在浏览器项目中请始终导入 @vue-static-template/core/browser，不要直接导入主入口 @vue-static-template/core（主入口依赖 Node.js 版 oxc 原生模块）。"
         }
       },
       {
@@ -194,7 +148,7 @@
         "signature": {
           "lang": "ts",
           "title": "@vue-static-template/core",
-          "content": "export type FormatParser = 'html' | 'css' | 'babel'\n\nexport interface CompilerRuntime {\n  parseScriptAst(code: string, enableJsx?: boolean): ScriptParseResult\n  parseJsExpression(code: string): JsExpressionParseResult\n  stripTypeScript(code: string, filename?: string): string\n  formatCode(code: string, parser: FormatParser): Promise<string>\n}"
+          "content": "export type FormatParser = 'html' | 'css' | 'js'\nexport type CodeFormatter = (code: string, parser: FormatParser) => string | Promise<string>\nexport type FormatOption = boolean | CodeFormatter\n\nexport interface CompilerRuntime {\n  parseScriptAst(code: string, enableJsx?: boolean): ScriptParseResult\n  parseJsExpression(code: string): JsExpressionParseResult\n  stripTypeScript(code: string, filename?: string): string\n  formatCode(code: string, parser: FormatParser): Promise<string>\n}"
         },
         "paragraphs": [
           "CompilerRuntime 将 AST 解析、TypeScript 类型擦除和代码格式化抽象为可注入接口，使核心编译逻辑完全独立于宿主环境。你可以通过 CompileSfcOptions.runtime 或 CompilePageOptions.runtime 替换默认实现（例如接入自定义格式化器或边缘运行时）。"
@@ -202,11 +156,15 @@
         "table": {
           "headers": ["运行时实现", "导出入口", "底层技术栈"],
           "rows": [
-            ["nodeRuntime", "@vue-static-template/core", "oxc-parser + oxc-transform + Prettier"],
+            [
+              "nodeRuntime",
+              "@vue-static-template/core",
+              "oxc-parser + oxc-transform + 内置轻量排版器"
+            ],
             [
               "browserRuntime",
               "@vue-static-template/core/browser",
-              "@vue/compiler-sfc babelParse + MagicString TS 擦除 + 轻量格式化器"
+              "@vue/compiler-sfc babelParse + MagicString TS 擦除 + 内置轻量排版器"
             ]
           ]
         }
@@ -221,7 +179,7 @@
           "content": "export interface CompileDiagnostic {\n  code: string\n  message: string\n  file: string\n  line?: number\n  column?: number\n}\n\nexport class VueStaticCompileError extends Error {\n  readonly diagnostic: CompileDiagnostic\n}\n\nexport interface StaticDataResolver {\n  resolveImport(specifier: string, importer: string): string | null\n  readFile(filePath: string): string\n  loadStaticData(filePath: string): Promise<Record<string, unknown>>\n}\n\nexport interface PageMeta {\n  title?: string\n  description?: string\n  lang?: string\n  meta?: Record<string, string>\n}"
         },
         "paragraphs": [
-          "当组件违反唯一规范语法（如使用 <script>、reactive()、onMounted() 或 v-on:）时，编译器统一抛出 VueStaticCompileError。formatCode(code, parser) 支持 'html'、'css' 和 'babel' 三种解析器。"
+          "当组件违反唯一规范语法（如使用 `<script>`、`reactive()`、`onMounted()` 或 `v-on:`）时，编译器统一抛出 `VueStaticCompileError`。`formatCode(code, parser, format?)` 支持 `'html'`、`'css'` 和 `'js'` 三种解析器，并允许传入自定义回调。"
         ],
         "table": {
           "headers": ["符号", "类型", "说明"],
@@ -229,7 +187,7 @@
             [
               "VueStaticCompileError",
               "class",
-              "携带 diagnostic（错误码、中文消息、文件路径和行列号）的异常类"
+              "携带 diagnostic（错误码、英文消息、文件路径和行列号）的异常类"
             ],
             [
               "StaticDataResolver",
@@ -249,6 +207,83 @@
             ["formatCode", "function", "格式化 HTML、CSS 或 JS 代码字符串"]
           ]
         }
+      },
+      {
+        "id": "node-package",
+        "heading": "@vue-static-template/node（独立 Node.js 编程式编译包）",
+        "badge": "独立包 · 零 Vite 依赖",
+        "signature": {
+          "lang": "ts",
+          "title": "@vue-static-template/node",
+          "content": "export function compileFile(\n  entryFile: string,\n  options?: NodeCompileOptions,\n): Promise<NodeCompileResult>\n\nexport function compileSource(\n  source: string,\n  options?: NodeCompileSourceOptions,\n): Promise<NodeCompileResult>\n\nexport function createCompiler(options?: CreateCompilerOptions): NodeCompiler\nexport function createNodeResolver(options?: NodeResolverOptions): StaticDataResolver\nexport function injectHtmlShell(shellHtml: string, params: HtmlShellInjectOptions): string\n\nexport interface NodeCompileResult {\n  html: string\n  body: string\n  css: string\n  styles: CompiledAsset[]\n  scripts: CompiledAsset[]\n  files: Record<string, string>\n  npmImports: string[]\n  usedFiles: string[]\n  meta?: PageMeta\n}"
+        },
+        "paragraphs": [
+          "`@vue-static-template/node` 是独立的 Node.js 编程式编译包（零 Vite 依赖，不强制写入磁盘），将文件系统解析和可选 HTML 壳组装与纯内核 `@vue-static-template/core` 清晰分离。",
+          "不传 `template` 时返回干净的 HTML 片段，并在 `files` 中产出 `assets/css/*` 与 `assets/js/*`；传入 `template`（`true` 使用内置 HTML5 壳、相对/绝对文件路径如 `'./index.html'`，或原始 HTML 字符串）时自动组装完整 HTML 文档并写入 `files['index.html']`（可经 `htmlFileName` 自定义）。",
+          "内置 `createNodeResolver()` 支持 `.vue`、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、自定义 `alias`（默认 `@/` 指向 `<rootDir>/src/`）以及 `node_modules` 中的 `.vue` 源码包；`createCompiler()` 额外提供跨次编译的文件与静态数据缓存，并支持 `clearCache()`。",
+          "浏览器脚本默认保留标准裸 ESM 依赖（如 `import { debounce } from 'lodash-es'`），同时支持 `resolveImport` 自定义改写，产出可直接搭配浏览器 `<script type=\"importmap\">` 运行，或交由 `tsdown`、`rolldown`、`esbuild` 与 `vite` 下游打包。"
+        ],
+        "table": {
+          "headers": ["选项 / 导出", "类型与默认值", "说明"],
+          "rows": [
+            [
+              "compileFile / compileSource",
+              "function",
+              "按文件路径或源码字符串执行纯内存编译，返回 NodeCompileResult"
+            ],
+            [
+              "createCompiler(options?)",
+              "{ compile, compileSource, clearCache }",
+              "创建带文件读取与静态数据缓存的可复用编译器实例"
+            ],
+            [
+              "createNodeResolver(options?)",
+              "StaticDataResolver",
+              "解析相对路径、alias、node_modules .vue 包及 .json / .ts / .mts / .js 静态模块"
+            ],
+            [
+              "injectHtmlShell(shellHtml, params)",
+              "string",
+              "将元数据、样式、脚本和自定义标签注入已有 HTML 壳字符串"
+            ],
+            [
+              "template?",
+              "boolean | string",
+              "未传时输出 HTML 片段；true 用内置 HTML5 壳，也可传文件路径或原始 HTML 字符串"
+            ],
+            [
+              "inlineCss?",
+              "boolean（默认 false）",
+              "设为 true 时将全部编译样式内联进 <head> 的 <style> 标签并从 files 中省略外链 CSS，适合邮件和 PDF 导出"
+            ],
+            [
+              "htmlAttrs? / head? / body?",
+              "Record / HtmlSlotInjection | HtmlInjectionItem[]",
+              "在 template 模式下向 <html>、<head> 和 <body> 合并属性或注入 links、styles、scripts、metas、tags（支持 position: 'prepend' | 'append'）"
+            ],
+            [
+              "resolveImport?",
+              "(specifier: string) => string",
+              "可选裸 ESM 依赖重写回调（如映射至 CDN 或自定义相对路径）；默认保留标准裸模块名"
+            ]
+          ]
+        },
+        "codes": [
+          {
+            "lang": "ts",
+            "title": "示例 1：渲染自包含单文件 HTML（邮件 / PDF / 报表）",
+            "content": "import { compileFile } from '@vue-static-template/node'\n\nconst { html } = await compileFile('emails/welcome.vue', {\n  rootDir: process.cwd(),\n  alias: { '#ui': 'emails/components' },\n  template: true,\n  inlineCss: true,\n  htmlAttrs: { class: 'email-doc' },\n  head: {\n    metas: [{ name: 'color-scheme', content: 'light dark' }],\n    styles: ['body { margin: 0; font-family: system-ui, sans-serif; }'],\n  },\n  props: { userName: '小明', verifyUrl: 'https://example.com/verify' },\n})"
+          },
+          {
+            "lang": "ts",
+            "title": "示例 2：createCompiler 批量编译 + 注入 Import Map / 自定义脚本",
+            "content": "import { createCompiler } from '@vue-static-template/node'\n\nconst compiler = createCompiler({\n  rootDir: process.cwd(),\n  template: './index.html',\n  head: {\n    links: [{ rel: 'stylesheet', href: './uno.css' }],\n    scripts: [\n      {\n        type: 'importmap',\n        content: JSON.stringify({ imports: { 'lodash-es': 'https://esm.sh/lodash-es' } }),\n      },\n    ],\n  },\n  body: {\n    attrs: { class: 'antialiased' },\n    tags: [{ tag: 'script', attrs: { defer: true, src: '/analytics.js' }, position: 'append' }],\n  },\n})\n\nconst { files, npmImports } = await compiler.compile('pages/landing.vue')\n// files 包含 'index.html' 及外部 assets/css/*、assets/js/*（纯内存，不强制写盘）\ncompiler.clearCache()"
+          }
+        ],
+        "tip": {
+          "title": "安装与选型说明",
+          "body": "该能力由独立包 @vue-static-template/node 提供（pnpm add @vue-static-template/node），不属于 @vue-static-template/core。面向离线导出、邮件模板和自定义构建流水线；完整多页站点开发与构建请使用 vite-plugin-vue-static。"
+        }
       }
     ]
   },
@@ -257,19 +292,20 @@
     "group": "Vite 插件 API",
     "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
     "title": "vite-plugin-vue-static",
-    "summary": "官方 Vite 插件，负责 src/pages/ 目录路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、UnoCSS 分层归集和第三方 npm 拆包。同时内置静态端点生成，以及编译期代码高亮与 Markdown 渲染能力。",
+    "summary": "官方 Vite 8 插件，负责 src/pages/ 目录路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS / UnoCSS、Lightning CSS 默认压缩、分层哈希和第三方 npm 拆包。同时内置 .ts 静态文件端点、files 虚拟文件，以及编译期代码高亮与 Markdown 渲染能力。",
     "sections": [
       {
         "id": "plugin-options",
         "heading": "vueStatic(options?)",
-        "badge": "Vite Plugin",
+        "badge": "Vite 8 Plugin",
         "signature": {
           "lang": "ts",
           "title": "vite-plugin-vue-static",
-          "content": "export function vueStatic(options?: VueStaticPluginOptions): Plugin\nexport default vueStatic\n\nexport interface VueStaticPluginOptions {\n  pagesDir?: string\n  props?: Record<string, unknown>\n  format?: boolean\n  target?: string\n  navigation?: 'css' | false\n  cleanUrls?: boolean\n  unoStrategy?: 'split' | 'shared'\n  staticFiles?: () => Promise<StaticFileEntry[]> | StaticFileEntry[]\n}"
+          "content": "export function vueStatic(options?: VueStaticPluginOptions): Plugin\nexport default vueStatic\n\nexport type AssetHashStrategy = 'external' | 'all' | 'none'\n\nexport type StaticFileValue =\n  | string\n  | Uint8Array\n  | { content: string | Uint8Array; contentType?: string }\n\nexport type StaticFilesMap = Record<string, StaticFileValue>\n\nexport interface VueStaticPluginOptions {\n  pagesDir?: string\n  format?: FormatOption\n  hash?: AssetHashStrategy\n  navigation?: boolean\n  cleanUrls?: boolean\n  files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)\n}"
         },
         "paragraphs": [
-          "插件同时提供具名导出 vueStatic 和默认导出。配合 unocss/vite 使用时，开发期自动提供全量热更新与路由中间件，构建期输出规范的 Layout A 静态产物。"
+          "插件同时提供具名导出 `vueStatic` 和默认导出。构建期直接接入 Vite 8（Rolldown + Oxc + Lightning CSS）主流程：业务 JS 与第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`resolve.alias`、PostCSS 和任意用户 Vite 插件，HTML 与业务 JS 默认保持轻量排版可读（`format: true`、`build.minify: false`）。",
+          "所有输出 CSS（包括 `uno-[hash].css`、`transitions-[hash].css`、组件与页面 CSS，以及 `index.html` 中通过 `<link rel=\"stylesheet\">` 引入的全局样式表）默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。如需输出展开可读的 CSS，直接在 `vite.config.ts` 中配置 Vite 原生 `build: { cssMinify: false }` 即可，无需额外的插件开关。"
         ],
         "table": {
           "headers": ["配置项", "类型与默认值", "说明"],
@@ -279,17 +315,20 @@
               "string（默认 'src/pages'）",
               "规范页面目录（单页项目放置 src/pages/index.vue）"
             ],
-            ["props?", "Record<string, unknown>", "注入到全站所有页面的公共静态 props"],
-            ["format?", "boolean（默认 true）", "构建产物是否经 Prettier 格式化输出"],
             [
-              "target?",
-              "string（默认 'es2023'）",
-              "输出与 vendor 拆包的 JS 目标版本（如 'es2020'）"
+              "format?",
+              "boolean | CodeFormatter（默认 true）",
+              "默认使用内置轻量排版器整理 HTML、业务 JS（以及 build.cssMinify: false 时的 CSS），false 关闭，也可传回调接入 Prettier / Oxfmt"
+            ],
+            [
+              "hash?",
+              "'external' | 'all' | 'none'（默认 'external'）",
+              "'external' 仅对非用户产物（vendor JS、UnoCSS、transitions CSS、全局 CSS、图片与字体）加内容哈希，业务 JS/CSS 保持清晰文件名；'all' 全量加哈希（业务 JS 依然可读，CSS 遵循 build.cssMinify）；'none' 关闭哈希"
             ],
             [
               "navigation?",
-              "'css' | false（默认 'css'）",
-              "多页且含 layout.vue 时自动输出 transitions.css，设为 false 关闭"
+              "boolean（默认多页自动开启，单页关闭）",
+              "控制是否生成外部共享的 transitions-[hash].css（@view-transition）并注入 Speculation Rules；显式传 true / false 可覆盖自动判断"
             ],
             [
               "cleanUrls?",
@@ -297,68 +336,63 @@
               "设为 true 时，非 index 与非 404 页面输出为 <route>/index.html"
             ],
             [
-              "unoStrategy?",
-              "'split' | 'shared'（默认 'split'）",
-              "'split' 将 preflights 与跨页共享原子类（>= 2 页）写入 uno.css，单页独占原子类合并到 assets/css/pages/<page>.css；'shared' 全部归入 uno.css"
-            ],
-            [
-              "staticFiles?",
-              "() => StaticFileEntry[] | Promise<...>",
-              "生成非页面静态文件（如 rss.xml、llms.txt），构建时写入 dist/，开发期按扩展名自动推断 Content-Type"
+              "files?",
+              "StaticFilesMap | (() => StaticFilesMap | Promise<StaticFilesMap>)",
+              "以 { [outputPath]: content } 映射批量注册虚拟静态文件（如 llms.txt、多篇 .md、搜索索引 JSON），构建时写入 dist/，开发期按扩展名自动推断 Content-Type"
             ]
           ]
         },
         "code": {
           "lang": "ts",
           "title": "示例：完整的 vite.config.ts 配置",
-          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      pagesDir: 'src/pages',\n      format: true,\n      target: 'es2023',\n      navigation: 'css',\n      cleanUrls: false,\n      unoStrategy: 'split',\n      staticFiles: async () => [\n        { fileName: 'rss.xml', content: '<rss version=\"2.0\"></rss>' },\n        { fileName: 'assets/search-index.json', content: JSON.stringify([]) },\n      ],\n    }),\n  ],\n})"
+          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  // 语法兼容目标和 CSS 压缩均直接走 Vite 8 原生配置\n  build: {\n    // target: 'es2020',\n    // cssMinify: false, // 默认为 true（Lightning CSS 压缩全部 CSS）；需要展开可读 CSS 时设为 false\n  },\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      pagesDir: 'src/pages',\n      format: true,\n      hash: 'external',\n      cleanUrls: false,\n      files: async () => ({\n        'robots.txt': 'User-agent: *\\nAllow: /\\n',\n        'assets/search-index.json': JSON.stringify([]),\n      }),\n    }),\n  ],\n})"
         },
         "tip": {
           "title": "注意事项",
-          "body": "未显式设置 Vite base 时，插件按页面目录深度自动生成相对路径（./ 与 ../）；显式配置 base 后统一切换为基于 base 的路径。index.html 中的 <link rel=\"icon\"> 等相对路径也会自动按深度与 base 修正。"
+          "body": "未显式设置 Vite base 时，插件按页面目录深度自动生成相对路径（./ 与 ../）；显式配置 base 后统一切换为基于 base 的路径。index.html 中的 <link rel=\"icon\"> 和全局 <link rel=\"stylesheet\"> 都会自动按深度与 base 修正。"
         }
       },
       {
         "id": "batch-paths-contract",
-        "heading": "批量路由 .paths.{ts,js,json} 与 staticFiles 协议",
+        "heading": "批量路由 .paths.{ts,js,json} 与静态文件端点",
         "badge": "Node.js Build / Dev",
         "signature": {
           "lang": "ts",
-          "title": "DynamicPagePathEntry 与 StaticFileEntry",
-          "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: PageMeta\n}\n\nexport interface StaticFileEntry {\n  fileName: string\n  content: string | Uint8Array\n  contentType?: string\n}"
+          "title": "DynamicPagePathEntry 与 StaticFilesMap",
+          "content": "export interface DynamicPagePathEntry {\n  params: Record<string, string>\n  props?: Record<string, unknown>\n  meta?: PageMeta\n}\n\nexport type StaticFileValue =\n  | string\n  | Uint8Array\n  | { content: string | Uint8Array; contentType?: string }\n\nexport type StaticFilesMap = Record<string, StaticFileValue>"
         },
         "paragraphs": [
-          "当页面路径或文件名包含 [param]（例如 src/pages/docs/[slug].vue）时，插件会在 Node.js 构建与开发期自动加载同目录的 [slug].paths.ts、.paths.js 或 .paths.json。其中脚本模块需默认导出同步或异步函数，.json 文件则直接导出数组，统一返回 DynamicPagePathEntry[]。",
-          "静态 .ts 模块与 .paths.ts 均通过 esbuild 打包本地链式 .ts 导入，支持省略扩展名与 @/ 别名，并保留准确的 import.meta.dirname 和 import.meta.url。同时，node:* 内置模块和第三方 npm 包会标记为 external，交由 Node.js 原生解析。"
+          "当页面路径或文件名包含 `[param]`（例如 `src/pages/docs/[slug].vue`）时，插件会在 Node.js 构建与开发期自动加载同目录的 `[slug].paths.ts`、`.paths.js` 或 `.paths.json`。其中脚本模块需默认导出同步或异步函数，`.json` 文件则直接导出数组，统一返回 `DynamicPagePathEntry[]`。",
+          "静态 `.ts` 数据模块、`.paths.ts` 以及 `src/pages/` 下的 `.ts` 文件端点（如 `src/pages/rss.xml.ts` 默认导出单个文件内容，或 `src/pages/llms.ts` 默认导出 `StaticFilesMap` 批量产出多个文件）均通过 Vite 8 原生 `ModuleRunner` 在 Node.js 中执行（零磁盘临时文件、支持链式本地 `.ts` 导入与自定义 `resolve.alias`），并保留准确的 `import.meta.dirname` 和 `import.meta.url`。"
         ],
         "table": {
-          "headers": ["字段", "所属接口", "说明"],
+          "headers": ["方式 / 字段", "所属场景", "说明"],
           "rows": [
             [
               "params",
               "DynamicPagePathEntry",
               "必填；与文件名中 [param] 对应的键值映射（用于拼接输出路径）"
             ],
-            [
-              "props?",
-              "DynamicPagePathEntry",
-              "传递给当前实例页面的静态 props（与全局 props 合并）"
-            ],
+            ["props?", "DynamicPagePathEntry", "传递给当前实例页面的静态 props"],
             [
               "meta?",
               "DynamicPagePathEntry",
               "覆盖页面内 definePageMeta 的标题、描述和自定义 <meta>"
             ],
             [
-              "fileName",
-              "StaticFileEntry",
-              "相对 dist/ 的输出路径（如 'llms.txt'、'docs/syntax.md'）"
+              "src/pages/rss.xml.ts",
+              "单文件 .ts 端点",
+              "默认导出 string、Uint8Array、{ content, contentType? } 或返回它们的函数，输出为 dist/rss.xml"
             ],
-            ["content", "StaticFileEntry", "UTF-8 文本或 Uint8Array 二进制内容"],
             [
-              "contentType?",
-              "StaticFileEntry",
-              "开发服务器可选显式 Content-Type，未提供时按扩展名自动推断"
+              "src/pages/llms.ts",
+              "多文件 .ts 端点",
+              "默认导出 StaticFilesMap（或返回它的函数），一次产出多个路径的静态文件；无默认导出的同目录辅助 .ts 模块会被自动跳过"
+            ],
+            [
+              "vueStatic({ files })",
+              "插件虚拟文件选项",
+              "直接在 vite.config.ts 中传入 StaticFilesMap 对象或回调，适合从配置或共享脚本动态生成文件"
             ]
           ]
         },
@@ -449,11 +483,7 @@
             ["Ref<T>", "{ value: T }", "ref() 返回的可读写响应式引用类型"],
             ["ComputedRef<T>", "{ readonly value: T }", "computed() 返回的只读计算属性类型"],
             ["TemplateRef<T>", "{ readonly value: T }", "useTemplateRef() 返回的 DOM 元素引用类型"],
-            [
-              "VueStaticPageMeta",
-              "{ title?, description?, lang?, meta? }",
-              "definePageMeta() 参数类型"
-            ]
+            ["PageMeta", "{ title?, description?, lang?, meta? }", "definePageMeta() 参数类型"]
           ]
         },
         "tip": {
@@ -507,7 +537,7 @@
         "signature": {
           "lang": "ts",
           "title": "页面元数据宏",
-          "content": "function definePageMeta(meta: VueStaticPageMeta): void\n\ninterface VueStaticPageMeta {\n  title?: string\n  description?: string\n  lang?: string\n  meta?: Record<string, string>\n}"
+          "content": "function definePageMeta(meta: PageMeta): void\n\ninterface PageMeta {\n  title?: string\n  description?: string\n  lang?: string\n  meta?: Record<string, string>\n}"
         },
         "paragraphs": [
           "用于页面组件（src/pages/**/*.vue）声明静态页面头部信息。构建时会自动提取并注入到 index.html 壳文件的 <title>、<meta name=\"description\">、<html lang> 以及自定义 <meta> 标签中。对于批量页，.paths.ts 返回的 meta 会合并覆盖静态声明。"

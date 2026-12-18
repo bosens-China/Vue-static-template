@@ -23,7 +23,7 @@
 | -------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `import Comp from './Comp.vue'`                                | 支持             | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js` |
 | `import data from './data.json'` 或静态常量模块                | 支持             | 构建期静态解析；仅用于静态 HTML 展开时不进入浏览器产物 JS                                                                  |
-| `import { debounce } from 'lodash-es'`（npm 包）               | 支持             | 浏览器用到的第三方包独立导出到 `assets/js/vendor/<pkg>.js`（含 Tree-shaking），与业务代码清晰分离                          |
+| `import { debounce } from 'lodash-es'`（npm 包）               | 支持             | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离        |
 | `const { title = '默认' } = defineProps<{ title?: string }>()` | 支持（唯一写法） | 仅支持 Vue 3.5 类型加解构默认值写法；禁止运行时数组或对象写法，以及 `withDefaults()`                                       |
 | `const emit = defineEmits<{ close: [] }>()`                    | 支持（唯一写法） | 仅支持类型声明写法；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                     |
 | `defineSlots<{ ... }>()`                                       | 支持             | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                   |
@@ -69,21 +69,21 @@
 
 ## 四、多页路由与嵌套布局约定（`src/pages/`）
 
-| 文件约定                                                   | 编译输出与行为                                                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/pages/index.vue`                                      | 唯一入口目录约定（无 `src/App.vue` 回退）；输出 `dist/index.html`（`routePath: '/'`）                                                                                           |
-| `src/pages/404.vue`                                        | 输出 `dist/404.html`（`routePath: '/404'`）                                                                                                                                     |
-| `src/pages/guide/syntax.vue`                               | 默认输出 `dist/guide/syntax.html`（开启 `cleanUrls: true` 时输出 `dist/guide/syntax/index.html`），资源与 JS 导入自动按层级计算 `../` 深度                                      |
-| `src/pages/(marketing)/hero.vue`                           | `(group)/` 分组段从输出 URL 中剥离，但组内 `layout.vue` 仍对该组页面生效                                                                                                        |
-| `src/pages/docs/[slug].vue` 与 `[slug].paths.{ts,js,json}` | 批量静态页面模板：由同级 `.paths.*`（经 `esbuild` 在 Node.js 中执行，支持链式本地 `.ts` 导入）提供 `{ params, props?, meta? }`，支持 `metaOverride` 和纯静态零 JS；缺文件时报错 |
-| `src/pages/**/layout.vue`                                  | 不生成独立 HTML，按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 `<slot />`）；若声明 `defineProps`，自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`               |
-| `staticFiles` 插件选项                                     | 统一在构建期输出并由开发服务器提供非 HTML 静态文件（如 `rss.xml`、`sitemap.xml` 和 `assets/search-index.json`），自动推断 `Content-Type`                                        |
+| 文件约定                                                   | 编译输出与行为                                                                                                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/index.vue`                                      | 唯一入口目录约定（无 `src/App.vue` 回退）；输出 `dist/index.html`（`routePath: '/'`）                                                                                                       |
+| `src/pages/404.vue`                                        | 输出 `dist/404.html`（`routePath: '/404'`）                                                                                                                                                 |
+| `src/pages/guide/syntax.vue`                               | 默认输出 `dist/guide/syntax.html`（开启 `cleanUrls: true` 时输出 `dist/guide/syntax/index.html`），资源与 JS 导入自动按层级计算 `../` 深度                                                  |
+| `src/pages/(marketing)/hero.vue`                           | `(group)/` 分组段从输出 URL 中剥离，但组内 `layout.vue` 仍对该组页面生效                                                                                                                    |
+| `src/pages/docs/[slug].vue` 与 `[slug].paths.{ts,js,json}` | 批量静态页面模板：由同级 `.paths.*`（经 Vite 8 `ModuleRunner` 在 Node.js 中执行，支持链式本地 `.ts` 导入）提供 `{ params, props?, meta? }`，支持 `metaOverride` 和纯静态零 JS；缺文件时报错 |
+| `src/pages/**/layout.vue`                                  | 不生成独立 HTML，按祖先到同级由外向内嵌套（外层布局在外，子页面位于最内层 `<slot />`）；若声明 `defineProps`，自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`                           |
+| `src/pages/**/*.ts` 文件端点与 `files` 插件选项            | 统一在构建期输出并由开发服务器提供非 HTML 静态文件（如 `src/pages/rss.xml.ts` 或 `files: () => ({ 'llms.txt': '...' })`），自动推断 `Content-Type`                                          |
 
 ---
 
 ## 五、明确不支持的 Vue 特性（编译期报错）
 
-遇到以下语法时，编译器中止构建并输出中文错误位置和替代指引：
+遇到以下语法时，编译器中止构建并输出带行列号的英文错误与替代指引：
 
 - **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
 - **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
@@ -137,34 +137,34 @@ const handleAdd = debounce(() => {
 </style>
 ```
 
-### 编译后产物目录（Layout A · 统一格式化）
+### 编译后产物目录（Layout A · HTML/JS 轻量排版，CSS 默认 Lightning CSS 压缩）
 
 ```text
 dist/
-├── index.html                           # 注入展开后的干净 DOM、页面元数据和资源引用
+├── index.html                           # 注入展开后的干净 DOM、页面元数据和资源引用（默认轻量排版可读）
 ├── 404.html                             # 纯静态页面（零 <script>、零 JS）
 ├── docs/
 │   └── syntax.html                      # 批量静态页（自动使用 ../ 相对路径，共享样式与入口）
 ├── playground/
 │   └── index.html                       # 交互页面
 └── assets/
-    ├── css/
-    │   ├── uno.css                      # unoStrategy: 'split'（默认）下全站共享原子样式（含 preflights 和 safelist）
-    │   ├── transitions.css              # 多页 + 布局站点自动输出的 @view-transition 过渡样式
+    ├── css/                             # 全部 CSS 默认经 Vite 8 Lightning CSS 压缩；build.cssMinify: false 可展开
+    │   ├── uno-[hash].css               # 启用 unocss/vite 时输出的单份全站共享原子样式（默认带内容哈希）
+    │   ├── transitions-[hash].css       # 多页站点自动输出的 @view-transition 过渡样式（默认带内容哈希）
     │   ├── components/
     │   │   ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
     │   │   ├── docs-slug.css            # 批量模板共享样式（多页去重）
     │   │   └── counter.css
     │   └── pages/
-    │       └── index.css                # 页面独占原子样式与页面私有样式（按 4 层固定顺序最后加载）
+    │       └── index.css                # 页面私有样式（为空时不输出）
     ├── js/
     │   ├── pages/
-    │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按模板去重）
-    │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数
+    │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按内容去重，保持可读）
+    │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数（保持可读）
     │   ├── components/
-    │   │   └── counter.js               # 可复用的 initCounter(root, props)
+    │   │   └── counter.js               # 可复用的 initCounter(root, props)（保持可读）
     │   └── vendor/
-    │       └── lodash-es.js             # 第三方 npm 依赖独立导出（Tree-shaken，与业务代码隔离）
+    │       └── lodash-es-[hash].js      # 第三方 npm 依赖独立导出（Rolldown Tree-shaking + 压缩 + 哈希）
     ├── images/                          # 图片静态资源（按需输出）
     └── fonts/                           # 字体静态资源（按需输出）
 ```
@@ -172,7 +172,7 @@ dist/
 其中 `dist/assets/js/components/counter.js` 示意：
 
 ```js
-import { debounce } from '../vendor/lodash-es.js'
+import { debounce } from '../vendor/lodash-es-CMYGGfac.js'
 
 export function initCounter(root, { start = 0, onChange } = {}) {
   let count = start

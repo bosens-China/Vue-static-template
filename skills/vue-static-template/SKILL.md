@@ -1,11 +1,11 @@
 ---
 name: vue-static-template
-description: 'Build static sites, landing pages, and docs with Vue Static Template (`vite-plugin-vue-static` / `@vue-static-template/core`) using its zero-VDOM Vue 3 SFC subset, `src/pages/` routing, nested `layout.vue`, `.paths.ts`, and `staticFiles`. Use whenever creating, editing, configuring, or debugging a project powered by `vite-plugin-vue-static` or `@vue-static-template/core`.'
+description: 'Build static sites, landing pages, emails, and docs with Vue Static Template (`vite-plugin-vue-static`, `@vue-static-template/node`, and `@vue-static-template/core`) using its zero-VDOM Vue 3 SFC subset, `src/pages/` routing, nested `layout.vue`, `.paths.ts`, file endpoints (`*.ts`), and `files`. Use whenever creating, editing, configuring, or debugging a project powered by `vite-plugin-vue-static`, `@vue-static-template/node`, or `@vue-static-template/core`.'
 ---
 
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 SFC 编译器，构建输出格式化可读的纯 HTML、CSS 和原生轻响应式 JS（零 VDOM、零水合注释），并额外提供零 Node.js 依赖的浏览器端编译入口 `@vue-static-template/core/browser`。
+面向静态出包（SSG）的 Vue 3 SFC 编译器，采用三层包架构：`@vue-static-template/core`（纯编译内核及零 Node.js 依赖的 `./browser` 入口）、`@vue-static-template/node`（独立 Node.js 编程式编译包，零 Vite 依赖）和 `vite-plugin-vue-static`（Vite 8 插件，HTML 与业务 JS 默认轻量排版可读，CSS 默认经 Vite 8 Lightning CSS 压缩，可经 `build.cssMinify: false` 关闭）。
 
 ## 查阅最新文档（权威入口）
 
@@ -29,4 +29,7 @@ description: 'Build static sites, landing pages, and docs with Vue Static Templa
    - 禁止 `reactive`、`watch`、`watchEffect`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
 5. **页面与路由**：
    - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）。
-   - 动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`；非 HTML 静态端点（如 `rss.xml`、`llms.txt`）通过插件的 `staticFiles` 选项生成。
+   - 动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`；非 HTML 静态端点（如 `rss.xml`、`llms.txt`）可直接写 `src/pages/*.ts` 文件端点（如 `src/pages/rss.xml.ts`），或通过插件的 `files` 选项返回 `{ [path]: content }` 虚拟映射。
+6. **选包与 CSS 压缩**：
+   - 完整静态站点用 `vite-plugin-vue-static`；全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），如需展开可读 CSS 可配置 `build: { cssMinify: false }`。
+   - 脱离 Vite 的 Node.js 编程式编译（邮件 HTML、报表导出、自定义下游打包）使用 `@vue-static-template/node`（`compileFile` / `compileSource` / `createCompiler` / `createNodeResolver` / `injectHtmlShell`），不要从 `@vue-static-template/core` 导入已移除的文档渲染 API。

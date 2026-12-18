@@ -4,13 +4,33 @@ const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
   rootPrefix?: string
 }>()
 
-const isIntro = currentPath === '/docs/introduction'
-const isQuickStart = currentPath === '/docs/quick-start'
-const isSyntax = currentPath === '/docs/syntax'
-const isRouting = currentPath === '/docs/layouts-and-routing'
-const isBestPractices = currentPath === '/docs/best-practices'
-const isVite = currentPath === '/docs/vite-and-unocss'
-const isComponents = currentPath === '/docs/components'
+const navGroups = [
+  {
+    title: '开始使用',
+    items: [
+      { slug: 'introduction', label: '设计初衷与心智模型' },
+      { slug: 'quick-start', label: '快速上手' },
+    ],
+  },
+  {
+    title: '核心指南',
+    items: [
+      { slug: 'syntax', label: '模板与基础语法' },
+      { slug: 'reactivity', label: '轻响应式与局部交互' },
+      { slug: 'layouts-and-routing', label: '多页路由与嵌套布局' },
+      { slug: 'best-practices', label: '动静拆分与多页性能' },
+    ],
+  },
+  {
+    title: '生态与工程',
+    items: [
+      { slug: 'vite-and-unocss', label: 'Vite、UnoCSS 和拆包' },
+      { slug: 'components', label: 'Vue 组件改造与生态接入' },
+      { slug: 'engineering-and-ai', label: '工程化配置与 AI 协作' },
+    ],
+  },
+]
+
 const apiHref = `${rootPrefix}api/core.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
@@ -43,75 +63,18 @@ function toggleSidebar() {
         v-show="sidebarOpen"
         class="mt-2 rounded-xl border border-border bg-card p-4 space-y-5 shadow-sm"
       >
-        <div class="space-y-1">
+        <div v-for="group in navGroups" class="space-y-1">
           <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            开始使用
+            {{ group.title }}
           </p>
           <nav class="flex flex-col gap-0.5 text-sm">
             <a
-              href="./introduction.html"
+              v-for="item in group.items"
+              :href="'./' + item.slug + '.html'"
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isIntro }"
+              :class="{ 'sidebar-active': currentPath === '/docs/' + item.slug }"
             >
-              设计初衷与心智模型
-            </a>
-            <a
-              href="./quick-start.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isQuickStart }"
-            >
-              快速上手
-            </a>
-          </nav>
-        </div>
-
-        <div class="space-y-1">
-          <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            核心指南
-          </p>
-          <nav class="flex flex-col gap-0.5 text-sm">
-            <a
-              href="./syntax.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isSyntax }"
-            >
-              语法指南
-            </a>
-            <a
-              href="./layouts-and-routing.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isRouting }"
-            >
-              多页路由与嵌套布局
-            </a>
-            <a
-              href="./best-practices.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isBestPractices }"
-            >
-              最佳实践与 AI 接入
-            </a>
-          </nav>
-        </div>
-
-        <div class="space-y-1">
-          <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            生态与构建
-          </p>
-          <nav class="flex flex-col gap-0.5 text-sm">
-            <a
-              href="./vite-and-unocss.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isVite }"
-            >
-              Vite、UnoCSS 和拆包
-            </a>
-            <a
-              href="./components.html"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': isComponents }"
-            >
-              Vue 生态改造与组件库接入
+              {{ item.label }}
             </a>
           </nav>
         </div>
@@ -132,82 +95,19 @@ function toggleSidebar() {
     <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10 xl:gap-12">
       <aside class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start">
         <div class="space-y-6 border-r border-border pr-5">
-          <div class="space-y-1.5">
+          <div v-for="group in navGroups" class="space-y-1.5">
             <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              开始使用
+              {{ group.title }}
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
-                href="./introduction.html"
+                v-for="item in group.items"
+                :href="'./' + item.slug + '.html'"
                 data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isIntro }"
+                :class="{ 'sidebar-active': currentPath === '/docs/' + item.slug }"
               >
-                设计初衷与心智模型
-              </a>
-              <a
-                href="./quick-start.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isQuickStart }"
-              >
-                快速上手
-              </a>
-            </nav>
-          </div>
-
-          <div class="space-y-1.5">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              核心指南
-            </p>
-            <nav class="flex flex-col gap-0.5 text-sm">
-              <a
-                href="./syntax.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isSyntax }"
-              >
-                语法指南
-              </a>
-              <a
-                href="./layouts-and-routing.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isRouting }"
-              >
-                多页路由与嵌套布局
-              </a>
-              <a
-                href="./best-practices.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isBestPractices }"
-              >
-                最佳实践与 AI 接入
-              </a>
-            </nav>
-          </div>
-
-          <div class="space-y-1.5">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              生态与构建
-            </p>
-            <nav class="flex flex-col gap-0.5 text-sm">
-              <a
-                href="./vite-and-unocss.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isVite }"
-              >
-                Vite、UnoCSS 和拆包
-              </a>
-              <a
-                href="./components.html"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': isComponents }"
-              >
-                Vue 生态改造与组件库接入
+                {{ item.label }}
               </a>
             </nav>
           </div>

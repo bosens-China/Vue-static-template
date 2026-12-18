@@ -1,5 +1,6 @@
 import { highlightCode } from 'vite-plugin-vue-static'
 import rawEntries from '@/data/api-reference.json'
+import { renderInlineMarkdown } from '@/data/llms'
 
 interface RawCodeBlock {
   lang: string
@@ -95,8 +96,10 @@ export default async function loadApiPaths() {
             heading: section.heading,
             ...(section.badge ? { badge: section.badge } : {}),
             ...(signature ? { signature } : {}),
-            paragraphs: section.paragraphs,
-            ...(section.bullets && section.bullets.length > 0 ? { bullets: section.bullets } : {}),
+            paragraphs: section.paragraphs.map(renderInlineMarkdown),
+            ...(section.bullets && section.bullets.length > 0
+              ? { bullets: section.bullets.map(renderInlineMarkdown) }
+              : {}),
             ...(section.table ? { table: section.table } : {}),
             ...(codes ? { codes } : {}),
             ...(section.tip

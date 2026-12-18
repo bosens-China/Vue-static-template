@@ -111,17 +111,14 @@ const {
         <p
           v-for="paragraph in section.paragraphs"
           class="text-base leading-7 text-foreground/85 m-0"
-        >
-          {{ paragraph }}
-        </p>
+          v-html="paragraph"
+        ></p>
 
         <ul
           v-if="section.bullets"
-          class="space-y-2 pl-5 m-0 text-base leading-7 text-foreground/85"
+          class="space-y-2.5 pl-5 m-0 text-base leading-7 text-foreground/85"
         >
-          <li v-for="item in section.bullets" class="doc-bullet">
-            {{ item }}
-          </li>
+          <li v-for="item in section.bullets" class="doc-bullet" v-html="item"></li>
         </ul>
 
         <div
@@ -243,6 +240,16 @@ const {
 
 .doc-bullet::marker {
   color: hsl(var(--primary));
+}
+
+.doc-section :deep(.doc-inline-code) {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background-color: hsl(var(--muted));
+  border: 1px solid hsl(var(--border));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875em;
+  color: hsl(var(--foreground));
 }
 
 .pager-link {

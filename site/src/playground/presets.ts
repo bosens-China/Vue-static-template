@@ -132,7 +132,7 @@ function toggleHint() {
 </style>`
 
 const ERROR_DEMO_PRESET_CODE = `<script setup lang="ts">
-// 故意使用禁止的 onMounted 生命周期钩子，观察编译器的中文诊断信息。
+// 故意使用禁止的 onMounted 生命周期钩子，观察编译器的英文诊断信息。
 // 修复方式：删掉 onMounted，直接把逻辑写在顶层，或改用 @click 事件函数。
 const count = ref(0)
 
@@ -175,7 +175,7 @@ export const PLAYGROUND_PRESETS: PlaygroundPreset[] = [
     id: 'error-demo',
     label: '报错体验',
     badge: '严格校验',
-    summary: '故意使用禁止的生命周期钩子，触发带行列号的中文编译诊断。',
+    summary: '故意使用禁止的生命周期钩子，触发带行列号的英文编译诊断。',
     code: ERROR_DEMO_PRESET_CODE,
   },
 ]

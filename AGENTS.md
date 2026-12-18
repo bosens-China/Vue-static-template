@@ -1,13 +1,13 @@
 # Vue Static Template — 仓库开发约束
 
-> 面向本仓库维护者与 AI Agent 的工程护栏。外部使用者查阅插件用法请看根目录 `SKILL.md` 与线上 `llms.txt`；产品设计基线见 `docs/index.md` 与 `docs/PRD.md`。
+> 面向本仓库维护者与 AI Agent 的工程护栏。外部使用者查阅插件用法请看 `skills/vue-static-template/SKILL.md` 与线上 `llms.txt`；产品设计基线见 `docs/index.md` 与 `docs/PRD.md`。
 
 ## 1. 产品定位与非目标红线
 
-- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，交付接近手写质量、经 Prettier 格式化可读的原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
+- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
 - **明确不做**：
   - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本；
-  - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由 `@vue-static-template/core` 的 `renderHtmlDocument()` 进行邮件 HTML 模板、报表导出等 Node.js 离线/低频渲染）；
+  - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
   - 不另造自定义 ESLint 插件（框架语法红线由编译器报错负责，不重复维护两套规则）。
 
 ## 2. 单一规范 SFC 语法
@@ -18,17 +18,21 @@
 
 ## 3. 内核跨运行时与构建层约束
 
-- **核心浏览器兼容**：`packages/core/src/` 核心编译路径不得直接依赖 `node:*`、原生 `oxc-*` 或 Node.js 版 `prettier`，统一经由 `CompilerRuntime` 适配层隔离，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏。
+- **三层包边界与核心浏览器兼容**：
+  - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏。
+  - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`、`createNodeResolver`（支持 `.vue` / `.json` / `.ts` / `.mts` / `.js` / `.mjs` / `.cjs`、`alias` 与 `node_modules` `.vue` 包）及 `injectHtmlShell`，支持可选 `template`、`inlineCss`、`htmlAttrs`/`head`/`body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
+  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层。
 - **产物分层策略**：
-  - `assets/js/pages/` 与 `assets/js/components/` 保持格式化可读；
-  - `assets/js/vendor/` 由 Vite 自动 Tree-shaking 并开启压缩；
-  - 多页切换性能依赖 `<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions，HTTP/2 下不强行合并小组件 CSS。
+  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
+  - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
+  - `assets/js/vendor/`、`assets/css/uno-[hash].css`、`assets/css/transitions-[hash].css` 及图片字体默认开启内容哈希（`hash: 'external'`），第三方依赖由 Rolldown 自动 Tree-shaking 并经 Vite 8 `minify()` 压缩；
+  - 多页切换性能依赖 `<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions（多页自动开启、单页自动关闭），HTTP/2 下不强行合并小组件 CSS。
 
 ## 4. 文档站（`site/`）与文案规范
 
 - **组件库狗食**：优先复用 `site/src/components/ui/`（shadcn-vue 风格零运行时组件库），持续验证组件库零 VDOM 编译能力；站内导入统一使用 `@/` 别名。
 - **全站宽屏对齐**：顶栏、页脚、首页、文档、API 和在线游乐场统一采用 `max-w-[1440px]` 容器，保持大屏左右边线严格对齐。
-- **文档结构与 AI 友好**：指南与 API 参考沿用 Vue 3 官方文档清晰结构（类型签名 → 详细说明 → 参数表 → 示例），由 `staticFiles` 自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`；中文文案遵循 `chinese-article-writing`（中英文/数字/单位空格、并列顿号末项用「和」、短句克制、无 AI 套话）。
+- **文档结构与 AI 友好**：指南与 API 参考沿用 Vue 3 官方文档清晰结构（类型签名 → 详细说明 → 参数表 → 示例），由 `files` 选项自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`；中文文案遵循 `chinese-article-writing`（中英文/数字/单位空格、并列顿号末项用「和」、短句克制、无 AI 套话）。
 - **协议展示约定**：`LICENSE` 与 `package.json` 保留作者 `yliu`，`README.md` 结尾仅保留 `[MIT](./LICENSE)`，不出现作者名。
 
 ## 5. 质量门禁与提交验证

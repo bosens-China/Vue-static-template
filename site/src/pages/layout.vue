@@ -213,7 +213,7 @@ function toggleMobileMenu() {
       >
         <p class="m-0">由 vite-plugin-vue-static 与 UnoCSS 编译生成 · 零 VDOM 静态出包</p>
         <p class="m-0">
-          MIT License · ES2023 · 原生 CSS · Light / Dark ·
+          MIT License · Vite 8 · 原生 CSS · Light / Dark ·
           <a :href="llmsHref" class="text-primary no-underline hover:underline">llms.txt</a>
         </p>
       </div>

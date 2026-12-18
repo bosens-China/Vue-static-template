@@ -3,6 +3,7 @@ import path from 'node:path'
 import { compileSfc } from '@vue-static-template/core'
 import { highlightCode } from 'vite-plugin-vue-static'
 import rawArticles from '@/data/docs-articles.json'
+import { renderInlineMarkdown } from '@/data/llms'
 
 interface RawCodeBlock {
   lang: string
@@ -149,8 +150,10 @@ export default async function loadDocPaths() {
             id: section.id,
             heading: section.heading,
             ...(section.badge ? { badge: section.badge } : {}),
-            paragraphs: section.paragraphs,
-            ...(section.bullets && section.bullets.length > 0 ? { bullets: section.bullets } : {}),
+            paragraphs: section.paragraphs.map(renderInlineMarkdown),
+            ...(section.bullets && section.bullets.length > 0
+              ? { bullets: section.bullets.map(renderInlineMarkdown) }
+              : {}),
             ...(section.tip
               ? {
                   tip: {

@@ -2,7 +2,7 @@ import path from 'node:path'
 import { defineConfig } from 'vite'
 import UnoCSS from 'unocss/vite'
 import { vueStatic } from 'vite-plugin-vue-static'
-import { createSiteLlmsFiles } from './src/data/llms'
+import { createSiteLlmsFiles } from './src/data/llms.ts'
 
 export default defineConfig({
   base: process.env.SITE_BASE || undefined,
@@ -14,7 +14,7 @@ export default defineConfig({
   plugins: [
     UnoCSS(),
     vueStatic({
-      staticFiles: () => createSiteLlmsFiles(),
+      files: () => createSiteLlmsFiles(),
     }),
   ],
 })
