@@ -23,7 +23,7 @@
 
 产物默认分层：HTML 和业务 JS 经内置轻量排版保持可读（可通过 `format` 回调接入 Prettier 或 Oxfmt），全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。
 
-在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skill：[SKILL.md](./skills/vue-static-template/SKILL.md)
+在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skill：`npx skills add bosens-China/Vue-static-template`（[SKILL.md](./skills/vue-static-template/SKILL.md)）
 
 ## 三层包一览
 
@@ -79,6 +79,8 @@ export default defineConfig({
 
 ```vue
 <script setup lang="ts">
+import { computed, definePageMeta, ref } from 'vite-plugin-vue-static'
+
 definePageMeta({
   title: 'Hello Vue Static Template',
   description: '面向静态出包的 Vue 3 SFC 编译器',
@@ -109,6 +111,8 @@ button {
 }
 </style>
 ```
+
+> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入并在编译期擦除（0 B 运行时，绝不进入 `vendor/`），如需省略导入也可按需搭配 `unplugin-auto-import`。
 
 运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源归口至 `assets/{css,js,images,fonts}/`。
 

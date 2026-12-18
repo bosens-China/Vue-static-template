@@ -19,25 +19,28 @@
 
 ### 1. 模块导入与编译期宏
 
-| 语法                                                           | 支持状态         | 编译行为                                                                                                                   |
-| -------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `import Comp from './Comp.vue'`                                | 支持             | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js` |
-| `import data from './data.json'` 或静态常量模块                | 支持             | 构建期静态解析；仅用于静态 HTML 展开时不进入浏览器产物 JS                                                                  |
-| `import { debounce } from 'lodash-es'`（npm 包）               | 支持             | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离        |
-| `const { title = '默认' } = defineProps<{ title?: string }>()` | 支持（唯一写法） | 仅支持 Vue 3.5 类型加解构默认值写法；禁止运行时数组或对象写法，以及 `withDefaults()`                                       |
-| `const emit = defineEmits<{ close: [] }>()`                    | 支持（唯一写法） | 仅支持类型声明写法；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                     |
-| `defineSlots<{ ... }>()`                                       | 支持             | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                   |
-| `definePageMeta({ title, description, lang, meta })`           | 支持             | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                      |
-| `useId()`                                                      | 支持             | Vue 3.5 唯一 ID 宏，编译期直接生成稳定 ID 并写入静态 HTML                                                                  |
+> `defineProps`、`defineEmits` 和 `defineSlots` 属于 Vue 3 原生全局宏，无需导入（`client.d.ts` 提供全局类型）。`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（如 `vite-plugin-vue-static`、`@vue-static-template/node` 或 `@vue-static-template/core`，兼容从 `'vue'` 导入），编译期自动擦除（0 B 运行时，绝不进入 `vendor/`）；如需省略导入，可按需搭配 `unplugin-auto-import`。
+
+| 语法                                                                     | 支持状态           | 编译行为                                                                                                                                                                              |
+| ------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import { ref, computed, definePageMeta } from 'vite-plugin-vue-static'` | 支持（推荐默认）   | 编译期彻底擦除导入语句（0 B 运行时，不进入 `vendor/`）；非 Vite 场景可改为 `@vue-static-template/node` 或 `@vue-static-template/core`（兼容 `'vue'`），在 `.vue` 外直接运行会抛出异常 |
+| `import Comp from './Comp.vue'`                                          | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`                                                            |
+| `import data from './data.json'` 或静态常量模块                          | 支持               | 构建期静态解析；仅用于静态 HTML 展开时不进入浏览器产物 JS                                                                                                                             |
+| `import { debounce } from 'lodash-es'`（npm 包）                         | 支持               | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离                                                                   |
+| `const { title = '默认' } = defineProps<{ title?: string }>()`           | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法；禁止运行时数组或对象写法，以及 `withDefaults()`                                                                                                  |
+| `const emit = defineEmits<{ close: [] }>()`                              | 支持（全局免导入） | 仅支持类型声明写法；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                                                                                |
+| `defineSlots<{ ... }>()`                                                 | 支持（全局免导入） | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                                                                              |
+| `definePageMeta({ title, description, lang, meta })`                     | 支持（显式导入）   | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                                                                                 |
+| `useId()`                                                                | 支持（显式导入）   | Vue 3.5 唯一 ID 原语，编译期直接生成稳定 ID 并写入静态 HTML                                                                                                                           |
 
 ### 2. 浏览器轻响应式与 DOM 交互
 
-| 语法                                                  | 支持状态 | 编译行为                                                                                        |
-| ----------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `const count = ref(0)`                                | 支持     | 显式响应式标记；编译期去除 `ref` 包装，生成 `let count = 0` 和按 `ref` 拆分的细粒度局部更新函数 |
-| `const double = computed(() => count.value * 2)`      | 支持     | 编译为依赖 `ref` 变化时自动重算的普通表达式或函数                                               |
-| `useTemplateRef('box')`                               | 支持     | 编译为 `root.querySelector('[data-ref="box"]')`，便于接入 Swiper 和 ECharts 等库                |
-| 顶层浏览器逻辑（事件函数、`setInterval`、`fetch` 等） | 支持     | 构建期不执行，原样保留到格式化后的产物 JS 中随页面加载直接运行（零生命周期）                    |
+| 语法                                                  | 支持状态         | 编译行为                                                                                        |
+| ----------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------- |
+| `const count = ref(0)`                                | 支持（显式导入） | 显式响应式标记；编译期去除 `ref` 包装，生成 `let count = 0` 和按 `ref` 拆分的细粒度局部更新函数 |
+| `const double = computed(() => count.value * 2)`      | 支持（显式导入） | 编译为依赖 `ref` 变化时自动重算的普通表达式或函数                                               |
+| `useTemplateRef('box')`                               | 支持（显式导入） | 编译为 `root.querySelector('[data-ref="box"]')`，便于接入 Swiper 和 ECharts 等库                |
+| 顶层浏览器逻辑（事件函数、`setInterval`、`fetch` 等） | 支持             | 构建期不执行，原样保留到格式化后的产物 JS 中随页面加载直接运行（零生命周期）                    |
 
 ---
 
@@ -101,6 +104,7 @@
 ```vue
 <script setup lang="ts">
 import { debounce } from 'lodash-es'
+import { computed, ref } from 'vite-plugin-vue-static'
 
 const { label = '点赞', start = 0 } = defineProps<{
   label?: string

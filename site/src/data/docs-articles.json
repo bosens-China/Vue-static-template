@@ -99,7 +99,7 @@
         "heading": "站点产物的 Layout A 目录结构",
         "paragraphs": [
           "使用 `vite-plugin-vue-static` 构建站点时，产物遵循统一的 **Layout A** 目录结构：HTML 放在根目录和对应路由文件夹中，CSS、JS、图片和字体全部收进 `assets/` 下。",
-          "默认配置下，HTML 和业务 JS 经内置轻量排版器保持缩进可读，全部 CSS 经 Vite 8 原生 Lightning CSS 压缩。第三方依赖则自动拆入 `assets/js/vendor/`，并做压缩和内容哈希。详细构建选项见“CSS、Vite 8 构建和拆包”一章。"
+          "默认配置下，HTML 和业务 JS 经内置轻量排版器保持缩进可读，全部 CSS 经 Vite 8 原生 Lightning CSS 压缩。第三方依赖则自动拆入 `assets/js/vendor/`，并做压缩和内容哈希。详细构建选项见“CSS 和 UnoCSS”与“Vite 8 构建和静态辅助”两章。"
         ],
         "table": {
           "headers": ["输出路径", "存放内容", "纯静态页是否生成"],
@@ -147,7 +147,7 @@
         "heading": "1. 安装依赖并配置 Vite",
         "paragraphs": [
           "先在项目里安装 `vite`、`vite-plugin-vue-static` 和 `unocss`，再在 `vite.config.ts` 中启用插件。",
-          "接着在 `src/env.d.ts` 中加一行类型引用，VS Code（Volar）和 TypeScript 就能直接识别 `ref`、`computed` 和 `definePageMeta` 等全局宏。"
+          "接着在 `src/env.d.ts` 中加一行类型引用，为 `*.vue` 模块和 `defineProps`、`defineEmits`、`defineSlots` 三个 Vue 原生宏补齐类型（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从 `vite-plugin-vue-static` 显式导入并在编译期擦除）。"
         ],
         "codes": [
           {
@@ -177,7 +177,7 @@
         "code": {
           "lang": "vue",
           "title": "src/pages/index.vue",
-          "content": "<script setup lang=\"ts\">\ndefinePageMeta({\n  title: '你好，静态 Vue',\n  description: '零运行时纯静态页面示例',\n  lang: 'zh-CN',\n})\n\nconst highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']\n</script>\n\n<template>\n  <main class=\"max-w-3xl mx-auto px-6 py-12\">\n    <h1 class=\"text-3xl font-bold\">你好，Vue Static Template</h1>\n    <ul class=\"mt-4 space-y-2\">\n      <li v-for=\"item in highlights\">{{ item }}</li>\n    </ul>\n  </main>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { definePageMeta } from 'vite-plugin-vue-static'\n\ndefinePageMeta({\n  title: '你好，静态 Vue',\n  description: '零运行时纯静态页面示例',\n  lang: 'zh-CN',\n})\n\nconst highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']\n</script>\n\n<template>\n  <main class=\"max-w-3xl mx-auto px-6 py-12\">\n    <h1 class=\"text-3xl font-bold\">你好，Vue Static Template</h1>\n    <ul class=\"mt-4 space-y-2\">\n      <li v-for=\"item in highlights\">{{ item }}</li>\n    </ul>\n  </main>\n</template>"
         },
         "tip": {
           "title": "0 B JS 保证",
@@ -188,7 +188,7 @@
         "id": "interactive-starter",
         "heading": "3. 试试轻响应式和编译产物",
         "paragraphs": [
-          "页面需要局部交互时，按常规 Vue 3 写法声明 `ref()`、`computed()` 和具名事件函数即可。",
+          "页面需要局部交互时，从 `vite-plugin-vue-static` 显式导入 `ref` 和 `computed`，按常规 Vue 3 写法编写具名事件函数即可。",
           "你可以先点击下面卡片里的按钮体验交互。想查看背后生成的真实 HTML、CSS 和 JS，再点右上角的“展开源码”。"
         ],
         "demo": {
@@ -293,7 +293,7 @@
         "code": {
           "lang": "vue",
           "title": "具名插槽和编译期 useId",
-          "content": "<script setup lang=\"ts\">\nconst inputId = useId()\n</script>\n\n<template>\n  <label :for=\"inputId\">订阅邮箱</label>\n  <input :id=\"inputId\" type=\"email\" placeholder=\"you@example.com\" />\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { useId } from 'vite-plugin-vue-static'\n\nconst inputId = useId()\n</script>\n\n<template>\n  <label :for=\"inputId\">订阅邮箱</label>\n  <input :id=\"inputId\" type=\"email\" placeholder=\"you@example.com\" />\n</template>"
         }
       }
     ]
@@ -315,11 +315,11 @@
         "code": {
           "lang": "vue",
           "title": "ref() 和 computed() 编译为精准的局部更新",
-          "content": "<script setup lang=\"ts\">\nconst count = ref(1)\nconst doubled = computed(() => count.value * 2)\nconst label = computed(() => `当前值 ${count.value}，双倍 ${doubled.value}`)\n\nfunction handleAdd() {\n  count.value++\n}\n</script>\n\n<template>\n  <p>{{ label }}</p>\n  <button type=\"button\" @click=\"handleAdd\">加 1</button>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { computed, ref } from 'vite-plugin-vue-static'\n\nconst count = ref(1)\nconst doubled = computed(() => count.value * 2)\nconst label = computed(() => `当前值 ${count.value}，双倍 ${doubled.value}`)\n\nfunction handleAdd() {\n  count.value++\n}\n</script>\n\n<template>\n  <p>{{ label }}</p>\n  <button type=\"button\" @click=\"handleAdd\">加 1</button>\n</template>"
         },
         "tip": {
-          "title": "不用手写 import",
-          "body": "在 env.d.ts 引入 vite-plugin-vue-static/client 后，ref、computed、useTemplateRef 和 useId 可以直接使用；显式写 import { ref, computed } from 'vue' 同样支持（仅限白名单内的符号）。"
+          "title": "显式导入与 0 B 擦除（可选自动导入）",
+          "body": "默认从已安装包显式导入 ref、computed、useTemplateRef、useId 和 definePageMeta（如 import { ref, computed } from 'vite-plugin-vue-static'，非 Vite 场景用 @vue-static-template/node 或 @vue-static-template/core，也兼容从 'vue' 导入）。编译器会在构建期彻底擦除这些导入（0 B 运行时，绝不进入 vendor/）。如果团队偏好省略导入，可参考“TypeScript 和 Volar”一章按需配置 unplugin-auto-import。"
         }
       },
       {
@@ -365,7 +365,7 @@
         "code": {
           "lang": "vue",
           "title": "具名事件函数和修饰符",
-          "content": "<script setup lang=\"ts\">\nconst activeTab = ref('html')\n\nfunction handleSubmit() {\n  // 提交表单\n}\n\nfunction selectTab(name: string) {\n  activeTab.value = name\n}\n\nfunction trackFirstClick() {\n  // 只记录一次点击\n}\n</script>\n\n<template>\n  <form @submit.prevent=\"handleSubmit\">\n    <button type=\"button\" @click.stop=\"selectTab('css')\">切换 CSS</button>\n    <button type=\"button\" @click.once=\"trackFirstClick\">首次埋点</button>\n  </form>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { ref } from 'vite-plugin-vue-static'\n\nconst activeTab = ref('html')\n\nfunction handleSubmit() {\n  // 提交表单\n}\n\nfunction selectTab(name: string) {\n  activeTab.value = name\n}\n\nfunction trackFirstClick() {\n  // 只记录一次点击\n}\n</script>\n\n<template>\n  <form @submit.prevent=\"handleSubmit\">\n    <button type=\"button\" @click.stop=\"selectTab('css')\">切换 CSS</button>\n    <button type=\"button\" @click.once=\"trackFirstClick\">首次埋点</button>\n  </form>\n</template>"
         }
       },
       {
@@ -539,39 +539,86 @@
     ]
   },
   {
-    "slug": "vite-and-unocss",
+    "slug": "css-and-unocss",
     "group": "Vite 站点开发",
     "badgeClass": "bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800",
-    "title": "CSS、Vite 8 构建和拆包",
-    "summary": "掌握相对路径和 base、全局 CSS 和 UnoCSS 协同、Lightning CSS 默认压缩、分层内容哈希、format 排版，以及编译期 Shiki 和 Markdown。",
+    "title": "CSS 和 UnoCSS",
+    "summary": "掌握全局 CSS、UnoCSS 自动扫描、PostCSS 管线和 Vite 8 原生 Lightning CSS 压缩的协作方式。",
     "sections": [
       {
-        "id": "paths-and-transitions",
-        "heading": "相对路径、Vite base 和渐进过渡",
+        "id": "global-css-and-cascade",
+        "heading": "全局 CSS 和样式层叠顺序",
         "paragraphs": [
-          "默认构建按页面目录深度自动计算相对路径：首页用 `./assets/...`，子目录 `docs/syntax.html` 用 `../assets/...`。产物本地双击打开或部署到任意子目录都能正常运行。",
-          "如果在 `vite.config.ts` 中显式配置了 `base`（例如 `'/Vue-static-template/'`），所有资源链接会切换为基于 `base` 的绝对路径。",
-          "多页站点（`routes.length > 1`）默认开启 `navigation`。它会自动输出共享的 `assets/css/transitions-[hash].css` 并注入 `Speculation Rules`，兼顾严格 CSP，也不在每个 HTML 里重复内联 `<style>`。",
-          "单页站点会自动关闭 `navigation`，零额外开销；多页站点也可以传 `navigation: false` 显式关闭。"
+          "插件将整套样式管线交给 Vite 8 原生生态处理。在 `index.html` 中通过 `<link rel=\"stylesheet\" href=\"./src/global.css\">` 引入的全局样式（如 Tailwind CSS v4 或自定义主题变量），会经 Vite 编译并在各子页面自动修正相对路径。",
+          "构建时样式按固定顺序层叠加载，避免不同层级之间互相覆盖："
+        ],
+        "bullets": [
+          "**1. 全局样式**：`index.html` 引入的公共样式表和 CSS 变量。",
+          "**2. UnoCSS 原子样式**：启用 `unocss/vite` 时生成的共享 `assets/css/uno-[hash].css`。",
+          "**3. 页面过渡样式**：多页站点自动生成的 `assets/css/transitions-[hash].css`。",
+          "**4. 组件和页面样式**：跨页去重的 `assets/css/components/*.css`，最后加载当前页的 `assets/css/pages/<page>.css`。"
         ]
       },
       {
-        "id": "unocss-and-postcss",
-        "heading": "全局 CSS、UnoCSS、PostCSS 和 Lightning CSS 压缩",
+        "id": "unocss-scanning",
+        "heading": "UnoCSS 原子样式自动扫描",
         "paragraphs": [
-          "插件把整套 CSS 管线交给 Vite 8 生态处理。在 `index.html` 中用 `<link rel=\"stylesheet\" href=\"./src/global.css\">` 引入的全局样式（含 Tailwind CSS v4 或自定义变量），会经 Vite 编译并在各子页面自动修正相对路径。",
-          "启用 `unocss/vite` 后，插件会扫描全部用到的 `.vue` 源码、静态展开后的 HTML（含来自 JSON 和 props 的类名）和生成的 JS。最终输出单份带哈希的 `assets/css/uno-[hash].css`，并自动跳过 `<pre>` 代码块正文，避免误提取示例代码。",
-          "组件里的 `<style>` 和 `<style scoped>` 经 Vite 原生 `preprocessCSS` 走完你配置的 PostCSS 插件（如 Autoprefixer）。样式按“全局 CSS → UnoCSS → 过渡样式 → 组件 CSS → 页面 CSS”的顺序层叠加载。",
-          "构建时全部 CSS 产物默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。如果希望输出展开可读的 CSS，在 `vite.config.ts` 中设置 `build: { cssMinify: false }` 即可。"
+          "启用 `unocss/vite` 后，插件会在构建期扫描全部用到的 `.vue` 源码（包括 `node_modules` 中的 `.vue` 源码包）、静态展开后的 HTML（含来自 JSON 和 props 的动态类名）以及生成的业务 JS。",
+          "最终只输出单份带内容哈希的 `assets/css/uno-[hash].css`，方便多页共享和浏览器强缓存。",
+          "扫描前会自动跳过 `<pre>` 代码块正文，避免文档示例里的类名被误提取进生产样式表。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts：配合 unocss/vite 使用",
+          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [UnoCSS(), vueStatic()],\n})"
+        }
+      },
+      {
+        "id": "postcss-and-lightningcss",
+        "heading": "PostCSS 管线和 Lightning CSS 默认压缩",
+        "paragraphs": [
+          "组件内的 `<style>` 和 `<style scoped>` 固定使用现代原生 CSS，编译时会经 Vite 原生 `preprocessCSS` 走完你配置的 PostCSS 插件（如 Autoprefixer）。",
+          "全部 CSS 产物（包括 `uno-[hash].css`、`transitions-[hash].css`、组件和页面样式，以及全局样式表）默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。",
+          "如果交付场景需要展开可读的 CSS，在 `vite.config.ts` 中将 Vite 原生选项 `build.cssMinify` 设为 `false` 即可，无需额外的插件开关。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts：按需切换展开可读 CSS",
+          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  build: {\n    // 默认 true（Lightning CSS 压缩全部 CSS）；设为 false 输出展开可读 CSS\n    cssMinify: false,\n  },\n  plugins: [UnoCSS(), vueStatic()],\n})"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "vite-build",
+    "group": "Vite 站点开发",
+    "badgeClass": "bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800",
+    "title": "Vite 8 构建和静态辅助",
+    "summary": "掌握相对路径和 base、多页渐进过渡、分层内容哈希、vendor 拆包、build.target，以及编译期 Shiki 和 Markdown。",
+    "sections": [
+      {
+        "id": "paths-and-base",
+        "heading": "相对路径和 Vite base",
+        "paragraphs": [
+          "默认构建会按页面目录深度自动计算相对路径：首页使用 `./assets/...`，子目录 `docs/syntax.html` 使用 `../assets/...`。构建产物本地双击打开或部署到任意子目录都能直接运行。",
+          "如果在 `vite.config.ts` 中显式配置了 `base`（例如 `'/Vue-static-template/'`），全部资源链接和 `rootPrefix` 会统一切换为基于 `base` 的路径。"
         ]
       },
       {
-        "id": "vendor-target-and-format",
-        "heading": "分层哈希、Vite 8 原生降级和轻量排版（format）",
+        "id": "page-transitions",
+        "heading": "多页渐进过渡（navigation）",
         "paragraphs": [
-          "所有业务 JS 和第三方依赖统一交给 Vite 8（Rolldown + Oxc）打包。第三方 npm 包（如 `lodash-es`、`@floating-ui/dom`）自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。业务脚本留在 `assets/js/pages/` 和 `assets/js/components/`，默认保持格式化可读（`build.minify: false`）。",
-          "插件不维护私有的语法降级或 CSS 压缩开关。浏览器兼容目标复用 Vite 8 原生的 `build.target`（默认 `baseline-widely-available`），CSS 压缩复用 `build.cssMinify`（默认 `true`）。接入的其他 Vite 插件（如 Babel、`define` 或自定义 `transform`）都会直接生效。",
-          "HTML 和业务 JS（以及关闭 `build.cssMinify` 时的 CSS）默认经**零依赖的内置轻量排版器**整理（`format: true`）。HTML 按 2 空格缩进并原样保护 `<pre>`、`<script>` 和 `<style>`；JS 保留源码风格和注释，且 Node.js 和浏览器端输出完全一致。需要更严格排版时，给 `format` 传回调即可接入 Prettier 或 Oxfmt。"
+          "多页站点（`routes.length > 1`）默认开启 `navigation`。构建时会自动生成共享的 `assets/css/transitions-[hash].css` 并注入 `Speculation Rules`，兼顾严格 CSP，也不会在每个 HTML 里重复内联 `<style>`。",
+          "单页站点会自动关闭 `navigation`，零额外开销；多页站点也可以传入 `navigation: false` 显式关闭。"
+        ]
+      },
+      {
+        "id": "hash-and-bundling",
+        "heading": "分层哈希、vendor 拆包和 build.target",
+        "paragraphs": [
+          "全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown + Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es`、`@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。",
+          "业务脚本留在 `assets/js/pages/` 和 `assets/js/components/`，默认保持排版可读（`build.minify: false`）。浏览器语法兼容目标直接复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。",
+          "关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。"
         ],
         "table": {
           "headers": [
@@ -595,8 +642,8 @@
         },
         "code": {
           "lang": "ts",
-          "title": "通过 Vite 原生 build.target、build.cssMinify 和插件选项灵活配置",
-          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  build: {\n    // 需要兼容更旧浏览器时，直接配 Vite 原生 build.target 即可\n    target: 'es2020',\n    // 全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩；如需展开可读 CSS，设为 false 即可\n    // cssMinify: false,\n  },\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      hash: 'external', // 可选 'all' | 'none'\n      // true 使用内置轻量排版；false 原样输出；也可传 (code, parser) => ... 接入 Prettier / Oxfmt\n      format: true,\n    }),\n  ],\n})"
+          "title": "vite.config.ts：配置 build.target 和分层哈希",
+          "content": "import UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  build: {\n    // 需要兼容更旧浏览器时，直接设置 Vite 原生 build.target 即可\n    target: 'es2020',\n  },\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      hash: 'external', // 可选 'all' | 'none'\n    }),\n  ],\n})"
         },
         "tip": {
           "title": "构建期依赖绝不泄漏",
@@ -673,7 +720,7 @@
   },
   {
     "slug": "components",
-    "group": "组件和工程化",
+    "group": "Vite 站点开发",
     "badgeClass": "bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
     "title": "Vue 组件改造和生态接入",
     "summary": "分清现有 Vue 生态里哪些能直接安装、哪些适合轻量化改造，再对照 5 个步骤和 3 组真实样板把组件库接入项目。",
@@ -847,55 +894,300 @@
     ]
   },
   {
-    "slug": "engineering-and-ai",
-    "group": "组件和工程化",
-    "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
-    "title": "工程化配置和 AI 协作",
-    "summary": "一份可直接复制的克制版 ESLint + Prettier 配置，以及如何用 SKILL.md 和 llms.txt 让 AI 写出的 .vue 一次通过编译。",
+    "slug": "typescript",
+    "group": "工程化和工具链",
+    "badgeClass": "bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+    "title": "TypeScript 和 Volar",
+    "summary": "配置 client.d.ts、显式导入、可选 unplugin-auto-import、tsconfig.json 和 Volar，让静态 SFC 和 .paths.ts 具备完整类型检查。",
     "sections": [
       {
-        "id": "eslint-and-prettier",
-        "heading": "克制版 ESLint 和 Prettier 源码规范",
+        "id": "client-types",
+        "heading": "客户端类型声明（src/env.d.ts）和显式导入",
         "paragraphs": [
-          "由于项目只使用 `<script setup lang=\"ts\">`，可以直接沿用 Vue 官方生态里的 Volar、Prettier 和 `eslint-plugin-vue`，无需安装定制 IDE 插件。",
-          "工具分工保持克制即可：Prettier 负责格式化源码，ESLint 只开启 `eslint-plugin-vue` 的 `flat/essential` 检查。框架语法红线交给编译器报错，不重复维护两套规则。"
+          "Vue 3 原生的 3 个编译器宏（`defineProps`、`defineEmits` 和 `defineSlots`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 3 个全局宏以及 `*.vue` 模块声明。",
+          "其余 5 个框架编译期符号（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`）由 `vite-plugin-vue-static`、`@vue-static-template/node` 和 `@vue-static-template/core`（含 `./browser`）直接导出（兼容从 `'vue'` 导入）。默认在 `<script setup lang=\"ts\">` 中显式导入即可获得完整类型推导；编译期会擦除这些导入（0 B 运行时，绝不进入 `vendor/`），在 `.vue` 之外直接调用则会抛出异常。"
+        ],
+        "codes": [
+          {
+            "lang": "ts",
+            "title": "src/env.d.ts",
+            "content": "/// <reference types=\"vite-plugin-vue-static/client\" />"
+          },
+          {
+            "lang": "vue",
+            "title": "在 .vue 中显式导入 5 个编译期符号（3 个 Vue 原生宏免导入）",
+            "content": "<script setup lang=\"ts\">\nimport { computed, definePageMeta, ref } from 'vite-plugin-vue-static'\n\ndefinePageMeta({ title: '计数器' })\n\nconst { start = 0 } = defineProps<{ start?: number }>()\nconst count = ref(start)\nconst double = computed(() => count.value * 2)\n</script>"
+          }
+        ],
+        "tip": {
+          "title": "脱离 Vite 时的类型入口",
+          "body": "如果只安装了 @vue-static-template/core 或 @vue-static-template/node，可以把 env.d.ts 改为 /// <reference types=\"@vue-static-template/core/client\" />，并在 .vue 中从对应包导入这 5 个符号。"
+        }
+      },
+      {
+        "id": "auto-import",
+        "heading": "可选：配合 unplugin-auto-import 自动导入",
+        "paragraphs": [
+          "编译器在 `.vue` 文件内仍原生识别未导入的 `ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 调用。如果团队偏好省略这些导入语句，可以按需安装 `unplugin-auto-import` 自动生成全局类型声明。",
+          "在 `vite.config.ts` 中配置 `imports` 映射和 `dts: 'src/auto-imports.d.ts'`，即可在免手写导入的同时保留完整的 Volar 和 `tsc` 类型提示。如果项目启用了 ESLint 的 `no-undef` 规则，再开启 `eslintrc: { enabled: true }` 即可。"
         ],
         "codes": [
           {
             "lang": "bash",
-            "title": "安装 Lint 和格式化依赖",
-            "content": "pnpm add -D eslint @eslint/js globals eslint-plugin-vue typescript-eslint prettier"
+            "title": "安装 unplugin-auto-import",
+            "content": "pnpm add -D unplugin-auto-import"
           },
           {
-            "lang": "js",
-            "title": "eslint.config.mjs（直接复制即可用）",
-            "content": "import js from '@eslint/js'\nimport globals from 'globals'\nimport pluginVue from 'eslint-plugin-vue'\nimport tseslint from 'typescript-eslint'\n\nconst vueCompilerGlobals = {\n  definePageMeta: 'readonly',\n  defineProps: 'readonly',\n  defineEmits: 'readonly',\n  defineSlots: 'readonly',\n  ref: 'readonly',\n  computed: 'readonly',\n  useTemplateRef: 'readonly',\n  useId: 'readonly',\n}\n\nexport default tseslint.config(\n  js.configs.recommended,\n  ...tseslint.configs.recommended,\n  ...pluginVue.configs['flat/essential'],\n  {\n    files: ['**/*.vue'],\n    languageOptions: {\n      globals: { ...globals.browser, ...vueCompilerGlobals },\n      parserOptions: { parser: tseslint.parser },\n    },\n    rules: {\n      'vue/multi-word-component-names': 'off',\n      'vue/require-v-for-key': 'off',\n      'vue/no-v-html': 'off',\n    },\n  },\n)"
+            "lang": "ts",
+            "title": "vite.config.ts",
+            "content": "import AutoImport from 'unplugin-auto-import/vite'\nimport UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nexport default defineConfig({\n  plugins: [\n    AutoImport({\n      imports: [\n        {\n          'vite-plugin-vue-static': [\n            'ref',\n            'computed',\n            'useTemplateRef',\n            'useId',\n            'definePageMeta',\n          ],\n        },\n      ],\n      dts: 'src/auto-imports.d.ts',\n      // 若项目启用了 ESLint，可按需开启自动生成全局变量配置\n      // eslintrc: { enabled: true },\n    }),\n    UnoCSS(),\n    vueStatic(),\n  ],\n})"
           }
         ],
         "tip": {
-          "title": "为什么只关闭这 3 条规则？",
-          "body": "index.vue、layout.vue 和 404.vue 本身是单词命名；静态 v-for 在构建期直接展开，不需要 :key；编译期 Shiki 高亮和 renderMarkdown 需要用 v-html 写入可信 HTML。"
+          "title": "不要把 defineProps 等 3 个宏写进 imports",
+          "body": "defineProps、defineEmits 和 defineSlots 是 Vue 3 原生全局宏，Volar、eslint-plugin-vue 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。"
         }
       },
       {
-        "id": "ai-assisted-development",
-        "heading": "让 AI 写代码一次通过编译（SKILL.md 和 llms.txt）",
+        "id": "tsconfig",
+        "heading": "推荐的 tsconfig.json 配置",
         "paragraphs": [
-          "AI 编程助手默认习惯生成带 `onMounted`、`reactive` 或 `v-on:` 的常规 Vue 代码，直接写入容易触发编译器的语法红线。",
-          "为了省去反复纠正，项目同时维护了仓库内的 `SKILL.md` 和线上的 `llms.txt` / `llms-full.txt`。",
-          "在 Cursor、Claude Code、Codex 或 Antigravity 中加载 `SKILL.md`，或在对话里附上 `llms.txt` 链接。AI 会按需拉取文档并遵守唯一写法，生成的 `.vue` 通常一次就能通过编译和 Lint。"
+          "保持与 Vite 8 相同的 `Bundler` 模块解析模式，并开启 `strict` 和 `resolveJsonModule`，即可在 `.vue` 和 `.paths.ts` 中直接导入 `@/` 别名和本地 `.json` 数据。"
+        ],
+        "code": {
+          "lang": "json",
+          "title": "tsconfig.json",
+          "content": "{\n  \"compilerOptions\": {\n    \"target\": \"ES2023\",\n    \"module\": \"ESNext\",\n    \"moduleResolution\": \"Bundler\",\n    \"lib\": [\"ES2023\", \"DOM\", \"DOM.Iterable\"],\n    \"baseUrl\": \".\",\n    \"paths\": {\n      \"@/*\": [\"./src/*\"]\n    },\n    \"strict\": true,\n    \"noEmit\": true,\n    \"skipLibCheck\": true,\n    \"resolveJsonModule\": true,\n    \"isolatedModules\": true\n  },\n  \"include\": [\"src/**/*.ts\", \"src/**/*.d.ts\", \"src/**/*.vue\"]\n}"
+        }
+      },
+      {
+        "id": "typecheck-and-paths",
+        "heading": "类型检查和 .paths.ts 类型标注",
+        "paragraphs": [
+          "编写批量静态路由文件时，可以从 `vite-plugin-vue-static` 导入 `DynamicPagePathEntry` 类型，约束 `params`、`props` 和 `meta` 字段结构。",
+          "日常开发和 CI 中直接执行 `tsc --noEmit`（或搭配 `vue-tsc --noEmit` 检查模板表达式）即可完成静态类型校验。"
+        ],
+        "codes": [
+          {
+            "lang": "ts",
+            "title": "src/pages/docs/[slug].paths.ts：标注返回类型",
+            "content": "import type { DynamicPagePathEntry } from 'vite-plugin-vue-static'\nimport articles from '@/data/docs-articles.json'\n\nexport default function loadDocPaths(): DynamicPagePathEntry[] {\n  return articles.map((article) => ({\n    params: { slug: article.slug },\n    props: { article },\n    meta: { title: `${article.title} · 文档`, description: article.summary },\n  }))\n}"
+          },
+          {
+            "lang": "bash",
+            "title": "运行类型检查",
+            "content": "pnpm exec tsc -p tsconfig.json --noEmit"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "eslint",
+    "group": "工程化和工具链",
+    "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    "title": "ESLint 校验",
+    "summary": "一份可直接复制的克制版 ESLint 扁平配置：复用 eslint-plugin-vue 和 typescript-eslint，不与编译器重复维护语法红线。",
+    "sections": [
+      {
+        "id": "install-eslint",
+        "heading": "安装依赖",
+        "paragraphs": [
+          "因为项目统一使用 `<script setup lang=\"ts\">`，可以直接沿用 Vue 官方生态的 `eslint-plugin-vue` 和 `typescript-eslint`，不需要定制 ESLint 插件。"
+        ],
+        "code": {
+          "lang": "bash",
+          "title": "安装 ESLint 相关开发依赖",
+          "content": "pnpm add -D eslint @eslint/js globals eslint-plugin-vue typescript-eslint"
+        }
+      },
+      {
+        "id": "eslint-config",
+        "heading": "直接复制可用的 eslint.config.mjs",
+        "paragraphs": [
+          "在项目根目录新建 `eslint.config.mjs`，仅开启 `eslint-plugin-vue` 的 `flat/essential` 基础校验即可。",
+          "采用默认显式导入后，Volar 和 `eslint-plugin-vue` 原生识别 `defineProps`、`defineEmits` 和 `defineSlots`，**零自定义全局变量**，只需传入 `globals.browser`。"
+        ],
+        "code": {
+          "lang": "js",
+          "title": "eslint.config.mjs",
+          "content": "import js from '@eslint/js'\nimport globals from 'globals'\nimport pluginVue from 'eslint-plugin-vue'\nimport tseslint from 'typescript-eslint'\n\nexport default tseslint.config(\n  js.configs.recommended,\n  ...tseslint.configs.recommended,\n  ...pluginVue.configs['flat/essential'],\n  {\n    files: ['**/*.vue'],\n    languageOptions: {\n      globals: globals.browser,\n      parserOptions: { parser: tseslint.parser },\n    },\n    rules: {\n      'vue/multi-word-component-names': 'off',\n      'vue/require-v-for-key': 'off',\n      'vue/no-v-html': 'off',\n    },\n  },\n)"
+        },
+        "tip": {
+          "title": "配合 unplugin-auto-import 使用时",
+          "body": "如果你在 vite.config.ts 中启用了 unplugin-auto-import 省略导入，只需开启该插件的 eslintrc: { enabled: true } 并在 eslint.config.mjs 中引入生成的全局变量文件，无需手工维护列表。"
+        }
+      },
+      {
+        "id": "rule-boundaries",
+        "heading": "为什么只关闭这 3 条规则",
+        "paragraphs": [
+          "框架的语法红线（如禁止 `reactive`、`onMounted`、Options API 和 `v-on:`）已经由编译器在构建和开发期强制拦截，ESLint 只负责常规 JS / TS 和 Vue 基础错误检查。",
+          "针对静态出包场景，只需放开以下 3 条规则："
         ],
         "table": {
-          "headers": ["AI 接入入口", "使用方式", "路径 / 地址"],
+          "headers": ["关闭的规则", "原因"],
           "rows": [
             [
-              "SKILL.md",
-              "离线红线速查和线上文档引导，装成 Agent Skill 后自动生效",
-              "skills/vue-static-template/SKILL.md"
+              "vue/multi-word-component-names",
+              "约定路由里的 index.vue、layout.vue 和 404.vue 本身是单词文件名"
+            ],
+            [
+              "vue/require-v-for-key",
+              "静态 v-for 在构建期直接展开为真实 HTML，运行时不存在列表 Diff"
+            ],
+            [
+              "vue/no-v-html",
+              "编译期 Shiki 代码高亮和 renderMarkdown() 需要通过 v-html 注入可信静态 HTML"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "slug": "formatting",
+    "group": "工程化和工具链",
+    "badgeClass": "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    "title": "代码格式化",
+    "summary": "分清源码格式化（Prettier）和构建产物排版（format 选项）两件事：开箱即用零依赖内置排版，也支持按需接入 Prettier 或 Oxfmt。",
+    "sections": [
+      {
+        "id": "source-formatting",
+        "heading": "源码格式化（Prettier 和提交钩子）",
+        "paragraphs": [
+          "开发阶段对 `.vue`、`.ts`、`.css` 和 `.json` 源码的格式化，直接使用 Prettier 即可，无需额外配置 Vue 专属插件。",
+          "配合 `simple-git-hooks` 和 `lint-staged`，可以在每次 `git commit` 前自动格式化本次改动的源码文件。"
+        ],
+        "codes": [
+          {
+            "lang": "bash",
+            "title": "安装 Prettier",
+            "content": "pnpm add -D prettier"
+          },
+          {
+            "lang": "json",
+            "title": ".prettierrc",
+            "content": "{\n  \"semi\": false,\n  \"singleQuote\": true,\n  \"trailingComma\": \"all\",\n  \"printWidth\": 100\n}"
+          },
+          {
+            "lang": "bash",
+            "title": "检查或格式化全仓源码",
+            "content": "pnpm exec prettier --check .\npnpm exec prettier --write ."
+          }
+        ]
+      },
+      {
+        "id": "output-formatting",
+        "heading": "构建产物排版（内置轻量排版器）",
+        "paragraphs": [
+          "不同于源码格式化，构建产物（`dist/` 中的 HTML 和业务 JS）默认由内置的**零依赖轻量排版器**处理（`format: true`）。",
+          "内置排版器按 2 空格整理 HTML 缩进，并原样保护 `<pre>`、`<script>` 和 `<style>` 内部内容；业务 JS 保留源码风格和注释。Node.js 和浏览器端入口共用同一套实现，输出完全一致。",
+          "如果更追求极限构建速度、不需要对产物排版，可以将 `format` 设为 `false`。"
+        ],
+        "table": {
+          "headers": ["format 取值", "行为说明", "适用场景"],
+          "rows": [
+            [
+              "true（默认）",
+              "使用零依赖内置轻量排版器整理 HTML 和业务 JS（以及 cssMinify: false 时的 CSS）",
+              "绝大多数站点交付和可读源码审查"
+            ],
+            ["false", "跳过产物排版，原样输出", "纯内部预览或下游自带格式化流水线"],
+            [
+              "(code, parser) => string | Promise<string>",
+              "把每份产物交给自定义回调处理（parser 为 'html' | 'css' | 'js'）",
+              "团队要求产物严格符合 Prettier 或 Oxfmt 规则"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "custom-formatter",
+        "heading": "通过 format 回调接入 Prettier 或 Oxfmt",
+        "paragraphs": [
+          "当交付规范要求 `dist/` 产物也严格遵循团队的 Prettier 或 Oxfmt 风格时，可以给 `vueStatic({ format })` 或 `@vue-static-template/node` 传入自定义回调函数。",
+          "全部 CSS 产物默认由 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。只有把 `build.cssMinify` 设为 `false` 时，CSS 才会以展开可读形式输出。"
+        ],
+        "code": {
+          "lang": "ts",
+          "title": "vite.config.ts：用 Prettier 格式化构建产物",
+          "content": "import prettier from 'prettier'\nimport UnoCSS from 'unocss/vite'\nimport { defineConfig } from 'vite'\nimport { vueStatic } from 'vite-plugin-vue-static'\n\nconst parserMap = { html: 'html', css: 'css', js: 'babel' } as const\n\nexport default defineConfig({\n  plugins: [\n    UnoCSS(),\n    vueStatic({\n      format: async (code, parser) =>\n        prettier.format(code, {\n          parser: parserMap[parser],\n          semi: false,\n          singleQuote: true,\n        }),\n    }),\n  ],\n})"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "ai",
+    "group": "工程化和工具链",
+    "badgeClass": "bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    "title": "接入 AI",
+    "summary": "使用 npx skills 一键安装官方 Agent Skill，配合线上 llms.txt 和单篇 Markdown，让 AI 写出的 .vue 一次通过编译。",
+    "sections": [
+      {
+        "id": "install-agent-skill",
+        "heading": "使用 npx skills 分发和安装 Agent Skill",
+        "paragraphs": [
+          "AI 编程助手默认习惯生成带 `onMounted`、`reactive` 或 `v-on:` 的常规 Vue 代码，直接写入静态项目容易触发编译器红线。",
+          "本仓库遵循开放 Agent Skills 规范，在 `skills/vue-static-template/SKILL.md` 中维护了官方 Skill。你可以直接通过开源包管理器 `npx skills`（`skills.sh`）一键安装到 Claude Code、Cursor、Codex、Antigravity 和 OpenCode 等工具中。",
+          "安装完成后，当你创建、修改或调试 `vite-plugin-vue-static`、`@vue-static-template/node` 或 `@vue-static-template/core` 项目时，AI 会自动加载核心红线并按需查阅最新线上文档。"
+        ],
+        "codes": [
+          {
+            "lang": "bash",
+            "title": "项目级安装（推荐，团队可通过 skills-lock.json 同步）",
+            "content": "npx skills add bosens-China/Vue-static-template"
+          },
+          {
+            "lang": "bash",
+            "title": "全局安装或指定编程工具（非交互）",
+            "content": "# 全局安装到当前用户目录，跨项目生效\nnpx skills add bosens-China/Vue-static-template -g\n\n# 指定 Skill 名称和目标 AI 工具，跳过交互确认\nnpx skills add bosens-China/Vue-static-template --skill vue-static-template -a claude-code cursor -y"
+          },
+          {
+            "lang": "bash",
+            "title": "查看仓库 Skill、更新和团队恢复",
+            "content": "# 仅查看仓库提供的 Skill，不执行安装\nnpx skills add bosens-China/Vue-static-template --list\n\n# 更新已安装的 Skill 到最新版本\nnpx skills update\n\n# 团队成员拉取仓库后按 skills-lock.json 一键恢复\nnpx skills install"
+          }
+        ],
+        "table": {
+          "headers": ["常用命令 / 参数", "作用说明"],
+          "rows": [
+            [
+              "npx skills add bosens-China/Vue-static-template",
+              "交互式安装到当前项目，自动识别本机 AI 工具"
+            ],
+            ["-g / --global", "安装到用户全局目录，在所有项目中自动生效"],
+            [
+              "-a / --agent <agents>",
+              "指定目标工具（如 claude-code、cursor、codex，或 '*' 表示全部）"
+            ],
+            ["-s / --skill <name>", "显式指定 Skill 名称（本仓库为 vue-static-template）"],
+            ["-l / --list", "仅列出仓库内的可用 Skill 及其触发说明，不写入文件"],
+            [
+              "npx skills update / install",
+              "分别用于更新已安装 Skill 和从 skills-lock.json 恢复团队依赖"
+            ]
+          ]
+        }
+      },
+      {
+        "id": "llms-txt-and-markdown",
+        "heading": "线上 llms.txt 和单篇 Markdown 文档",
+        "paragraphs": [
+          "除了通过 `npx skills` 安装离线红线速查，文档站还在构建期自动生成了 `llms.txt`、`llms-full.txt` 以及每篇指南和 API 对应的纯文本 `.md` 文件。",
+          "在不支持 Skill 的网页对话或轻量工具里，直接附上 `llms.txt` 链接，AI 就能按目录只拉取当前任务相关的单篇 Markdown，大幅减少上下文占用。"
+        ],
+        "table": {
+          "headers": ["AI 接入入口", "用途", "地址 / 路径"],
+          "rows": [
+            [
+              "npx skills（Agent Skill）",
+              "离线红线速查和文档引导，装入编程工具后自动触发",
+              "bosens-China/Vue-static-template（skills/vue-static-template/SKILL.md）"
             ],
             [
               "llms.txt",
-              "精简目录索引，让 AI 只拉取当前任务涉及的单篇 .md",
+              "精简目录索引，引导 AI 按需拉取对应单篇 .md",
               "https://bosens-china.github.io/Vue-static-template/llms.txt"
             ],
             [
@@ -905,7 +1197,7 @@
             ],
             [
               "单篇 Markdown",
-              "每篇指南和 API 页都会同步输出干净的 .md，节省上下文开销",
+              "每篇指南和 API 页同步输出的干净 .md 文件",
               "docs/<slug>.md 和 api/<slug>.md"
             ]
           ]
@@ -915,7 +1207,7 @@
         "id": "generate-your-own-llms",
         "heading": "给自己的静态站加上 llms.txt",
         "paragraphs": [
-          "如果用 Vue Static Template 搭建产品文档站，配合插件的 `files` 选项（或在 `src/pages/llms.ts` 默认导出映射），十来行代码就能在构建时同步产出 `llms.txt` 和单篇 `.md`。"
+          "如果用 Vue Static Template 搭建产品文档站，配合插件的 `files` 选项（或在 `src/pages/llms.ts` 默认导出文件映射），十来行代码就能在构建时同步产出 `llms.txt` 和单篇 `.md`。"
         ],
         "code": {
           "lang": "ts",
@@ -956,7 +1248,7 @@
         "paragraphs": [
           "根据输入来源，可以直接调用 `compileFile()` 编译磁盘上的 `.vue` 文件，或调用 `compileSource()` 编译内存里的 SFC 源码字符串。",
           "默认不传 `template` 时，返回干净的 HTML 片段和纯内存 `files` 映射（`Record<string, string>`，包含 `assets/css/*` 和 `assets/js/*`）。你可以按需写盘、上传对象存储，或继续送入下一步流水线。",
-          "内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.json`、`.ts`、`.mts`、`.js`、`.mjs` 和 `.cjs`）。它同样支持 `node_modules` 中的 `.vue` 源码包。"
+          "内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.json`、`.ts`、`.mts`、`.js`、`.mjs` 和 `.cjs`）。它同样支持 `node_modules` 中的 `.vue` 源码包；在 `.vue` 模板里用到 `ref`、`computed`、`useTemplateRef`、`useId` 或 `definePageMeta` 时，可直接从 `'@vue-static-template/node'` 显式导入并在编译期擦除（0 B 运行时）。"
         ],
         "code": {
           "lang": "ts",
@@ -1032,7 +1324,7 @@
         "heading": "浏览器内实时编译（@vue-static-template/core/browser）",
         "paragraphs": [
           "内核专门提供了 `@vue-static-template/core/browser` 入口。整条编译路径不引入 `node:*` 模块或原生 `oxc-*` 二进制，打包后可直接在浏览器或 Web Worker 中运行。",
-          "该入口导出 `compileSfc`（别名 `compileSfcBrowser`）和 `compilePage`（别名 `compilePageBrowser`）。同时导出 `formatCode`、`browserRuntime` 和 `VueStaticCompileError`。",
+          "该入口导出 `compileSfc`（别名 `compileSfcBrowser`）和 `compilePage`（别名 `compilePageBrowser`）。同时导出 `formatCode`、`browserRuntime`、`VueStaticCompileError`，以及 5 个编译期符号（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`）。",
           "本站的在线游乐场（`/playground/`）就是直接引入 `@vue-static-template/core/browser`，在浏览器本地实时编译你输入的 SFC，即时渲染运行预览并展示产物代码。"
         ],
         "code": {

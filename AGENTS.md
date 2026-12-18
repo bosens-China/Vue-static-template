@@ -14,7 +14,7 @@
 
 - **脚本块唯一写法**：存在脚本块时仅允许 `<script setup lang="ts">`，严禁裸 `<script>`、Options API、JSX 和 TSX（纯静态组件可省略脚本块）。
 - **样式块唯一写法**：仅允许现代原生 `<style>` / `<style scoped>` 搭配 UnoCSS，严禁 SCSS / Less 等预处理器。
-- **指令与宏**：只用 `@event="fn"` / `@event="fn(arg)"`、`:attr` / `v-bind="obj"`、`#name`、`{{ expr }}`；支持 `ref`、`computed`、`defineProps`、`defineEmits`、`defineSlots`、`definePageMeta`、`useTemplateRef`、`useId` 及单根静态组件属性与原生事件透传；禁止 `reactive`、`watch`、生命周期钩子与 Vue 运行时内置组件。
+- **指令与宏**：只用 `@event="fn"` / `@event="fn(arg)"`、`:attr` / `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入并在编译期擦除（0 B 运行时，兼容从 `'vue'` 导入，亦支持可选 `unplugin-auto-import`）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、`watch`、生命周期钩子与 Vue 运行时内置组件。
 
 ## 3. 内核跨运行时与构建层约束
 
@@ -37,7 +37,7 @@
 
 ## 5. 质量门禁与提交验证
 
-- **类型与 Lint**：零 `any`、零跳过检查注释；`eslint.config.mjs` 保持克制配置（`eslint-plugin-vue` 的 `flat/essential` + `typescript-eslint`，仅关闭 `multi-word-component-names`、`require-v-for-key` 和 `no-v-html`）。
+- **类型与 Lint**：零 `any`、零跳过检查注释；`eslint.config.mjs` 保持克制配置（`globals.browser` + `eslint-plugin-vue` 的 `flat/essential` + `typescript-eslint`，零自定义全局变量，仅关闭 `multi-word-component-names`、`require-v-for-key` 和 `no-v-html`）。
 - **体量硬红线**：
   - 所有源码、测试与文档文件严格 **`< 400` 物理行**（CI 由官方 `file-line-audit` + `.line-audit.json` 强制拦截）；
   - 所有非根目录直接文件数 **`<= 6` 个**。

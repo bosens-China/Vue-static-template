@@ -4,7 +4,7 @@
     "group": "Vite 插件 API",
     "badgeClass": "bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800",
     "title": "vite-plugin-vue-static",
-    "summary": "官方 Vite 8 插件，负责 src/pages/ 路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS、UnoCSS 和第三方 npm 拆包。默认开启 Lightning CSS 压缩和分层哈希，并内置 .ts 静态文件端点、files 虚拟文件、编译期高亮和 Markdown 渲染。",
+    "summary": "官方 Vite 8 插件，负责 src/pages/ 路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS、UnoCSS 和第三方 npm 拆包。默认开启 Lightning CSS 压缩和分层哈希，同时导出 5 个编译期符号（ref、computed、useTemplateRef、useId 和 definePageMeta），并内置 .ts 静态文件端点、files 虚拟文件、编译期高亮和 Markdown 渲染。",
     "sections": [
       {
         "id": "plugin-options",
@@ -202,7 +202,7 @@
         "paragraphs": [
           "`compileFile()` 按文件路径编译 `.vue` 入口，`compileSource()` 直接编译内存中的 SFC 字符串。两者均不依赖 Vite，也不强制写入磁盘，结果统一以 `NodeCompileResult` 返回。",
           "不传 `template` 或设为 `false` 时，`html` 和 `body` 均为干净的 HTML 片段，`files` 中包含外部 `assets/css/*` 和 `assets/js/*`。传入 `template` 后，编译器会组装完整 HTML 文档并写入 `files[htmlFileName]`（默认 `'index.html'`）。",
-          "浏览器脚本默认保留标准裸 ESM 依赖（如 `import { debounce } from 'lodash-es'`）。传入 `resolveImport` 可改写为 CDN 链接或自定义路径。产出可直接搭配 `<script type=\"importmap\">`，或交由 `tsdown`、`rolldown`、`esbuild` 和 `vite` 打包。"
+          "本包同时重导出 5 个编译期符号（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`），供 `.vue` 模板显式导入并在构建期擦除（0 B 运行时）。浏览器脚本默认保留标准裸 ESM 依赖（如 `import { debounce } from 'lodash-es'`），传入 `resolveImport` 可改写为 CDN 链接或自定义路径，产出可直接搭配 `<script type=\"importmap\">`，或交由 `tsdown`、`rolldown`、`esbuild` 和 `vite` 打包。"
         ],
         "bullets": [
           "`html`：启用 `template` 时返回完整 HTML 文档，否则返回与 `body` 一致的 HTML 片段。",
@@ -291,7 +291,7 @@
           {
             "lang": "ts",
             "title": "示例 2：compileSource 内联编译并改写裸 ESM 依赖",
-            "content": "import { compileSource } from '@vue-static-template/node'\n\nconst result = await compileSource(\n  `<script setup lang=\"ts\">\nimport { debounce } from 'lodash-es'\nconst count = ref(0)\nconst inc = debounce(() => { count.value++ }, 120)\n</script>\n<template><button @click=\"inc\">{{ count }}</button></template>`,\n  {\n    filePath: '/app/src/Counter.vue',\n    template: true,\n    resolveImport: (pkg) => `https://esm.sh/${pkg}`,\n  },\n)\n\nconsole.log(result.npmImports, Object.keys(result.files))"
+            "content": "import { compileSource } from '@vue-static-template/node'\n\nconst result = await compileSource(\n  `<script setup lang=\"ts\">\nimport { debounce } from 'lodash-es'\nimport { ref } from '@vue-static-template/node'\nconst count = ref(0)\nconst inc = debounce(() => { count.value++ }, 120)\n</script>\n<template><button @click=\"inc\">{{ count }}</button></template>`,\n  {\n    filePath: '/app/src/Counter.vue',\n    template: true,\n    resolveImport: (pkg) => `https://esm.sh/${pkg}`,\n  },\n)\n\nconsole.log(result.npmImports, Object.keys(result.files))"
           }
         ],
         "tip": {
@@ -542,7 +542,7 @@
         "code": {
           "lang": "ts",
           "title": "示例：独立编译单个 SFC 字符串",
-          "content": "import { compileSfc } from '@vue-static-template/core'\n\nconst source = `<script setup lang=\"ts\">\nconst count = ref(0)\nfunction inc() { count.value++ }\n</script>\n<template><button @click=\"inc\">{{ count }}</button></template>`\n\nconst compiled = await compileSfc(source, 'Counter.vue', { format: true })\nconsole.log(compiled.html, compiled.js)"
+          "content": "import { compileSfc } from '@vue-static-template/core'\n\nconst source = `<script setup lang=\"ts\">\nimport { ref } from '@vue-static-template/core'\nconst count = ref(0)\nfunction inc() { count.value++ }\n</script>\n<template><button @click=\"inc\">{{ count }}</button></template>`\n\nconst compiled = await compileSfc(source, 'Counter.vue', { format: true })\nconsole.log(compiled.html, compiled.js)"
         }
       },
       {
@@ -577,7 +577,12 @@
               "整理 HTML、CSS 和 JS 输出；支持传入可选 format 参数关闭或接入自定义回调"
             ],
             ["browserRuntime", "CompilerRuntime", "默认绑定的浏览器端编译器运行时实例"],
-            ["VueStaticCompileError", "class", "与 Node.js 入口一致的结构化英文编译异常类"]
+            ["VueStaticCompileError", "class", "与 Node.js 入口一致的结构化英文编译异常类"],
+            [
+              "ref / computed / useTemplateRef / useId / definePageMeta",
+              "function（编译期擦除）",
+              "供 .vue 显式导入的 5 个编译期符号；构建期自动移除，在 .vue 之外直接调用将抛出异常"
+            ]
           ]
         },
         "code": {
@@ -666,24 +671,35 @@
     "group": "模板宏和内置注入",
     "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
     "title": "编译宏、原语和内置 Props",
-    "summary": "汇总全部受支持的 Vue 3.5+ 编译宏、轻响应式原语、布局自动注入的静态 props，以及全局 client.d.ts 类型声明接入方式。",
+    "summary": "区分 3 个 Vue 3 原生全局宏和 5 个包导出的编译期符号，涵盖显式导入与 0 B 编译擦除、client.d.ts、可选 unplugin-auto-import，以及布局自动注入的静态 props。",
     "sections": [
       {
         "id": "client-types",
-        "heading": "全局类型声明（client.d.ts）",
+        "heading": "显式导入、全局宏和 client.d.ts",
         "badge": "TypeScript",
         "signature": {
           "lang": "ts",
-          "title": "src/env.d.ts",
-          "content": "/// <reference types=\"vite-plugin-vue-static/client\" />\n// 若仅独立使用核心包：\n/// <reference types=\"@vue-static-template/core/client\" />"
+          "title": "显式导入 + src/env.d.ts",
+          "content": "// 1. 在 <script setup lang=\"ts\"> 中显式导入 5 个编译期符号（构建期擦除，0 B 运行时）\nimport {\n  ref,\n  computed,\n  useTemplateRef,\n  useId,\n  definePageMeta,\n} from 'vite-plugin-vue-static'\n// 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 './browser'（兼容 'vue'）\n\n// 2. 在 src/env.d.ts 中为 3 个 Vue 原生全局宏和 *.vue 模块补齐类型\n/// <reference types=\"vite-plugin-vue-static/client\" />\n// 若仅独立使用核心包或 Node 包：\n/// <reference types=\"@vue-static-template/core/client\" />"
         },
         "paragraphs": [
-          "在项目 `src/env.d.ts` 中引入上述三斜线指令后，全部编译宏和轻响应式原语都会在全局作用域获得完整的 TypeScript 类型声明，Volar 和 `tsc` 均无需手动导入。",
-          "涵盖的 8 个全局符号为 `ref`、`computed`、`defineProps`、`defineEmits`、`defineSlots`、`definePageMeta`、`useTemplateRef` 和 `useId`。"
+          "框架的 8 个核心能力按来源分为两组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，Volar 和 `eslint-plugin-vue` 原生识别，`client.d.ts` 保留它们的全局类型声明和 `*.vue` 模块声明，未安装 `vue` 的项目同样有完整提示。",
+          "**5 个编译期符号**（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`）由 `vite-plugin-vue-static`、`@vue-static-template/node` 和 `@vue-static-template/core`（含 `./browser`）直接导出（兼容从 `'vue'` 导入）。默认推荐显式导入，编译器会在构建期彻底擦除这些导入语句（0 B 运行时，绝不进入 `vendor/`）；若在 `.vue` 之外的普通运行时直接调用，会立即抛出异常。",
+          "编译器在 `.vue` 内仍兼容未导入调用。偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置 `imports: [{ 'vite-plugin-vue-static': ['ref', 'computed', 'useTemplateRef', 'useId', 'definePageMeta'] }]` 和 `dts: 'src/auto-imports.d.ts'`。"
         ],
         "table": {
-          "headers": ["导出接口 / 全局声明", "类型定义", "用途"],
+          "headers": ["分类 / 导出类型", "符号与定义", "导入方式和说明"],
           "rows": [
+            [
+              "Vue 原生全局宏（3 个）",
+              "defineProps / defineEmits / defineSlots",
+              "保持全局免导入；由 client.d.ts、Volar 和 eslint-plugin-vue 原生识别"
+            ],
+            [
+              "框架编译期符号（5 个）",
+              "ref / computed / useTemplateRef / useId / definePageMeta",
+              "默认从已安装包显式导入（编译期 0 B 擦除，支持可选 unplugin-auto-import）"
+            ],
             ["Ref<T>", "{ value: T }", "ref() 返回的可读写响应式引用类型"],
             ["ComputedRef<T>", "{ readonly value: T }", "computed() 返回的只读计算属性类型"],
             ["TemplateRef<T>", "{ readonly value: T }", "useTemplateRef() 返回的 DOM 元素引用类型"],
@@ -691,21 +707,21 @@
           ]
         },
         "tip": {
-          "title": "注意事项",
-          "body": "若项目开启了 ESLint 的 no-undef 规则，请同时在 eslint.config.mjs 的 globals 中将上述 8 个全局宏注册为 'readonly'。"
+          "title": "零自定义 ESLint 全局变量",
+          "body": "采用默认显式导入时，eslint.config.mjs 只需传入 globals.browser，无需声明任何自定义全局变量。若启用了 unplugin-auto-import 省略导入，只需打开该插件的 eslintrc: { enabled: true } 即可。"
         }
       },
       {
         "id": "define-props-emits-slots",
         "heading": "defineProps<...>()、defineEmits<...>() 和 defineSlots<...>()",
-        "badge": "编译期宏",
+        "badge": "Vue 全局宏",
         "signature": {
           "lang": "ts",
           "title": "组件通信和插槽宏",
           "content": "function defineProps<T extends object>(): T\nfunction defineEmits<T extends Record<string, unknown[]>>(): <K extends keyof T>(\n  event: K,\n  ...args: T[K]\n) => void\nfunction defineSlots<T extends Record<string, (props: never) => unknown>>(): T"
         },
         "paragraphs": [
-          "三项宏均采用纯 TypeScript 泛型语法。`defineProps` 仅支持 Vue 3.5+ 解构默认值写法，禁止 `withDefaults()` 和运行时数组或对象写法。它在静态组件中直接编译期求值，在交互组件中透传给 `initXxx(root, props)`。",
+          "三项均为 Vue 3 原生全局宏（无需导入），采用纯 TypeScript 泛型语法。`defineProps` 仅支持 Vue 3.5+ 解构默认值写法，禁止 `withDefaults()` 和运行时数组或对象写法。它在静态组件中直接编译期求值，在交互组件中透传给 `initXxx(root, props)`。",
           "`defineEmits` 使用具名元组签名，编译为 `initXxx(root, { onEvent })` 回调参数；`defineSlots` 仅提供编辑期插槽类型校验，编译期完全擦除。"
         ],
         "table": {
@@ -731,20 +747,20 @@
         "code": {
           "lang": "vue",
           "title": "示例：类型化 Props 解构、Emits 和 Slots",
-          "content": "<script setup lang=\"ts\">\nconst { label, checked = false } = defineProps<{\n  label: string\n  checked?: boolean\n}>()\n\nconst emit = defineEmits<{\n  change: [value: boolean]\n}>()\n\ndefineSlots<{\n  default?: () => unknown\n}>()\n\nconst isOn = ref(checked)\n\nfunction handleToggle() {\n  isOn.value = !isOn.value\n  emit('change', isOn.value)\n}\n</script>\n\n<template>\n  <button type=\"button\" role=\"switch\" :aria-checked=\"isOn\" @click=\"handleToggle\">\n    <span>{{ label }}</span>\n    <slot />\n  </button>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { ref } from 'vite-plugin-vue-static'\n\nconst { label, checked = false } = defineProps<{\n  label: string\n  checked?: boolean\n}>()\n\nconst emit = defineEmits<{\n  change: [value: boolean]\n}>()\n\ndefineSlots<{\n  default?: () => unknown\n}>()\n\nconst isOn = ref(checked)\n\nfunction handleToggle() {\n  isOn.value = !isOn.value\n  emit('change', isOn.value)\n}\n</script>\n\n<template>\n  <button type=\"button\" role=\"switch\" :aria-checked=\"isOn\" @click=\"handleToggle\">\n    <span>{{ label }}</span>\n    <slot />\n  </button>\n</template>"
         }
       },
       {
         "id": "define-page-meta",
         "heading": "definePageMeta(meta)",
-        "badge": "编译期宏",
+        "badge": "编译期导出",
         "signature": {
           "lang": "ts",
           "title": "页面元数据宏",
           "content": "function definePageMeta(meta: PageMeta): void\n\ninterface PageMeta {\n  title?: string\n  description?: string\n  lang?: string\n  meta?: Record<string, string>\n}"
         },
         "paragraphs": [
-          "用于页面组件（`src/pages/**/*.vue`）声明静态页面头部信息。构建时会自动提取并注入 `index.html` 的 `<title>`、`<meta name=\"description\">`、`<html lang>` 和自定义 `<meta>` 标签。",
+          "由已安装包导出的编译期页面元数据宏（构建期自动擦除），用于页面组件（`src/pages/**/*.vue`）声明静态页面头部信息。构建时会自动提取并注入 `index.html` 的 `<title>`、`<meta name=\"description\">`、`<html lang>` 和自定义 `<meta>` 标签。",
           "对于批量路由页，`.paths.ts` 返回的 `meta` 会合并覆盖组件内的静态声明。"
         ],
         "table": {
@@ -759,7 +775,7 @@
         "code": {
           "lang": "vue",
           "title": "示例：在页面顶部声明 SEO 和 Open Graph 元数据",
-          "content": "<script setup lang=\"ts\">\ndefinePageMeta({\n  title: '快速上手 · Vue Static Template',\n  description: '三步构建零运行时静态站点',\n  lang: 'zh-CN',\n  meta: {\n    'og:type': 'article',\n  },\n})\n</script>"
+          "content": "<script setup lang=\"ts\">\nimport { definePageMeta } from 'vite-plugin-vue-static'\n\ndefinePageMeta({\n  title: '快速上手 · Vue Static Template',\n  description: '三步构建零运行时静态站点',\n  lang: 'zh-CN',\n  meta: {\n    'og:type': 'article',\n  },\n})\n</script>"
         },
         "tip": {
           "title": "注意事项",
@@ -776,8 +792,8 @@
           "content": "function ref<T>(value: T): Ref<T>\nfunction ref<T = undefined>(): Ref<T | undefined>\nfunction computed<T>(getter: () => T): ComputedRef<T>"
         },
         "paragraphs": [
-          "`ref(initial)` 会编译为组件作用域内的普通 `let` 变量，并自动分析模板依赖，生成按变量拆分的原生 DOM 更新函数。",
-          "`computed(() => expr)` 会编译为无额外追踪开销的轻量 getter 函数，在关联 `ref` 变化时同步更新绑定节点。"
+          "`ref(initial)` 和 `computed(() => expr)` 由已安装包导出（兼容从 `'vue'` 导入），在编译期擦除导入语句并直接降维为原生 JS，不带任何运行时包体积。",
+          "`ref(initial)` 会编译为组件作用域内的普通 `let` 变量，并自动分析模板依赖，生成按变量拆分的原生 DOM 更新函数；`computed(() => expr)` 会编译为无额外追踪开销的轻量 getter 函数，在关联 `ref` 变化时同步更新绑定节点。"
         ],
         "table": {
           "headers": ["原语", "编译后原生 JS 形态", "更新机制"],
@@ -793,7 +809,7 @@
         "code": {
           "lang": "vue",
           "title": "示例：ref() 和 computed() 组合使用",
-          "content": "<script setup lang=\"ts\">\nconst count = ref(0)\nconst isZero = computed(() => count.value === 0)\n\nfunction handleReset() {\n  count.value = 0\n}\n</script>\n\n<template>\n  <button type=\"button\" :disabled=\"isZero\" @click=\"handleReset\">重置（{{ count }}）</button>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { computed, ref } from 'vite-plugin-vue-static'\n\nconst count = ref(0)\nconst isZero = computed(() => count.value === 0)\n\nfunction handleReset() {\n  count.value = 0\n}\n</script>\n\n<template>\n  <button type=\"button\" :disabled=\"isZero\" @click=\"handleReset\">重置（{{ count }}）</button>\n</template>"
         },
         "tip": {
           "title": "注意事项",
@@ -810,7 +826,7 @@
           "content": "function useTemplateRef<T extends Element = HTMLElement>(key: string): TemplateRef<T | null>\nfunction useId(): string"
         },
         "paragraphs": [
-          "`useTemplateRef('name')` 对应模板中的 `ref=\"name\"` 属性，编译为 `root.querySelector('[data-ref=\"name\"]')`。常用于调用 `<dialog>.showModal()`、`input.focus()` 或挂载第三方浏览器库。",
+          "`useTemplateRef('name')` 和 `useId()` 同样由已安装包导出并在编译期擦除导入。`useTemplateRef('name')` 对应模板中的 `ref=\"name\"` 属性，编译为 `root.querySelector('[data-ref=\"name\"]')`，常用于调用 `<dialog>.showModal()`、`input.focus()` 或挂载第三方浏览器库。",
           "`useId()` 在编译期执行，返回组件实例唯一的确定性 ID 字符串并直接写入静态 HTML，不产生浏览器端运行时代码。"
         ],
         "table": {
@@ -833,7 +849,7 @@
         "code": {
           "lang": "vue",
           "title": "示例：结合 useId() 和 useTemplateRef() 控制原生弹窗",
-          "content": "<script setup lang=\"ts\">\nconst titleId = useId()\nconst dialogRef = useTemplateRef<HTMLDialogElement>('dialog')\n\nfunction openDialog() {\n  dialogRef.value?.showModal()\n}\n</script>\n\n<template>\n  <button type=\"button\" @click=\"openDialog\">打开弹窗</button>\n  <dialog ref=\"dialog\" :aria-labelledby=\"titleId\">\n    <h3 :id=\"titleId\">确认操作</h3>\n  </dialog>\n</template>"
+          "content": "<script setup lang=\"ts\">\nimport { useId, useTemplateRef } from 'vite-plugin-vue-static'\n\nconst titleId = useId()\nconst dialogRef = useTemplateRef<HTMLDialogElement>('dialog')\n\nfunction openDialog() {\n  dialogRef.value?.showModal()\n}\n</script>\n\n<template>\n  <button type=\"button\" @click=\"openDialog\">打开弹窗</button>\n  <dialog ref=\"dialog\" :aria-labelledby=\"titleId\">\n    <h3 :id=\"titleId\">确认操作</h3>\n  </dialog>\n</template>"
         }
       },
       {

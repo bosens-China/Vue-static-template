@@ -24,8 +24,9 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
    - 事件只用 `@event="handler"` 或 `@event="handler(args)"`（修饰符仅支持 `.prevent`、`.stop` 和 `.once`），禁止 `v-on:`、内联赋值和匿名箭头函数。
    - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`。
    - 插槽只用 `#name`，禁止 `v-slot:` 和 `slot="..."`；插值只用 `{{ expr }}`，禁止 `v-text`。
-4. **轻响应式与零生命周期**：
-   - 仅支持显式 `ref()`、`computed()`、`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()`、`defineSlots<...>()`、`definePageMeta({...})`、`useTemplateRef()` 和 `useId()`。
+4. **轻响应式与宏导入**：
+   - Vue 3 原生 3 个宏保持全局免导入：`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()` 和 `defineSlots<...>()`。
+   - 框架 5 个编译期符号默认从当前已安装包显式导入：`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`（如 `import { ref, computed, definePageMeta } from 'vite-plugin-vue-static'`；非 Vite 场景改用 `@vue-static-template/node` 或 `@vue-static-template/core`，兼容从 `'vue'` 导入）。编译器会在构建期擦除这些导入（0 B 运行时，绝不进入 `vendor/`）；如需省略导入，可按需搭配 `unplugin-auto-import`。
    - 禁止 `reactive`、`watch`、`watchEffect`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
 5. **页面与路由**：
    - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）。
