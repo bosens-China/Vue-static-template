@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.3](https://github.com/bosens-China/Vue-static-template/compare/v0.4.2...v0.4.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **core:** normalize colon defineEmits event names to valid callback identifiers ([5dbfd3e](https://github.com/bosens-China/Vue-static-template/commit/5dbfd3ebe38d3c2057e15770490eac0fc778f7e6))
+* **core:** prune unreachable refs and non-immediate watchers after static v-if pruning ([5cdfee5](https://github.com/bosens-China/Vue-static-template/commit/5cdfee5a88f91e95eb1c99f9b58e6fb0efb53311))
+
 ## [0.4.2](https://github.com/bosens-China/Vue-static-template/compare/v0.4.1...v0.4.2) (2026-12-18)
 
 
