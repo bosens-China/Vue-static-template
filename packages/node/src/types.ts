@@ -1,4 +1,5 @@
 import type {
+  CompileDiagnostic,
   CompiledAsset,
   FormatOption,
   PageMeta,
@@ -140,6 +141,8 @@ export interface NodeCompileResult {
   npmImports: string[]
   /** Source files read during compilation. */
   usedFiles: string[]
+  /** Non-fatal compiler warnings (e.g. reactive prop passed to a pure static child component). */
+  warnings?: CompileDiagnostic[]
   /** Resolved page metadata from `definePageMeta()` and `metaOverride`. */
   meta?: PageMeta
 }

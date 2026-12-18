@@ -72,18 +72,26 @@ function applyReplacements(code: string, replacements: SpanReplacement[]): strin
   return output
 }
 
-function toComposableFileName(sourcePath: string, usedFileNames: ReadonlySet<string>): string {
+function toLocalModuleFileName(
+  sourcePath: string,
+  usedFileNames: ReadonlySet<string>,
+  parentFileName: string,
+): string {
   const base = path.basename(sourcePath, path.extname(sourcePath))
   const kebab =
     base
       .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
       .replace(/[^a-zA-Z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .toLowerCase() || 'composable'
-  let candidate = `assets/js/composables/${kebab}.js`
+      .toLowerCase() || 'module'
+  const bucket =
+    parentFileName.startsWith('assets/js/utils/') && !/^use[A-Z]/.test(base)
+      ? 'utils'
+      : 'composables'
+  let candidate = `assets/js/${bucket}/${kebab}.js`
   let suffix = 2
   while (usedFileNames.has(candidate)) {
-    candidate = `assets/js/composables/${kebab}-${suffix++}.js`
+    candidate = `assets/js/${bucket}/${kebab}-${suffix++}.js`
   }
   return candidate
 }
@@ -143,7 +151,7 @@ export function compileLocalModulesForNode(
         if (resolvedLocal && !resolvedLocal.endsWith('.vue')) {
           let targetFile = sourceToFile.get(resolvedLocal)
           if (!targetFile) {
-            targetFile = toComposableFileName(resolvedLocal, usedFileNames)
+            targetFile = toLocalModuleFileName(resolvedLocal, usedFileNames, mod.fileName)
             sourceToFile.set(resolvedLocal, targetFile)
             usedFileNames.add(targetFile)
             queue.push({ fileName: targetFile, sourcePath: resolvedLocal })

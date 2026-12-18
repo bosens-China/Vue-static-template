@@ -127,7 +127,8 @@ function resolvePageEntryScripts(
       (fileName) =>
         fileName === expectedPageScript ||
         (!fileName.startsWith('assets/js/components/') &&
-          !fileName.startsWith('assets/js/composables/')),
+          !fileName.startsWith('assets/js/composables/') &&
+          !fileName.startsWith('assets/js/utils/')),
     )
   if (matched.length > 0) {
     return matched
@@ -270,6 +271,7 @@ async function compileInternal(
     files,
     npmImports,
     usedFiles,
+    ...(compiled.warnings ? { warnings: compiled.warnings } : {}),
     ...(compiled.meta ? { meta: compiled.meta } : {}),
   }
 }
