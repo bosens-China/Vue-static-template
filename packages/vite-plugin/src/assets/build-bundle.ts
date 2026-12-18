@@ -17,6 +17,7 @@ import {
   processCssWithPostcss,
   stripRolldownVirtualComments,
 } from './post-process.js'
+import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import { loadStaticFileEntries } from './static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './unocss.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
@@ -96,6 +97,7 @@ export async function prepareBuildState(params: {
     compiledList.push(await params.compileRoute(route))
   }
 
+  deduplicateComponentScriptVariants(compiledList)
   const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)
   const { rawScripts, localModuleByFile, localModuleNameByPath } =
     collectDeduplicatedLocalModules(compiledList)
@@ -169,7 +171,8 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       facade.startsWith(virtualPrefix) ||
       key.startsWith('assets/js/pages/') ||
       key.startsWith('assets/js/components/') ||
-      key.startsWith('assets/js/composables/')
+      key.startsWith('assets/js/composables/') ||
+      key.startsWith('assets/js/utils/')
 
     if (isBusinessChunk) {
       if (facade.startsWith(virtualPrefix)) {
@@ -207,16 +210,17 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   }
   await Promise.all(chunkTasks)
 
-  const allComponentStyles = new Map<string, string>()
-  const pageOwnStyles = new Map<string, string>()
+  const allComponentStyles = new Map<string, { code: string; sourceFile?: string }>()
+  const pageOwnStyles = new Map<string, { code: string; sourceFile?: string }>()
   for (const compiled of compiledList) {
     const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
     for (const style of compiled.result.styles) {
       if (style.code.trim().length === 0) continue
+      const entry = { code: style.code, sourceFile: style.sourceFile }
       if (style.fileName === pageCssFile) {
-        pageOwnStyles.set(compiled.route.htmlFileName, style.code)
+        pageOwnStyles.set(compiled.route.htmlFileName, entry)
       } else {
-        allComponentStyles.set(style.fileName, style.code)
+        allComponentStyles.set(style.fileName, entry)
       }
     }
   }
@@ -262,8 +266,14 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   const emittedComponentCss = new Map<string, string>()
   const processedCompStyles = await Promise.all(
-    Array.from(allComponentStyles.entries(), async ([logicalName, code]) => {
-      const source = await processCssWithPostcss(code, logicalName, resolvedConfig, formatOption)
+    Array.from(allComponentStyles.entries(), async ([logicalName, { code, sourceFile }]) => {
+      const source = await processCssWithPostcss(
+        code,
+        logicalName,
+        resolvedConfig,
+        formatOption,
+        sourceFile,
+      )
       const fileName = hashUser ? applyContentHash(logicalName, source) : logicalName
       return { logicalName, fileName, source }
     }),
@@ -275,10 +285,16 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   const emittedPageCss = new Map<string, string>()
   const processedPageStyles = await Promise.all(
-    Array.from(pageOwnStyles.entries(), async ([htmlFileName, code]) => {
+    Array.from(pageOwnStyles.entries(), async ([htmlFileName, { code, sourceFile }]) => {
       const match = compiledList.find((c) => c.route.htmlFileName === htmlFileName)!
       const logicalName = `assets/css/pages/${match.route.pagePrefix}.css`
-      const source = await processCssWithPostcss(code, logicalName, resolvedConfig, formatOption)
+      const source = await processCssWithPostcss(
+        code,
+        logicalName,
+        resolvedConfig,
+        formatOption,
+        sourceFile,
+      )
       const fileName = hashUser ? applyContentHash(logicalName, source) : logicalName
       return { htmlFileName, fileName, source }
     }),

@@ -128,12 +128,12 @@ export async function processCssWithPostcss(
   fileName: string,
   resolvedConfig: ResolvedConfig,
   format: FormatOption,
+  sourceFile?: string,
 ): Promise<string> {
-  if (code.trim().length === 0) {
-    return ''
-  }
-
-  const absFile = path.resolve(resolvedConfig.root, fileName)
+  if (code.trim().length === 0) return ''
+  const absFile = sourceFile
+    ? `${path.resolve(sourceFile)}.css`
+    : path.resolve(resolvedConfig.root, fileName)
   const processed = await preprocessCSS(code, absFile, resolvedConfig)
   if (resolvedConfig.command === 'build' && resolvedConfig.build.cssMinify !== false) {
     return minifyCssWithLightning(processed.code, absFile, resolvedConfig)

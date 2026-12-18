@@ -1,0 +1,108 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import type { CompileDiagnostic } from '@vue-static-template/core'
+import { preprocessCSS, type ResolvedConfig, type ViteDevServer } from 'vite'
+import { createFallbackHtmlShell } from '../../html.js'
+import type { CachedPageCompilation, PageRoute } from '../../types.js'
+
+export async function warmDevVueGraph(
+  usedFiles: readonly string[],
+  root: string,
+  server: ViteDevServer,
+): Promise<void> {
+  for (const file of usedFiles) {
+    if (!file.endsWith('.vue')) continue
+    const rel = path.relative(root, file).split(path.sep).join('/')
+    if (!rel.startsWith('..')) {
+      await server.transformRequest(`/${rel}`).catch(() => undefined)
+    }
+  }
+}
+
+export async function renderDevRouteShell(
+  url: string,
+  matched: PageRoute,
+  root: string,
+  server: ViteDevServer,
+): Promise<{ statusCode: number; html: string }> {
+  const shellPath = path.resolve(root, 'index.html')
+  const rawShell = fs.existsSync(shellPath)
+    ? fs.readFileSync(shellPath, 'utf-8')
+    : createFallbackHtmlShell()
+  const html = await server.transformIndexHtml(url, rawShell)
+  return { statusCode: matched.pagePrefix === '404' ? 404 : 200, html }
+}
+
+export async function findAndProcessDevVirtualCss(
+  relName: string,
+  cachedPages: Iterable<CachedPageCompilation>,
+  resolvedConfig: ResolvedConfig,
+): Promise<string | null> {
+  for (const entry of cachedPages) {
+    const style = entry.result.styles.find((s) => s.fileName === relName)
+    if (style) {
+      return processDevVirtualCss(style.code, style.fileName, style.sourceFile, resolvedConfig)
+    }
+  }
+  return null
+}
+
+export function emitCompileWarnings(
+  warnings: readonly CompileDiagnostic[] | undefined,
+  emitted: Set<string>,
+  resolvedConfig: ResolvedConfig,
+): void {
+  if (!warnings || warnings.length === 0) return
+  for (const w of warnings) {
+    const key = `${w.code}:${w.file}:${w.line ?? ''}:${w.message}`
+    if (emitted.has(key)) continue
+    emitted.add(key)
+    const loc = w.line !== undefined ? `:${w.line}` : ''
+    resolvedConfig.logger.warn(`[vite-plugin-vue-static] [${w.code}] ${w.file}${loc}\n${w.message}`)
+  }
+}
+
+const RELATIVE_CSS_IMPORT_RE = /@import\s+(?:url\(\s*)?(['"])(\.\.?\/[^'"]+)\1\s*\)?([^;]*;)/g
+
+/**
+ * Rewrite relative `@import` paths to Vite root-relative `/...` URLs as a fallback
+ * when `preprocessCSS` cannot inline them directly.
+ */
+function rewriteRelativeCssImports(code: string, sourceFile: string, root: string): string {
+  const sourceDir = path.dirname(path.resolve(sourceFile))
+  const resolvedRoot = path.resolve(root)
+  return code.replace(RELATIVE_CSS_IMPORT_RE, (full, quote: string, spec: string, tail: string) => {
+    const targetAbs = path.resolve(sourceDir, spec)
+    const relFromRoot = path.relative(resolvedRoot, targetAbs).split(path.sep).join('/')
+    if (!relFromRoot.startsWith('..')) {
+      return `@import ${quote}/${relFromRoot}${quote}${tail}`
+    }
+    return full
+  })
+}
+
+/**
+ * Process a virtual dev CSS asset against its real `.vue` source file path so
+ * relative `@import` rules (e.g. `@import '../../../packages/ui/tokens.css'`) resolve
+ * identically in `vite dev` and `vite build` (DF-11).
+ */
+export async function processDevVirtualCss(
+  code: string,
+  fileName: string,
+  sourceFile: string | undefined,
+  resolvedConfig: ResolvedConfig,
+): Promise<string> {
+  if (code.trim().length === 0) return ''
+  const absFile = sourceFile
+    ? `${path.resolve(sourceFile)}.css`
+    : path.resolve(resolvedConfig.root, fileName)
+  try {
+    const processed = await preprocessCSS(code, absFile, resolvedConfig)
+    return processed.code
+  } catch {
+    if (sourceFile) {
+      return rewriteRelativeCssImports(code, sourceFile, resolvedConfig.root)
+    }
+    return code
+  }
+}

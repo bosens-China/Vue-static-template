@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { compilePage } from '@vue-static-template/core'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
@@ -12,6 +11,13 @@ import {
   VENDOR_JS_DIR,
   type PreparedBuildState,
 } from './assets/build-bundle.js'
+import { resolveDevComponentScriptVariants } from './assets/helpers/component-variants.js'
+import {
+  emitCompileWarnings,
+  findAndProcessDevVirtualCss,
+  renderDevRouteShell,
+  warmDevVueGraph,
+} from './assets/helpers/dev-css.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './assets/unocss.js'
 import {
@@ -19,12 +25,7 @@ import {
   loadDevVendorModule,
   resolvePluginModuleId,
 } from './assets/vendor.js'
-import {
-  createFallbackHtmlShell,
-  injectIntoHtmlShell,
-  stripVueStaticScript,
-  TRANSITIONS_CSS,
-} from './html.js'
+import { injectIntoHtmlShell, stripVueStaticScript, TRANSITIONS_CSS } from './html.js'
 import {
   computeRootPrefix,
   isPageStructureFile,
@@ -64,6 +65,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const moduleCache = new Map<string, Record<string, unknown>>()
   const knownVendorByPath = new Map<string, string>()
   const localModuleNameByPath = new Map<string, string>()
+  const emittedWarnings = new Set<string>()
 
   const getResolver = () =>
     createStaticDataResolver({
@@ -106,6 +108,10 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       styleFileName: route.styleFileName,
     })
     const compiled: CachedPageCompilation = { route, result }
+    if (resolvedConfig.command === 'serve') {
+      resolveDevComponentScriptVariants(compiled, cachedPages.values())
+    }
+    emitCompileWarnings(result.warnings, emittedWarnings, resolvedConfig)
     cachedPages.set(route.htmlFileName, compiled)
     return compiled
   }
@@ -115,6 +121,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     cachedStaticFiles = null
     cachedPages.clear()
     moduleCache.clear()
+    emittedWarnings.clear()
     for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
       if (id.startsWith(VIRTUAL_PREFIX) || id.startsWith(DEV_PREFIX)) {
         server.moduleGraph.invalidateModule(mod)
@@ -149,6 +156,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       moduleCache.clear()
       knownVendorByPath.clear()
       localModuleNameByPath.clear()
+      emittedWarnings.clear()
       buildState = null
 
       if (resolvedConfig.command !== 'build') return
@@ -205,11 +213,12 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           }
         }
         if (url.startsWith(DEV_PREFIX) && url.endsWith('.css')) {
-          const relName = url.slice(DEV_PREFIX.length)
-          for (const entry of cachedPages.values()) {
-            const style = entry.result.styles.find((s) => s.fileName === relName)
-            if (style) return sendCss(style.code)
-          }
+          const css = await findAndProcessDevVirtualCss(
+            url.slice(DEV_PREFIX.length),
+            cachedPages.values(),
+            resolvedConfig,
+          )
+          if (css !== null) return sendCss(css)
         }
 
         const isInternal =
@@ -223,12 +232,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
             if (req.method === 'GET' && url !== '/' && url !== '/index.html') {
               const matched = matchDevRoute(url, await getRoutes())
               if (matched) {
-                const shellPath = path.resolve(resolvedConfig.root, 'index.html')
-                const rawShell = fs.existsSync(shellPath)
-                  ? fs.readFileSync(shellPath, 'utf-8')
-                  : createFallbackHtmlShell()
-                const html = await server.transformIndexHtml(url, rawShell)
-                res.statusCode = matched.pagePrefix === '404' ? 404 : 200
+                const { statusCode, html } = await renderDevRouteShell(
+                  url,
+                  matched,
+                  resolvedConfig.root,
+                  server,
+                )
+                res.statusCode = statusCode
                 res.setHeader('Content-Type', 'text/html; charset=utf-8')
                 res.end(html)
                 return
@@ -317,14 +327,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         if (!route) return stripVueStaticScript(html)
 
         const compiled = await compileRoute(route)
-        for (const file of compiled.result.usedFiles) {
-          if (file.endsWith('.vue')) {
-            const rel = path.relative(resolvedConfig.root, file).split(path.sep).join('/')
-            if (!rel.startsWith('..')) {
-              await ctx.server.transformRequest(`/${rel}`).catch(() => undefined)
-            }
-          }
-        }
+        await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, ctx.server)
 
         const styleHrefs: string[] = []
         if (findUnoContext(resolvedConfig)) styleHrefs.push(DEV_UNO_PATH)
