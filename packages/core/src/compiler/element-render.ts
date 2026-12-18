@@ -44,11 +44,15 @@ export async function renderElement(
   renderNodes: NodesRenderer,
 ): Promise<string> {
   if (el.tag === 'template') {
-    return renderNodes(el.children, scope, opts, localStaticVars, false)
+    return renderNodes(el.children, scope, opts, localStaticVars, inheritParentScope)
   }
 
   if (el.tag === 'slot') {
-    return renderSlotElement(el, scope, opts, localStaticVars, renderNodes)
+    const slotHtml = await renderSlotElement(el, scope, opts, localStaticVars, renderNodes)
+    if (instanceAttr) {
+      return `<div data-c="${instanceAttr}" style="display: contents">${slotHtml}</div>`
+    }
+    return slotHtml
   }
 
   const childComp = resolveImportedComponent(el.tag, opts.analyzed)

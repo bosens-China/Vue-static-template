@@ -64,7 +64,7 @@ export async function renderTemplateNodes(
       break
     }
   }
-  let handledRootInstance = isSingleElementRoot
+  let handledRootInstance = false
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!
@@ -125,6 +125,7 @@ export async function renderTemplateNodes(
 
       const inheritParent = applyParentScope && isSingleElementRoot
       const instAttr = inheritParent ? opts.instanceAttr : undefined
+      if (inheritParent) handledRootInstance = true
       html += await renderElement(
         node,
         scope,
