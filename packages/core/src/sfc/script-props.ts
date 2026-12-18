@@ -1,4 +1,4 @@
-import type { CallExpression, ImportDeclaration, Node, Program } from 'oxc-parser'
+import type { CallExpression, ImportDeclaration, Node, Program, Statement } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
 import {
@@ -10,24 +10,92 @@ import {
   walkRuntimeAst,
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
+import { toCamelCase } from '../utils/html.js'
 import type { ParsedSfc } from './parse.js'
-import type { AnalyzedScript, PropDefInfo } from './analyze-script.js'
+import type { AnalyzedScript } from './analyze-script.js'
 
-export function extractTypePropNames(
-  call: CallExpression,
+export interface ComponentImportInfo {
+  localName: string
+  specifier: string
+}
+
+export interface StaticDataImportInfo {
+  specifier: string
+  bindings: Array<{
+    localName: string
+    importedName: string | 'default' | '*'
+  }>
+  statementIndex: number
+}
+
+export interface NpmImportInfo {
+  specifier: string
+  statementIndex: number
+}
+
+export interface LocalBrowserImportInfo {
+  specifier: string
+  statementIndex: number
+}
+
+export interface PropDefInfo {
+  propName: string
+  localName: string
+  defaultExpr: string | null
+}
+
+export interface RefDefInfo {
+  name: string
+  initExpr: string
+  statementIndex: number
+}
+
+export interface ComputedDefInfo {
+  name: string
+  getterExpr: string
+  statementIndex: number
+}
+
+export interface TemplateRefDefInfo {
+  name: string
+  refKey: string
+  statementIndex: number
+}
+
+export interface StaticConstInfo {
+  name: string
+  initExpr: string
+  statementIndex: number
+}
+
+const JS_IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/
+
+export function isTypeOnlyExport(stmt: Statement): boolean {
+  if (stmt.type === 'ExportAllDeclaration') return stmt.exportKind === 'type'
+  if (stmt.type !== 'ExportNamedDeclaration') return false
+  if (stmt.exportKind === 'type') return true
+  if (stmt.declaration) {
+    const t = stmt.declaration.type
+    return (
+      t === 'TSInterfaceDeclaration' ||
+      t === 'TSTypeAliasDeclaration' ||
+      t === 'TSDeclareFunction' ||
+      t === 'TSModuleDeclaration'
+    )
+  }
+  return stmt.specifiers.length > 0 && stmt.specifiers.every((s) => s.exportKind === 'type')
+}
+
+export function appendResolvedTypeProps(
+  propNames: readonly string[],
   out: PropDefInfo[],
   knownStaticNames: Set<string>,
 ): void {
-  const firstType = call.typeArguments?.params[0]
-  if (firstType?.type === 'TSTypeLiteral') {
-    for (const member of firstType.members) {
-      if (member.type === 'TSPropertySignature' && member.key.type === 'Identifier') {
-        const name = member.key.name
-        if (!out.some((p) => p.propName === name)) {
-          out.push({ propName: name, localName: name, defaultExpr: null })
-          knownStaticNames.add(name)
-        }
-      }
+  for (const name of propNames) {
+    const localName = JS_IDENTIFIER_RE.test(name) ? name : toCamelCase(name)
+    if (!out.some((p) => p.propName === name || p.propName === localName)) {
+      out.push({ propName: name, localName, defaultExpr: null })
+      knownStaticNames.add(localName)
     }
   }
 }
@@ -75,17 +143,10 @@ export function extractDestructuredProps(
   }
 }
 
-export function extractEmitEventNames(call: CallExpression, out: string[]): void {
-  const firstType = call.typeArguments?.params[0]
-  if (firstType?.type === 'TSTypeLiteral') {
-    for (const member of firstType.members) {
-      if (member.type === 'TSPropertySignature') {
-        const name =
-          member.key.type === 'Identifier' ? member.key.name : getStringLiteralValue(member.key)
-        if (name && !out.includes(name)) {
-          out.push(name)
-        }
-      }
+export function appendResolvedEmitEvents(emitEvents: readonly string[], out: string[]): void {
+  for (const name of emitEvents) {
+    if (name && !out.includes(name)) {
+      out.push(name)
     }
   }
 }
@@ -115,8 +176,11 @@ export function resolveStaticPropValues(
 ): Record<string, unknown> {
   const scope: Record<string, unknown> = { ...baseScope }
   for (const prop of analyzed.props) {
+    const camelName = toCamelCase(prop.propName)
     if (prop.propName in passedProps && passedProps[prop.propName] !== undefined) {
       scope[prop.localName] = passedProps[prop.propName]
+    } else if (camelName in passedProps && passedProps[camelName] !== undefined) {
+      scope[prop.localName] = passedProps[camelName]
     } else if (prop.defaultExpr !== null) {
       scope[prop.localName] = evaluateStaticExpression(prop.defaultExpr, scope, file)
     } else {

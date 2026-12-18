@@ -21,6 +21,7 @@ setDefaultCompilerRuntime(nodeRuntime)
 export {
   VueStaticCompileError,
   type CompileDiagnostic,
+  type CompilePageCache,
   type StaticDataResolver,
   type CompiledComponent,
   type CompiledAsset,
@@ -34,7 +35,7 @@ export {
   type PageMeta,
 } from './types.js'
 
-export { createComponentIdentityRegistry } from './compiler/context.js'
+export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
 
 export {
   type CodeFormatter,

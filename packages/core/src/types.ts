@@ -43,6 +43,8 @@ export interface CompiledAsset {
   fileName: string
   code: string
   sourceFile?: string
+  /** Canonical unhashed logical filename for content-hashed component variants. */
+  baseFileName?: string
 }
 
 export interface CompiledLocalModule {
@@ -79,6 +81,10 @@ export interface ComponentIdentityRegistry {
   clear(): void
 }
 
+export interface CompilePageCache {
+  clear(): void
+}
+
 export interface CompilePageOptions {
   entryFile: string
   props?: Record<string, unknown>
@@ -93,6 +99,7 @@ export interface CompilePageOptions {
   rootPrefix?: string
   runtime?: CompilerRuntime
   identityRegistry?: ComponentIdentityRegistry
+  compileCache?: CompilePageCache
 }
 
 export interface CompilePageResult {

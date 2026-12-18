@@ -1,6 +1,7 @@
 import {
   VueStaticCompileError,
   type CompileDiagnostic,
+  type CompilePageCache,
   type CompiledAsset,
   type CompiledLocalModule,
   type ComponentIdentity,
@@ -13,18 +14,22 @@ import {
   withCompilerRuntime,
   type CompilerRuntime,
 } from '../runtime/adapter.js'
-import { parseSfc, type ParsedSfc } from '../sfc/parse.js'
+import { parseSfc, type ParsedSfc, type ParsedStyleBlock } from '../sfc/parse.js'
+import { compileStylesWithMatcher, type CompiledStyleResult } from '../sfc/style.js'
 import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { analyzeScript, type AnalyzedScript } from '../sfc/analyze-script.js'
 import { componentBaseNameFromPath, toPascalCase } from '../utils/html.js'
 import type { ComponentRenderBindings } from './variants/binding-types.js'
+import { asInternalCompileCache, type InternalCompilePageCache } from './variants/compile-cache.js'
 
 export type {
+  CompilePageCache,
   ComponentIdentity,
   ComponentIdentityRegistry,
   ComponentIdentityRegistryOptions,
 } from '../types.js'
+export { createCompilePageCache } from './variants/compile-cache.js'
 export { createComponentIdentityRegistry } from './variants/identity-registry.js'
 
 export type {
@@ -110,10 +115,12 @@ export class CompilePageContext {
 
   private readonly parsedCache = new Map<string, ParsedSfc>()
   private readonly analyzedCache = new Map<string, AnalyzedScript>()
+  private readonly sourceByFile = new Map<string, string>()
   private readonly staticDataCache = new Map<string, Record<string, unknown>>()
   private readonly identities = new Map<string, ComponentIdentity>()
   private readonly usedKebabNames = new Map<string, string>()
   private readonly identityRegistry: ComponentIdentityRegistry | null
+  private readonly sharedCache: InternalCompilePageCache | null
   private readonly localModuleBySource = new Map<string, string>()
   private useIdSeq = 0
 
@@ -121,10 +128,12 @@ export class CompilePageContext {
     resolver: StaticDataResolver | null,
     runtime?: CompilerRuntime,
     identityRegistry?: ComponentIdentityRegistry,
+    compileCache?: CompilePageCache,
   ) {
     this.resolver = resolver
     this.runtime = runtime ?? getCompilerRuntime()
     this.identityRegistry = identityRegistry ?? null
+    this.sharedCache = asInternalCompileCache(compileCache)
   }
 
   withRuntime<T>(fn: () => T): T {
@@ -193,6 +202,16 @@ export class CompilePageContext {
       return { sfc: cachedSfc, analyzed: cachedAnalyzed }
     }
 
+    const shared = this.sharedCache?.getSfc(filePath, inlineSource)
+    if (shared) {
+      this.usedFiles.add(filePath)
+      for (const dep of shared.analyzed.typeDependencyFiles) this.usedFiles.add(dep)
+      this.sourceByFile.set(filePath, shared.source)
+      this.parsedCache.set(filePath, shared.sfc)
+      this.analyzedCache.set(filePath, shared.analyzed)
+      return { sfc: shared.sfc, analyzed: shared.analyzed }
+    }
+
     const source = inlineSource ?? this.resolver?.readFile(filePath)
     if (source === undefined) {
       throw new Error(`Failed to read component file: ${filePath}`)
@@ -205,10 +224,31 @@ export class CompilePageContext {
       validateTemplate(parsed)
       return { sfc: parsed, analyzed: analyzeScript(parsed, this.resolver) }
     })
+    for (const dep of analyzed.typeDependencyFiles) this.usedFiles.add(dep)
 
+    this.sourceByFile.set(filePath, source)
     this.parsedCache.set(filePath, sfc)
     this.analyzedCache.set(filePath, analyzed)
+    this.sharedCache?.setSfc(filePath, source, sfc, analyzed)
     return { sfc, analyzed }
+  }
+
+  compileComponentStyles(
+    filePath: string,
+    styles: ParsedStyleBlock[],
+    scopeAttr: string,
+    inlineSource?: string,
+  ): CompiledStyleResult {
+    const source = inlineSource ?? this.sourceByFile.get(filePath)
+    if (source !== undefined) {
+      const cached = this.sharedCache?.getStyle(filePath, scopeAttr, source)
+      if (cached) return cached
+    }
+    const result = compileStylesWithMatcher(styles, scopeAttr)
+    if (source !== undefined) {
+      this.sharedCache?.setStyle(filePath, scopeAttr, source, result)
+    }
+    return result
   }
 
   async loadStaticDataModule(filePath: string): Promise<Record<string, unknown>> {

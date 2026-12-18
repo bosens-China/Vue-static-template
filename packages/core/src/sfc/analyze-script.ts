@@ -1,4 +1,3 @@
-import type { Statement } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js'
 import { VueStaticCompileError, type PageMeta, type StaticDataResolver } from '../types.js'
 import {
@@ -10,74 +9,40 @@ import {
 import { isPureStaticExpression } from '../utils/expr.js'
 import type { ParsedSfc } from './parse.js'
 import {
+  appendResolvedEmitEvents,
+  appendResolvedTypeProps,
   detectSignalRuntimeUsage,
   extractDestructuredProps,
-  extractEmitEventNames,
   extractPageMeta,
-  extractTypePropNames,
   hasComposableSpecifier,
   isComposableName,
+  isTypeOnlyExport,
+  type ComponentImportInfo,
+  type ComputedDefInfo,
+  type LocalBrowserImportInfo,
+  type NpmImportInfo,
+  type PropDefInfo,
+  type RefDefInfo,
+  type StaticConstInfo,
+  type StaticDataImportInfo,
+  type TemplateRefDefInfo,
 } from './script-props.js'
+import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
 
 export {
   findReferencedIdentifiersInBrowserScript,
   isComposableName,
   resolveStaticPropValues,
+  type ComponentImportInfo,
+  type ComputedDefInfo,
+  type LocalBrowserImportInfo,
+  type NpmImportInfo,
+  type PropDefInfo,
+  type RefDefInfo,
+  type StaticConstInfo,
+  type StaticDataImportInfo,
+  type TemplateRefDefInfo,
 } from './script-props.js'
-
-export interface ComponentImportInfo {
-  localName: string
-  specifier: string
-}
-
-export interface StaticDataImportInfo {
-  specifier: string
-  bindings: Array<{
-    localName: string
-    importedName: string | 'default' | '*'
-  }>
-  statementIndex: number
-}
-
-export interface NpmImportInfo {
-  specifier: string
-  statementIndex: number
-}
-
-export interface LocalBrowserImportInfo {
-  specifier: string
-  statementIndex: number
-}
-
-export interface PropDefInfo {
-  propName: string
-  localName: string
-  defaultExpr: string | null
-}
-
-export interface RefDefInfo {
-  name: string
-  initExpr: string
-  statementIndex: number
-}
-
-export interface ComputedDefInfo {
-  name: string
-  getterExpr: string
-  statementIndex: number
-}
-
-export interface TemplateRefDefInfo {
-  name: string
-  refKey: string
-  statementIndex: number
-}
-
-export interface StaticConstInfo {
-  name: string
-  initExpr: string
-  statementIndex: number
-}
 
 export interface AnalyzedScript {
   componentImports: Map<string, ComponentImportInfo>
@@ -100,28 +65,14 @@ export interface AnalyzedScript {
   staticConsts: StaticConstInfo[]
   browserStatementIndices: Set<number>
   reactiveVarNames: Set<string>
+  reactivePropNames: Set<string>
   hasTopLevelBrowserLogic: boolean
   useSignalRuntime: boolean
   usedReactivityApis: Set<string>
+  typeDependencyFiles: string[]
 }
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
-
-function isTypeOnlyExport(stmt: Statement): boolean {
-  if (stmt.type === 'ExportAllDeclaration') return stmt.exportKind === 'type'
-  if (stmt.type !== 'ExportNamedDeclaration') return false
-  if (stmt.exportKind === 'type') return true
-  if (stmt.declaration) {
-    const t = stmt.declaration.type
-    return (
-      t === 'TSInterfaceDeclaration' ||
-      t === 'TSTypeAliasDeclaration' ||
-      t === 'TSDeclareFunction' ||
-      t === 'TSModuleDeclaration'
-    )
-  }
-  return stmt.specifiers.length > 0 && stmt.specifiers.every((s) => s.exportKind === 'type')
-}
 
 export function isBareNpmSpecifier(specifier: string): boolean {
   return specifier !== 'vue' && !/^(?:\.|\/|@\/|virtual:)/.test(specifier)
@@ -152,9 +103,11 @@ export function analyzeScript(
     staticConsts: [],
     browserStatementIndices: new Set(),
     reactiveVarNames: new Set(),
+    reactivePropNames: new Set(),
     hasTopLevelBrowserLogic: false,
     useSignalRuntime: false,
     usedReactivityApis: new Set(),
+    typeDependencyFiles: [],
   }
 
   if (!sfc.scriptAst || sfc.scriptContent === null) {
@@ -164,6 +117,16 @@ export function analyzeScript(
   const source = sfc.scriptContent
   const body = sfc.scriptAst.body
   const knownStaticNames = new Set<string>()
+  let resolvedMacroTypes: ResolvedMacroTypes | null = null
+  const getMacroTypes = (): ResolvedMacroTypes => {
+    if (!resolvedMacroTypes) {
+      resolvedMacroTypes = resolveMacroTypes(sfc, resolver)
+      for (const dep of resolvedMacroTypes.typeDependencies) {
+        if (!result.typeDependencyFiles.includes(dep)) result.typeDependencyFiles.push(dep)
+      }
+    }
+    return resolvedMacroTypes
+  }
 
   body.forEach((stmt, index) => {
     if (stmt.type === 'ImportDeclaration') {
@@ -220,6 +183,7 @@ export function analyzeScript(
         bindings.push({ localName: s.local.name, importedName })
         knownStaticNames.add(s.local.name)
       }
+      if (stmt.specifiers.length > 0 && bindings.length === 0) return
       result.staticDataImports.push({ specifier: spec, bindings, statementIndex: index })
       return
     }
@@ -238,12 +202,12 @@ export function analyzeScript(
       if (callee.type === 'Identifier') {
         if (callee.name === 'defineProps') {
           result.propsStatementIndex = index
-          extractTypePropNames(stmt.expression, result.props, knownStaticNames)
+          appendResolvedTypeProps(getMacroTypes().propNames, result.props, knownStaticNames)
           return
         }
         if (callee.name === 'defineEmits') {
           result.emitsStatementIndex = index
-          extractEmitEventNames(stmt.expression, result.emitEvents)
+          appendResolvedEmitEvents(getMacroTypes().emitEvents, result.emitEvents)
           return
         }
         if (callee.name === 'defineSlots') {
@@ -267,13 +231,14 @@ export function analyzeScript(
         if (calleeName === 'defineProps') {
           result.propsStatementIndex = index
           extractDestructuredProps(decl.id, init, source, result.props, knownStaticNames, sfc)
+          appendResolvedTypeProps(getMacroTypes().propNames, result.props, knownStaticNames)
           return
         }
 
         if (calleeName === 'defineEmits') {
           result.emitsStatementIndex = index
           if (decl.id.type === 'Identifier') result.emitVarName = decl.id.name
-          extractEmitEventNames(init, result.emitEvents)
+          appendResolvedEmitEvents(getMacroTypes().emitEvents, result.emitEvents)
           return
         }
 

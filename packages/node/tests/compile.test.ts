@@ -254,4 +254,66 @@ import { version } from '../data/info'
     const refreshed = await compiler.compile('pages/home.vue')
     expect(refreshed.html).toContain('Updated v2')
   })
+
+  it('resolves imported defineProps and defineEmits types across .ts, @/ aliases, and .d.ts on disk', async () => {
+    const rootDir = createFixture({
+      'src/types/base.d.ts': `export interface BaseFieldProps { readonly?: boolean }\n`,
+      'src/types/input.ts': `import type { BaseFieldProps } from './base'
+export interface InputProps extends BaseFieldProps {
+  modelValue?: string
+}
+export interface InputEmits {
+  'update:modelValue': [value: string]
+  change: [value: string]
+}
+`,
+      'src/components/LuInput.vue': `<script setup lang="ts">
+import type { InputProps, InputEmits } from '@/types/input'
+
+const { modelValue = '' } = defineProps<InputProps>()
+const emit = defineEmits<InputEmits>()
+
+function onInput(ev: Event) {
+  const val = (ev.target as HTMLInputElement).value
+  emit('update:modelValue', val)
+  emit('change', val)
+}
+</script>
+<template>
+  <div class="lu-input">
+    <input :value="modelValue" :readonly="readonly" @input="onInput" />
+  </div>
+</template>
+`,
+      'src/pages/form.vue': `<script setup lang="ts">
+import { ref } from 'vue'
+import LuInput from '../components/LuInput.vue'
+
+const text = ref('hello')
+const changed = ref('')
+function handleChange(val: string) {
+  changed.value = val
+}
+</script>
+<template>
+  <main>
+    <LuInput v-model="text" readonly class="field" @change="handleChange" />
+    <p>{{ text }} {{ changed }}</p>
+  </main>
+</template>
+`,
+    })
+
+    const result = await compileFile('src/pages/form.vue', { rootDir, pagePrefix: 'form' })
+    expect(result.html).toContain('class="lu-input field"')
+    expect(result.html).toMatch(/<input[^>]*\breadonly\b/)
+    expect(result.html).not.toMatch(/<div[^>]*\breadonly\b/)
+
+    const pageJs = result.files['assets/js/pages/form.js'] ?? ''
+    expect(pageJs).toContain('onUpdateModelValue:')
+    expect(pageJs).toContain('onChange: handleChange')
+    expect(pageJs).not.toContain("addEventListener('change'")
+    expect(result.usedFiles).toContain(path.join(rootDir, 'src/types/input.ts'))
+    expect(result.usedFiles).toContain(path.join(rootDir, 'src/types/base.d.ts'))
+  })
 })
