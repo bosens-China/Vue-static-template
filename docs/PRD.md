@@ -9,7 +9,7 @@
 
 1. **单一规范语法**：固定 Vue 3.5 及以上最精简的一套 `.vue` 写法，不维护历史兼容别名。开发时直接复用 VS Code 官方 Vue 插件（Volar）的高亮、补全和 TypeScript 检查。
 2. **产物可读排版与 CSS 压缩**：HTML 和业务 JS 默认保留用户源码写法并通过零依赖内置轻量排版器整理缩进（同时支持通过 `format` 回调接入 Prettier / Oxfmt 等自定义格式化器），Node.js 与浏览器端输出完全一致；Vite 站点产出的全部 CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`，设为 `false` 可输出展开可读 CSS）。产物不含虚拟 DOM（VDOM）、水合注释（`<!--[-->`）和框架运行时，目录结构贴近人工编写的模块化静态项目。
-3. **极简轻响应式**：仅对显式标记的 `ref()` 和 `computed()` 编译精准的原生 DOM 更新代码。纯静态页面和纯静态组件输出零 JS，不引入组件挂载生命周期。
+3. **极简轻响应式与按需 Composable 支持**：纯静态页面和纯静态组件输出 0 B JS；仅使用组件本地 `ref()` / `computed()` 时，编译期直接擦除并生成精准的原生 DOM 更新函数（0 B 运行时）；使用外部 `use*` 组合式函数（Composables / Hooks）或 `watch()` / `watchEffect()` 时，按需共享单份极轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB / gzip < 0.8 KB），并将用户 Hook 输出为跨页复用的 `assets/js/composables/*.js`，不引入 VDOM 和组件挂载生命周期。
 4. **约定式多页与批量 SSG**：以 `src/pages/` 为唯一页面根目录，支持嵌套 `layout.vue`、`(group)/` 路由分组和 `404.vue`。同时支持 `[param].vue` 搭配 `.paths.{ts,js,json}` 批量生成页面、`definePageMeta`、跨页资源去重，以及原生 CSS 渐进式视图过渡。
 
 ## 核心架构基线
@@ -20,7 +20,7 @@
 - 模板和 SFC 切分复用官方 `@vue/compiler-sfc`；JS 和 TS 的语法树（AST）解析、类型擦除和源码改写采用 **`oxc-parser`、`oxc-transform` 和 `magic-string`**，兼顾性能并尽量保留用户原始代码风格和注释。
 - **默认产物目标与 Vite 8 原生管线**：基于 Vite 8（Rolldown + Oxc + Lightning CSS）。业务 JS 与第三方依赖统一交给 Vite 8 / Rolldown 主流程打包、Tree-shaking 并遵循 `build.target`（默认 `baseline-widely-available`）及任意用户 Vite 插件（如 Babel / SWC / `define`），不再维护私有的二次降级逻辑；全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、组件与页面 CSS 及 `index.html` 全局样式表）经 Vite 原生 `preprocessCSS` 走 PostCSS 管线，并默认启用 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`，设为 `build: { cssMinify: false }` 可输出展开可读的 CSS）。
 - **pnpm Workspace Monorepo（三层包架构）**：
-  - `packages/core`（`@vue-static-template/core`）：纯编译内核（零文件系统与 HTML 壳组装），负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需 `data-v-*` scoped CSS 隔离和双端一致的内置轻量排版（支持自定义 `format` 回调，不强绑 Prettier）。主入口导出 `compileSfc`、`compilePage`、`formatCode`、`VueStaticCompileError`、`nodeRuntime`、`CompilerRuntime` 以及 5 个编译期符号（`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta`）；另提供无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser`（`compileSfcBrowser`、`compilePageBrowser`、`browserRuntime` 及上述 5 个编译期符号）与 `./client` 类型声明。
+  - `packages/core`（`@vue-static-template/core`）：纯编译内核（零文件系统与 HTML 壳组装），负责语法校验、静态展开、嵌套布局包裹、`definePageMeta`、按 `ref` 细粒度原生 JS 生成、按需轻量信号模式代码生成、按需 `data-v-*` scoped CSS 隔离和双端一致的内置轻量排版（支持自定义 `format` 回调，不强绑 Prettier）。主入口导出 `compileSfc`、`compilePage`、`formatCode`、`VueStaticCompileError`、`nodeRuntime`、`CompilerRuntime`，以及响应式原语（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`）与编译期宏（`useTemplateRef`、`useId`、`definePageMeta`）；另提供零依赖双端单实例子入口 `@vue-static-template/core/reactivity`、无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser` 与 `./client` 类型声明。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包（零 Vite 依赖、纯内存返回 `NodeCompileResult`，不强制写盘）。导出 `compileFile`、`compileSource`、`createCompiler`、`createNodeResolver`（支持 `.vue`、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、自定义 `alias` 与 `node_modules` 源码 `.vue` 包）、`injectHtmlShell` 以及上述 5 个编译期符号。未传 `template` 时返回干净 HTML 片段与内存 `files`；传入 `template`（`true`、文件路径或原始 HTML 字符串）时组装完整 HTML 文档；支持 `inlineCss`（邮件/PDF 单文件自包含）、`htmlAttrs` / `head` / `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport`），可直接配合浏览器 `<script type="importmap">` 或交给 `tsdown` / `rolldown` / `esbuild` / `vite` 下游打包。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 插件层，负责 `src/pages/` 多页路由、开发热更新、遵循 Vite `resolve.alias` 与 `node_modules` `.vue` 源码包的静态解析、UnoCSS 原子样式提取、默认 Lightning CSS 压缩（`build.cssMinify: true`），并将业务 JS 与第三方依赖交给 Rolldown 统一拆包与转换。同时导出上述 5 个编译期符号，提供分层内容哈希（`hash`）、多页渐进式过渡、`.ts` 静态文件端点与 `files` 虚拟文件、按需加载可选依赖 `shiki` / `marked` 的编译期 `highlightCode` 和 `renderMarkdown` 辅助函数，以及 Layout A 静态产物输出。
   - `site`：使用 `vite-plugin-vue-static` 和 UnoCSS 构建的 Vue.js 官方风格多页文档站与验证站，不依赖 VitePress 或 Rspress，配备几何 SVG 品牌图标和站点 favicon。通过 `docs/[slug].vue` 和 `docs/[slug].paths.ts` 批量渲染内嵌真实编译产物的交互式文档 DemoBlock，并在 `/playground/` 提供基于浏览器编译入口的在线游乐场。
@@ -29,7 +29,7 @@
 
 - **脚本块**：有脚本时唯一支持 `<script setup lang="ts">`（纯静态模板组件可省略脚本块），直接复用 Volar 与 `eslint-plugin-vue` 生态。禁止裸 `<script>`、`<script setup>`、`<script lang="ts">`、Options API（`export default { ... }`）、JSX 和 TSX。
 - **样式块**：统一使用现代原生 CSS（`<style>` 和 `<style scoped>`），禁止通过 `lang` 属性引入 Less 或 SCSS 等预处理器。
-- **编译期符号与宏导入**：`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入，`client.d.ts` 为未安装 `vue` 的项目补齐全局类型）；`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容从 `'vue'` 导入），编译期自动擦除（0 B 运行时，绝不进入 `vendor/`；在 `.vue` 外直接运行会抛出异常），使 ESLint 无需维护自定义全局变量。编译器同时兼容未导入写法，供偏好自动导入的团队按需配合 `unplugin-auto-import` 使用。
+- **编译期宏与按需响应式导入**：`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入，`client.d.ts` 为未安装 `vue` 的项目补齐全局类型）；`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`）。纯本地 `ref` / `computed` 组件在编译期自动擦除（0 B 运行时，不进入 `vendor/`）；调用外部 `use*` Composable 或 `watch` / `watchEffect` 时，自动按需接入单份共享的 `@vue-static-template/core/reactivity` 并在浏览器与 Node.js 测试中保持同一实现。`useTemplateRef`、`useId` 和 `definePageMeta` 仍为编译期专用宏（在 `.vue` 外直接运行会抛出异常）。编译器同时兼容未导入写法，供偏好自动导入的团队按需配合 `unplugin-auto-import` 使用。
 - **指令唯一写法**：
   - 事件只用 `@event="handler"` 或 `@event="handler(args)"`，支持 `.prevent`、`.stop` 和 `.once`，禁止 `v-on:`、内联赋值和匿名箭头函数。
   - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr`。
@@ -63,7 +63,7 @@
 
 - **Layout A 目录规范**：HTML 页面位于 `dist/` 根目录及路由子目录，所有非 HTML 资源统一归口到 `assets/{css,js,images,fonts}/`：
   - 页面自有样式和脚本输出至 `assets/css/pages/<page>.css` 与 `assets/js/pages/<page>.js`（为空时不生成；同模板批量页面共享单份入口 JS 与样式，如 `assets/js/pages/docs-slug.js`）。
-  - 复用组件和布局按需拆至 `assets/css/components/<name>.css` 与 `assets/js/components/<name>.js`，多页共享并自动去重；纯静态组件零 JS，交互组件编译为 `init<Name>(root, props)`，通过 `data-c` 和组件前缀选择器隔离多实例状态。
+  - 复用组件、布局和组合式函数按需拆至 `assets/css/components/<name>.css`、`assets/js/components/<name>.js` 与 `assets/js/composables/<name>.js`，多页共享并自动去重；纯静态组件零 JS，交互组件编译为 `init<Name>(root, props)`，通过 `data-c` 和组件前缀选择器隔离多实例状态。
   - 单根子组件（含静态 `v-if` 和 `v-else` 单根，如 `UiButton`）支持 Vue 3 透传属性与原生 DOM 事件自动转发至根元素，纯静态子组件透传后仍输出 0 B JS。
   - `<style scoped>` 按需向被选择器实际命中的元素挂载 `data-v-<component>` 属性（不污染 `<svg>` 等未命中节点）并自动去重。
 - **分层内容哈希、全局 CSS 与第三方拆包**：
@@ -80,4 +80,4 @@
 - 不做虚拟 DOM（VDOM）、客户端水合（Hydration）或运行时模板解析。
 - 不做前端 SPA 路由或重型 SSR 服务端运行框架。
 - 不做重型运行时 UI 组件库封装：常规交互优先使用原生 HTML5 能力（`<dialog>`、`<details>`、`popover`）搭配 CSS Anchor Positioning；复杂浮层定位可按需引入 `@floating-ui/dom`（自动拆至 `assets/js/vendor/`），或封装独立 Web Components。
-- 不支持 CSS 预处理器、Options API、JSX 和 TSX，也不支持 `reactive`、`watch`、`watchEffect`、生命周期钩子、`provide` 和 `inject`、自定义指令，以及 Vue 内置运行时组件（`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`）。
+- 不支持 CSS 预处理器、Options API、JSX 和 TSX，也不支持 `reactive`、`shallowRef`、`toRefs`、生命周期钩子、`provide` 和 `inject`、自定义指令，以及 Vue 运行时内置组件（`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`）。

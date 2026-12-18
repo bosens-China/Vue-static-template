@@ -14,7 +14,7 @@
 
 - **脚本块唯一写法**：存在脚本块时仅允许 `<script setup lang="ts">`，严禁裸 `<script>`、Options API、JSX 和 TSX（纯静态组件可省略脚本块）。
 - **样式块唯一写法**：仅允许现代原生 `<style>` / `<style scoped>` 搭配 UnoCSS，严禁 SCSS / Less 等预处理器。
-- **指令与宏**：只用 `@event="fn"` / `@event="fn(arg)"`、`:attr` / `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入并在编译期擦除（0 B 运行时，兼容从 `'vue'` 导入，亦支持可选 `unplugin-auto-import`）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、`watch`、生命周期钩子与 Vue 运行时内置组件。
+- **指令与宏**：只用 `@event="fn"` / `@event="fn(arg)"`、`:attr` / `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`，亦支持可选 `unplugin-auto-import`）；无外部 Composable 且无 `watch` / `watchEffect` 的组件保持 0 B 编译期擦除，使用外部 `use*` Composable 或 `watch` / `watchEffect` 的组件自动按需切换至单份共享的极轻响应式内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、生命周期钩子与 Vue 运行时内置组件。
 
 ## 3. 内核跨运行时与构建层约束
 
@@ -23,7 +23,7 @@
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`、`createNodeResolver`（支持 `.vue` / `.json` / `.ts` / `.mts` / `.js` / `.mjs` / `.cjs`、`alias` 与 `node_modules` `.vue` 包）及 `injectHtmlShell`，支持可选 `template`、`inlineCss`、`htmlAttrs`/`head`/`body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层。
 - **产物分层策略**：
-  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
+  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
   - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
   - `assets/js/vendor/`、`assets/css/uno-[hash].css`、`assets/css/transitions-[hash].css` 及图片字体默认开启内容哈希（`hash: 'external'`），第三方依赖由 Rolldown 自动 Tree-shaking 并经 Vite 8 `minify()` 压缩；
   - 多页切换性能依赖 `<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions（多页自动开启、单页自动关闭），HTTP/2 下不强行合并小组件 CSS。

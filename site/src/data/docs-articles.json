@@ -61,7 +61,7 @@
           "**标准 SFC 结构**：`<script setup lang=\"ts\">`、`<template>` 和 `<style scoped>`。",
           "**Vue 3.5 类型宏**：`defineProps<...>()` 解构默认值、`defineEmits<...>()`、`defineSlots<...>()`、`useTemplateRef()` 和 `useId()`。",
           "**模板指令**：`{{ expr }}`、`:attr` 同名简写、`v-bind=\"obj\"`、`v-if`、`v-for`、`v-show`、`v-model`、`@event` 和 `#slot`。",
-          "**轻响应式写法**：`ref()` 和 `computed()` 照常通过 `.value` 读写，Volar 高亮和类型提示完全一致。"
+          "**轻响应式与组合式函数**：简单组件里 `ref()` 和 `computed()` 照常通过 `.value` 读写并编译为 0 B 运行时代码；抽离 `use*` 组合式函数或使用 `watch()` / `watchEffect()` 时，按需共享一份约 1.5 KB 的轻信号内核。"
         ],
         "table": {
           "headers": ["Vue 3 概念", "这里的做法", "背后的静态思路"],
@@ -72,9 +72,14 @@
               "模板在构建期直接展开成 HTML；局部交互编译为按 ref 拆分的原生 DOM 更新函数"
             ],
             [
-              "reactive / watch / watchEffect",
+              "Composables / watch / watchEffect",
+              "按需支持",
+              "无外部 Hook 时保持 0 B 运行时；使用 use* 组合式函数或 watch 时共享单份约 1.5 KB 轻信号内核，Hook 拆至 assets/js/composables/"
+            ],
+            [
+              "reactive / provide / inject",
               "不支持",
-              "统一用 ref() 和 computed()，副作用直接写在具名事件函数里"
+              "统一用 ref()、computed()、Composables 和显式 props 传递状态"
             ],
             [
               "onMounted / onUnmounted",
@@ -303,13 +308,13 @@
     "group": "Vite 站点开发",
     "badgeClass": "bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800",
     "title": "轻响应式和局部交互",
-    "summary": "当静态页面需要局部交互时，如何用 ref、computed、具名事件和表单绑定编译出原生 JS，以及不支持语法的报错速查。",
+    "summary": "当静态页面需要局部交互时，如何用 ref、computed、watch、组合式函数（Composables）、具名事件和表单绑定编译出原生 JS，以及不支持语法的报错速查。",
     "sections": [
       {
         "id": "reactivity-fundamentals",
         "heading": "ref() 和 computed()：无 VDOM 的细粒度更新",
         "paragraphs": [
-          "轻响应式只保留 `ref()` 和 `computed()` 两个原语。编译器不会引入 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 转换为轻量 getter 函数。",
+          "简单交互组件直接使用 `ref()` 和 `computed()`。编译器不会引入 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 转换为轻量 getter 函数（0 B 运行时）。",
           "编译时会分析模板中每个 DOM 节点依赖的 `ref`，按变量拆出精准的更新函数（例如 `updateCount()`）。修改 `count.value` 时，浏览器只更新依赖它的节点，不波及页面其他区域。"
         ],
         "code": {
@@ -386,6 +391,31 @@
         }
       },
       {
+        "id": "composables-and-watch",
+        "heading": "组合式函数（Composables）和 watch / watchEffect",
+        "paragraphs": [
+          "多个组件需要复用带状态的交互逻辑（如一键复制 `useClipboard`、主题切换 `useDark`、原生弹窗 `useDialog`）时，可以直接把它们抽成 `use*` 组合式函数放在 `.ts` 模块中，并在组件里通过相对路径或 `@/` 别名导入。",
+          "编译器采用**按需切换**策略：纯静态页和仅用本地 `ref` / `computed` 的组件继续保持 0 B 运行时；一旦组件调用外部 `use*` 组合式函数，或使用 `watch()` / `watchEffect()`，该组件会自动接入单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB、gzip 不足 0.8 KB），模板绑定编译为精准的 DOM `effect(() => ...)`，依然不含 VDOM。",
+          "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下也会保留 `{ value }` 形态，可以直接传进 Hook。"
+        ],
+        "codes": [
+          {
+            "lang": "ts",
+            "title": "src/composables/useDark.ts（跨组件复用逻辑）",
+            "content": "import { ref, watch } from 'vite-plugin-vue-static'\n\nexport function useDark(storageKey = 'theme') {\n  const isDark = ref(document.documentElement.classList.contains('dark'))\n\n  watch(isDark, (dark) => {\n    document.documentElement.classList.toggle('dark', dark)\n    localStorage.setItem(storageKey, dark ? 'dark' : 'light')\n  })\n\n  function toggle() {\n    isDark.value = !isDark.value\n  }\n\n  return { isDark, toggle }\n}"
+          },
+          {
+            "lang": "vue",
+            "title": "src/components/ThemeToggle.vue（按需接入轻信号内核）",
+            "content": "<script setup lang=\"ts\">\nimport { computed } from 'vite-plugin-vue-static'\nimport { useDark } from '@/composables/useDark'\n\nconst { isDark, toggle } = useDark()\nconst label = computed(() => (isDark.value ? '切换为浅色' : '切换为深色'))\n</script>\n\n<template>\n  <button type=\"button\" :aria-label=\"label\" @click=\"toggle\">\n    {{ isDark ? '浅色' : '深色' }}\n  </button>\n</template>"
+          }
+        ],
+        "tip": {
+          "title": "为什么不把 Hook 直接内联复制到每个组件？",
+          "body": "把 Hook 编译为共享的 assets/js/composables/*.js 并共用单份 ~1.5 KB 的 reactivity-[hash].js，可以避免多组件复用时的代码膨胀，同时让浏览器跨页面强缓存。"
+        }
+      },
+      {
         "id": "unsupported-syntax",
         "heading": "不支持语法速查表（含英文报错对照）",
         "paragraphs": [
@@ -416,9 +446,9 @@
               "改用 Vue 3.5 类型声明加解构默认值"
             ],
             [
-              "reactive / watch / watchEffect / provide / inject",
+              "reactive / shallowRef / toRefs / provide / inject",
               "BANNED_VUE_API",
-              "改用 ref()、computed()、具名事件和组件 props"
+              "改用 ref()、computed()、watch()、Composables 和显式 props"
             ],
             [
               "onMounted / onUnmounted 等生命周期",
@@ -730,7 +760,7 @@
         "heading": "哪些库能直接用，哪些需要改造",
         "paragraphs": [
           "浏览器端不带 Vue 运行时和虚拟 DOM，挑选组件或工具库之前，只需确认它**是否绑定了 Vue 运行时**。",
-          "Element Plus、Ant Design Vue 和 Naive UI 这类预编译组件库直接调用了 `h()`、`reactive`、`watch` 和 `Teleport`，不能直接引入。",
+          "Element Plus、Ant Design Vue 和 Naive UI 这类预编译组件库直接调用了 `h()`、`reactive`、生命周期钩子和 `Teleport`，不能直接引入。",
           "纯 JS 工具库、原生 Web Components，以及以 `.vue` 源码分发的组件（如 shadcn-vue 风格或团队内部组件）都可以顺畅接入。"
         ],
         "table": {
@@ -794,9 +824,9 @@
               "自带顶层遮罩和焦点管理，无需 Teleport"
             ],
             [
-              "reactive / watch / onMounted / SCSS",
-              "ref() + computed() + 具名事件 + 顶层初始化 + 原生 CSS",
-              "按 ref 细粒度更新，零框架运行时"
+              "reactive / onMounted / SCSS",
+              "ref() + computed() + watch() / Composables + 顶层初始化 + 原生 CSS",
+              "简单组件 0 运行时，复用 Hook 按需共享约 1.5 KB 轻信号内核"
             ]
           ]
         },
