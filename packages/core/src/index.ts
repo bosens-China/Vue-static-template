@@ -39,6 +39,17 @@ export {
   type ScriptParseResult,
 } from './runtime/adapter.js'
 
+export {
+  computed,
+  definePageMeta,
+  ref,
+  useId,
+  useTemplateRef,
+  type ComputedRef,
+  type Ref,
+  type TemplateRef,
+} from './macros.js'
+
 export { nodeRuntime } from './runtime/node.js'
 
 export function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {

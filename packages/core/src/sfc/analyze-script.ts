@@ -1,3 +1,4 @@
+import { hasRuntimeImportSpecifier } from '../macros.js'
 import { VueStaticCompileError, type PageMeta } from '../types.js'
 import { getStringLiteralValue, offsetToLineCol, sliceNodeSource } from '../utils/ast.js'
 import { isPureStaticExpression } from '../utils/expr.js'
@@ -143,10 +144,7 @@ export function analyzeScript(sfc: ParsedSfc): AnalyzedScript {
       }
 
       if (isBareNpmSpecifier(spec)) {
-        const hasValueSpec =
-          stmt.specifiers.length === 0 ||
-          stmt.specifiers.some((s) => !(s.type === 'ImportSpecifier' && s.importKind === 'type'))
-        if (hasValueSpec) {
+        if (hasRuntimeImportSpecifier(stmt)) {
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
           result.hasTopLevelBrowserLogic = true

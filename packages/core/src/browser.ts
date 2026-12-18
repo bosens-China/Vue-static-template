@@ -39,6 +39,17 @@ export {
   type ScriptParseResult,
 } from './runtime/adapter.js'
 
+export {
+  computed,
+  definePageMeta,
+  ref,
+  useId,
+  useTemplateRef,
+  type ComputedRef,
+  type Ref,
+  type TemplateRef,
+} from './macros.js'
+
 export { browserRuntime } from './runtime/browser.js'
 
 export function compileSfcBrowser(

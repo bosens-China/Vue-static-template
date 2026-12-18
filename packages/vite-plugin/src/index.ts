@@ -24,8 +24,11 @@ import {
 } from './html.js'
 import {
   computeRootPrefix,
+  isPageStructureFile,
+  isTrackedDevFile,
   matchDevRoute,
   normalizeExplicitBase,
+  resolveRelativeVirtualId,
   scanPages,
   stripDevBase,
 } from './pages.js'
@@ -165,11 +168,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     configureServer(server) {
       devServer = server
       const onPageStructureChange = (changedFile: string): void => {
-        const abs = path.resolve(changedFile)
-        if (
-          abs.startsWith(`${getPagesRoot()}${path.sep}`) &&
-          (abs.endsWith('.vue') || /\.paths\.(?:ts|js|json)$/.test(abs) || /\.mts$|\.ts$/.test(abs))
-        ) {
+        if (isPageStructureFile(path.resolve(changedFile), getPagesRoot())) {
           invalidateDevCache(server)
           server.ws.send({ type: 'full-reload' })
         }
@@ -234,37 +233,33 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       })
     },
 
-    async resolveId(id, importer, opts) {
-      if (id.startsWith(VIRTUAL_PREFIX)) return id
-      if (id.startsWith(DEV_PREFIX) && id.endsWith('.js')) {
-        return `${VIRTUAL_PREFIX}${id.slice(DEV_PREFIX.length)}`
-      }
-      if (importer?.startsWith(VIRTUAL_PREFIX)) {
-        if (id.startsWith('./') || id.startsWith('../')) {
-          const importerRel = importer.slice(VIRTUAL_PREFIX.length)
-          const resolved = path.posix.normalize(
-            path.posix.join(path.posix.dirname(importerRel), id),
-          )
-          if (!resolved.startsWith('..') && resolved.endsWith('.js')) {
-            return `${VIRTUAL_PREFIX}${resolved}`
-          }
-          return null
+    resolveId: {
+      order: 'pre',
+      async handler(id, importer, opts) {
+        if (id.startsWith(VIRTUAL_PREFIX)) return id
+        if (id.startsWith(DEV_PREFIX) && id.endsWith('.js')) {
+          return `${VIRTUAL_PREFIX}${id.slice(DEV_PREFIX.length)}`
         }
-        if (resolvedConfig.command === 'build') {
-          const fakeImporter = path.join(resolvedConfig.root, 'index.html')
-          const resolved = await this.resolve(id, fakeImporter, { ...opts, skipSelf: true })
-          const targetId =
-            resolved?.id ??
-            (id === '@vue-static-template/core/browser'
-              ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
-              : null)
-          if (targetId) {
-            knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
-            return targetId
+        if (importer?.startsWith(VIRTUAL_PREFIX)) {
+          if (id.startsWith('./') || id.startsWith('../')) {
+            return resolveRelativeVirtualId(id, importer, VIRTUAL_PREFIX)
+          }
+          if (resolvedConfig.command === 'build') {
+            const fakeImporter = path.join(resolvedConfig.root, 'index.html')
+            const resolved = await this.resolve(id, fakeImporter, { ...opts, skipSelf: true })
+            const targetId =
+              resolved?.id ??
+              (id === '@vue-static-template/core/browser'
+                ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
+                : null)
+            if (targetId) {
+              knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
+              return targetId
+            }
           }
         }
-      }
-      return null
+        return null
+      },
     },
 
     load(id) {
@@ -299,16 +294,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     async handleHotUpdate(ctx) {
       const normalizedFile = path.resolve(ctx.file)
-      const isTracked = Array.from(cachedPages.values()).some(
-        (entry) =>
-          (entry.route.pathsFile !== undefined &&
-            path.resolve(entry.route.pathsFile) === normalizedFile) ||
-          entry.result.usedFiles.some((f) => path.resolve(f) === normalizedFile),
-      )
-      const isInPagesDir = normalizedFile.startsWith(`${getPagesRoot()}${path.sep}`)
-      const isRootShell = normalizedFile === path.resolve(resolvedConfig.root, 'index.html')
-
-      if (isTracked || isInPagesDir || isRootShell) {
+      if (
+        isTrackedDevFile(normalizedFile, resolvedConfig.root, getPagesRoot(), cachedPages.values())
+      ) {
         invalidateDevCache(ctx.server)
         ctx.server.ws.send({ type: 'full-reload' })
         return []
@@ -384,7 +372,20 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 export default vueStatic
 export { highlightCode, renderMarkdown } from './markdown.js'
 export type { HighlightOptions, MarkdownTocItem, RenderMarkdownResult } from './markdown.js'
-export type { CodeFormatter, FormatOption, FormatParser } from '@vue-static-template/core'
+export {
+  computed,
+  definePageMeta,
+  ref,
+  useId,
+  useTemplateRef,
+  type CodeFormatter,
+  type ComputedRef,
+  type FormatOption,
+  type FormatParser,
+  type PageMeta,
+  type Ref,
+  type TemplateRef,
+} from '@vue-static-template/core'
 export type {
   AssetHashStrategy,
   DynamicPagePathEntry,

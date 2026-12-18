@@ -122,7 +122,7 @@ export function resolveVendorChunkName(
       return groupName
     }
   }
-  return 'shared'
+  return null
 }
 
 export function loadDevVendorModule(

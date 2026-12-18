@@ -240,3 +240,48 @@ export function matchDevRoute(rawUrl: string, routes: PageRoute[]): PageRoute | 
 
   return null
 }
+
+export function isPageStructureFile(absFile: string, pagesRoot: string): boolean {
+  return (
+    absFile.startsWith(`${pagesRoot}${path.sep}`) &&
+    (absFile.endsWith('.vue') ||
+      /\.paths\.(?:ts|js|json)$/.test(absFile) ||
+      /\.mts$|\.ts$/.test(absFile))
+  )
+}
+
+export function resolveRelativeVirtualId(
+  id: string,
+  importer: string,
+  virtualPrefix: string,
+): string | null {
+  const importerRel = importer.slice(virtualPrefix.length)
+  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(importerRel), id))
+  return !resolved.startsWith('..') && resolved.endsWith('.js')
+    ? `${virtualPrefix}${resolved}`
+    : null
+}
+
+export function isTrackedDevFile(
+  normalizedFile: string,
+  root: string,
+  pagesRoot: string,
+  cachedPages: Iterable<{ route: PageRoute; result: { usedFiles: string[] } }>,
+): boolean {
+  if (
+    normalizedFile.startsWith(`${pagesRoot}${path.sep}`) ||
+    normalizedFile === path.resolve(root, 'index.html')
+  ) {
+    return true
+  }
+  for (const entry of cachedPages) {
+    if (
+      (entry.route.pathsFile !== undefined &&
+        path.resolve(entry.route.pathsFile) === normalizedFile) ||
+      entry.result.usedFiles.some((f) => path.resolve(f) === normalizedFile)
+    ) {
+      return true
+    }
+  }
+  return false
+}

@@ -5,7 +5,16 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatCode } from '@vue-static-template/core'
 import { build } from 'vite'
-import { highlightCode, renderMarkdown, vueStatic } from '../src/index.js'
+import {
+  computed,
+  definePageMeta,
+  highlightCode,
+  ref,
+  renderMarkdown,
+  useId,
+  useTemplateRef,
+  vueStatic,
+} from '../src/index.js'
 
 const tempDirs: string[] = []
 const pluginDistEntry = path.resolve(
@@ -153,5 +162,55 @@ const { html, toc = [] } = defineProps<{
     expect(outHtml).not.toContain('<script')
     expect(fs.existsSync(path.join(distDir, 'blog/remote-guide.js'))).toBe(false)
     expect(fs.existsSync(path.join(distDir, 'vendor'))).toBe(false)
+  })
+
+  it('builds explicit vite-plugin-vue-static macro imports with zero vendor chunk and guards runtime stub calls', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8" /><title>Macro Test</title></head>
+  <body><div id="app"></div></body>
+</html>`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import { ref, computed, useTemplateRef, useId, definePageMeta } from 'vite-plugin-vue-static'
+
+definePageMeta({ title: 'Explicit Vite Imports' })
+const fieldId = useId()
+const count = ref(1)
+const doubled = computed(() => count.value * 2)
+const btn = useTemplateRef<HTMLButtonElement>('btn')
+
+function inc() {
+  count.value++
+  if (btn.value) btn.value.dataset.total = String(doubled.value)
+}
+</script>
+<template>
+  <button ref="btn" :id="fieldId" type="button" @click="inc">{{ count }} / {{ doubled }}</button>
+</template>
+`,
+    })
+
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic()],
+    })
+
+    const distDir = path.join(root, 'dist')
+    const outHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
+    const outJs = fs.readFileSync(path.join(distDir, 'assets/js/pages/index.js'), 'utf-8')
+
+    expect(outHtml).toContain('<title>Explicit Vite Imports</title>')
+    expect(outHtml).toContain('id="v-id-1"')
+    expect(outJs).not.toContain('vite-plugin-vue-static')
+    expect(fs.existsSync(path.join(distDir, 'assets/js/vendor'))).toBe(false)
+
+    expect(() => ref(0)).toThrow(/compile-time primitive\/macro/)
+    expect(() => computed(() => 1)).toThrow(/compile-time primitive\/macro/)
+    expect(() => useTemplateRef('btn')).toThrow(/compile-time primitive\/macro/)
+    expect(() => useId()).toThrow(/compile-time primitive\/macro/)
+    expect(() => definePageMeta({ title: 'x' })).toThrow(/compile-time primitive\/macro/)
   })
 })

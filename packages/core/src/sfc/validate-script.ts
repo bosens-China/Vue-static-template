@@ -1,4 +1,9 @@
 import type { Node } from 'oxc-parser'
+import {
+  ALLOWED_COMPILE_TIME_SYMBOLS,
+  FRAMEWORK_MACRO_SOURCES,
+  getImportedSpecifierName,
+} from '../macros.js'
 import { VueStaticCompileError } from '../types.js'
 import { offsetToLineCol, walkAst } from '../utils/ast.js'
 import type { ParsedSfc } from './parse.js'
@@ -45,17 +50,6 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
     'Unsupported `defineModel()`. Use `defineProps` together with `defineEmits` instead.',
 }
 
-const ALLOWED_VUE_IMPORTS = new Set([
-  'ref',
-  'computed',
-  'useTemplateRef',
-  'useId',
-  'defineProps',
-  'defineEmits',
-  'defineSlots',
-  'definePageMeta',
-])
-
 export function validateScript(sfc: ParsedSfc): void {
   if (!sfc.scriptAst || sfc.scriptContent === null) {
     return
@@ -86,31 +80,43 @@ export function validateScript(sfc: ParsedSfc): void {
       )
     }
 
-    if (
-      stmt.type === 'ImportDeclaration' &&
-      stmt.importKind !== 'type' &&
-      stmt.source.value === 'vue'
-    ) {
-      for (const spec of stmt.specifiers) {
-        if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
-          const importedName =
-            spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value
-          if (BANNED_LIFECYCLES.has(importedName)) {
-            raise(
-              'NO_LIFECYCLE_HOOK',
-              `Lifecycle hook \`${importedName}\` is not supported. Place browser initialization logic directly at the top level of \`<script setup lang="ts">\`.`,
-              spec,
-            )
-          }
-          if (importedName in BANNED_REACTIVITY_APIS) {
-            raise('BANNED_VUE_API', BANNED_REACTIVITY_APIS[importedName]!, spec)
-          }
-          if (!ALLOWED_VUE_IMPORTS.has(importedName)) {
-            raise(
-              'UNSUPPORTED_VUE_API',
-              `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
-              spec,
-            )
+    if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
+      const sourcePkg = stmt.source.value
+      const isVue = sourcePkg === 'vue'
+      const isFramework = FRAMEWORK_MACRO_SOURCES.has(sourcePkg)
+      if (isVue || isFramework) {
+        for (const spec of stmt.specifiers) {
+          if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
+            const importedName = getImportedSpecifierName(spec.imported)
+            if (isVue) {
+              if (BANNED_LIFECYCLES.has(importedName)) {
+                raise(
+                  'NO_LIFECYCLE_HOOK',
+                  `Lifecycle hook \`${importedName}\` is not supported. Place browser initialization logic directly at the top level of \`<script setup lang="ts">\`.`,
+                  spec,
+                )
+              }
+              if (importedName in BANNED_REACTIVITY_APIS) {
+                raise('BANNED_VUE_API', BANNED_REACTIVITY_APIS[importedName]!, spec)
+              }
+              if (!ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName)) {
+                raise(
+                  'UNSUPPORTED_VUE_API',
+                  `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
+                  spec,
+                )
+              }
+            }
+            if (
+              ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName) &&
+              spec.local.name !== importedName
+            ) {
+              raise(
+                'NO_ALIASED_MACRO_IMPORT',
+                `Aliased compile-time import \`${importedName} as ${spec.local.name}\` is not supported. Import \`${importedName}\` directly without an alias.`,
+                spec,
+              )
+            }
           }
         }
       }

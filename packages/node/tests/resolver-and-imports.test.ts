@@ -2,7 +2,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { compileFile, createNodeResolver } from '../src/index.js'
+import {
+  compileFile,
+  compileSource,
+  computed,
+  createNodeResolver,
+  definePageMeta,
+  ref,
+  useId,
+  useTemplateRef,
+} from '../src/index.js'
 
 const tempDirs: string[] = []
 
@@ -282,5 +291,63 @@ const bump = debounce(() => {
     const cdnJs = cdn.files['assets/js/pages/polyfill.js']
     expect(cdnJs).toContain("import 'https://cdn.example.com/some-polyfill'")
     expect(cdnJs).toContain("from 'https://cdn.example.com/lodash-es'")
+  })
+
+  it('erases explicit framework macro imports, preserves mixed runtime imports, and guards runtime stub calls', async () => {
+    const rootDir = createFixture({})
+    const pureMacroRes = await compileSource(
+      `<script setup lang="ts">
+import { ref, computed, useId, definePageMeta } from '@vue-static-template/node'
+
+definePageMeta({ title: 'Explicit Node Imports' })
+const labelId = useId()
+const count = ref(1)
+const doubled = computed(() => count.value * 2)
+function inc() {
+  count.value++
+}
+</script>
+<template>
+  <button :id="labelId" type="button" @click="inc">{{ count }} / {{ doubled }}</button>
+</template>
+`,
+      { rootDir, template: true, pagePrefix: 'macro' },
+    )
+
+    expect(pureMacroRes.meta).toEqual({ title: 'Explicit Node Imports' })
+    expect(pureMacroRes.npmImports).toEqual([])
+    const macroJs = pureMacroRes.files['assets/js/pages/macro.js'] ?? ''
+    expect(macroJs).not.toContain('@vue-static-template/node')
+    expect(macroJs).not.toMatch(/^\s*import\s+/m)
+
+    const mixedRes = await compileSource(
+      `<script setup lang="ts">
+import { compileSfcBrowser, ref } from '@vue-static-template/core/browser'
+
+const out = ref('')
+async function run() {
+  const res = await compileSfcBrowser('<template><p>ok</p></template>')
+  out.value = res.html
+}
+</script>
+<template>
+  <button type="button" @click="run">{{ out }}</button>
+</template>
+`,
+      { rootDir, template: true, pagePrefix: 'mixed' },
+    )
+
+    expect(mixedRes.npmImports).toEqual(['@vue-static-template/core/browser'])
+    const mixedJs = mixedRes.files['assets/js/pages/mixed.js'] ?? ''
+    expect(mixedJs).toContain(
+      "import { compileSfcBrowser } from '@vue-static-template/core/browser'",
+    )
+    expect(mixedJs).not.toMatch(/import\s*\{[^}]*\bref\b/)
+
+    expect(() => ref(0)).toThrow(/compile-time primitive\/macro/)
+    expect(() => computed(() => 1)).toThrow(/compile-time primitive\/macro/)
+    expect(() => useTemplateRef('el')).toThrow(/compile-time primitive\/macro/)
+    expect(() => useId()).toThrow(/compile-time primitive\/macro/)
+    expect(() => definePageMeta({ title: 'x' })).toThrow(/compile-time primitive\/macro/)
   })
 })

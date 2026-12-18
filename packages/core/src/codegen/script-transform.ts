@@ -1,5 +1,6 @@
 import MagicString from 'magic-string'
 import type { BlockStatement, MemberExpression, Node, Statement } from 'oxc-parser'
+import { rewriteFrameworkMacroImport } from '../macros.js'
 import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
@@ -80,15 +81,20 @@ export function transformUserScript(args: ScriptTransformArgs): string {
 
     if (stmt.type === 'ImportDeclaration') {
       const origSpec = stmt.source.value
-      usedNpmPackages.push(origSpec)
-      const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-      impMs.overwrite(
-        stmt.source.start - stmt.start,
-        stmt.source.end - stmt.start,
-        `'${vendorPrefix}${origSpec}.js'`,
-      )
-      const strippedImport = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts')
-      if (strippedImport) topImports.push(strippedImport)
+      const targetSource = `'${vendorPrefix}${origSpec}.js'`
+      const macroRewrite = rewriteFrameworkMacroImport(stmt, targetSource)
+      let strippedImport: string | null
+      if (macroRewrite.matched) {
+        strippedImport = macroRewrite.code
+      } else {
+        const impMs = new MagicString(source.slice(stmt.start, stmt.end))
+        impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetSource)
+        strippedImport = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts') || null
+      }
+      if (strippedImport) {
+        usedNpmPackages.push(origSpec)
+        topImports.push(strippedImport)
+      }
       ms.remove(stmt.start, stmt.end)
       return
     }
