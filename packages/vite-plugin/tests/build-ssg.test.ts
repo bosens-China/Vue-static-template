@@ -4,50 +4,52 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { build } from 'vite'
 import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
+import { rebaseRelativeJsImports } from '../src/assets/post-process.js'
+import { rewriteVendorImportsToBare } from '../src/assets/vendor.js'
 import { vueStatic } from '../src/index.js'
 import { createTempTracker, listFilesRecursive } from './helpers.js'
 
 const { createTempDir, createTempProject, cleanup } = createTempTracker()
+const readFile = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel), 'utf-8')
+const runBuild = (
+  root: string,
+  opts: {
+    base?: string
+    outDir?: string
+    uno?: boolean
+    plugin?: Parameters<typeof vueStatic>[0]
+  } = {},
+) =>
+  build({
+    root,
+    ...(opts.base ? { base: opts.base } : {}),
+    configFile: false,
+    logLevel: 'silent',
+    ...(opts.outDir ? { build: { outDir: opts.outDir, emptyOutDir: true } } : {}),
+    plugins: [...(opts.uno ? [UnoCSS({ presets: [presetWind3()] })] : []), vueStatic(opts.plugin)],
+  })
 
 afterEach(cleanup)
 
 describe('vite-plugin-vue-static SSG pages, batch routes, and layouts', () => {
   it('builds a single-page src/pages/index.vue under assets/css/ with zero JS and zero transitions.css', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Default</title>
-  </head>
-  <body></body>
-</html>
-`,
+      'index.html': `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>Default</title></head><body></body></html>`,
       'src/data/items.json': JSON.stringify([
         { title: 'Alpha', desc: 'First static item' },
         { title: 'Beta', desc: 'Second static item' },
       ]),
       'src/data/meta.ts': `export const pageTitle: string = 'Pure Static Showcase'\n`,
       'src/components/BadgeCard.vue': `<script setup lang="ts">
-const { title, desc = '' } = defineProps<{
-  title: string
-  desc?: string
-}>()
+const { title, desc = '' } = defineProps<{ title: string; desc?: string }>()
 </script>
-
 <template>
   <article class="badge-card p-4 rounded-lg bg-white">
     <h2 class="text-lg font-bold">{{ title }}</h2>
     <p class="text-sm text-slate-600">{{ desc }}</p>
   </article>
 </template>
-
-<style scoped>
-.badge-card {
-  border: 1px solid #e2e8f0;
-}
-</style>
-`,
+<style scoped>.badge-card { border: 1px solid #e2e8f0; }</style>`,
       'src/pages/index.vue': `<script setup lang="ts">
 import items from '../data/items.json'
 import { pageTitle } from '../data/meta'
@@ -71,26 +73,22 @@ definePageMeta({
 `,
     })
 
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
-    })
+    await runBuild(root, { uno: true })
 
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
 
     expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
-    expect(files).not.toContain('assets/css/transitions.css')
+    expect(files.some((f) => f.startsWith('assets/css/transitions'))).toBe(false)
     expect(files).toContain('index.html')
-    expect(files).toContain('assets/css/uno.css')
+    const unoFile = files.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
+    expect(unoFile).toBeDefined()
     expect(files).toContain('assets/css/components/badge-card.css')
 
-    const html = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
+    const html = readFile(distDir, 'index.html')
     expect(html).toContain('<html lang="zh-CN">')
     expect(html).toContain('<title>Pure Static Page</title>')
-    expect(html).toContain('./assets/css/uno.css')
+    expect(html).toContain(`./${unoFile}`)
     expect(html).toContain('./assets/css/components/badge-card.css')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('modulepreload')
@@ -145,12 +143,7 @@ const { body } = defineProps<{ body: string }>()
 `,
     })
 
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
-    })
+    await runBuild(root, { uno: true })
 
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
@@ -158,50 +151,33 @@ const { body } = defineProps<{ body: string }>()
     expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
     expect(files).toContain('posts/hello-json.html')
     expect(files).toContain('notes/first-note.html')
-    expect(files).toContain('assets/css/transitions.css')
-    expect(files).toContain('assets/css/uno.css')
+    const transFile = files.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
+    const unoFile = files.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
+    expect(transFile).toBeDefined()
+    expect(unoFile).toBeDefined()
 
-    const postHtml = fs.readFileSync(path.join(distDir, 'posts/hello-json.html'), 'utf-8')
+    const postHtml = readFile(distDir, 'posts/hello-json.html')
     expect(postHtml).toContain('<title>Hello JSON Post</title>')
     expect(postHtml).toContain('<header>Hello JSON Post</header>')
-    expect(postHtml).toContain('../assets/css/pages/posts/hello-json.css')
+    expect(postHtml).toContain(`../${unoFile}`)
+    expect(postHtml).toContain(`../${transFile}`)
     expect(postHtml).not.toContain('<script type="module"')
     expect(postHtml).toContain('<script type="speculationrules">')
 
-    const postPageCss = fs.readFileSync(
-      path.join(distDir, 'assets/css/pages/posts/hello-json.css'),
-      'utf-8',
-    )
-    expect(postPageCss).toContain('.text-rose-600')
+    expect(readFile(distDir, unoFile!)).toContain('.text-rose-600')
   })
 
-  it('throws clear Chinese errors when companion .paths or src/pages directory is missing', async () => {
+  it('throws clear English errors when companion .paths or src/pages directory is missing', async () => {
     const missingPathsRoot = createTempProject({
       'index.html': `<!doctype html><html><head></head><body></body></html>`,
       'src/pages/docs/[slug].vue': `<template><main>Missing paths</main></template>`,
     })
-
-    await expect(
-      build({
-        root: missingPathsRoot,
-        configFile: false,
-        logLevel: 'silent',
-        plugins: [vueStatic()],
-      }),
-    ).rejects.toThrow(/缺少配套的路径数据文件/)
+    await expect(runBuild(missingPathsRoot)).rejects.toThrow(/missing a companion paths file/)
 
     const missingPagesRoot = createTempProject({
       'index.html': `<!doctype html><html><head></head><body></body></html>`,
     })
-
-    await expect(
-      build({
-        root: missingPagesRoot,
-        configFile: false,
-        logLevel: 'silent',
-        plugins: [vueStatic()],
-      }),
-    ).rejects.toThrow(/src\/pages\/index\.vue/)
+    await expect(runBuild(missingPagesRoot)).rejects.toThrow(/src\/pages\/index\.vue/)
   })
 
   it('strips (group)/ route groups while applying group layouts and respects explicit Vite base', async () => {
@@ -228,27 +204,24 @@ definePageMeta({ title: 'About Us' })
 `,
     })
 
-    await build({
-      root,
-      base: '/docs/',
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
-    })
+    await runBuild(root, { base: '/docs/', uno: true })
 
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
 
+    const transFile = files.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
+    const unoFile = files.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
     expect(files).toContain('index.html')
     expect(files).toContain('about.html')
-    expect(files).toContain('assets/css/transitions.css')
+    expect(transFile).toBeDefined()
+    expect(unoFile).toBeDefined()
     expect(files.some((f) => f.includes('(marketing)'))).toBe(false)
 
-    const aboutHtml = fs.readFileSync(path.join(distDir, 'about.html'), 'utf-8')
+    const aboutHtml = readFile(distDir, 'about.html')
     expect(aboutHtml).toContain('mkt-shell')
     expect(aboutHtml).toContain('<title>About Us</title>')
-    expect(aboutHtml).toContain('/docs/assets/css/uno.css')
-    expect(aboutHtml).toContain('/docs/assets/css/transitions.css')
+    expect(aboutHtml).toContain(`/docs/${unoFile}`)
+    expect(aboutHtml).toContain(`/docs/${transFile}`)
   })
 
   it('supports rootPrefix at depths 0/1/2 + explicit base, ESM import.meta in .paths.ts, shared batch CSS, and HTML entity escaping', async () => {
@@ -297,12 +270,7 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
       'src/pages/a/b/deep.vue': `<template><main>Deep page</main></template>`,
     })
 
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [vueStatic()],
-    })
+    await runBuild(root)
 
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
@@ -311,38 +279,28 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     expect(files).not.toContain('assets/css/pages/docs/alpha.css')
     expect(files).not.toContain('assets/css/pages/docs/beta.css')
 
-    const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
+    const indexHtml = readFile(distDir, 'index.html')
     expect(indexHtml).toContain('data-prefix="./"')
     expect(indexHtml).toContain('<code>&lt;script&gt;</code>')
     expect(indexHtml).toContain('&amp; safe text')
 
-    const alphaHtml = fs.readFileSync(path.join(distDir, 'docs/alpha.html'), 'utf-8')
+    const alphaHtml = readFile(distDir, 'docs/alpha.html')
     expect(alphaHtml).toContain('data-prefix="../"')
     expect(alphaHtml).toContain('../assets/css/components/docs-slug.css')
-    expect(alphaHtml).toContain('%5Bslug%5D.paths.ts')
+    expect(alphaHtml).toMatch(/(?:\[slug\]|%5Bslug%5D)\.paths\.ts/)
 
-    const deepHtml = fs.readFileSync(path.join(distDir, 'a/b/deep.html'), 'utf-8')
-    expect(deepHtml).toContain('data-prefix="../../"')
+    expect(readFile(distDir, 'a/b/deep.html')).toContain('data-prefix="../../"')
 
     const baseOutDir = createTempDir('vue-static-base-')
-    await build({
-      root,
-      base: '/docs/',
-      configFile: false,
-      logLevel: 'silent',
-      build: { outDir: baseOutDir, emptyOutDir: true },
-      plugins: [vueStatic()],
-    })
-    const baseDeepHtml = fs.readFileSync(path.join(baseOutDir, 'a/b/deep.html'), 'utf-8')
-    expect(baseDeepHtml).toContain('data-prefix="/docs/"')
+    await runBuild(root, { base: '/docs/', outDir: baseOutDir })
+    expect(readFile(baseOutDir, 'a/b/deep.html')).toContain('data-prefix="/docs/"')
   })
 
-  it('emits valid Speculation Rules on multi-page layout builds and omits them when navigation is false', async () => {
+  it('auto-enables View Transitions + Speculation Rules for multi-page sites (even without layout) and omits them when navigation is false', async () => {
     const root = createTempProject({
       'index.html': `<!doctype html>
 <html lang="en"><head><title>Prerender Test</title></head><body></body></html>
 `,
-      'src/pages/layout.vue': `<template><div class="shell"><slot /></div></template>`,
       'src/pages/index.vue': `<template><main><a href="./about.html">About</a></main></template>`,
       'src/pages/about.vue': `<template><main>About</main></template>`,
     })
@@ -350,20 +308,13 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     const enabledOut = createTempDir('vst-spec-on-')
     const disabledOut = createTempDir('vst-spec-off-')
 
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      build: { outDir: enabledOut, emptyOutDir: true },
-      plugins: [vueStatic()],
-    })
+    await runBuild(root, { outDir: enabledOut })
 
-    const enabledHtml = fs.readFileSync(path.join(enabledOut, 'index.html'), 'utf-8')
-    const transitionsCss = fs.readFileSync(
-      path.join(enabledOut, 'assets/css/transitions.css'),
-      'utf-8',
-    )
-    expect(transitionsCss).toContain('animation-duration: 120ms')
+    const enabledFiles = listFilesRecursive(enabledOut)
+    const transFile = enabledFiles.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
+    expect(transFile).toBeDefined()
+    const enabledHtml = readFile(enabledOut, 'index.html')
+    expect(readFile(enabledOut, transFile!)).toContain('animation-duration:.12s')
     const match = /<script type="speculationrules">([\s\S]*?)<\/script>/.exec(enabledHtml)
     expect(match).not.toBeNull()
     const rules = JSON.parse(match?.[1] ?? '{}') as { prefetch?: unknown[]; prerender?: unknown[] }
@@ -383,16 +334,57 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
       },
     ])
 
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      build: { outDir: disabledOut, emptyOutDir: true },
-      plugins: [vueStatic({ navigation: false })],
-    })
+    await runBuild(root, { outDir: disabledOut, plugin: { navigation: false } })
 
-    expect(listFilesRecursive(disabledOut)).not.toContain('assets/css/transitions.css')
-    const disabledHtml = fs.readFileSync(path.join(disabledOut, 'index.html'), 'utf-8')
-    expect(disabledHtml).not.toContain('<script')
+    expect(listFilesRecursive(disabledOut).some((f) => f.includes('transitions'))).toBe(false)
+    expect(readFile(disabledOut, 'index.html')).not.toContain('<script')
+  })
+
+  it('builds side-effect bare imports cleanly and rewrites/rebases AST imports without matching strings or comments', async () => {
+    const root = createTempProject({
+      'package.json': JSON.stringify({ name: 'side-effect-pkg-test', type: 'module' }),
+      'index.html': `<!doctype html><html><head><title>Side Effect</title></head><body></body></html>`,
+      'node_modules/side-effect-pkg/package.json': JSON.stringify({
+        name: 'side-effect-pkg',
+        type: 'module',
+        main: './index.js',
+      }),
+      'node_modules/side-effect-pkg/index.js': `globalThis.__SIDE_EFFECT_RAN__ = true\n`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import 'side-effect-pkg'
+const label = ref("import '../vendor/fake-string.js'")
+function touch() {
+  // import '../vendor/fake-comment.js'
+  label.value = "import '../vendor/fake-string.js'"
+}
+</script>
+<template><button @click="touch">{{ label }}</button></template>
+`,
+    })
+    await runBuild(root)
+    const distDir = path.join(root, 'dist')
+    const files = listFilesRecursive(distDir)
+    const vendorFile = files.find((f) => /^assets\/js\/vendor\/side-effect-pkg-[\w-]+\.js$/.test(f))
+    expect(vendorFile).toBeDefined()
+    expect(readFile(distDir, vendorFile!)).toContain('__SIDE_EFFECT_RAN__')
+    const pageJs = readFile(distDir, 'assets/js/pages/index.js')
+    expect(pageJs).toContain(`"../vendor/${path.posix.basename(vendorFile!)}"`)
+    expect(pageJs).toContain("import '../vendor/fake-string.js'")
+    expect(readFile(distDir, 'index.html')).toContain(
+      `<link rel="modulepreload" href="./${vendorFile}" />`,
+    )
+
+    const sample = `// import '../vendor/ignored.js'\nimport '../../vendor/side-effect-pkg.js'\nimport {\n  a,\n} from '../../components/shared.js'\nconst s = "import './not-rebased.js'"\n`
+    const bare = rewriteVendorImportsToBare(sample, ['side-effect-pkg'])
+    expect(bare).toContain(`import 'side-effect-pkg'`)
+    expect(bare).toContain(`// import '../vendor/ignored.js'`)
+    const rebased = rebaseRelativeJsImports(
+      sample,
+      'assets/js/pages/docs/a.js',
+      'assets/js/pages/b.js',
+    )
+    expect(rebased).toContain(`import '../vendor/side-effect-pkg.js'`)
+    expect(rebased).toContain(`from '../components/shared.js'`)
+    expect(rebased).toContain(`"import './not-rebased.js'"`)
   })
 })

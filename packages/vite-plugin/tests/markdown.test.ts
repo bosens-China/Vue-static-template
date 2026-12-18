@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('highlightCode and renderMarkdown', () => {
-  it('highlights code with dual-theme CSS variables and preserves indentation after Prettier', async () => {
+  it('highlights code with dual-theme CSS variables and preserves indentation after formatting', async () => {
     const snippet = `function greet(name: string) {\n  return \`Hello, \${name}\`\n}`
     const highlighted = await highlightCode(snippet, 'ts')
 

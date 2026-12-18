@@ -1,17 +1,12 @@
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { StaticDataResolver } from '@vue-static-template/core'
-import { build as esbuildBuild, transform as esbuildTransform } from 'esbuild'
-import type { Loader as EsbuildLoader, Plugin as EsbuildPlugin } from 'esbuild'
-import type { Alias, ViteDevServer } from 'vite'
+import { createServer, createServerModuleRunner, runnerImport } from 'vite'
+import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
 
 const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.js', '.mjs', '.cjs', '.json']
-const MODULE_EXTENSIONS = ['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs', '.jsx', '.json']
 const INDEX_FILES = ['index.ts', 'index.js', 'index.mjs', 'index.json']
-
-let tempModuleSeq = 0
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -55,14 +50,6 @@ function normalizeExports(rawExports: unknown): Record<string, unknown> {
     return { ...rawExports }
   }
   return { default: rawExports }
-}
-
-function resolveEsbuildLoader(filePath: string): EsbuildLoader {
-  const ext = path.extname(filePath).toLowerCase()
-  if (ext === '.tsx') return 'tsx'
-  if (ext === '.jsx') return 'jsx'
-  if (ext === '.ts' || ext === '.mts' || ext === '.cts') return 'ts'
-  return 'js'
 }
 
 function matchViteAlias(
@@ -118,59 +105,56 @@ function resolveBareVuePackage(specifier: string, importer: string, root: string
   return null
 }
 
-function createStaticModulePlugin(root?: string, aliases?: readonly Alias[]): EsbuildPlugin {
-  return {
-    name: 'vue-static-esm-loader',
-    setup(build) {
-      build.onResolve({ filter: /.*/ }, (args) => {
-        if (args.kind === 'entry-point') {
-          return null
-        }
-        const aliased = matchViteAlias(args.path, aliases, root)
-        if (aliased !== null) {
-          const candidate = resolveCandidate(aliased, MODULE_EXTENSIONS)
-          if (candidate) return { path: candidate }
-        }
-        if (root && args.path.startsWith('@/')) {
-          const candidate = resolveCandidate(
-            path.resolve(root, 'src', args.path.slice(2)),
-            MODULE_EXTENSIONS,
-          )
-          return candidate ? { path: candidate } : null
-        }
-        if (path.isAbsolute(args.path)) {
-          const relToRoot = root ? path.relative(root, args.path) : null
-          const isOutsideRoot =
-            relToRoot !== null && (relToRoot.startsWith('..') || path.isAbsolute(relToRoot))
-          if (isOutsideRoot || args.path.includes(`${path.sep}node_modules${path.sep}`)) {
-            return { path: args.path, external: true }
-          }
-        }
-        return null
-      })
+function buildRunnerAliases(root: string, aliases?: readonly Alias[]): Alias[] {
+  const out: Alias[] = []
+  let hasDefaultAtAlias = false
 
-      build.onLoad({ filter: /\.(?:[cm]?[jt]s|tsx|jsx)$/ }, async (args) => {
-        const raw = fs.readFileSync(args.path, 'utf-8')
-        const loader = resolveEsbuildLoader(args.path)
-        const fileDir = path.dirname(args.path)
+  if (aliases) {
+    for (const entry of aliases) {
+      if (entry.find === '@' || entry.find === '@/') {
+        hasDefaultAtAlias = true
+      }
+      const replacement =
+        typeof entry.find === 'string' && !path.isAbsolute(entry.replacement)
+          ? path.resolve(root, entry.replacement)
+          : entry.replacement
+      out.push({ ...entry, replacement })
+    }
+  }
 
-        if (!raw.includes('import.meta')) {
-          return { contents: raw, loader, resolveDir: fileDir }
-        }
+  if (!hasDefaultAtAlias) {
+    out.push({ find: '@', replacement: path.resolve(root, 'src') })
+  }
 
-        const transformed = await esbuildTransform(raw, {
-          loader,
-          sourcefile: args.path,
-          define: {
-            'import.meta.url': JSON.stringify(pathToFileURL(args.path).href),
-            'import.meta.dirname': JSON.stringify(fileDir),
-            'import.meta.filename': JSON.stringify(args.path),
-          },
-        })
+  return out
+}
 
-        return { contents: transformed.code, loader: 'js', resolveDir: fileDir }
-      })
-    },
+export async function withEsmModule<T>(
+  filePath: string,
+  root: string | undefined,
+  aliases: readonly Alias[] | undefined,
+  run: (mod: Record<string, unknown>) => Promise<T> | T,
+): Promise<T> {
+  const absPath = path.resolve(filePath)
+  const effectiveRoot = root ? path.resolve(root) : path.dirname(absPath)
+  const runnerAliases = buildRunnerAliases(effectiveRoot, aliases)
+
+  const server = await createServer({
+    root: effectiveRoot,
+    configFile: false,
+    logLevel: 'silent',
+    server: { middlewareMode: true, ws: false, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+    resolve: { alias: runnerAliases },
+  })
+
+  try {
+    const ssrEnv = server.environments.ssr as RunnableDevEnvironment
+    const runner = createServerModuleRunner(ssrEnv)
+    const mod: unknown = await runner.import(absPath)
+    return await run(normalizeExports(mod))
+  } finally {
+    await server.close()
   }
 }
 
@@ -178,50 +162,32 @@ export async function importEsmModule(
   filePath: string,
   root?: string,
   aliases?: readonly Alias[],
+  cache?: Map<string, Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
   const absPath = path.resolve(filePath)
-  const dir = path.dirname(absPath)
+  const cached = cache?.get(absPath)
+  if (cached) {
+    return cached
+  }
 
-  const bundled = await esbuildBuild({
-    entryPoints: [absPath],
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    target: 'es2023',
-    write: false,
-    packages: 'external',
-    plugins: [createStaticModulePlugin(root, aliases)],
+  const effectiveRoot = root ? path.resolve(root) : path.dirname(absPath)
+  const runnerAliases = buildRunnerAliases(effectiveRoot, aliases)
+  const result = await runnerImport<unknown>(absPath, {
+    root: effectiveRoot,
+    configFile: false,
+    logLevel: 'silent',
+    resolve: { alias: runnerAliases },
   })
-
-  const output = bundled.outputFiles?.[0]
-  if (!output) {
-    throw new Error(`静态模块 "${absPath}" 编译输出为空。`)
-  }
-
-  tempModuleSeq += 1
-  const tempFile = path.join(dir, `.vue-static-mod-${process.pid}-${tempModuleSeq}.mjs`)
-  fs.writeFileSync(tempFile, output.text, 'utf-8')
-
-  try {
-    const loaderRequire = createRequire(absPath)
-    const mod: unknown = loaderRequire(tempFile)
-    return normalizeExports(mod)
-  } catch (err) {
-    const code = (err as { code?: string } | null)?.code
-    if (code === 'ERR_REQUIRE_ASYNC_MODULE' || code === 'ERR_REQUIRE_ESM') {
-      const mod: unknown = await import(/* @vite-ignore */ pathToFileURL(tempFile).href)
-      return normalizeExports(mod)
-    }
-    throw err
-  } finally {
-    fs.rmSync(tempFile, { force: true })
-  }
+  const normalized = normalizeExports(result.module)
+  cache?.set(absPath, normalized)
+  return normalized
 }
 
 export interface ResolverOptions {
   root: string
   aliases?: readonly Alias[]
   getServer?: () => ViteDevServer | undefined
+  moduleCache?: Map<string, Record<string, unknown>>
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
@@ -278,7 +244,7 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         return normalizeExports(loaded)
       }
 
-      return importEsmModule(filePath, options.root, options.aliases)
+      return importEsmModule(filePath, options.root, options.aliases, options.moduleCache)
     },
   }
 }

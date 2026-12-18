@@ -1,49 +1,18 @@
-import { fileURLToPath } from 'node:url'
-import { build as viteBuild } from 'vite'
-import type { CompiledAsset } from '@vue-static-template/core'
-import type { Plugin } from 'vite'
-import type { VendorBindings } from '../types.js'
+import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
+import type { UserConfig } from 'vite'
+import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
+import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
 
-const IMPORT_STATEMENT_RE =
-  /^\s*import\s+((?:(?!\bfrom\b)[^;])*?)\s+from\s+['"]((?:\.\.?\/)+(?:assets\/js\/)?vendor\/([^'"]+?)\.js)['"]/gm
+const VENDOR_PATH_RE = /^(?:\.\.?\/)+(?:assets\/js\/)?vendor\/(.+?)\.js$/
 
-function parseImportClause(clause: string, target: VendorBindings): void {
-  const trimmed = clause.trim()
-  if (trimmed.length === 0) {
-    return
-  }
+const NODE_MODULES_PKG_RE =
+  /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
 
-  if (trimmed.startsWith('*')) {
-    target.hasNamespace = true
-    return
-  }
-
-  const braceStart = trimmed.indexOf('{')
-  const braceEnd = trimmed.lastIndexOf('}')
-
-  if (braceStart === -1) {
-    target.hasDefault = true
-    return
-  }
-
-  const beforeBrace = trimmed.slice(0, braceStart).replace(/,\s*$/, '').trim()
-  if (beforeBrace.length > 0) {
-    target.hasDefault = true
-  }
-
-  if (braceEnd > braceStart) {
-    const inside = trimmed.slice(braceStart + 1, braceEnd)
-    for (const part of inside.split(',')) {
-      const cleaned = part.trim()
-      if (cleaned.length === 0) {
-        continue
-      }
-      const [importedName] = cleaned.split(/\s+as\s+/)
-      if (importedName && importedName.trim().length > 0) {
-        target.named.add(importedName.trim())
-      }
-    }
-  }
+function resolveVendorPkg(vendorSlug: string, npmImports: readonly string[]): string {
+  return (
+    npmImports.find((pkg) => pkg === vendorSlug || pkg.replace(/\//g, '-') === vendorSlug) ??
+    vendorSlug
+  )
 }
 
 export function collectVendorBindings(
@@ -54,9 +23,7 @@ export function collectVendorBindings(
 
   const getOrCreate = (pkgName: string, fileName = `${pkgName}.js`): VendorBindings => {
     const existing = map.get(fileName)
-    if (existing) {
-      return existing
-    }
+    if (existing) return existing
     const created: VendorBindings = {
       pkgName,
       fileName,
@@ -68,24 +35,35 @@ export function collectVendorBindings(
     return created
   }
 
-  for (const pkg of npmImports) {
-    getOrCreate(pkg, `${pkg}.js`)
-  }
+  for (const pkg of npmImports) getOrCreate(pkg, `${pkg}.js`)
 
   for (const script of scripts) {
-    IMPORT_STATEMENT_RE.lastIndex = 0
-    let match: RegExpExecArray | null = IMPORT_STATEMENT_RE.exec(script.code)
-    while (match !== null) {
-      const clause = match[1] ?? ''
-      const vendorSlug = match[3] ?? ''
-      if (vendorSlug.length > 0) {
-        const matchedNpm =
-          npmImports.find((pkg) => pkg === vendorSlug || pkg.replace(/\//g, '-') === vendorSlug) ??
-          vendorSlug
-        const entry = getOrCreate(matchedNpm, `${vendorSlug}.js`)
-        parseImportClause(clause, entry)
+    const { program, error } = nodeRuntime.parseScriptAst(script.code)
+    if (error) continue
+    for (const stmt of program.body) {
+      if (stmt.type !== 'ImportDeclaration') continue
+      const match = VENDOR_PATH_RE.exec(stmt.source.value)
+      const vendorSlug = match?.[1]
+      if (!vendorSlug) continue
+
+      const target = getOrCreate(resolveVendorPkg(vendorSlug, npmImports), `${vendorSlug}.js`)
+      for (const spec of stmt.specifiers) {
+        if (spec.type === 'ImportDefaultSpecifier') {
+          target.hasDefault = true
+        } else if (spec.type === 'ImportNamespaceSpecifier') {
+          target.hasNamespace = true
+        } else if (spec.type === 'ImportSpecifier') {
+          const importedName =
+            spec.imported.type === 'Identifier'
+              ? spec.imported.name
+              : typeof spec.imported.value === 'string'
+                ? spec.imported.value
+                : ''
+          if (importedName.length > 0) {
+            target.named.add(importedName)
+          }
+        }
       }
-      match = IMPORT_STATEMENT_RE.exec(script.code)
     }
   }
 
@@ -96,10 +74,7 @@ export function createVendorEntrySource(binding: VendorBindings): string {
   const lines: string[] = []
   const specifier = JSON.stringify(binding.pkgName)
 
-  if (binding.hasDefault) {
-    lines.push(`export { default } from ${specifier}`)
-  }
-
+  if (binding.hasDefault) lines.push(`export { default } from ${specifier}`)
   if (binding.hasNamespace || (binding.named.size === 0 && !binding.hasDefault)) {
     lines.push(`export * from ${specifier}`)
   } else if (binding.named.size > 0) {
@@ -110,67 +85,135 @@ export function createVendorEntrySource(binding: VendorBindings): string {
   return `${lines.join('\n')}\n`
 }
 
-export async function bundleVendorPackage(
-  binding: VendorBindings,
-  root: string,
-  target = 'es2023',
-): Promise<string> {
-  const virtualId = '\0vue-static-vendor-entry.js'
-  const entrySource = createVendorEntrySource(binding)
+/** Rewrite compiled `../vendor/<pkg>.js` imports back to bare specifiers so Vite/Rolldown bundles them natively. */
+export function rewriteVendorImportsToBare(code: string, npmImports: readonly string[]): string {
+  return rewriteStaticModuleSources(code, (specifier) => {
+    const match = VENDOR_PATH_RE.exec(specifier)
+    const vendorSlug = match?.[1]
+    if (!vendorSlug) return null
+    return resolveVendorPkg(vendorSlug, npmImports)
+  })
+}
 
-  const virtualEntryPlugin: Plugin = {
-    name: 'vue-static-vendor-entry',
-    async resolveId(id, importer, options) {
-      if (id === virtualId) {
-        return virtualId
-      }
-      if (id === '@vue-static-template/core/browser') {
-        const resolved = await this.resolve(id, importer, { ...options, skipSelf: true })
-        if (resolved) return resolved
-        return fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
-      }
-      return null
-    },
-    load(id) {
-      if (id === virtualId) {
-        return entrySource
-      }
-      return null
-    },
+/** Resolve a clean vendor chunk name for any external / non-virtual module during Rolldown codeSplitting. */
+export function resolveVendorChunkName(
+  moduleId: string,
+  virtualPrefix: string,
+  knownVendorByPath: ReadonlyMap<string, string>,
+): string | null {
+  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) {
+    return null
   }
+  const cleanId = moduleId.split('?')[0] ?? moduleId
+  if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) {
+    return null
+  }
+  const known = knownVendorByPath.get(cleanId)
+  if (known) {
+    return known
+  }
+  const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
+  if (nmMatch?.[1]) {
+    return nmMatch[1].replace(/\\/g, '/')
+  }
+  for (const [entryPath, groupName] of knownVendorByPath.entries()) {
+    const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
+    if (dir && cleanId.startsWith(dir)) {
+      return groupName
+    }
+  }
+  return 'shared'
+}
 
-  const output = await viteBuild({
-    configFile: false,
-    root,
-    logLevel: 'silent',
-    plugins: [virtualEntryPlugin],
+export function loadDevVendorModule(
+  vendorFile: string,
+  cachedPages: Iterable<CachedPageCompilation>,
+): string {
+  const allScripts: CompiledAsset[] = []
+  const allNpm = new Set<string>()
+  for (const entry of cachedPages) {
+    allScripts.push(...entry.result.scripts)
+    for (const pkg of entry.result.npmImports) allNpm.add(pkg)
+  }
+  const bindings = collectVendorBindings(allScripts, Array.from(allNpm))
+  const matched = bindings.find((b) => b.fileName === vendorFile)
+  if (matched) return createVendorEntrySource(matched)
+  return `export * from ${JSON.stringify(vendorFile.replace(/\.js$/, ''))}\n`
+}
+
+export function createBuildRolldownConfig(params: {
+  userConfig: UserConfig
+  hashStrategy: AssetHashStrategy
+  vendorJsDir: string
+  virtualPrefix: string
+  knownVendorByPath: ReadonlyMap<string, string>
+}): UserConfig {
+  const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
+  const existingOutput = userConfig.build?.rolldownOptions?.output
+  const userOutputObj =
+    existingOutput !== undefined && !Array.isArray(existingOutput) ? existingOutput : undefined
+  const componentVirtualPrefix = `${virtualPrefix}assets/js/components/`
+
+  return {
     build: {
-      write: false,
-      minify: true,
-      sourcemap: false,
-      target,
-      rollupOptions: {
-        input: virtualId,
-        preserveEntrySignatures: 'strict',
+      minify: userConfig.build?.minify ?? false,
+      cssMinify: userConfig.build?.cssMinify ?? true,
+      rolldownOptions: {
+        preserveEntrySignatures:
+          userConfig.build?.rolldownOptions?.preserveEntrySignatures ?? 'allow-extension',
         output: {
-          format: 'es',
-          entryFileNames: 'vendor.js',
-          inlineDynamicImports: true,
+          ...(userOutputObj?.minifyInternalExports === undefined
+            ? { minifyInternalExports: false }
+            : {}),
+          ...(userOutputObj?.assetFileNames === undefined
+            ? {
+                assetFileNames: (assetInfo) => resolveLayoutAssetFileName(assetInfo, hashStrategy),
+              }
+            : {}),
+          ...(userOutputObj?.entryFileNames === undefined
+            ? {
+                entryFileNames: hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js',
+              }
+            : {}),
+          ...(userOutputObj?.chunkFileNames === undefined
+            ? {
+                chunkFileNames: (chunkInfo) => {
+                  if (chunkInfo.name.startsWith('assets/js/')) {
+                    return hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
+                  }
+                  return hashStrategy === 'none'
+                    ? `${vendorJsDir}/[name].js`
+                    : `${vendorJsDir}/[name]-[hash].js`
+                },
+              }
+            : {}),
+          ...(userOutputObj?.codeSplitting === undefined
+            ? {
+                codeSplitting: {
+                  groups: [
+                    {
+                      debugName: 'vue-static-component',
+                      minSize: 0,
+                      includeDependenciesRecursively: false,
+                      name: (moduleId) => {
+                        if (moduleId.startsWith(componentVirtualPrefix)) {
+                          return moduleId.slice(virtualPrefix.length).replace(/\.js$/, '')
+                        }
+                        return null
+                      },
+                    },
+                    {
+                      debugName: 'vue-static-vendor',
+                      minSize: 0,
+                      name: (moduleId) =>
+                        resolveVendorChunkName(moduleId, virtualPrefix, knownVendorByPath),
+                    },
+                  ],
+                },
+              }
+            : {}),
         },
       },
     },
-  })
-
-  const outputs = Array.isArray(output) ? output : [output]
-  for (const item of outputs) {
-    if ('output' in item) {
-      for (const chunk of item.output) {
-        if (chunk.type === 'chunk') {
-          return chunk.code
-        }
-      }
-    }
   }
-
-  throw new Error(`Failed to bundle vendor package "${binding.pkgName}".`)
 }

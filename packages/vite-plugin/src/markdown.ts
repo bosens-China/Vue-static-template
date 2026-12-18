@@ -81,7 +81,7 @@ async function loadShiki(): Promise<{
     }
   } catch (err) {
     throw new Error(
-      `使用 highlightCode() / renderMarkdown() 需要安装可选依赖 shiki：pnpm add -D shiki（原始错误：${err instanceof Error ? err.message : String(err)}）`,
+      `Optional peer dependency "shiki" is required for highlightCode() / renderMarkdown(). Install it with \`pnpm add -D shiki\` (original error: ${err instanceof Error ? err.message : String(err)}).`,
     )
   }
 }
@@ -91,7 +91,7 @@ async function loadMarked(): Promise<typeof import('marked')> {
     return await import('marked')
   } catch (err) {
     throw new Error(
-      `使用 renderMarkdown() 需要安装可选依赖 marked：pnpm add -D marked（原始错误：${err instanceof Error ? err.message : String(err)}）`,
+      `Optional peer dependency "marked" is required for renderMarkdown(). Install it with \`pnpm add -D marked\` (original error: ${err instanceof Error ? err.message : String(err)}).`,
     )
   }
 }

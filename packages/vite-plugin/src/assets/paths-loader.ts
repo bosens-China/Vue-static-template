@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import type { PageMeta } from '@vue-static-template/core'
 import type { Alias } from 'vite'
-import { importEsmModule } from '../resolver.js'
+import { withEsmModule } from '../resolver.js'
 import type { DynamicPagePathEntry } from '../types.js'
 
 const DYNAMIC_PARAM_TEST_RE = /\[[A-Za-z0-9_-]+\]/
@@ -24,33 +24,35 @@ function parseOptionalMeta(value: unknown, pathsFile: string, index: number): Pa
     return undefined
   }
   if (!isRecord(value)) {
-    throw new Error(`路径文件 "${pathsFile}" 第 ${index + 1} 项的 meta 必须是普通对象。`)
+    throw new Error(`Entry #${index + 1} in "${pathsFile}" must have a plain object for \`meta\`.`)
   }
   const meta: PageMeta = {}
   if (value.title !== undefined) {
     if (typeof value.title !== 'string') {
-      throw new Error(`路径文件 "${pathsFile}" 第 ${index + 1} 项的 meta.title 必须是字符串。`)
+      throw new Error(
+        `Entry #${index + 1} in "${pathsFile}" must have a string for \`meta.title\`.`,
+      )
     }
     meta.title = value.title
   }
   if (value.description !== undefined) {
     if (typeof value.description !== 'string') {
       throw new Error(
-        `路径文件 "${pathsFile}" 第 ${index + 1} 项的 meta.description 必须是字符串。`,
+        `Entry #${index + 1} in "${pathsFile}" must have a string for \`meta.description\`.`,
       )
     }
     meta.description = value.description
   }
   if (value.lang !== undefined) {
     if (typeof value.lang !== 'string') {
-      throw new Error(`路径文件 "${pathsFile}" 第 ${index + 1} 项的 meta.lang 必须是字符串。`)
+      throw new Error(`Entry #${index + 1} in "${pathsFile}" must have a string for \`meta.lang\`.`)
     }
     meta.lang = value.lang
   }
   if (value.meta !== undefined) {
     if (!isStringRecord(value.meta)) {
       throw new Error(
-        `路径文件 "${pathsFile}" 第 ${index + 1} 项的 meta.meta 必须是字符串键值对象。`,
+        `Entry #${index + 1} in "${pathsFile}" must have a string key-value map for \`meta.meta\`.`,
       )
     }
     meta.meta = value.meta
@@ -83,25 +85,28 @@ export async function loadPathsEntries(
   if (pathsFile.endsWith('.json')) {
     rawValue = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
   } else {
-    const mod = await importEsmModule(pathsFile, root, aliases)
-    const exported = mod.default ?? mod.paths
-    rawValue = typeof exported === 'function' ? await (exported as () => unknown)() : exported
+    rawValue = await withEsmModule(pathsFile, root, aliases, async (mod) => {
+      const exported = mod.default ?? mod.paths
+      return typeof exported === 'function' ? await (exported as () => unknown)() : exported
+    })
   }
 
   if (!Array.isArray(rawValue)) {
     throw new Error(
-      `路径文件 "${pathsFile}" 必须默认导出一个数组或返回数组的函数（每项形如 { params, props?, meta? }）。`,
+      `Paths file "${pathsFile}" must default-export an array or a function returning an array of { params, props?, meta? } entries.`,
     )
   }
 
   return rawValue.map((item: unknown, index: number): DynamicPagePathEntry => {
     if (!isRecord(item) || !isStringRecord(item.params)) {
       throw new Error(
-        `路径文件 "${pathsFile}" 第 ${index + 1} 项缺少有效的 params 字符串键值对象。`,
+        `Entry #${index + 1} in "${pathsFile}" is missing a valid string map for \`params\`.`,
       )
     }
     if (item.props !== undefined && !isRecord(item.props)) {
-      throw new Error(`路径文件 "${pathsFile}" 第 ${index + 1} 项的 props 必须是普通对象。`)
+      throw new Error(
+        `Entry #${index + 1} in "${pathsFile}" must have a plain object for \`props\`.`,
+      )
     }
     const meta = parseOptionalMeta(item.meta, pathsFile, index)
     return {
@@ -121,7 +126,7 @@ export function substituteRouteParams(
     segment.replace(DYNAMIC_PARAM_REPLACE_RE, (_match, key: string) => {
       const value = params[key]
       if (typeof value !== 'string' || value.trim().length === 0) {
-        throw new Error(`动态页面 "${vueFilePath}" 的路径项缺少必需参数 "${key}"。`)
+        throw new Error(`Dynamic page "${vueFilePath}" is missing required route param "${key}".`)
       }
       if (
         value === '.' ||
@@ -132,7 +137,7 @@ export function substituteRouteParams(
         value.endsWith('/')
       ) {
         throw new Error(
-          `动态页面 "${vueFilePath}" 的参数 "${key}" 值 "${value}" 不合法（禁止使用 "."、".."、反斜杠、空字符或首尾斜杠）。`,
+          `Invalid param "${key}" value "${value}" for dynamic page "${vueFilePath}" (".", "..", backslashes, null bytes, and leading/trailing slashes are not allowed).`,
         )
       }
       return value

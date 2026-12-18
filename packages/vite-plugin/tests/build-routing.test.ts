@@ -15,22 +15,12 @@ afterEach(cleanup)
 describe('vite-plugin-vue-static cleanUrls, chained TS modules, and staticFiles', () => {
   it('supports cleanUrls: true emitting <route>/index.html with accurate rootPrefix, asset hrefs, and dev route matching', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="zh-CN"><head><title>Clean URLs</title></head><body></body></html>
-`,
+      'index.html': `<!doctype html><html lang="zh-CN"><head><title>Clean URLs</title></head><body></body></html>`,
       'src/pages/layout.vue': `<script setup lang="ts">
-const { currentPath = '/', rootPrefix = './' } = defineProps<{
-  currentPath?: string
-  rootPrefix?: string
-}>()
+const { currentPath = '/', rootPrefix = './' } = defineProps<{ currentPath?: string; rootPrefix?: string }>()
 </script>
-<template>
-  <div class="clean-shell" :data-path="currentPath" :data-prefix="rootPrefix"><slot /></div>
-</template>
-<style scoped>
-.clean-shell { max-width: 960px; }
-</style>
-`,
+<template><div class="clean-shell" :data-path="currentPath" :data-prefix="rootPrefix"><slot /></div></template>
+<style scoped>.clean-shell { max-width: 960px; }</style>`,
       'src/pages/index.vue': `<template><main>Home</main></template>`,
       'src/pages/about.vue': `<template><main>About</main></template>`,
       'src/pages/404.vue': `<template><main>Not Found</main></template>`,
@@ -96,9 +86,7 @@ const { title } = defineProps<{ title: string }>()
 
   it('bundles chained local .ts imports and @/ aliases in .paths.ts without leaving temp files', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="zh-CN"><head><title>Chained TS</title></head><body></body></html>
-`,
+      'index.html': `<!doctype html><html lang="zh-CN"><head><title>Chained TS</title></head><body></body></html>`,
       'src/data/prefix.ts': `export const SITE_PREFIX: string = 'Guide'\n`,
       'src/pages/guides/nested.ts': `import path from 'node:path'
 
@@ -155,39 +143,29 @@ const { heading } = defineProps<{ heading: string }>()
     expect(allSrcFiles.some((f) => f.includes('.vue-static-mod-'))).toBe(false)
   })
 
-  it('emits staticFiles in build and serves them with inferred Content-Type in dev', async () => {
+  it('emits src/pages/**/*.ts file endpoints and options.files in build and serves them with inferred Content-Type in dev', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="zh-CN"><head><title>Static Files</title></head><body></body></html>
-`,
+      'index.html': `<!doctype html><html lang="zh-CN"><head><title>Static Files</title></head><body></body></html>`,
       'src/pages/index.vue': `<template><main>Home</main></template>`,
+      'src/pages/rss.xml.ts': `export default () =>
+  '<?xml version="1.0" encoding="UTF-8"?><rss><channel><title>Feed</title></channel></rss>'
+`,
+      'src/pages/bundle.ts': `export default async () => ({
+  'docs/intro.md': '# Intro\\n\\nHello markdown.\\n',
+})
+`,
     })
 
-    const staticFiles = async () => [
-      {
-        fileName: 'rss.xml',
-        content:
-          '<?xml version="1.0" encoding="UTF-8"?><rss><channel><title>Feed</title></channel></rss>',
-      },
-      {
-        fileName: '/assets/search-index.json',
-        content: JSON.stringify([{ slug: 'intro', title: 'Intro' }]),
-      },
-      {
-        fileName: 'robots.txt',
-        content: new TextEncoder().encode('User-agent: *\nAllow: /\n'),
-      },
-      {
-        fileName: 'docs/intro.md',
-        content: '# Intro\n\nHello markdown.\n',
-      },
-    ]
+    const files = async () => ({
+      '/assets/search-index.json': JSON.stringify([{ slug: 'intro', title: 'Intro' }]),
+      'robots.txt': new TextEncoder().encode('User-agent: *\nAllow: /\n'),
+    })
 
     await build({
       root,
       configFile: false,
       logLevel: 'silent',
-      plugins: [vueStatic({ staticFiles })],
+      plugins: [vueStatic({ files })],
     })
 
     const distDir = path.join(root, 'dist')
@@ -202,7 +180,7 @@ const { heading } = defineProps<{ heading: string }>()
       root,
       configFile: false,
       logLevel: 'silent',
-      plugins: [vueStatic({ staticFiles })],
+      plugins: [vueStatic({ files })],
       optimizeDeps: { holdUntilCrawlEnd: false, noDiscovery: true },
       server: { middlewareMode: true },
     })
@@ -366,9 +344,45 @@ const { title } = defineProps<{ title: string }>()
     const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
     expect(html).toContain('来自源码包')
     expect(html).toContain('来自相对路径别名')
-    expect(html).not.toContain('<script')
+    expect(html).not.toContain('<script type="module"')
     expect(fs.readFileSync(path.join(outDir, 'items/hello.html'), 'utf-8')).toContain(
       '路径别名数据',
     )
+  })
+
+  it('strips non-root Vite base in dev middleware and transformIndexHtml without falling back to 404.vue', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html><html><head><title>Sub Base</title></head><body></body></html>`,
+      'src/pages/404.vue': `<template><main>Custom 404</main></template>`,
+      'src/pages/index.vue': `<template><main>Sub Home</main></template>`,
+      'src/pages/about.vue': `<template><main>Sub About</main></template>`,
+    })
+    const server = await createServer({
+      root,
+      base: '/sub/',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ files: { 'robots.txt': 'User-agent: *\nAllow: /sub/\n' } })],
+      optimizeDeps: { holdUntilCrawlEnd: false, noDiscovery: true },
+      server: { middlewareMode: true },
+    })
+    const httpServer = http.createServer(server.middlewares)
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const addr = httpServer.address()
+      const baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`
+      const homeHtml = await (await fetch(`${baseUrl}/sub/`)).text()
+      expect(homeHtml).toContain('Sub Home')
+      expect(homeHtml).not.toContain('Custom 404')
+      const aboutHtml = await (await fetch(`${baseUrl}/sub/about`)).text()
+      expect(aboutHtml).toContain('Sub About')
+      expect(aboutHtml).not.toContain('Custom 404')
+      const robotsRes = await fetch(`${baseUrl}/sub/robots.txt`)
+      expect(robotsRes.status).toBe(200)
+      expect(await robotsRes.text()).toContain('Allow: /sub/')
+    } finally {
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()))
+      await server.close()
+    }
   })
 })

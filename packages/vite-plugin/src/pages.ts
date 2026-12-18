@@ -92,7 +92,7 @@ async function walkPagesDir(
     if (!pathsFile) {
       const relVue = path.relative(root, entryFile).split(path.sep).join('/')
       throw new Error(
-        `动态页面 "${relVue}" 缺少配套的路径数据文件。请在同目录下创建 "${stem}.paths.ts"、"${stem}.paths.js" 或 "${stem}.paths.json"，导出包含 { params, props?, meta? } 的数组或函数。`,
+        `Dynamic page "${relVue}" is missing a companion paths file. Create "${stem}.paths.ts", "${stem}.paths.js", or "${stem}.paths.json" exporting an array (or function returning an array) of { params, props?, meta? } entries.`,
       )
     }
 
@@ -138,7 +138,7 @@ export async function scanPages(
 
   if (!fs.existsSync(pagesRoot) || !fs.statSync(pagesRoot).isDirectory()) {
     throw new Error(
-      `未找到页面目录 "${pagesDirOption}"（解析路径：${pagesRoot}）。请创建 src/pages/index.vue 作为站点入口页面。`,
+      `Pages directory "${pagesDirOption}" not found (resolved: ${pagesRoot}). Create src/pages/index.vue as your entry page.`,
     )
   }
 
@@ -147,7 +147,7 @@ export async function scanPages(
 
   if (routes.length === 0) {
     throw new Error(
-      `页面目录 "${pagesDirOption}" 中未找到任何页面 .vue 文件（layout.vue 仅作为布局组件）。请至少添加一个页面，例如 src/pages/index.vue。`,
+      `No page .vue files found in "${pagesDirOption}" (layout.vue files only wrap pages). Add at least one page such as src/pages/index.vue.`,
     )
   }
 
@@ -156,7 +156,7 @@ export async function scanPages(
     const existing = seenHtml.get(route.htmlFileName)
     if (existing) {
       throw new Error(
-        `路由输出冲突："${existing}" 与 "${route.entryFile}" 均映射到 "${route.htmlFileName}"。请检查 (group) 目录、文件名或 .paths 参数。`,
+        `Route output conflict: "${existing}" and "${route.entryFile}" both map to "${route.htmlFileName}". Check (group) directories, filenames, or .paths params.`,
       )
     }
     seenHtml.set(route.htmlFileName, route.entryFile)
@@ -197,6 +197,21 @@ export function resolveAssetHref(
   const fromDir = path.posix.dirname(htmlFileName)
   const rel = path.posix.relative(fromDir, cleanAsset)
   return rel.startsWith('.') ? rel : `./${rel}`
+}
+
+export function stripDevBase(rawUrl: string, devBase: string): string {
+  const pathname = (rawUrl.split('?')[0] ?? '/').split('#')[0] ?? '/'
+  if (devBase === '/' || !devBase.startsWith('/')) {
+    return pathname
+  }
+  const trimmedBase = devBase.endsWith('/') ? devBase.slice(0, -1) : devBase
+  if (pathname === trimmedBase) {
+    return '/'
+  }
+  if (pathname.startsWith(`${trimmedBase}/`)) {
+    return pathname.slice(trimmedBase.length)
+  }
+  return pathname
 }
 
 export function matchDevRoute(rawUrl: string, routes: PageRoute[]): PageRoute | null {

@@ -1,27 +1,34 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { compilePage } from '@vue-static-template/core'
-import type { CompiledAsset } from '@vue-static-template/core'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
   emitSiteBundle,
   getPageEntryScripts,
+  prepareBuildState,
   shouldEnableTransitions,
   TRANSITIONS_CSS_FILE,
   UNO_CSS_FILE,
   VENDOR_JS_DIR,
+  type PreparedBuildState,
 } from './assets/build-bundle.js'
-import { resolveLayoutAssetFileName } from './assets/post-process.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
-import { findUnoContext, generateDevUnoCss } from './assets/unocss.js'
-import { collectVendorBindings, createVendorEntrySource } from './assets/vendor.js'
+import { findUnoContext, generateSiteUnoCss } from './assets/unocss.js'
+import { createBuildRolldownConfig, loadDevVendorModule } from './assets/vendor.js'
 import {
   createFallbackHtmlShell,
   injectIntoHtmlShell,
   stripVueStaticScript,
   TRANSITIONS_CSS,
 } from './html.js'
-import { computeRootPrefix, matchDevRoute, normalizeExplicitBase, scanPages } from './pages.js'
+import {
+  computeRootPrefix,
+  matchDevRoute,
+  normalizeExplicitBase,
+  scanPages,
+  stripDevBase,
+} from './pages.js'
 import { createStaticDataResolver } from './resolver.js'
 import type {
   CachedPageCompilation,
@@ -36,31 +43,31 @@ const DEV_TRANSITIONS_PATH = `${DEV_PREFIX}${TRANSITIONS_CSS_FILE}`
 const VIRTUAL_PREFIX = '\0vue-static:'
 const VENDOR_PREFIX = `${VENDOR_JS_DIR}/`
 
-function normalizePosix(filePath: string): string {
-  return filePath.split(path.sep).join('/')
-}
-
 export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
-  const shouldFormat = options.format ?? true
-  const target = options.target ?? 'es2023'
+  const formatOption = options.format ?? true
+  const hashStrategy = options.hash ?? 'external'
   const pagesDirOption = options.pagesDir ?? 'src/pages'
   const cleanUrls = options.cleanUrls ?? false
-  const unoStrategy = options.unoStrategy ?? 'split'
 
   let resolvedConfig: ResolvedConfig
   let explicitBase: string | null = null
   let devServer: ViteDevServer | undefined
-  let rawBuildHtml: string | null = null
   let cachedRoutes: PageRoute[] | null = null
   let cachedStaticFiles: Map<string, StaticFileEntry> | null = null
+  let buildState: PreparedBuildState | null = null
   const cachedPages = new Map<string, CachedPageCompilation>()
+  const moduleCache = new Map<string, Record<string, unknown>>()
+  const knownVendorByPath = new Map<string, string>()
 
   const getResolver = () =>
     createStaticDataResolver({
       root: resolvedConfig.root,
       aliases: resolvedConfig.resolve.alias,
       getServer: () => devServer,
+      moduleCache,
     })
+
+  const getPagesRoot = (): string => path.resolve(resolvedConfig.root, pagesDirOption)
 
   const getRoutes = async (): Promise<PageRoute[]> =>
     (cachedRoutes ??= await scanPages(
@@ -71,17 +78,20 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     ))
 
   const getStaticFiles = async (): Promise<Map<string, StaticFileEntry>> =>
-    (cachedStaticFiles ??= await loadStaticFileEntries(options.staticFiles))
+    (cachedStaticFiles ??= await loadStaticFileEntries({
+      root: resolvedConfig.root,
+      pagesDirOption,
+      aliases: resolvedConfig.resolve.alias,
+      files: options.files,
+    }))
 
   const compileRoute = async (route: PageRoute): Promise<CachedPageCompilation> => {
-    const mergedProps =
-      options.props || route.props ? { ...options.props, ...route.props } : undefined
     const rootPrefix = computeRootPrefix(route.htmlFileName, explicitBase)
     const result = await compilePage({
       entryFile: route.entryFile,
-      props: mergedProps,
+      props: route.props,
       resolver: getResolver(),
-      format: shouldFormat,
+      format: false,
       layouts: route.layouts,
       pagePrefix: route.pagePrefix,
       routePath: route.routePath,
@@ -98,6 +108,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     cachedRoutes = null
     cachedStaticFiles = null
     cachedPages.clear()
+    moduleCache.clear()
     for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
       if (id.startsWith(VIRTUAL_PREFIX) || id.startsWith(DEV_PREFIX)) {
         server.moduleGraph.invalidateModule(mod)
@@ -110,85 +121,86 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     config(userConfig, env) {
       explicitBase = normalizeExplicitBase(userConfig.base)
-      const esbuildConfig =
-        userConfig.esbuild === false ? undefined : { target: userConfig.esbuild?.target ?? target }
-
-      if (env.command === 'build') {
-        const existingOutput = userConfig.build?.rollupOptions?.output
-        const hasUserAssetFileNames =
-          existingOutput !== undefined &&
-          !Array.isArray(existingOutput) &&
-          existingOutput.assetFileNames !== undefined
-
-        return {
-          ...(esbuildConfig ? { esbuild: esbuildConfig } : {}),
-          build: {
-            target: userConfig.build?.target ?? target,
-            minify: userConfig.build?.minify ?? false,
-            ...(hasUserAssetFileNames
-              ? {}
-              : {
-                  rollupOptions: {
-                    output: {
-                      assetFileNames: resolveLayoutAssetFileName,
-                    },
-                  },
-                }),
-          },
-        }
-      }
-      return esbuildConfig ? { esbuild: esbuildConfig } : undefined
+      if (env.command !== 'build') return undefined
+      return createBuildRolldownConfig({
+        userConfig,
+        hashStrategy,
+        vendorJsDir: VENDOR_JS_DIR,
+        virtualPrefix: VIRTUAL_PREFIX,
+        knownVendorByPath,
+      })
     },
 
     configResolved(config) {
       resolvedConfig = config
     },
 
-    buildStart() {
+    async buildStart() {
       cachedRoutes = null
       cachedStaticFiles = null
       cachedPages.clear()
-      const indexHtmlPath = path.resolve(resolvedConfig.root, 'index.html')
-      rawBuildHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf-8') : null
+      moduleCache.clear()
+      knownVendorByPath.clear()
+      buildState = null
+
+      if (resolvedConfig.command !== 'build') return
+
+      buildState = await prepareBuildState({
+        root: resolvedConfig.root,
+        pagesDirOption,
+        cleanUrls,
+        aliases: resolvedConfig.resolve.alias,
+        compileRoute,
+      })
+
+      for (const fileName of buildState.entryScripts) {
+        this.emitFile({
+          type: 'chunk',
+          id: `${VIRTUAL_PREFIX}${fileName}`,
+          name: fileName.replace(/\.js$/, ''),
+        })
+      }
     },
 
     configureServer(server) {
       devServer = server
+      const onPageStructureChange = (changedFile: string): void => {
+        const abs = path.resolve(changedFile)
+        if (
+          abs.startsWith(`${getPagesRoot()}${path.sep}`) &&
+          (abs.endsWith('.vue') || /\.paths\.(?:ts|js|json)$/.test(abs) || /\.mts$|\.ts$/.test(abs))
+        ) {
+          invalidateDevCache(server)
+          server.ws.send({ type: 'full-reload' })
+        }
+      }
+      server.watcher.on('add', onPageStructureChange)
+      server.watcher.on('unlink', onPageStructureChange)
 
       server.middlewares.use(async (req, res, next) => {
-        const url = (req.url ?? '/').split('?')[0] ?? '/'
+        const url = stripDevBase(req.url ?? '/', resolvedConfig.base)
         const sendCss = (css: string) => {
           res.setHeader('Content-Type', 'text/css; charset=utf-8')
           res.end(css)
         }
 
-        if (url === DEV_TRANSITIONS_PATH) {
-          sendCss(TRANSITIONS_CSS)
-          return
-        }
-
+        if (url === DEV_TRANSITIONS_PATH) return sendCss(TRANSITIONS_CSS)
         if (url === DEV_UNO_PATH) {
           const unoCtx = findUnoContext(resolvedConfig)
-          if (!unoCtx || cachedPages.size === 0) {
-            sendCss('')
-            return
-          }
+          if (!unoCtx || cachedPages.size === 0) return sendCss('')
           try {
-            sendCss(await generateDevUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root))
+            return sendCss(
+              await generateSiteUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root),
+            )
           } catch (err) {
-            next(err)
+            return next(err)
           }
-          return
         }
-
         if (url.startsWith(DEV_PREFIX) && url.endsWith('.css')) {
           const relName = url.slice(DEV_PREFIX.length)
           for (const entry of cachedPages.values()) {
             const style = entry.result.styles.find((s) => s.fileName === relName)
-            if (style) {
-              sendCss(style.code)
-              return
-            }
+            if (style) return sendCss(style.code)
           }
         }
 
@@ -199,12 +211,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           url.startsWith('/src/')
         if (!isInternal && (req.method === 'GET' || req.method === 'HEAD')) {
           try {
-            if (
-              options.staticFiles &&
-              tryServeStaticFile(url, req.method, await getStaticFiles(), res)
-            ) {
-              return
-            }
+            if (tryServeStaticFile(url, req.method, await getStaticFiles(), res)) return
             if (req.method === 'GET' && url !== '/' && url !== '/index.html') {
               const matched = matchDevRoute(url, await getRoutes())
               if (matched) {
@@ -220,117 +227,111 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
               }
             }
           } catch (err) {
-            next(err)
-            return
+            return next(err)
           }
         }
-
         next()
       })
     },
 
-    resolveId(id, importer) {
+    async resolveId(id, importer, opts) {
+      if (id.startsWith(VIRTUAL_PREFIX)) return id
       if (id.startsWith(DEV_PREFIX) && id.endsWith('.js')) {
         return `${VIRTUAL_PREFIX}${id.slice(DEV_PREFIX.length)}`
       }
-      if (importer?.startsWith(VIRTUAL_PREFIX) && (id.startsWith('./') || id.startsWith('../'))) {
-        const importerRel = importer.slice(VIRTUAL_PREFIX.length)
-        const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(importerRel), id))
-        if (!resolved.startsWith('..') && resolved.endsWith('.js')) {
-          return `${VIRTUAL_PREFIX}${resolved}`
+      if (importer?.startsWith(VIRTUAL_PREFIX)) {
+        if (id.startsWith('./') || id.startsWith('../')) {
+          const importerRel = importer.slice(VIRTUAL_PREFIX.length)
+          const resolved = path.posix.normalize(
+            path.posix.join(path.posix.dirname(importerRel), id),
+          )
+          if (!resolved.startsWith('..') && resolved.endsWith('.js')) {
+            return `${VIRTUAL_PREFIX}${resolved}`
+          }
+          return null
+        }
+        if (resolvedConfig.command === 'build') {
+          const fakeImporter = path.join(resolvedConfig.root, 'index.html')
+          const resolved = await this.resolve(id, fakeImporter, { ...opts, skipSelf: true })
+          const targetId =
+            resolved?.id ??
+            (id === '@vue-static-template/core/browser'
+              ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
+              : null)
+          if (targetId) {
+            knownVendorByPath.set(targetId.split('?')[0] ?? targetId, id)
+            return targetId
+          }
         }
       }
       return null
     },
 
     load(id) {
-      if (!id.startsWith(VIRTUAL_PREFIX) || cachedPages.size === 0) {
-        return null
+      if (!id.startsWith(VIRTUAL_PREFIX)) return null
+      const relName = id.slice(VIRTUAL_PREFIX.length)
+
+      if (resolvedConfig.command === 'build' && buildState) {
+        const code = buildState.virtualScripts.get(relName)
+        return code !== undefined ? { code, moduleType: 'js' as const } : null
       }
 
-      const relName = id.slice(VIRTUAL_PREFIX.length)
+      if (cachedPages.size === 0) return null
       if (relName.startsWith(VENDOR_PREFIX)) {
-        const vendorFile = relName.slice(VENDOR_PREFIX.length)
-        const allScripts: CompiledAsset[] = []
-        const allNpm = new Set<string>()
-        for (const entry of cachedPages.values()) {
-          allScripts.push(...entry.result.scripts)
-          for (const pkg of entry.result.npmImports) allNpm.add(pkg)
-        }
-        const bindings = collectVendorBindings(allScripts, Array.from(allNpm))
-        const matched = bindings.find((b) => b.fileName === vendorFile)
-        if (matched) {
-          return createVendorEntrySource(matched)
-        }
-        return `export * from ${JSON.stringify(vendorFile.replace(/\.js$/, ''))}\n`
+        return loadDevVendorModule(relName.slice(VENDOR_PREFIX.length), cachedPages.values())
       }
 
       for (const entry of cachedPages.values()) {
         const script = entry.result.scripts.find((s) => s.fileName === relName)
-        if (script) {
-          return script.code
-        }
+        if (script) return script.code
       }
-
       return null
     },
 
     transform: {
       order: 'post',
-      handler(_code, id) {
-        if (resolvedConfig.command === 'serve' && id.split('?')[0].endsWith('.vue')) {
-          return { code: 'export default {}', map: null }
-        }
-        return null
-      },
+      filter: { id: /\.vue(?:\?.*)?$/ },
+      handler: () =>
+        resolvedConfig.command === 'serve'
+          ? { code: 'export default {}', map: null, moduleType: 'js' }
+          : null,
     },
 
     async handleHotUpdate(ctx) {
       const normalizedFile = path.resolve(ctx.file)
-      if (path.basename(normalizedFile).startsWith('.vue-static-mod-')) {
-        return []
-      }
       const isTracked = Array.from(cachedPages.values()).some(
         (entry) =>
           (entry.route.pathsFile !== undefined &&
             path.resolve(entry.route.pathsFile) === normalizedFile) ||
           entry.result.usedFiles.some((f) => path.resolve(f) === normalizedFile),
       )
-      const isVueOrData =
-        normalizedFile.endsWith('.vue') ||
-        normalizedFile.endsWith('.json') ||
-        normalizedFile.endsWith('.ts') ||
-        normalizedFile.endsWith('.js') ||
-        normalizedFile === path.resolve(resolvedConfig.root, 'index.html')
+      const isInPagesDir = normalizedFile.startsWith(`${getPagesRoot()}${path.sep}`)
+      const isRootShell = normalizedFile === path.resolve(resolvedConfig.root, 'index.html')
 
-      if (isTracked || isVueOrData) {
+      if (isTracked || isInPagesDir || isRootShell) {
         invalidateDevCache(ctx.server)
         ctx.server.ws.send({ type: 'full-reload' })
         return []
       }
-
       return undefined
     },
 
     transformIndexHtml: {
       order: 'pre',
       async handler(html, ctx) {
-        if (!ctx.server) {
-          return stripVueStaticScript(html)
-        }
+        if (!ctx.server) return stripVueStaticScript(html)
 
+        const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
         const routes = await getRoutes()
-        const reqPath = ctx.originalUrl ?? ctx.path ?? '/'
-        const route = matchDevRoute(reqPath, routes) ?? routes[0]
-        if (!route) {
-          return stripVueStaticScript(html)
-        }
+        const reqPath = stripDevBase(ctx.originalUrl ?? ctx.path ?? '/', devBase)
+        const route =
+          matchDevRoute(reqPath, routes) ?? routes.find((r) => r.routePath === '/') ?? routes[0]
+        if (!route) return stripVueStaticScript(html)
 
         const compiled = await compileRoute(route)
-
         for (const file of compiled.result.usedFiles) {
           if (file.endsWith('.vue')) {
-            const rel = normalizePosix(path.relative(resolvedConfig.root, file))
+            const rel = path.relative(resolvedConfig.root, file).split(path.sep).join('/')
             if (!rel.startsWith('..')) {
               await ctx.server.transformRequest(`/${rel}`).catch(() => undefined)
             }
@@ -338,23 +339,16 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         }
 
         const styleHrefs: string[] = []
-        if (findUnoContext(resolvedConfig)) {
-          styleHrefs.push(DEV_UNO_PATH)
-        }
+        if (findUnoContext(resolvedConfig)) styleHrefs.push(DEV_UNO_PATH)
         if (shouldEnableTransitions(routes, options.navigation)) {
           styleHrefs.push(DEV_TRANSITIONS_PATH)
         }
         for (const style of compiled.result.styles) {
-          if (style.code.trim().length > 0) {
-            styleHrefs.push(`${DEV_PREFIX}${style.fileName}`)
-          }
+          if (style.code.trim().length > 0) styleHrefs.push(`${DEV_PREFIX}${style.fileName}`)
         }
-
         const scriptSrcs = getPageEntryScripts(compiled.result.scripts, route.pagePrefix).map(
           (fileName) => `${DEV_PREFIX}${fileName}`,
         )
-
-        const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
         return injectIntoHtmlShell(html, {
           bodyHtml: compiled.result.html,
           styleHrefs,
@@ -368,20 +362,19 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     generateBundle: {
       order: 'post',
       async handler(_outputOptions, bundle) {
+        if (!buildState) return
         await emitSiteBundle({
           emitter: this,
           bundle,
           resolvedConfig,
-          rawBuildHtml,
           pagesDirOption,
-          cleanUrls,
           explicitBase,
-          shouldFormat,
-          target,
+          formatOption,
+          hashStrategy,
           navigation: options.navigation,
-          unoStrategy,
-          staticFiles: options.staticFiles,
-          compileRoute,
+          virtualPrefix: VIRTUAL_PREFIX,
+          files: options.files,
+          buildState,
         })
       },
     },
@@ -391,9 +384,12 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 export default vueStatic
 export { highlightCode, renderMarkdown } from './markdown.js'
 export type { HighlightOptions, MarkdownTocItem, RenderMarkdownResult } from './markdown.js'
+export type { CodeFormatter, FormatOption, FormatParser } from '@vue-static-template/core'
 export type {
+  AssetHashStrategy,
   DynamicPagePathEntry,
-  PageRoute,
   StaticFileEntry,
+  StaticFilesMap,
+  StaticFileValue,
   VueStaticPluginOptions,
 } from './types.js'
