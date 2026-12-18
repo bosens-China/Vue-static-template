@@ -18,6 +18,7 @@ import {
   emitNestedForLoop,
   findForDirective,
 } from './helpers/dynamic-for.js'
+import { wrapNullishFallback } from './helpers/shared-transform.js'
 import { rewriteTemplateExpr } from './signal-codegen.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -143,7 +144,7 @@ function emitDomNodes(
     if (node.type === NODE_TYPES.INTERPOLATION) {
       const exprCode = rwDynExpr(node.content.content.trim(), ctx, staticSubs, localVars)
       lines.push(
-        `${indent}${parentVar}.appendChild(document.createTextNode(String((${exprCode}) ?? '')))`,
+        `${indent}${parentVar}.appendChild(document.createTextNode(String(${wrapNullishFallback(exprCode, "''")})))`,
       )
       continue
     }
@@ -285,7 +286,7 @@ function emitSingleElement(
       if (!prop.arg) {
         const exprCode = rwDynExpr(prop.exp?.content.trim() ?? '{}', ctx, staticSubs, localVars)
         lines.push(
-          `${indent}for (const [__k, __v] of Object.entries((${exprCode}) ?? {})) { if (__v != null && __v !== false) ${varName}.setAttribute(__k, __v === true ? '' : String(__v)) }`,
+          `${indent}for (const [__k, __v] of Object.entries(${wrapNullishFallback(exprCode, '{}')})) { if (__v != null && __v !== false) ${varName}.setAttribute(__k, __v === true ? '' : String(__v)) }`,
         )
         continue
       }
@@ -328,7 +329,7 @@ function emitSingleElement(
     if (prop.name === 'html') {
       hasHtmlDirective = true
       const exprCode = rwDynExpr(prop.exp?.content.trim() ?? "''", ctx, staticSubs, localVars)
-      lines.push(`${indent}${varName}.innerHTML = String((${exprCode}) ?? '')`)
+      lines.push(`${indent}${varName}.innerHTML = String(${wrapNullishFallback(exprCode, "''")})`)
       continue
     }
 

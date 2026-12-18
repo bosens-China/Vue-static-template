@@ -12,6 +12,7 @@ import {
   resolveRuntimeLocalUtilImports,
   serializeStaticVarOrThrow,
 } from './helpers/local-imports.js'
+import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
   computeFoldedRefInits,
   findBrowserReferencedIdsWithFolding,
@@ -316,38 +317,38 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const importsText = [...new Set(topImports)].join('\n')
   const helpersText = helperLines.join('\n\n')
 
+  let code: string
   if (isRoot) {
-    return {
-      code: [importsText, helpersText, bodyText].filter(Boolean).join('\n\n'),
-      usedNpmPackages: [...new Set(usedNpmPackages)],
+    code = [importsText, helpersText, bodyText].filter(Boolean).join('\n\n')
+  } else {
+    const params: string[] = []
+    const seenParamNames = new Set<string>()
+    for (const prop of analyzed.props) {
+      if (runtimePropNames.has(prop.localName)) {
+        const def = prop.defaultExpr ? ` = ${prop.defaultExpr}` : ''
+        params.push(
+          prop.propName === prop.localName
+            ? `${prop.localName}${def}`
+            : `${prop.propName}: ${prop.localName}${def}`,
+        )
+        seenParamNames.add(prop.localName)
+      }
     }
+    for (const evt of analyzed.emitEvents) {
+      const cbName = toEmitCallbackName(evt)
+      if (!seenParamNames.has(cbName)) {
+        seenParamNames.add(cbName)
+        params.push(cbName)
+      }
+    }
+    const secondParam = params.length > 0 ? `, { ${params.join(', ')} } = {}` : ''
+    const fnBlock = `export function init${componentPascalName}(root${secondParam}) {\n  if (!root) return\n\n${indentBlock(bodyText, 2)}\n}`
+    code = [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n')
   }
 
-  const params: string[] = []
-  const seenParamNames = new Set<string>()
-  for (const prop of analyzed.props) {
-    if (runtimePropNames.has(prop.localName)) {
-      const def = prop.defaultExpr ? ` = ${prop.defaultExpr}` : ''
-      params.push(
-        prop.propName === prop.localName
-          ? `${prop.localName}${def}`
-          : `${prop.propName}: ${prop.localName}${def}`,
-      )
-      seenParamNames.add(prop.localName)
-    }
-  }
-  for (const evt of analyzed.emitEvents) {
-    const cbName = toEmitCallbackName(evt)
-    if (!seenParamNames.has(cbName)) {
-      seenParamNames.add(cbName)
-      params.push(cbName)
-    }
-  }
-  const secondParam = params.length > 0 ? `, { ${params.join(', ')} } = {}` : ''
-  const fnBlock = `export function init${componentPascalName}(root${secondParam}) {\n  if (!root) return\n\n${indentBlock(bodyText, 2)}\n}`
-
+  assertValidGeneratedJs(code, sfc.filePath)
   return {
-    code: [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n'),
+    code,
     usedNpmPackages: [...new Set(usedNpmPackages)],
   }
 }

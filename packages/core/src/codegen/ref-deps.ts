@@ -10,6 +10,7 @@ import type {
 } from '../compiler/context.js'
 import { parseForExpression } from '../compiler/render-helpers.js'
 import { buildForLocalVars, findForDirective } from './helpers/dynamic-for.js'
+import { wrapNullishFallback } from './helpers/shared-transform.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
@@ -195,14 +196,14 @@ export function buildTrackedUpdateEntries(
   for (const tb of bindings.textBindings) {
     const el = resolveElVar(tb.varName)
     entries.push({
-      line: `if (${el}) ${el}.textContent = String((${tb.expr}) ?? '')`,
+      line: `if (${el}) ${el}.textContent = String(${wrapNullishFallback(tb.expr, "''")})`,
       deps: exprDeps(tb.expr),
     })
   }
   for (const hb of bindings.htmlBindings) {
     const el = resolveElVar(hb.varName)
     entries.push({
-      line: `if (${el}) ${el}.innerHTML = String((${hb.expr}) ?? '')`,
+      line: `if (${el}) ${el}.innerHTML = String(${wrapNullishFallback(hb.expr, "''")})`,
       deps: exprDeps(hb.expr),
     })
   }
@@ -223,7 +224,7 @@ export function buildTrackedUpdateEntries(
       const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
       line = `if (${el}) ${el}.setAttribute('style', (${base}__toStyle(${ab.expr})).trim())`
     } else if (ab.targetAttr === '*') {
-      line = `if (${el}) { for (const [__k, __v] of Object.entries((${ab.expr}) ?? {})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
+      line = `if (${el}) { for (const [__k, __v] of Object.entries(${wrapNullishFallback(ab.expr, '{}')})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
     } else if (ab.isBoolean) {
       line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
     } else {
@@ -238,9 +239,10 @@ export function buildTrackedUpdateEntries(
     if (mb.tag === 'input' && mb.inputType === 'checkbox') {
       line = `if (${el}) ${el}.checked = Boolean(${valExpr})`
     } else if (mb.tag === 'input' && mb.inputType === 'radio') {
-      line = `if (${el}) ${el}.checked = ${el}.value === String(${valExpr} ?? '')`
+      line = `if (${el}) ${el}.checked = ${el}.value === String(${wrapNullishFallback(valExpr, "''")})`
     } else {
-      line = `if (${el} && ${el}.value !== String(${valExpr} ?? '')) ${el}.value = String(${valExpr} ?? '')`
+      const safeVal = wrapNullishFallback(valExpr, "''")
+      line = `if (${el} && ${el}.value !== String(${safeVal})) ${el}.value = String(${safeVal})`
     }
     entries.push({ line, deps: new Set(refNames.has(mb.targetVar) ? [mb.targetVar] : []) })
   }

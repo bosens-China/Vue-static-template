@@ -1,9 +1,5 @@
 import path from 'node:path'
-import {
-  compilePage,
-  createComponentIdentityRegistry,
-  type ComponentIdentityRegistry,
-} from '@vue-static-template/core'
+import { compilePage } from '@vue-static-template/core'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
   emitSiteBundle,
@@ -13,24 +9,12 @@ import {
   TRANSITIONS_CSS_FILE,
   UNO_CSS_FILE,
   VENDOR_JS_DIR,
-  type PreparedBuildState,
 } from './assets/build-bundle.js'
-import { resolveDevComponentStyleVariants } from './assets/helpers/component-styles.js'
-import { resolveDevComponentScriptVariants } from './assets/helpers/component-variants.js'
-import {
-  emitCompileWarnings,
-  renderDevRouteShell,
-  tryServeDevCss,
-  warmDevVueGraph,
-} from './assets/helpers/dev-css.js'
+import { renderDevRouteShell, tryServeDevCss, warmDevVueGraph } from './assets/helpers/dev-css.js'
+import { createSiteCompileSession } from './assets/helpers/site-session.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext } from './assets/unocss.js'
-import {
-  createBuildRolldownConfig,
-  invalidateDevVendorModules,
-  loadDevVendorModule,
-  resolvePluginModuleId,
-} from './assets/vendor.js'
+import { createBuildRolldownConfig, resolvePluginModuleId } from './assets/vendor.js'
 import { injectIntoHtmlShell, stripVueStaticScript } from './html.js'
 import {
   computeRootPrefix,
@@ -42,12 +26,7 @@ import {
   stripDevBase,
 } from './pages.js'
 import { createStaticDataResolver } from './resolver.js'
-import type {
-  CachedPageCompilation,
-  PageRoute,
-  StaticFileEntry,
-  VueStaticPluginOptions,
-} from './types.js'
+import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from './types.js'
 
 const DEV_PREFIX = '/__vue-static/'
 const DEV_UNO_PATH = `${DEV_PREFIX}${UNO_CSS_FILE}`
@@ -64,41 +43,36 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   let resolvedConfig: ResolvedConfig
   let explicitBase: string | null = null
   let devServer: ViteDevServer | undefined
-  let cachedRoutes: PageRoute[] | null = null
-  let cachedStaticFiles: Map<string, StaticFileEntry> | null = null
-  let buildState: PreparedBuildState | null = null
-  let identityRegistry: ComponentIdentityRegistry | null = null
-  const cachedPages = new Map<string, CachedPageCompilation>()
-  const moduleCache = new Map<string, Record<string, unknown>>()
-  const knownVendorByPath = new Map<string, string>()
-  const localModuleNameByPath = new Map<string, string>()
-  const emittedWarnings = new Set<string>()
+  const session = createSiteCompileSession({
+    virtualPrefix: VIRTUAL_PREFIX,
+    devPrefix: DEV_PREFIX,
+    vendorPrefix: VENDOR_PREFIX,
+  })
 
   const getResolver = () =>
     createStaticDataResolver({
       root: resolvedConfig.root,
       aliases: resolvedConfig.resolve.alias,
       getServer: () => devServer,
-      moduleCache,
+      moduleCache: session.moduleCache,
     })
 
   const getPagesRoot = (): string => path.resolve(resolvedConfig.root, pagesDirOption)
 
-  const getRoutes = async (): Promise<PageRoute[]> =>
-    (cachedRoutes ??= await scanPages(
-      resolvedConfig.root,
-      pagesDirOption,
-      cleanUrls,
-      resolvedConfig.resolve.alias,
-    ))
+  const getRoutes = () =>
+    session.getRoutes(() =>
+      scanPages(resolvedConfig.root, pagesDirOption, cleanUrls, resolvedConfig.resolve.alias),
+    )
 
-  const getStaticFiles = async (): Promise<Map<string, StaticFileEntry>> =>
-    (cachedStaticFiles ??= await loadStaticFileEntries({
-      root: resolvedConfig.root,
-      pagesDirOption,
-      aliases: resolvedConfig.resolve.alias,
-      files: options.files,
-    }))
+  const getStaticFiles = () =>
+    session.getStaticFiles(() =>
+      loadStaticFileEntries({
+        root: resolvedConfig.root,
+        pagesDirOption,
+        aliases: resolvedConfig.resolve.alias,
+        files: options.files,
+      }),
+    )
 
   const compileRoute = async (route: PageRoute): Promise<CachedPageCompilation> => {
     const rootPrefix = computeRootPrefix(route.htmlFileName, explicitBase)
@@ -113,35 +87,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       rootPrefix,
       metaOverride: route.meta,
       styleFileName: route.styleFileName,
-      identityRegistry: identityRegistry ?? undefined,
+      identityRegistry: session.identityRegistry ?? undefined,
     })
-    const compiled: CachedPageCompilation = { route, result }
-    if (resolvedConfig.command === 'serve') {
-      resolveDevComponentStyleVariants(compiled, cachedPages.values())
-      resolveDevComponentScriptVariants(compiled, cachedPages.values())
-      invalidateDevVendorModules(compiled, cachedPages.values(), devServer, VIRTUAL_PREFIX)
-    }
-    emitCompileWarnings(result.warnings, emittedWarnings, resolvedConfig)
-    cachedPages.set(route.htmlFileName, compiled)
-    return compiled
-  }
-
-  const resetSharedCaches = (): void => {
-    cachedRoutes = null
-    cachedStaticFiles = null
-    cachedPages.clear()
-    moduleCache.clear()
-    emittedWarnings.clear()
-    identityRegistry?.clear()
-  }
-
-  const invalidateDevCache = (server: ViteDevServer): void => {
-    resetSharedCaches()
-    for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
-      if (id.startsWith(VIRTUAL_PREFIX) || id.startsWith(DEV_PREFIX)) {
-        server.moduleGraph.invalidateModule(mod)
-      }
-    }
+    return session.recordCompiledPage({ compiled: { route, result }, resolvedConfig, devServer })
   }
 
   return {
@@ -155,38 +103,31 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         hashStrategy,
         vendorJsDir: VENDOR_JS_DIR,
         virtualPrefix: VIRTUAL_PREFIX,
-        knownVendorByPath,
-        localModuleNameByPath,
+        knownVendorByPath: session.knownVendorByPath,
+        localModuleNameByPath: session.localModuleNameByPath,
       })
     },
 
     configResolved(config) {
       resolvedConfig = config
-      identityRegistry = createComponentIdentityRegistry({ rootDir: config.root })
+      session.configure(config.root)
     },
 
     async buildStart() {
-      resetSharedCaches()
-      knownVendorByPath.clear()
-      localModuleNameByPath.clear()
-      buildState = null
-
+      session.resetForBuild()
       if (resolvedConfig.command !== 'build') return
 
-      buildState = await prepareBuildState({
+      const state = await prepareBuildState({
         root: resolvedConfig.root,
         pagesDirOption,
         cleanUrls,
         aliases: resolvedConfig.resolve.alias,
         compileRoute,
-        identityRegistry: identityRegistry ?? undefined,
+        identityRegistry: session.identityRegistry ?? undefined,
       })
+      session.applyBuildState(state)
 
-      for (const [srcPath, chunkName] of buildState.localModuleNameByPath) {
-        localModuleNameByPath.set(srcPath, chunkName)
-      }
-
-      for (const fileName of buildState.entryScripts) {
+      for (const fileName of state.entryScripts) {
         this.emitFile({
           type: 'chunk',
           id: `${VIRTUAL_PREFIX}${fileName}`,
@@ -199,7 +140,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       devServer = server
       const onPageStructureChange = (changedFile: string): void => {
         if (isPageStructureFile(path.resolve(changedFile), getPagesRoot())) {
-          invalidateDevCache(server)
+          session.invalidateDev(server)
           server.ws.send({ type: 'full-reload' })
         }
       }
@@ -219,7 +160,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
             devPrefix: DEV_PREFIX,
             devUnoPath: DEV_UNO_PATH,
             devTransitionsPath: DEV_TRANSITIONS_PATH,
-            cachedPages,
+            cachedPages: session.cachedPages,
             resolvedConfig,
           })
           if (devCss !== null) {
@@ -263,9 +204,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           root: resolvedConfig.root,
           devPrefix: DEV_PREFIX,
           virtualPrefix: VIRTUAL_PREFIX,
-          buildLocalModules: buildState?.localModuleByFile,
-          cachedPages: cachedPages.values(),
-          knownVendorByPath,
+          buildLocalModules: session.buildState?.localModuleByFile,
+          cachedPages: session.cachedPages.values(),
+          knownVendorByPath: session.knownVendorByPath,
           resolveExternal: (spec, fakeImporter) =>
             this.resolve(spec, fakeImporter, { ...opts, skipSelf: true }),
         })
@@ -274,23 +215,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     load(id) {
       if (!id.startsWith(VIRTUAL_PREFIX)) return null
-      const relName = id.slice(VIRTUAL_PREFIX.length)
-
-      if (resolvedConfig.command === 'build' && buildState) {
-        const code = buildState.virtualScripts.get(relName)
-        return code !== undefined ? { code, moduleType: 'js' as const } : null
-      }
-
-      if (relName.startsWith(VENDOR_PREFIX)) {
-        return loadDevVendorModule(relName.slice(VENDOR_PREFIX.length), cachedPages.values())
-      }
-      if (cachedPages.size === 0) return null
-
-      for (const entry of cachedPages.values()) {
-        const script = entry.result.scripts.find((s) => s.fileName === relName)
-        if (script) return script.code
-      }
-      return null
+      return session.loadVirtualScript(id.slice(VIRTUAL_PREFIX.length), resolvedConfig.command)
     },
 
     transform: {
@@ -305,9 +230,14 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     async handleHotUpdate(ctx) {
       const normalizedFile = path.resolve(ctx.file)
       if (
-        isTrackedDevFile(normalizedFile, resolvedConfig.root, getPagesRoot(), cachedPages.values())
+        isTrackedDevFile(
+          normalizedFile,
+          resolvedConfig.root,
+          getPagesRoot(),
+          session.cachedPages.values(),
+        )
       ) {
-        invalidateDevCache(ctx.server)
+        session.invalidateDev(ctx.server)
         ctx.server.ws.send({ type: 'full-reload' })
         return []
       }
@@ -353,7 +283,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     generateBundle: {
       order: 'post',
       async handler(_outputOptions, bundle) {
-        if (!buildState) return
+        if (!session.buildState) return
         await emitSiteBundle({
           emitter: this,
           bundle,
@@ -365,7 +295,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           navigation: options.navigation,
           virtualPrefix: VIRTUAL_PREFIX,
           files: options.files,
-          buildState,
+          buildState: session.buildState,
         })
       },
     },

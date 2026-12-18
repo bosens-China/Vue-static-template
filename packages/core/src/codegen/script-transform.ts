@@ -1,12 +1,11 @@
 import MagicString from 'magic-string'
 import type { BlockStatement, MemberExpression, Node, Statement } from 'oxc-parser'
-import { rewriteFrameworkMacroImport } from '../macros.js'
 import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { getStringLiteralValue, isAstNode, parseScriptAst } from '../utils/ast.js'
+import { isAstNode, parseScriptAst } from '../utils/ast.js'
 import { computedGetterName } from '../utils/expr.js'
-import { toEmitCallbackName } from '../utils/html.js'
+import { rewriteBrowserImportStatement, rewriteEmitCall } from './helpers/shared-transform.js'
 
 const ARRAY_MUTATION_METHODS = new Set([
   'push',
@@ -84,22 +83,14 @@ export function transformUserScript(args: ScriptTransformArgs): string {
     }
 
     if (stmt.type === 'ImportDeclaration') {
-      const origSpec = stmt.source.value
-      const targetSource = `'${vendorPrefix}${origSpec}.js'`
-      const macroRewrite = rewriteFrameworkMacroImport(stmt, targetSource)
-      let strippedImport: string | null
-      if (macroRewrite.matched) {
-        strippedImport = macroRewrite.code
-      } else {
-        const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-        impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetSource)
-        strippedImport = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts') || null
-      }
-      if (strippedImport) {
-        usedNpmPackages.push(origSpec)
-        topImports.push(strippedImport)
-      }
-      ms.remove(stmt.start, stmt.end)
+      rewriteBrowserImportStatement({
+        stmt,
+        source,
+        ms,
+        vendorPrefix,
+        topImports,
+        usedNpmPackages,
+      })
       return
     }
 
@@ -250,25 +241,8 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
       return
     }
 
-    if (
-      emitVarName &&
-      node.type === 'CallExpression' &&
-      node.callee.type === 'Identifier' &&
-      node.callee.name === emitVarName &&
-      node.arguments.length >= 1
-    ) {
-      const evtName = getStringLiteralValue(node.arguments[0])
-      if (evtName !== null) {
-        const cbName = toEmitCallbackName(evtName)
-        if (node.arguments.length === 1) {
-          ms.overwrite(node.start, node.end, `${cbName}?.()`)
-        } else {
-          const secondArg = node.arguments[1]!
-          ms.overwrite(node.start, secondArg.start, `${cbName}?.(`)
-          for (let i = 1; i < node.arguments.length; i++) visit(node.arguments[i]!, false)
-        }
-        return
-      }
+    if (rewriteEmitCall(node, ms, emitVarName, (arg) => visit(arg, false))) {
+      return
     }
 
     if (isRefValueMember(node, refNames) || isRefValueMember(node, templateRefNames)) {

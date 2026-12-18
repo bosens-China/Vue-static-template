@@ -1,18 +1,12 @@
 import MagicString from 'magic-string'
 import type { Expression, Node } from 'oxc-parser'
-import { REACTIVITY_RUNTIME_PACKAGE, rewriteFrameworkMacroImport } from '../macros.js'
+import { REACTIVITY_RUNTIME_PACKAGE } from '../macros.js'
 import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
-import {
-  collectBindingNames,
-  getStringLiteralValue,
-  isAstNode,
-  parseJsExpression,
-  parseScriptAst,
-} from '../utils/ast.js'
+import { collectBindingNames, isAstNode, parseJsExpression, parseScriptAst } from '../utils/ast.js'
 import { applyPatches, rewriteExpressionForRuntime } from '../utils/expr.js'
-import { toEmitCallbackName } from '../utils/html.js'
+import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
 import type { TrackedUpdateEntry } from './ref-deps.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -232,35 +226,17 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
 
     if (stmt.type === 'ImportDeclaration') {
       const origSpec = stmt.source.value
-      if (localBrowserIndices.has(index)) {
-        const mapped = localModuleImportMap.get(origSpec) ?? origSpec
-        const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-        impMs.overwrite(
-          stmt.source.start - stmt.start,
-          stmt.source.end - stmt.start,
-          `'${mapped.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`,
-        )
-        const stripped = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts')
-        if (stripped.trim()) topImports.push(stripped.trim())
-        ms.remove(stmt.start, stmt.end)
-        return
-      }
-
-      const targetSource = `'${vendorPrefix}${origSpec}.js'`
-      const macroRewrite = rewriteFrameworkMacroImport(stmt, targetSource)
-      let strippedImport: string | null
-      if (macroRewrite.matched) {
-        strippedImport = macroRewrite.code
-      } else {
-        const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-        impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetSource)
-        strippedImport = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts') || null
-      }
-      if (strippedImport) {
-        usedNpmPackages.push(origSpec)
-        topImports.push(strippedImport)
-      }
-      ms.remove(stmt.start, stmt.end)
+      rewriteBrowserImportStatement({
+        stmt,
+        source,
+        ms,
+        vendorPrefix,
+        topImports,
+        usedNpmPackages,
+        localModuleTarget: localBrowserIndices.has(index)
+          ? (localModuleImportMap.get(origSpec) ?? origSpec)
+          : undefined,
+      })
       return
     }
 
@@ -293,57 +269,13 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
     }
 
     if (emitVarName) {
-      rewriteEmitCalls(stmt, ms, emitVarName)
+      rewriteAllEmitCalls(stmt, ms, emitVarName)
     }
   })
 
   const editedTs = ms.toString().trim()
   if (!editedTs) return ''
   return getCompilerRuntime().stripTypeScript(editedTs, 'component.ts')
-}
-
-function rewriteEmitCalls(root: Node, ms: MagicString, emitVarName: string): void {
-  const visit = (node: Node): void => {
-    if (
-      node.type === 'CallExpression' &&
-      node.callee.type === 'Identifier' &&
-      node.callee.name === emitVarName &&
-      node.arguments.length >= 1
-    ) {
-      const evtName = getStringLiteralValue(node.arguments[0])
-      if (evtName !== null) {
-        const cbName = toEmitCallbackName(evtName)
-        if (node.arguments.length === 1) {
-          ms.overwrite(node.start, node.end, `${cbName}?.()`)
-        } else {
-          const secondArg = node.arguments[1]!
-          ms.overwrite(node.start, secondArg.start, `${cbName}?.(`)
-          for (let i = 1; i < node.arguments.length; i++) visit(node.arguments[i]!)
-        }
-        return
-      }
-    }
-
-    for (const [k, v] of Object.entries(node)) {
-      if (
-        k === 'start' ||
-        k === 'end' ||
-        k === 'typeAnnotation' ||
-        k === 'typeArguments' ||
-        k === 'returnType'
-      ) {
-        continue
-      }
-      if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isAstNode(item)) visit(item)
-        }
-      } else if (isAstNode(v)) {
-        visit(v)
-      }
-    }
-  }
-  visit(root)
 }
 
 export function buildSignalEffectLines(entries: TrackedUpdateEntry[]): string[] {
