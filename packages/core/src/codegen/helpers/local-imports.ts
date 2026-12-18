@@ -1,5 +1,6 @@
 import type { AnalyzedScript, StaticDataImportInfo } from '../../sfc/analyze-script.js'
 import { VueStaticCompileError } from '../../types.js'
+import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
 
 export interface LocalRuntimeImportPlan {
   /** Specifiers (e.g. `../utils/range`) that need to be bundled as browser utils modules */
@@ -139,12 +140,11 @@ export function serializeStaticVarOrThrow(name: string, value: unknown, filePath
       file: filePath,
     })
   }
-  const serialized = JSON.stringify(value)
-  if (serialized === undefined) {
-    if (value === undefined) return 'undefined'
+  const serialized = trySerializeStaticJsValue(value)
+  if (serialized === null) {
     throw new VueStaticCompileError({
       code: 'NON_SERIALIZABLE_STATIC_VALUE',
-      message: `Static binding \`${name}\` cannot be serialized to JSON for browser runtime use.`,
+      message: `Static binding \`${name}\` cannot be serialized for browser runtime use.`,
       file: filePath,
     })
   }

@@ -8,12 +8,15 @@ import {
   stripTsExpressionForEval,
   walkAst,
 } from './ast.js'
+import { serializeStaticValue } from './eval/serialize.js'
 
 const PURE_GLOBALS = new Set(
   'Array Boolean JSON Math Number Object String Intl Map Set RegExp encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt Infinity NaN undefined'.split(
     ' ',
   ),
 )
+
+const PURE_CONSTRUCTORS = new Set(['Set', 'Map', 'RegExp'])
 
 const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
   'window document navigator location history localStorage sessionStorage fetch setInterval setTimeout requestAnimationFrame console alert confirm prompt XMLHttpRequest WebSocket EventSource CustomEvent Event HTMLElement Element Node Date'.split(
@@ -35,11 +38,16 @@ export function isPureStaticExpression(
       cur.type === 'UpdateExpression' ||
       cur.type === 'AwaitExpression' ||
       cur.type === 'YieldExpression' ||
-      cur.type === 'NewExpression' ||
       cur.type === 'ThisExpression'
     ) {
       pure = false
       return false
+    }
+    if (cur.type === 'NewExpression') {
+      if (cur.callee.type !== 'Identifier' || !PURE_CONSTRUCTORS.has(cur.callee.name)) {
+        pure = false
+        return false
+      }
     }
     if (cur.type === 'CallExpression' && cur.callee.type === 'Identifier') {
       if (!PURE_GLOBALS.has(cur.callee.name) && !knownStaticBindings.has(cur.callee.name)) {
@@ -211,25 +219,6 @@ function resolveStaticMemberChain(
   return { resolved: false }
 }
 
-function serializeStaticValue(val: unknown, wrapForMemberAccess = false): string {
-  if (val === undefined) return 'undefined'
-  if (typeof val === 'number') {
-    const literal = Number.isNaN(val)
-      ? 'NaN'
-      : val === Infinity
-        ? 'Infinity'
-        : val === -Infinity
-          ? '-Infinity'
-          : JSON.stringify(val)
-    return wrapForMemberAccess ? `(${literal})` : literal
-  }
-  const serialized = JSON.stringify(val) ?? 'undefined'
-  if (wrapForMemberAccess && typeof val === 'object' && val !== null && !Array.isArray(val)) {
-    return `(${serialized})`
-  }
-  return serialized
-}
-
 export function rewriteExpressionForRuntime(
   expr: string,
   computedNames: ReadonlySet<string>,
@@ -267,7 +256,7 @@ export function rewriteExpressionForRuntime(
         locals,
       )
       const replacement =
-        wrapForMemberAccess && !inner.startsWith('(') && /^(?:-?\d|\{)/.test(inner)
+        wrapForMemberAccess && !inner.startsWith('(') && /^(?:-?\d|\{|new\b)/.test(inner)
           ? `(${inner})`
           : inner
       patches.push({ start, end, replacement })
