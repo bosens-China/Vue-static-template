@@ -201,8 +201,7 @@ function handleAdd() {
         id: 'dynamic-conditionals-and-lists',
         heading: '动态 v-if、v-for 和 v-show',
         paragraphs: [
-          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态，把首屏内容直接预渲染进静态 HTML。',
-          '浏览器加载页面后即可直接显示首屏内容，避免闪烁和布局偏移（CLS）；后续交互由原生 `DocumentFragment` 增量更新。',
+          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态并预渲染首屏 HTML，后续由原生 `DocumentFragment` 增量更新；动态块内仅支持原生 HTML/SVG 元素（嵌套子 Vue 组件会触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`，组件显隐请静态渲染并配合 `v-show`）。',
           '如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单或选项卡面板），直接使用 `v-show`。',
         ],
         table: {
@@ -233,7 +232,7 @@ function handleAdd() {
         id: 'event-handling',
         heading: '事件处理和 3 个常用修饰符',
         paragraphs: [
-          '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`），编译后的原生函数名与源码一一对应，便于 DevTools 断点调试。',
+          '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`）。禁止内联赋值与匿名箭头函数（如 `@click="query = \'\'"` 或 `@click="count++"` 会触发 `NO_INLINE_EVENT_ASSIGNMENT`），必须抽成具名处理函数，使编译后的原生函数名与源码一一对应。',
         ],
         cards: {
           columns: 3,

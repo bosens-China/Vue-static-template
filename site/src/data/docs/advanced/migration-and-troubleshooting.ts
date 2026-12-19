@@ -315,9 +315,14 @@ export default defineConfig({
               '仅支持静态表达式 `<slot :name="tab.id">`，运行时切换请改用 `v-if` 或 `v-show`',
             ],
             [
-              '`@click="count++"` 与 `@click="() => ..."`',
+              '`@click="query = \'\'"`、`@click="count++"` 与 `@click="() => ..."`',
               '`NO_INLINE_EVENT_ASSIGNMENT` / `NO_ANONYMOUS_EVENT_HANDLER`',
-              '抽成具名函数 `@click="handleAdd"` 或 `@click="select(id)"`',
+              '刻意约束：抽成具名函数 `@click="clearQuery"`、`@click="handleAdd"` 或 `@click="select(id)"`',
+            ],
+            [
+              '动态 `v-if` / `v-for` 块内嵌套导入的子 Vue 组件',
+              '`NO_COMPONENT_IN_DYNAMIC_BLOCK`',
+              '动态 DOM 块仅生成原生 HTML/SVG 节点；请改用原生标签配样式类，或静态渲染组件后用 `v-show` 切换',
             ],
             [
               '非法 `v-model` 表达式或不支持的组件修饰符',

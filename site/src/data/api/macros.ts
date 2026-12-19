@@ -189,13 +189,14 @@ interface PageMeta {
       },
       code: {
         lang: 'vue',
-        title: '示例：在页面顶部声明 SEO 和 Open Graph 元数据',
+        title: '示例：支持静态字面量与构建期常量、模板字符串',
         content: `<script setup lang="ts">
 import { definePageMeta } from 'vite-plugin-vue-static'
+import { LATEST_ISSUE } from '@/data/issues'
 
 definePageMeta({
-  title: '快速上手 · Vue Static Template',
-  description: '三步构建零运行时静态站点',
+  title: \`第 \${LATEST_ISSUE.issue} 期 · Vue Static Template\`,
+  description: LATEST_ISSUE.summary,
   lang: 'zh-CN',
   meta: {
     'og:type': 'article',
@@ -205,7 +206,7 @@ definePageMeta({
       },
       tip: {
         title: '注意事项',
-        body: 'definePageMeta() 必须传入静态对象字面量，且所有键值必须为静态字符串字面量，不支持动态变量或展开运算符（违反时抛出 INVALID_PAGE_META）。动态标题请改用 .paths.ts 的 meta 字段。',
+        body: 'definePageMeta() 必须传入静态对象字面量（不支持展开运算符或计算键名），字段值支持字符串字面量以及构建期可静态求值的常量、props 和模板字符串；引用 ref / computed、浏览器运行时对象或求值结果非字符串时会抛出 INVALID_PAGE_META。批量路由页可继续通过 .paths.ts 的 meta 字段按页覆写。',
       },
     },
     ...macrosExtraSections,

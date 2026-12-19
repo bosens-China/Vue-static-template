@@ -34,7 +34,7 @@
 | `const { title = '默认' } = defineProps<Props>()`                               | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法（支持内联、本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型）；禁止运行时数组或对象写法以及 `withDefaults()`；父传响应式 prop 时自动生成子组件 `update()` 细粒度同步                     |
 | `const emit = defineEmits<Emits>()`                                             | 支持（全局免导入） | 仅支持类型声明写法（支持内联、本地或跨文件导入的 `interface`、`type`、具名元组和调用签名）；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                                                           |
 | `defineSlots<{ ... }>()`                                                        | 支持（全局免导入） | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                                                                                                                                 |
-| `definePageMeta({ title, description, lang, meta })`                            | 支持（显式导入）   | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                                                                                                                                    |
+| `definePageMeta({ title, description, lang, meta })`                            | 支持（显式导入）   | 接收静态对象字面量，字段值支持字符串字面量及构建期可静态求值的常量、props 和模板字符串；编译期擦除并注入对应 HTML 的 `<head>` 和 `<html>`                                                                                                |
 | `useId()`                                                                       | 支持（显式导入）   | Vue 3.5 唯一 ID 原语，编译期直接生成稳定 ID 并写入静态 HTML                                                                                                                                                                              |
 
 ### 2. 浏览器轻响应式与 DOM 交互
@@ -67,12 +67,12 @@
 
 ### 2. `v-if` 与 `v-for` 的动静分工
 
-| 场景                                     | 触发条件                                       | 初始 HTML 产物                                                                                             | 浏览器 JS 产物                                                               |
-| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| **静态 `v-if`、`v-else-if` 和 `v-else`** | 条件仅依赖 `props` 或静态常量                  | 编译期直接决定保留或省略该段 DOM                                                                           | 零 JS                                                                        |
-| **静态 `v-for`**                         | 数据源仅依赖 `props` 或静态常量（无需 `:key`） | 编译期直接展开为多段真实 DOM                                                                               | 零 JS                                                                        |
-| **动态 `v-if`**                          | 条件依赖 `ref()` 或 `computed()`               | 初始值可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏分支 HTML**；依赖浏览器运行时环境时，留空挂载容器 | 仅在状态变化时按需创建或移除 DOM（已预渲染时跳过首屏冗余调用）               |
-| **动态 `v-for`**                         | 数据源依赖 `ref()` 或 `computed()`             | 初始数组可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏列表项**；依赖浏览器运行时环境时，留空挂载容器  | 状态变化时通过 `DocumentFragment` 增量重建列表（已预渲染时跳过首屏冗余调用） |
+| 场景                                     | 触发条件                                       | 初始 HTML 产物                                                                                             | 浏览器 JS 产物                                                                                   |
+| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **静态 `v-if`、`v-else-if` 和 `v-else`** | 条件仅依赖 `props` 或静态常量                  | 编译期直接决定保留或省略该段 DOM                                                                           | 零 JS                                                                                            |
+| **静态 `v-for`**                         | 数据源仅依赖 `props` 或静态常量（无需 `:key`） | 编译期直接展开为多段真实 DOM                                                                               | 零 JS                                                                                            |
+| **动态 `v-if`**                          | 条件依赖 `ref()` 或 `computed()`               | 初始值可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏分支 HTML**；依赖浏览器运行时环境时，留空挂载容器 | 仅在状态变化时按需创建或移除原生 HTML/SVG 节点（块内禁止嵌套子 Vue 组件，组件显隐请用 `v-show`） |
+| **动态 `v-for`**                         | 数据源依赖 `ref()` 或 `computed()`             | 初始数组可静态求值（且无首屏事件/嵌套 `ref`）时**预渲染首屏列表项**；依赖浏览器运行时环境时，留空挂载容器  | 状态变化时通过 `DocumentFragment` 重建原生 HTML/SVG 列表（块内禁止嵌套子 Vue 组件）              |
 
 ---
 
@@ -96,7 +96,8 @@
 
 - **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、顶层 `await`（异步数据加载请放入 `.ts` 数据模块或 `[param].paths.ts`）、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
 - **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
-- **非静态页面元数据**：向 `definePageMeta()` 传入动态变量、函数调用或不支持的字段。
+- **非静态页面元数据**：向 `definePageMeta()` 传入响应式变量、浏览器运行时表达式、非字符串求值结果、展开运算符或不支持的字段。
+- **动态块内嵌套子组件**：在依赖 `ref` / `computed` 的动态 `v-if` 或 `v-for` 块内使用导入的子 Vue 组件（`NO_COMPONENT_IN_DYNAMIC_BLOCK`）；请改用原生 HTML/SVG 元素，或将组件静态渲染后用 `v-show` 切换显隐。
 - **复杂响应式与生命周期**：`reactive`、`shallowRef`、`toRefs`、`toRef`、`watchPostEffect`、`watchSyncEffect`、`onMounted` 及其他生命周期钩子。
 - **内置运行时组件**：`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`。
 - **其他高级特性**：`provide` 和 `inject`、自定义指令（`v-xxx`）、动态指令参数（`@[evt]`、`:[attr]` 和 `#[name]`）、依赖响应式状态的 `<slot :name="refVar">`、`v-memo` 和 `v-once`。

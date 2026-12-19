@@ -256,8 +256,8 @@ const plans = [
           ],
         },
         tip: {
-          title: '不要为了减少请求数强行合并资源',
-          body: '纯展示页优先靠动静拆分把 JS 降到 0 B；含交互页交给自动 modulepreload、分层 Speculation Rules 和 HTTP/2 缓存复用，切页速度和缓存命中率都会更好。',
+          title: '大体积客户端数据走异步 JSON 静态端点',
+          body: '全局搜索索引、全量检索表等超过 16 KB 的数据集不要直接作为客户端 JS 常量或布局 props 内联打包（vite build 会在终端自动提示具体变量与体积来源）。推荐通过 src/pages/search-index.json.ts 或插件 files 选项输出独立 JSON 静态文件，交互触发时再异步 fetch() 加载。',
         },
       },
     ],

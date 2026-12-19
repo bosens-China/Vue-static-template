@@ -57,7 +57,7 @@
 - **批量静态页面与非 HTML 静态端点**：
   - `[param].vue` 搭配同级 `[param].paths.ts`、`.paths.js` 或 `.paths.json` 伴生文件展开为多份静态页；缺失伴生文件时编译期抛出英文报错。`.paths.ts` 和 `.paths.js` 经 Vite 8 `ModuleRunner` 在 Node.js 构建与开发期执行（零临时文件、支持链式本地 `.ts` 导入），不会泄漏至浏览器 JS 或 `assets/js/vendor/`。每条 `{ params, props?, meta? }` 继承完整 `layout.vue` 链和 `(group)/` 剥离规则，通过 `metaOverride` 与静态 `definePageMeta` 合并，并按内容分组去重共享同模板样式与入口 JS。
   - 支持三种非 HTML 静态资源方式：Vite 原生 `public/`、放在 `src/pages/` 下的 `.ts` 文件端点（如 `src/pages/rss.xml.ts` 返回单文件内容，或 `src/pages/llms.ts` 返回 `{ [path]: content }` 映射），以及插件的 `files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)` 虚拟文件选项；构建期统一写入 `dist/`，开发期按扩展名自动设置 `Content-Type`。
-- **页面元数据宏**：`definePageMeta({ title?, description?, lang?, meta? })` 仅接收静态纯对象字面量，编译期擦除并注入对应页面的 `<html lang>`、`<title>` 和 `<meta>` 标签。批量路由可通过 `CompilePageOptions.metaOverride` 按页覆写。
+- **页面元数据宏**：`definePageMeta({ title?, description?, lang?, meta? })` 接收静态对象字面量，字段值支持字符串字面量以及构建期可静态求值的常量、props 和模板字符串，编译期擦除并注入对应页面的 `<html lang>`、`<title>` 和 `<meta>` 标签。批量路由可通过 `CompilePageOptions.metaOverride` 按页覆写。
 
 ### 5. Layout A 产物结构、路径策略和渐进式过渡
 
