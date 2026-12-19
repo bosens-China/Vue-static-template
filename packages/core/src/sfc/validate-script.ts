@@ -87,7 +87,7 @@ export function validateScript(sfc: ParsedSfc): void {
       if (node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await)) {
         raise(
           'NO_TOP_LEVEL_AWAIT',
-          'Top-level `await` in `<script setup lang="ts">` is not supported because SFC scripts do not execute asynchronously at build time. Move async loading (such as `highlightCode` or `renderMarkdown`) into a `.ts` static data module or `[param].paths.ts` and pass the result via props.',
+          'Top-level `await` in `<script setup lang="ts">` is not supported because SFC scripts do not execute asynchronously at build time. Move async loading (such as `fetch` or `shiki`) into a `.ts` static data module or `[param].paths.ts` and pass the result via props.',
           node,
         )
       }

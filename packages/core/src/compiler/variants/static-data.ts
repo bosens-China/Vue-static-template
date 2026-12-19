@@ -9,6 +9,7 @@ import { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers } from '../../utils/ast.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
 import type { CompilePageContext } from '../context.js'
+import { resolveStaticAssetValue } from '../assets/index.js'
 
 const BROWSER_GLOBAL_REF_ERROR_RE =
   /\b(?:window|document|navigator|location|history|localStorage|sessionStorage|HTMLElement|Element|Node|matchMedia|requestAnimationFrame|getComputedStyle|CustomEvent)\b.*\bis not defined\b/
@@ -107,6 +108,21 @@ export async function loadNeededStaticData(
   const neededIds = collectStaticNeededIdentifiers(sfc, analyzed)
 
   for (const dataImp of analyzed.staticDataImports) {
+    if (dataImp.assetMode) {
+      const value = resolveStaticAssetValue(
+        ctx,
+        dataImp.specifier,
+        dataImp.cleanSpecifier ?? dataImp.specifier,
+        dataImp.assetMode,
+        filePath,
+      )
+      for (const b of dataImp.bindings) {
+        if (b.importedName === 'default') baseScope[b.localName] = value
+        else if (b.importedName === '*') baseScope[b.localName] = { default: value }
+      }
+      continue
+    }
+
     const isJson = dataImp.specifier.endsWith('.json')
     const neededAtCompileTime = isJson || dataImp.bindings.some((b) => neededIds.has(b.localName))
 

@@ -1,3 +1,4 @@
+import { tryClassifySpecialSfcImport } from '../compiler/assets/index.js'
 import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js'
 import { VueStaticCompileError, type PageMeta, type StaticDataResolver } from '../types.js'
 import {
@@ -25,6 +26,7 @@ import {
   type RefDefInfo,
   type StaticConstInfo,
   type StaticDataImportInfo,
+  type StyleImportInfo,
   type TemplateRefDefInfo,
 } from './script-props.js'
 import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
@@ -41,11 +43,13 @@ export {
   type RefDefInfo,
   type StaticConstInfo,
   type StaticDataImportInfo,
+  type StyleImportInfo,
   type TemplateRefDefInfo,
 } from './script-props.js'
 
 export interface AnalyzedScript {
   componentImports: Map<string, ComponentImportInfo>
+  styleImports: StyleImportInfo[]
   staticDataImports: StaticDataImportInfo[]
   npmImports: NpmImportInfo[]
   localBrowserImports: LocalBrowserImportInfo[]
@@ -84,6 +88,7 @@ export function analyzeScript(
 ): AnalyzedScript {
   const result: AnalyzedScript = {
     componentImports: new Map(),
+    styleImports: [],
     staticDataImports: [],
     npmImports: [],
     localBrowserImports: [],
@@ -133,6 +138,20 @@ export function analyzeScript(
       if (stmt.importKind === 'type') return
       const spec = stmt.source.value
       if (spec === 'vue') return
+
+      if (
+        tryClassifySpecialSfcImport({
+          stmt,
+          statementIndex: index,
+          source,
+          filePath: sfc.filePath,
+          scriptLineOffset: sfc.scriptLineOffset,
+          result,
+          knownStaticNames,
+        })
+      ) {
+        return
+      }
 
       const isBare = isBareNpmSpecifier(spec)
       const resolvedLocal =

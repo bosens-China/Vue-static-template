@@ -22,10 +22,21 @@ export class VueStaticCompileError extends Error {
   }
 }
 
+export type StaticAssetResolveMode = 'asset' | 'url' | 'inline'
+
+export interface StaticAssetResolveOptions {
+  rootPrefix: string
+  mode: StaticAssetResolveMode
+}
+
 export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
   readFile(filePath: string): string
   loadStaticData(filePath: string): Promise<Record<string, unknown>>
+  /** Optional: read binary bytes for static assets / `?inline` data URIs. */
+  readBinaryFile?(filePath: string): Uint8Array
+  /** Optional: resolve a static asset (`import img from './logo.png'`, `?url`, `?inline`) to its output URL or data URI. */
+  resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string
 }
 
 export interface CompiledComponent {

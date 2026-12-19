@@ -22,6 +22,8 @@ export {
   VueStaticCompileError,
   type CompileDiagnostic,
   type CompilePageCache,
+  type StaticAssetResolveMode,
+  type StaticAssetResolveOptions,
   type StaticDataResolver,
   type CompiledComponent,
   type CompiledAsset,
@@ -35,6 +37,12 @@ export {
   type PageMeta,
 } from './types.js'
 
+export {
+  classifyViteImportQuery,
+  encodeDataUri,
+  isStaticAssetPath,
+  parseImportSpecifier,
+} from './compiler/assets/index.js'
 export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
 
 export {

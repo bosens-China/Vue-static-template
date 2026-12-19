@@ -11,6 +11,7 @@ import {
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import { toCamelCase } from '../utils/html.js'
+import type { ImportAssetMode } from '../compiler/assets/index.js'
 import type { ParsedSfc } from './parse.js'
 import type { AnalyzedScript } from './analyze-script.js'
 
@@ -19,8 +20,15 @@ export interface ComponentImportInfo {
   specifier: string
 }
 
+export interface StyleImportInfo {
+  specifier: string
+  statementIndex: number
+}
+
 export interface StaticDataImportInfo {
   specifier: string
+  cleanSpecifier?: string
+  assetMode?: ImportAssetMode
   bindings: Array<{
     localName: string
     importedName: string | 'default' | '*'

@@ -106,8 +106,10 @@ export function registerElementRef(
 export class CompilePageContext {
   readonly resolver: StaticDataResolver | null
   readonly runtime: CompilerRuntime
+  readonly rootPrefix: string
   readonly usedFiles = new Set<string>()
   readonly npmImports = new Set<string>()
+  readonly importedStyles = new Map<string, CompiledAsset>()
   readonly componentStyles = new Map<string, CompiledAsset>()
   readonly componentScripts = new Map<string, CompiledAsset>()
   readonly localModules = new Map<string, CompiledLocalModule>()
@@ -122,6 +124,7 @@ export class CompilePageContext {
   private readonly identityRegistry: ComponentIdentityRegistry | null
   private readonly sharedCache: InternalCompilePageCache | null
   private readonly localModuleBySource = new Map<string, string>()
+  private readonly importedStyleBySource = new Map<string, string>()
   private useIdSeq = 0
 
   constructor(
@@ -129,9 +132,11 @@ export class CompilePageContext {
     runtime?: CompilerRuntime,
     identityRegistry?: ComponentIdentityRegistry,
     compileCache?: CompilePageCache,
+    rootPrefix = './',
   ) {
     this.resolver = resolver
     this.runtime = runtime ?? getCompilerRuntime()
+    this.rootPrefix = rootPrefix
     this.identityRegistry = identityRegistry ?? null
     this.sharedCache = asInternalCompileCache(compileCache)
   }
@@ -231,6 +236,27 @@ export class CompilePageContext {
     this.analyzedCache.set(filePath, analyzed)
     this.sharedCache?.setSfc(filePath, source, sfc, analyzed)
     return { sfc, analyzed }
+  }
+
+  registerImportedStyle(sourceFile: string, code: string): string {
+    const posix = sourceFile.replace(/\\/g, '/')
+    const normalized = /^[A-Z]:\//.test(posix)
+      ? `${posix[0]!.toLowerCase()}${posix.slice(1)}`
+      : posix
+    const existing = this.importedStyleBySource.get(normalized)
+    if (existing) return existing
+
+    const base = componentBaseNameFromPath(sourceFile)
+    let kebab = base
+    let suffix = 2
+    while (this.importedStyles.has(`shared:${kebab}`)) {
+      kebab = `${base}-${suffix++}`
+    }
+    const key = `shared:${kebab}`
+    const fileName = `assets/css/shared/${kebab}.css`
+    this.importedStyleBySource.set(normalized, fileName)
+    this.importedStyles.set(key, { fileName, code, sourceFile })
+    return fileName
   }
 
   compileComponentStyles(

@@ -2,10 +2,12 @@ import type {
   CompilePageOptions,
   CompilePageResult,
   CompileSfcOptions,
+  CompiledAsset,
   CompiledComponent,
 } from '../types.js'
 import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
+import { loadImportedStyles } from './assets/index.js'
 import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
   buildLayoutProps,
@@ -33,15 +35,16 @@ import {
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
+  const rootPrefix = options.rootPrefix ?? './'
   const ctx = new CompilePageContext(
     options.resolver,
     options.runtime,
     options.identityRegistry,
     options.compileCache,
+    rootPrefix,
   )
   const formatOption = options.format ?? true
   const pagePrefix = normalizePagePrefix(options.pagePrefix)
-  const rootPrefix = options.rootPrefix ?? './'
   const pageStyleFileName = options.styleFileName || `assets/css/pages/${pagePrefix}.css`
   const pageScriptFileName = options.scriptFileName || `assets/js/pages/${pagePrefix}.js`
 
@@ -56,10 +59,17 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     preferredKebab: kebabFromStyleFileName(options.styleFileName),
   })
 
+  const pageImportedStyles = [...ctx.importedStyles.values()]
+  const pageComponentStyles = [...ctx.componentStyles.values()]
+  const layoutImportedByOuter: CompiledAsset[][] = []
+  const layoutComponentByOuter: CompiledAsset[][] = []
+
   let finalHtml = pageRendered.html
   const mergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
   const layouts = options.layouts ?? []
   for (let i = layouts.length - 1; i >= 0; i--) {
+    const prevImportedCount = ctx.importedStyles.size
+    const prevComponentCount = ctx.componentStyles.size
     const layoutPath = layouts[i]!
     const { passed: layoutProps, runtime: layoutRuntimeProps } = buildLayoutProps(
       rootPrefix,
@@ -78,6 +88,8 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       parentScopeMatcher: null,
       parentBindings: pageRendered.bindings,
     })
+    layoutImportedByOuter.unshift([...ctx.importedStyles.values()].slice(prevImportedCount))
+    layoutComponentByOuter.unshift([...ctx.componentStyles.values()].slice(prevComponentCount))
   }
 
   const pageAnalyzed = ctx.withRuntime(() =>
@@ -117,17 +129,16 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     for (const pkg of jsRes.usedNpmPackages) ctx.npmImports.add(pkg)
   }
 
-  const styles = await formatCompiledAssets(
-    [
-      ...ctx.componentStyles.values(),
-      ...(pageRendered.css.trim()
-        ? [{ fileName: pageStyleFileName, code: pageRendered.css, sourceFile: options.entryFile }]
-        : []),
-    ],
-    'css',
-    formatOption,
-    ctx.runtime,
-  )
+  const orderedStyles: CompiledAsset[] = [
+    ...layoutImportedByOuter.flat(),
+    ...pageImportedStyles,
+    ...layoutComponentByOuter.flat(),
+    ...pageComponentStyles,
+    ...(pageRendered.css.trim()
+      ? [{ fileName: pageStyleFileName, code: pageRendered.css, sourceFile: options.entryFile }]
+      : []),
+  ]
+  const styles = await formatCompiledAssets(orderedStyles, 'css', formatOption, ctx.runtime)
   const scripts = await formatCompiledAssets(
     [
       ...(rootJs.trim()
@@ -195,6 +206,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
 
   const identity = ctx.getIdentity(filePath, preferredKebab, isRoot)
   const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
+  loadImportedStyles(ctx, rawAnalyzed, filePath)
   const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
 
   const { staticScope, analyzed } = ctx.withRuntime(() => {

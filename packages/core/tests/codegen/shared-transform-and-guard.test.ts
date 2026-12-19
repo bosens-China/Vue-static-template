@@ -80,14 +80,14 @@ describe('P3-A: shared codegen transform helpers', () => {
     )
     expect(pureMacroRes).toEqual({ code: null, npmPackage: null })
 
-    const mixedMacroSrc = `import { ref, highlightCode } from 'vite-plugin-vue-static'`
+    const mixedMacroSrc = `import { ref, customHelper } from 'vite-plugin-vue-static'`
     const mixedMacroRes = rewriteExternalImport(
       parseSingleImport(mixedMacroSrc),
       mixedMacroSrc,
       '../vendor/',
     )
     expect(mixedMacroRes).toEqual({
-      code: `import { highlightCode } from '../vendor/vite-plugin-vue-static.js'`,
+      code: `import { customHelper } from '../vendor/vite-plugin-vue-static.js'`,
       npmPackage: 'vite-plugin-vue-static',
     })
 

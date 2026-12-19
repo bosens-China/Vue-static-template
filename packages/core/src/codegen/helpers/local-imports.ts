@@ -92,7 +92,7 @@ export function resolveRuntimeLocalUtilImports(params: {
   const importedBindingNames = new Set<string>()
 
   for (const imp of analyzed.staticDataImports) {
-    if (imp.specifier.endsWith('.json')) continue
+    if (imp.assetMode || imp.specifier.endsWith('.json')) continue
 
     const runtimeBindings: StaticDataImportInfo['bindings'] = []
     for (const b of imp.bindings) {
