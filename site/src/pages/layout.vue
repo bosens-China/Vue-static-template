@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/styles/theme.css'
 import { computed, ref } from 'vite-plugin-vue-static'
 import { initCodeBlockCopy } from 'site/code/copy'
 import SiteSearch from '@/components/SiteSearch.vue'
@@ -259,92 +260,6 @@ initCodeBlockCopy()
     </footer>
   </div>
 </template>
-
-<style>
-:root {
-  --background: 0 0% 100%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --primary: 161 84% 34%;
-  --primary-foreground: 0 0% 100%;
-  --primary-soft: 152 81% 96%;
-  --secondary: 210 40% 96%;
-  --secondary-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 45%;
-  --accent: 210 40% 95%;
-  --accent-foreground: 222 47% 11%;
-  --destructive: 0 84% 58%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 214 32% 91%;
-  --input: 214 32% 89%;
-  --ring: 160 84% 39%;
-  --radius: 0.75rem;
-}
-
-html.dark {
-  --background: 222 47% 6%;
-  --foreground: 210 40% 98%;
-  --card: 222 47% 8.5%;
-  --card-foreground: 210 40% 98%;
-  --popover: 222 47% 9%;
-  --popover-foreground: 210 40% 98%;
-  --primary: 158 64% 52%;
-  --primary-foreground: 164 86% 10%;
-  --primary-soft: 164 60% 15%;
-  --secondary: 217 33% 16%;
-  --secondary-foreground: 210 40% 98%;
-  --muted: 217 33% 15%;
-  --muted-foreground: 215 20% 65%;
-  --accent: 217 33% 17%;
-  --accent-foreground: 210 40% 98%;
-  --destructive: 0 63% 48%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 217 33% 18%;
-  --input: 217 33% 21%;
-  --ring: 158 64% 52%;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  border-width: 0;
-  border-style: solid;
-  border-color: hsl(var(--border));
-}
-
-body {
-  margin: 0;
-}
-
-.shiki,
-.shiki span {
-  color: var(--shiki-light);
-}
-
-.shiki {
-  background-color: #f8fafc;
-  margin: 0;
-  padding: 1rem;
-  overflow-x: auto;
-  font-size: 0.8125rem;
-  line-height: 1.65;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-html.dark .shiki,
-html.dark .shiki span {
-  color: var(--shiki-dark);
-}
-
-html.dark .shiki {
-  background-color: #0d1117;
-}
-</style>
 
 <style scoped>
 .site-shell {

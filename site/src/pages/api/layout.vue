@@ -73,7 +73,9 @@ function toggleSidebar() {
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10 xl:gap-12">
-      <aside class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start">
+      <aside
+        class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
+      >
         <div class="space-y-6 border-r border-border pr-5">
           <div v-for="group in navGroups" class="space-y-1.5">
             <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">

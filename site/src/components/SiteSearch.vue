@@ -253,10 +253,6 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   display: none;
 }
 
-.sr-results {
-  scrollbar-width: thin;
-}
-
 .sr-dialog :deep(.sr-empty) {
   padding: 2.25rem 1rem;
   text-align: center;

@@ -163,10 +163,6 @@ setupPageToc()
 </template>
 
 <style scoped>
-.toc-aside {
-  scrollbar-width: thin;
-}
-
 .toc-link {
   color: hsl(var(--muted-foreground));
   transition:
