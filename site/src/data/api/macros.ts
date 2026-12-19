@@ -1,0 +1,213 @@
+import type { DocEntry } from '../doc-types'
+import { macrosExtraSections } from './sections/macros-extra'
+
+export const macrosApiDoc: DocEntry = {
+  slug: 'macros',
+  group: '模板宏和响应式原语',
+  badgeClass:
+    'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
+  title: '编译宏、原语和内置 Props',
+  summary:
+    '区分 3 个 Vue 3 原生全局宏、8 个轻响应式原语和 3 个编译期专用宏，涵盖显式导入、client.d.ts 资源类型、可选 unplugin-auto-import 以及布局自动注入的静态 props。',
+  sections: [
+    {
+      id: 'client-types',
+      heading: '显式导入、全局宏和 client.d.ts',
+      badge: 'TypeScript',
+      signature: {
+        lang: 'ts',
+        title: '显式导入与 src/env.d.ts',
+        content: `// 1. 在 <script setup lang="ts"> 中按需显式导入原语和编译期宏
+import {
+  ref,
+  computed,
+  watch,
+  watchEffect,
+  isRef,
+  unref,
+  toValue,
+  useTemplateRef,
+  useId,
+  definePageMeta,
+} from 'vite-plugin-vue-static'
+// 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 './browser'（兼容 'vue'）
+
+// 2. 在 src/env.d.ts 中补齐 3 个全局宏、*.vue、*.css、?raw/?url/?inline 和静态资源类型
+/// <reference types="vite-plugin-vue-static/client" />
+// 若仅使用 Node 编程式编译包或纯内核包，改为对应包的 ./client：
+/// <reference types="@vue-static-template/node/client" />
+/// <reference types="@vue-static-template/core/client" />`,
+      },
+      paragraphs: [
+        '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、`eslint-plugin-vue` 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
+        "**8 个轻响应式原语**（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 **3 个编译期专用宏**（`useTemplateRef`、`useId` 和 `definePageMeta`）均由三层包和 `@vue-static-template/core/browser` 直接导出（兼容从 `'vue'` 导入）。",
+        '仅使用本地 `ref` 和 `computed` 的组件会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时，会自动按需共享单份轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）。上述 8 个原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行，仅 `useTemplateRef`、`useId` 和 `definePageMeta` 在 `.vue` 之外直接调用会抛出异常。',
+        '偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置导出清单并生成 `src/auto-imports.d.ts`。',
+      ],
+      table: {
+        headers: ['分类或类型', '符号与定义', '导入方式和说明'],
+        rows: [
+          [
+            'Vue 原生全局宏（3 个）',
+            'defineProps、defineEmits 和 defineSlots',
+            '保持全局免导入，由 client.d.ts、Volar 和 eslint-plugin-vue 原生识别',
+          ],
+          [
+            '轻响应式原语（8 个）',
+            'ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
+            '显式导入；纯本地 ref/computed 为 0 B 擦除，组合式函数和 watch 按需共享约 1.5 KB 内核，支持在 .ts 和单测中运行',
+          ],
+          [
+            '编译期专用宏（3 个）',
+            'useTemplateRef、useId 和 definePageMeta',
+            '显式导入并在构建期擦除；仅可在 .vue 中使用，在普通运行时直接调用会抛出异常',
+          ],
+          [
+            'Ref<T> 和 ComputedRef<T>',
+            '{ value: T } / { readonly value: T }',
+            'ref() 与 computed() 返回的引用类型',
+          ],
+          [
+            'Watch* 与 MaybeRef* 类型',
+            'WatchSource、WatchOptions、WatchCallback、WatchStopHandle、OnCleanup、MaybeRef 和 MaybeRefOrGetter',
+            '编写通用组合式函数与侦听回调时使用的完整辅助类型',
+          ],
+          [
+            'TemplateRef<T> 和 PageMeta',
+            '{ readonly value: T } / { title?, description?, lang?, meta? }',
+            'DOM 模板引用与页面元数据宏类型',
+          ],
+        ],
+      },
+      tip: {
+        title: '零自定义 ESLint 全局变量',
+        body: '采用默认显式导入时，eslint.config.mjs 只需传入 globals.browser，无需声明任何自定义全局变量。若启用了 unplugin-auto-import 省略导入，打开该插件的 eslintrc: { enabled: true } 即可。',
+      },
+    },
+    {
+      id: 'define-props-emits-slots',
+      heading: 'defineProps<...>()、defineEmits<...>() 和 defineSlots<...>()',
+      badge: 'Vue 全局宏',
+      signature: {
+        lang: 'ts',
+        title: '组件通信和插槽宏',
+        content: `function defineProps<T extends object>(): T
+function defineEmits<T extends Record<string, unknown[]>>(): <K extends keyof T>(
+  event: K,
+  ...args: T[K]
+) => void
+function defineSlots<T extends Record<string, (props: never) => unknown>>(): T`,
+      },
+      paragraphs: [
+        '三项均为 Vue 3 原生全局宏（无需导入），统一采用纯 TypeScript 泛型语法。`defineProps` 仅支持 Vue 3.5 及以上解构默认值写法，支持内联类型以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型，禁止 `withDefaults()` 和运行时数组或对象写法。',
+        '静态传参时在编译期直接求值；交互组件中透传给 `initXxx(root, props)`；父组件传入响应式 prop 或自定义组件 `v-model` 时，还会按需生成 `{ update }` 方法实现父到子细粒度同步。',
+        '`defineEmits` 支持具名元组、调用签名以及导入类型，编译为 `initXxx(root, { onEvent })` 回调参数；`defineSlots` 仅提供编辑期插槽类型校验，编译期完全擦除。',
+      ],
+      table: {
+        headers: ['宏', '编译期行为', '禁止写法'],
+        rows: [
+          [
+            'defineProps<{ ... }>()',
+            '静态展开、透传至 initXxx(root, props)，响应式传参时按需生成 update()',
+            'withDefaults()、defineProps([...]) 和 defineProps({...})',
+          ],
+          [
+            'defineEmits<{ ... }>()',
+            '转换为 initXxx(root, { onXxx }) 回调调用',
+            "defineEmits(['change']) 与运行时校验对象",
+          ],
+          [
+            'defineSlots<{ ... }>()',
+            '纯类型检查，编译期完全擦除（0 B 产物）',
+            '旧版 slot="..." 和 v-slot:',
+          ],
+        ],
+      },
+      code: {
+        lang: 'vue',
+        title: '示例：类型化 Props 解构、Emits 和 Slots',
+        content: `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+
+const { label, checked = false } = defineProps<{
+  label: string
+  checked?: boolean
+}>()
+
+const emit = defineEmits<{
+  change: [value: boolean]
+}>()
+
+defineSlots<{
+  default?: () => unknown
+}>()
+
+const isOn = ref(checked)
+
+function handleToggle() {
+  isOn.value = !isOn.value
+  emit('change', isOn.value)
+}
+</script>
+
+<template>
+  <button type="button" role="switch" :aria-checked="isOn" @click="handleToggle">
+    <span>{{ label }}</span>
+    <slot />
+  </button>
+</template>`,
+      },
+    },
+    {
+      id: 'define-page-meta',
+      heading: 'definePageMeta(meta)',
+      badge: '编译期专用宏',
+      signature: {
+        lang: 'ts',
+        title: '页面元数据宏',
+        content: `function definePageMeta(meta: PageMeta): void
+
+interface PageMeta {
+  title?: string
+  description?: string
+  lang?: string
+  meta?: Record<string, string>
+}`,
+      },
+      paragraphs: [
+        '由已安装包导出的编译期页面元数据宏（构建期自动擦除），用于页面组件（`src/pages/**/*.vue`）声明静态页面头部信息。构建时会自动提取并注入 `index.html` 的 `<title>`、`<meta name="description">`、`<html lang>` 和自定义 `<meta>` 标签。',
+        '对于批量路由页，`.paths.ts` 返回的 `meta` 会合并覆盖组件内的静态声明。',
+      ],
+      table: {
+        headers: ['字段', '类型', '注入目标'],
+        rows: [
+          ['title?', 'string', '替换 <title> 标签，并注入祖先 layout.vue 的 pageTitle'],
+          ['description?', 'string', '写入 <meta name="description" content="...">'],
+          ['lang?', 'string', '设置 <html lang="..."> 语言属性'],
+          ['meta?', 'Record<string, string>', '生成自定义 <meta>（如 og:title 和 og:type）'],
+        ],
+      },
+      code: {
+        lang: 'vue',
+        title: '示例：在页面顶部声明 SEO 和 Open Graph 元数据',
+        content: `<script setup lang="ts">
+import { definePageMeta } from 'vite-plugin-vue-static'
+
+definePageMeta({
+  title: '快速上手 · Vue Static Template',
+  description: '三步构建零运行时静态站点',
+  lang: 'zh-CN',
+  meta: {
+    'og:type': 'article',
+  },
+})
+</script>`,
+      },
+      tip: {
+        title: '注意事项',
+        body: 'definePageMeta() 必须传入静态对象字面量，且所有键值必须为静态字符串字面量，不支持动态变量或展开运算符（违反时抛出 INVALID_PAGE_META）。动态标题请改用 .paths.ts 的 meta 字段。',
+      },
+    },
+    ...macrosExtraSections,
+  ],
+}

@@ -1,0 +1,368 @@
+import type { DocEntry } from '../../doc-types'
+
+export const sfcSyntaxDocs: DocEntry[] = [
+  {
+    slug: 'syntax',
+    group: 'SFC 语法和组件',
+    badgeClass:
+      'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
+    title: '模板、插槽和静态语法',
+    summary:
+      '只保留 Vue 3.5 最清晰的一套静态写法：脚本块、外部类型宏、原生 CSS、属性绑定、静态条件循环，以及静态动态插槽名和编译期唯一 ID。',
+    sections: [
+      {
+        id: 'script-and-style-blocks',
+        heading: '脚本块、样式块与类型化宏的唯一写法',
+        paragraphs: [
+          '包含脚本逻辑的组件统一使用 `<script setup lang="ts">`，纯展示组件可以省略脚本块。',
+          '只保留这一种写法，就能直接复用 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整支持，团队协作时也不会出现多种历史风格混杂。',
+          '`defineProps<...>()` 和 `defineEmits<...>()` 不仅支持内联类型字面量，也完整支持本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。样式块统一使用现代原生 CSS（`<style>` 或 `<style scoped>`），不再引入 SCSS 或 Less。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '标准 SFC 结构、跨文件导入类型与 Vue 3.5 解构默认值',
+          content: `<script setup lang="ts">
+import type { CardProps } from '@/types/card'
+
+const { title, count = 0 } = defineProps<CardProps>()
+</script>
+
+<template>
+  <section class="card">
+    <h2>{{ title }}</h2>
+    <p>初始计数：{{ count }}</p>
+  </section>
+</template>
+
+<style scoped>
+.card {
+  border: 1px solid hsl(var(--border));
+
+  & h2 {
+    font-weight: 700;
+  }
+}
+</style>`,
+        },
+        table: {
+          headers: ['SFC 块或宏', '唯一允许写法', '会被拦截的写法'],
+          rows: [
+            [
+              '脚本块',
+              '<script setup lang="ts">（纯静态可省略）',
+              '<script>、<script setup>、<script lang="ts">、顶层 await、export default {}、JSX 和 TSX',
+            ],
+            [
+              '样式块',
+              '<style> 或 <style scoped>（现代原生 CSS）',
+              '<style lang="scss">、<style lang="less"> 和 <style module>',
+            ],
+            [
+              'Props 和 Emits',
+              'defineProps<T>() 解构默认值、defineEmits<T>()（支持导入类型）',
+              'withDefaults()、defineProps([...]) 和 defineProps({...})',
+            ],
+          ],
+        },
+      },
+      {
+        id: 'interpolation-and-bind',
+        heading: '文本插值和属性绑定',
+        paragraphs: [
+          '文本输出统一使用双花括号 `{{ expr }}`。静态数据在编译期直接展开并自动转义，避免意外的 HTML 注入。',
+          '需要插入构建期生成的可信 HTML（如 Shiki 代码高亮或 Markdown 解析结果）时，直接使用 `v-html`。',
+          '属性绑定统一使用冒号简写 `:attr="expr"`、Vue 3.4 同名简写 `:href` 和对象展开 `v-bind="obj"`。`:class` 和 `:style` 的对象与数组写法同样完整支持。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '插值、同名简写和 v-bind 批量展开',
+          content: `<script setup lang="ts">
+const href = 'https://vuejs.org'
+const isActive = true
+const linkAttrs = { target: '_blank', rel: 'noopener' }
+</script>
+
+<template>
+  <a :href :class="{ 'text-primary': isActive }" v-bind="linkAttrs">
+    访问 Vue 3 官网
+  </a>
+</template>`,
+        },
+        table: {
+          headers: ['模板能力', '唯一写法', '不支持的旧写法'],
+          rows: [
+            ['文本插值', '{{ expr }}', 'v-text'],
+            [
+              '属性绑定',
+              ':href="url"、同名简写 :href、v-bind="obj"',
+              'v-bind:href="url" 和动态参数 :[attr]',
+            ],
+            ['HTML 注入', 'v-html="compiledHtml"', '把不可信的用户输入直接拼进 HTML'],
+          ],
+        },
+      },
+      {
+        id: 'static-branching-and-lists',
+        heading: '静态条件渲染和列表展开',
+        paragraphs: [
+          '当 `v-if`、`v-else-if`、`v-else` 或 `v-for` 只依赖 `defineProps`、顶层常量或静态导入的 `.json` 和 `.ts` 数据时，编译器会在构建期直接展开成最终 HTML。',
+          '这一步产出 **0 B JS**。当静态 `v-if` 分支条件为假时，分支内引用的子组件连同它的 CSS 和 JS 也会被一并剪枝，不会输出多余文件。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '编译期直接展开，假分支子组件自动剪枝',
+          content: `<script setup lang="ts">
+const { showBanner = false } = defineProps<{ showBanner?: boolean }>()
+const tags = ['SSG', 'Zero VDOM', 'Readable Output']
+</script>
+
+<template>
+  <p v-if="showBanner">限时活动进行中</p>
+  <ul class="flex gap-2">
+    <li v-for="tag in tags">{{ tag }}</li>
+  </ul>
+</template>`,
+        },
+      },
+      {
+        id: 'slots-fallthrough-and-useid',
+        heading: '插槽、静态动态槽位名、单根透传和 useId',
+        paragraphs: [
+          '组件插槽统一使用 `#header` 和 `#default="{ item }"` 简写，不再支持旧版 `v-slot:` 或 `slot="..."`。在组件内部，除了 `<slot name="header">`，还支持静态表达式动态槽位名 `<slot :name="tab.id" />`（常用于选项卡和表格列分发；依赖响应式 `ref` 的运行时动态槽位名仍会在编译期报错）。',
+          '纯静态子组件只有一个根元素时，调用方传入的 `class`、`:disabled` 或 `@click` 会自动透传到根元素上。包括静态 `v-if` 和 `v-else` 各自单根（如在 `<a>` 和 `<button>` 之间二选一）的场景，子组件自身依然保持 **0 B JS**。',
+          '需要为 `<label for>`、ARIA 属性或 HTML5 `popovertarget` 生成唯一 ID 时，直接调用 `useId()`。它在编译期替换为稳定的短字符串，不需要浏览器运行时。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '静态动态槽位名与编译期 useId',
+          content: `<script setup lang="ts">
+import { useId } from 'vite-plugin-vue-static'
+
+const { tabs } = defineProps<{ tabs: Array<{ id: string; label: string }> }>()
+const inputId = useId()
+</script>
+
+<template>
+  <label :for="inputId">订阅邮箱</label>
+  <input :id="inputId" type="email" placeholder="you@example.com" />
+
+  <section v-for="tab in tabs">
+    <h3>{{ tab.label }}</h3>
+    <slot :name="tab.id" />
+  </section>
+</template>`,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'reactivity',
+    group: 'SFC 语法和组件',
+    badgeClass:
+      'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
+    title: '轻响应式、组件通信和组合式函数',
+    summary:
+      '当静态页面需要局部交互时，掌握 ref、computed、动态分支循环、原生表单与自定义组件 v-model、父到子响应式 props 同步，以及按需轻信号组合式函数。',
+    sections: [
+      {
+        id: 'reactivity-fundamentals',
+        heading: 'ref() 和 computed()：无 VDOM 的细粒度更新',
+        paragraphs: [
+          '简单交互组件直接使用 `ref()` 和 `computed()`。编译器不引入 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 转换为轻量 getter 函数（0 B 运行时）。',
+          '编译时会分析模板中每个 DOM 节点依赖的 `ref`，按变量拆出精准的更新函数（例如 `updateCount()`）。修改 `count.value` 时，浏览器只更新依赖它的节点，不波及页面其他区域。',
+        ],
+        code: {
+          lang: 'vue',
+          title: 'ref() 和 computed() 编译为精准的局部更新',
+          content: `<script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+
+const count = ref(1)
+const doubled = computed(() => count.value * 2)
+const label = computed(() => \`当前值 \${count.value}，双倍 \${doubled.value}\`)
+
+function handleAdd() {
+  count.value++
+}
+</script>
+
+<template>
+  <p>{{ label }}</p>
+  <button type="button" @click="handleAdd">加 1</button>
+</template>`,
+        },
+        tip: {
+          title: '按需 0 B 擦除与轻信号切换',
+          body: "默认从当前安装包显式导入 ref、computed、watch、watchEffect、isRef、unref、toValue、useTemplateRef、useId 和 definePageMeta（兼容从 'vue' 导入）。仅使用本地 ref 和 computed 的组件在构建期擦除导入（0 B 运行时）；调用外部 use* 组合式函数、watch 或 watchEffect 时按需共享约 1.5 KB 轻信号内核。",
+        },
+      },
+      {
+        id: 'dynamic-conditionals-and-lists',
+        heading: '动态 v-if、v-for 和 v-show',
+        paragraphs: [
+          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态，把首屏内容直接预渲染进静态 HTML。',
+          '浏览器加载页面后即可直接显示首屏内容，避免闪烁和布局偏移（CLS）；后续交互由原生 `DocumentFragment` 增量更新。',
+          '如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单或选项卡面板），直接使用 `v-show`。',
+        ],
+        table: {
+          headers: ['指令场景', '数据来源', '编译产物', '首屏表现'],
+          rows: [
+            [
+              '静态 v-if 和 v-for',
+              'props、常量、静态 .json 和 .ts',
+              '纯 HTML，0 B JS，假分支完全剪枝',
+              '构建期展开，零运行时开销',
+            ],
+            [
+              '动态 v-if 和 v-for（初始可求值）',
+              'ref() 或 computed()',
+              '原生 DocumentFragment 更新函数',
+              '初始态预渲染进 HTML，无首屏闪烁',
+            ],
+            [
+              'v-show',
+              'ref() 或 computed()',
+              '切换元素 style.display',
+              '保留 DOM 状态，适合菜单和面板',
+            ],
+          ],
+        },
+      },
+      {
+        id: 'event-handling',
+        heading: '事件处理和 3 个常用修饰符',
+        paragraphs: [
+          '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`）。模板里不允许写 `count++` 或匿名箭头函数。',
+          '这样写有两个直接好处：模板保持简洁，且编译后的原生 JS 函数名与源码一一对应，在浏览器 DevTools 中打断点非常清晰。',
+          '事件修饰符支持 3 个常用项：`.prevent`（阻止默认行为）、`.stop`（阻止冒泡）和 `.once`（只触发一次），可以自由组合。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '具名事件函数和修饰符',
+          content: `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+
+const activeTab = ref('html')
+
+function handleSubmit() {
+  // 提交表单
+}
+
+function selectTab(name: string) {
+  activeTab.value = name
+}
+
+function trackFirstClick() {
+  // 只记录一次点击
+}
+</script>
+
+<template>
+  <form @submit.prevent="handleSubmit">
+    <button type="button" @click.stop="selectTab('css')">切换 CSS</button>
+    <button type="button" @click.once="trackFirstClick">首次埋点</button>
+  </form>
+</template>`,
+        },
+      },
+      {
+        id: 'forms-and-template-refs',
+        heading: '表单 v-model 和模板引用',
+        paragraphs: [
+          '常见表单元素（输入框、多行文本、复选框和下拉框）都可以直接用 `v-model` 双向绑定到 `ref()`（`<input type="number">` 自动按数值转换）。',
+          "需要直接操作原生 DOM（例如调用 `focus()` 或 `<dialog>` 的 `showModal()`）时，使用 Vue 3.5 的 `useTemplateRef<T>('name')`。编译后会输出 `root.querySelector('[data-ref=\"name\"]')`。",
+          '下面的示例结合了 `v-model`、`useId`、`useTemplateRef`、`v-show` 和动态列表，点右上角可以展开查看编译产物。',
+        ],
+        demo: {
+          id: 'syntax-directives',
+          title: '交互示例：表单、模板引用和动态列表',
+          description:
+            '输入文字添加条目、点击聚焦输入框或切换条件面板；点击右上角可对照编译后的 HTML、CSS 和 JS。',
+          badge: 'Directives Demo',
+          sourcePath: 'components/demos/SyntaxDirectivesDemo.vue',
+          defaultExpanded: false,
+        },
+      },
+      {
+        id: 'component-v-model-and-props-sync',
+        heading: '自定义组件 v-model 和父到子响应式 Props 同步',
+        paragraphs: [
+          '向子组件传递响应式 `ref` 或 `computed`（如 `:open="isOpen"`）时，编译器会自动为该子组件生成 `{ update(nextProps) }` 同步句柄，只在对应状态变化时精确推送给子组件；静态传参仍保持 0 B 零开销。',
+          '自定义组件同样支持标准 Vue 3 `v-model="value"` 与具名 `v-model:open="isOpen"`，以及 `.trim` 和 `.number` 修饰符。编译器会在编译期将其解糖为对应 prop 和 `update:*` 回调，并联动子组件的 `update()` 同步。',
+        ],
+        code: {
+          lang: 'vue',
+          title: '父组件使用 v-model:open 和响应式 prop 驱动子弹窗',
+          content: `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import EditDrawer from '@/components/EditDrawer.vue'
+
+const drawerOpen = ref(false)
+const keyword = ref('')
+
+function openDrawer() {
+  drawerOpen.value = true
+}
+</script>
+
+<template>
+  <button type="button" @click="openDrawer">编辑配置</button>
+  <EditDrawer v-model:open="drawerOpen" v-model.trim="keyword" />
+</template>`,
+        },
+      },
+      {
+        id: 'composables-and-watch',
+        heading: '组合式函数（Composable）和 watch / watchEffect',
+        paragraphs: [
+          '多个组件需要复用带状态的交互逻辑（如一键复制 `useClipboard`、主题切换 `useDark` 和原生弹窗 `useDialog`）时，可以直接抽成 `use*` 组合式函数放在 `.ts` 模块中，再通过相对路径或 `@/` 别名导入。',
+          '编译器采用**按需切换**策略：纯静态页和仅用本地 `ref`、`computed` 的组件继续保持 0 B 运行时；一旦组件调用外部 `use*` 组合式函数、`watch()` 或 `watchEffect()`，该组件会自动接入单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB、gzip 小于 0.8 KB），模板绑定编译为精准的 DOM `effect(() => ...)`，依然不含 VDOM。',
+          '用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。',
+        ],
+        codes: [
+          {
+            lang: 'ts',
+            title: 'src/composables/useDark.ts（跨组件复用逻辑）',
+            content: `import { ref, watch } from 'vite-plugin-vue-static'
+
+export function useDark(storageKey = 'theme') {
+  const isDark = ref(document.documentElement.classList.contains('dark'))
+
+  watch(isDark, (dark) => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.setItem(storageKey, dark ? 'dark' : 'light')
+  })
+
+  function toggle() {
+    isDark.value = !isDark.value
+  }
+
+  return { isDark, toggle }
+}`,
+          },
+          {
+            lang: 'vue',
+            title: 'src/components/ThemeToggle.vue（按需接入轻信号内核）',
+            content: `<script setup lang="ts">
+import { computed } from 'vite-plugin-vue-static'
+import { useDark } from '@/composables/useDark'
+
+const { isDark, toggle } = useDark()
+const label = computed(() => (isDark.value ? '切换为浅色' : '切换为深色'))
+</script>
+
+<template>
+  <button type="button" :aria-label="label" @click="toggle">
+    {{ isDark ? '浅色' : '深色' }}
+  </button>
+</template>`,
+          },
+        ],
+        tip: {
+          title: '为什么不把组合式函数直接内联复制到每个组件？',
+          body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份压缩后约 1.5 KB 的 reactivity-[hash].js，可以避免多组件复用时的代码膨胀，同时让浏览器跨页面强缓存。',
+        },
+      },
+    ],
+  },
+]

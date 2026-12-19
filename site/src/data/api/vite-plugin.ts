@@ -1,0 +1,186 @@
+import type { DocEntry } from '../doc-types'
+
+export const vitePluginApiDoc: DocEntry = {
+  slug: 'vite-plugin',
+  group: 'Vite 插件 API',
+  badgeClass:
+    'bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+  title: 'vite-plugin-vue-static',
+  summary:
+    '官方 Vite 8 插件，负责 src/pages/ 路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS、共享样式与静态资源导入、CSS url() 重写、UnoCSS 和第三方 npm 拆包。默认开启 Lightning CSS 压缩和分层哈希，并导出全部轻响应式原语、编译期宏、.ts 静态文件端点和 files 虚拟文件能力。',
+  sections: [
+    {
+      id: 'plugin-options',
+      heading: 'vueStatic(options?)',
+      badge: 'Vite 8 Plugin',
+      signature: {
+        lang: 'ts',
+        title: 'vite-plugin-vue-static',
+        content: `export function vueStatic(options?: VueStaticPluginOptions): Plugin
+export default vueStatic
+
+export type AssetHashStrategy = 'external' | 'all' | 'none'
+
+export type StaticFileValue =
+  | string
+  | Uint8Array
+  | { content: string | Uint8Array; contentType?: string }
+
+export type StaticFilesMap = Record<string, StaticFileValue>
+
+export interface VueStaticPluginOptions {
+  pagesDir?: string
+  format?: FormatOption
+  hash?: AssetHashStrategy
+  navigation?: boolean
+  cleanUrls?: boolean
+  files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+}`,
+      },
+      paragraphs: [
+        '插件同时提供具名导出 `vueStatic` 和默认导出。构建期直接接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）主流程。',
+        '业务 JS 和第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`resolve.alias`、PostCSS 和任意用户插件。HTML 和业务 JS 默认保持轻量排版可读（`format: true`、`build.minify: false`）。',
+        '全部输出 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），并在 PostCSS 阶段自动重写 `<style>` 与外部 CSS 中的相对 `url(...)` 资源。范围包括 `uno-[hash].css`、`transitions-[hash].css`、`assets/css/shared/`、组件和页面样式，以及 `index.html` 引入的全局样式表。',
+        '若需要展开可读的 CSS，在 `vite.config.ts` 中设置 Vite 原生 `build: { cssMinify: false }` 即可，无需额外的插件开关。',
+      ],
+      table: {
+        headers: ['配置项', '类型和默认值', '说明'],
+        rows: [
+          [
+            'pagesDir?',
+            "string（默认 'src/pages'）",
+            '规范页面目录（单页项目放置 src/pages/index.vue）',
+          ],
+          [
+            'format?',
+            'boolean | CodeFormatter（默认 true）',
+            '默认用内置轻量排版器整理 HTML、业务 JS（以及 build.cssMinify: false 时的 CSS）；设为 false 关闭，或传回调接入 Prettier 和 Oxfmt',
+          ],
+          [
+            'hash?',
+            "'external' | 'all' | 'none'（默认 'external'）",
+            "'external' 仅对 vendor JS、UnoCSS、transitions CSS、全局 CSS、图片和字体加哈希，业务文件不带哈希；'all' 全量加哈希；'none' 关闭哈希",
+          ],
+          [
+            'navigation?',
+            'boolean（默认多页自动开启，单页关闭）',
+            '控制是否生成外部共享的 transitions-[hash].css（@view-transition）并注入 Speculation Rules；显式传 true 或 false 可覆盖自动判断',
+          ],
+          [
+            'cleanUrls?',
+            'boolean（默认 false）',
+            '设为 true 时，非 index 和非 404 页面输出为 <route>/index.html',
+          ],
+          [
+            'files?',
+            'StaticFilesMap | (() => StaticFilesMap | Promise<StaticFilesMap>)',
+            '按 { [outputPath]: content } 注册虚拟静态文件（如 llms.txt、单篇 .md、搜索索引 JSON），构建时写入 dist/，开发期自动推断 Content-Type',
+          ],
+        ],
+      },
+      code: {
+        lang: 'ts',
+        title: '示例：完整的 vite.config.ts 配置',
+        content: `import UnoCSS from 'unocss/vite'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  // 语法兼容目标和 CSS 压缩均直接走 Vite 8 原生配置
+  build: {
+    // target: 'es2020',
+    // cssMinify: false, // 默认为 true（Lightning CSS 压缩全部 CSS）；需要展开可读 CSS 时设为 false
+  },
+  plugins: [
+    UnoCSS(),
+    vueStatic({
+      pagesDir: 'src/pages',
+      format: true,
+      hash: 'external',
+      cleanUrls: false,
+      files: async () => ({
+        'robots.txt': 'User-agent: *\\nAllow: /\\n',
+        'assets/search-index.json': JSON.stringify([]),
+      }),
+    }),
+  ],
+})`,
+      },
+      tip: {
+        title: '注意事项',
+        body: '未显式设置 Vite base 时，插件按页面目录深度自动生成相对路径（./ 和 ../）；显式配置 base 后统一切换为基于 base 的路径。index.html 中的 <link rel="icon">、全局 <link rel="stylesheet"> 以及 CSS 内的相对 url(...) 都会自动修正。',
+      },
+    },
+    {
+      id: 'batch-paths-contract',
+      heading: '批量路由 .paths.{ts,js,json} 和静态文件端点',
+      badge: 'Node.js 构建与开发',
+      signature: {
+        lang: 'ts',
+        title: 'DynamicPagePathEntry 和 StaticFilesMap',
+        content: `export interface DynamicPagePathEntry {
+  params: Record<string, string>
+  props?: Record<string, unknown>
+  meta?: PageMeta
+}
+
+export type StaticFileValue =
+  | string
+  | Uint8Array
+  | { content: string | Uint8Array; contentType?: string }
+
+export type StaticFilesMap = Record<string, StaticFileValue>`,
+      },
+      paragraphs: [
+        '当页面路径或文件名包含 `[param]`（如 `src/pages/docs/[slug].vue`）时，插件会在构建和开发期自动加载同目录的 `.paths.{ts,js,json}`。',
+        '脚本模块需默认导出同步或异步函数，`.json` 文件直接导出数组，两者统一返回 `DynamicPagePathEntry[]`。',
+        '静态 `.ts` 数据模块、`.paths.ts` 和 `src/pages/` 下的 `.ts` 文件端点都通过 Vite 8 原生 `ModuleRunner` 在 Node.js 中执行。执行过程不落盘临时文件，支持链式本地 `.ts` 导入、自定义 `resolve.alias`，并保留准确的 `import.meta.dirname` 和 `import.meta.url`。你可以在其中自由调用 `shiki`、`marked` 等任意 Node.js 内容库，且不会泄漏至浏览器产物。',
+      ],
+      table: {
+        headers: ['方式或字段', '所属场景', '说明'],
+        rows: [
+          [
+            'params',
+            'DynamicPagePathEntry',
+            '必填；与文件名中 [param] 对应的键值映射，用于拼接输出路径',
+          ],
+          ['props?', 'DynamicPagePathEntry', '传递给当前实例页面的静态 props'],
+          [
+            'meta?',
+            'DynamicPagePathEntry',
+            '覆盖页面内 definePageMeta 的标题、描述和自定义 <meta>',
+          ],
+          [
+            'src/pages/rss.xml.ts',
+            '单文件 .ts 端点',
+            '默认导出 string、Uint8Array、{ content, contentType? } 或返回它们的函数，输出为 dist/rss.xml',
+          ],
+          [
+            'src/pages/llms.ts',
+            '多文件 .ts 端点',
+            '默认导出 StaticFilesMap（或返回它的函数），一次产出多个静态文件；无默认导出的同目录辅助 .ts 模块会自动跳过',
+          ],
+          [
+            'vueStatic({ files })',
+            '插件虚拟文件选项',
+            '在 vite.config.ts 中直接传入 StaticFilesMap 对象或回调，适合从配置或共享脚本动态生成文件',
+          ],
+        ],
+      },
+      code: {
+        lang: 'ts',
+        title: '示例：在 .paths.ts 中返回批量路由条目',
+        content: `import type { DynamicPagePathEntry } from 'vite-plugin-vue-static'
+import { docArticles } from '@/data/docs'
+
+export default function loadDocPaths(): DynamicPagePathEntry[] {
+  return docArticles.map((article) => ({
+    params: { slug: article.slug },
+    props: { article },
+    meta: { title: \`\${article.title} · 文档\`, description: article.summary },
+  }))
+}`,
+      },
+    },
+  ],
+}

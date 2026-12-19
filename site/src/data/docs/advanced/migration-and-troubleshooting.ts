@@ -1,0 +1,331 @@
+import type { DocEntry } from '../../doc-types'
+
+export const migrationAndTroubleshootingDocs: DocEntry[] = [
+  {
+    slug: 'components',
+    group: '迁移、工程化和排错',
+    badgeClass:
+      'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+    title: 'Vue 组件改造和生态接入',
+    summary:
+      '分清现有 Vue 生态里哪些能直接安装、哪些适合轻量化改造，再对照 5 个步骤和 3 组真实样板把组件库接入项目。',
+    sections: [
+      {
+        id: 'ecosystem-boundaries',
+        heading: '哪些库能直接用，哪些需要改造',
+        paragraphs: [
+          '浏览器端不带 Vue 运行时和虚拟 DOM，挑选组件或工具库之前，只需确认它**是否绑定了 Vue 运行时**。',
+          'Element Plus、Ant Design Vue 和 Naive UI 这类预编译组件库直接调用了 `h()`、`reactive`、生命周期钩子和 `Teleport`，不能直接引入。',
+          '纯 JS 工具库、原生 Web Components，以及以 `.vue` 源码分发的组件（如 shadcn-vue 风格或团队内部组件）都可以顺畅接入。',
+        ],
+        table: {
+          headers: ['生态类型', '常见代表', '接入方式', '说明'],
+          rows: [
+            [
+              '纯 JS 工具和无头算法库',
+              '@floating-ui/dom、lodash-es 和 dayjs',
+              '直接安装使用',
+              '自动按需 Tree-shaking 并拆进 assets/js/vendor/<pkg>-[hash].js',
+            ],
+            [
+              '原生 Web Components',
+              'Shoelace、Lit 和自研 Custom Elements',
+              '直接安装使用',
+              '与框架解耦，适合日期选择、富文本、图表和播放器',
+            ],
+            [
+              '源码分发式 Vue 组件',
+              'shadcn-vue 风格组件与内部 .vue 源码库',
+              '按规范轻量化后接入',
+              '去掉多余运行时依赖后可输出 0 B JS 或轻量原生 ESM',
+            ],
+            [
+              '预编译 VDOM 组件库',
+              'Element Plus、Ant Design Vue 和 Naive UI',
+              '不能直接引入',
+              '强依赖 Vue 渲染器和 Teleport，需改用原生 HTML5 或改造源码',
+            ],
+          ],
+        },
+      },
+      {
+        id: 'migrating-vue-components',
+        heading: '把常规 Vue 3 组件改成静态组件的 5 个动作',
+        paragraphs: [
+          '改造 shadcn-vue 或团队存量组件时，思路很直接：把“样式排版”留给静态 HTML 和 CSS，把“常见浮层交互”交给现代 HTML5，只对真正需要状态的地方保留 `ref()`。',
+          '改造完成后，纯展示组件和原生 HTML5 交互组件全部降为 **0 B JS**，带状态的控件则编译为可复用的 `initXxx(root, props)`。',
+        ],
+        table: {
+          headers: ['原来的常规写法', '改造后的写法', '带来的收益'],
+          rows: [
+            [
+              'withDefaults(defineProps<...>(), {...})',
+              "Vue 3.5 解构默认值 const { size = 'md' } = defineProps<...>()",
+              '静态 props 构建期直接算完，纯展示组件 0 B JS',
+            ],
+            [
+              'cva 或运行时 computed 拼类名',
+              '静态映射对象（variantClasses[variant]）加单根属性透传',
+              '去掉运行时包装层，UnoCSS 构建期完整扫描',
+            ],
+            [
+              'Reka UI 和 Radix 气泡与手风琴',
+              'HTML5 原生 popover="auto"、details[name] 和 useId()',
+              'ESC 和点击外部关闭由浏览器自带，0 B JS',
+            ],
+            [
+              'Teleport 和自定义遮罩层',
+              '原生 <dialog> 与 useTemplateRef() 调用 showModal()',
+              '自带顶层遮罩和焦点管理，无需 Teleport',
+            ],
+            [
+              'reactive、onMounted 和 SCSS',
+              'ref()、computed()、watch()、组合式函数、顶层初始化和原生 CSS',
+              '简单组件 0 运行时，复用组合式函数按需共享约 1.5 KB 轻信号内核',
+            ],
+          ],
+        },
+        codes: [
+          {
+            lang: 'vue',
+            title: '改造前：依赖 Reka UI 和 withDefaults 的按钮',
+            content: `<script setup lang="ts">
+import { Primitive } from 'reka-ui'
+import { buttonVariants } from './variants'
+
+const props = withDefaults(
+  defineProps<{ variant?: 'default' | 'outline'; as?: string }>(),
+  { variant: 'default', as: 'button' },
+)
+</script>
+
+<template>
+  <Primitive :as="props.as" :class="buttonVariants({ variant: props.variant })">
+    <slot />
+  </Primitive>
+</template>`,
+          },
+          {
+            lang: 'vue',
+            title: '改造后：单根静态组件（自动支持属性和事件透传，0 B JS）',
+            content: `<script setup lang="ts">
+const { variant = 'default', href = '' } = defineProps<{
+  variant?: 'default' | 'outline'
+  href?: string
+}>()
+
+const variantClasses: Record<string, string> = {
+  default: 'bg-primary text-primary-foreground',
+  outline: 'border border-input bg-background text-foreground',
+}
+const btnClass = \`inline-flex items-center px-4 h-9 rounded-md \${variantClasses[variant]}\`
+</script>
+
+<template>
+  <a v-if="href" :href="href" :class="btnClass"><slot /></a>
+  <button v-else type="button" :class="btnClass"><slot /></button>
+</template>`,
+          },
+        ],
+      },
+      {
+        id: 'integration-paths',
+        heading: '把组件库接进项目的 3 种方式',
+        paragraphs: [
+          '插件会自动读取 `vite.config.ts` 的 `resolve.alias`，也支持直接编译 `node_modules` 中以 `.vue` 结尾的源码包。同样的 `.vue` 源码包也可以直接配合 `@vue-static-template/node` 使用。',
+        ],
+        bullets: [
+          '**方式 1（推荐）：源码放进项目目录**（如 `src/components/ui/`）。按需拷贝、随时修改样式，配合语义 HSL 变量和 UnoCSS 维护成本最低。',
+          '**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`。',
+          '**方式 3：重交互交给 Web Components 或无头引擎**。日期选择、代码编辑器或复杂定位配合 `useTemplateRef()` 引入 `@floating-ui/dom`、CodeMirror 或 Web Components，依赖自动拆入 `assets/js/vendor/`。',
+        ],
+        code: {
+          lang: 'ts',
+          title: 'vite.config.ts：配置别名以同时支持本地源码目录和 .vue 源码包',
+          content: `import path from 'node:path'
+import UnoCSS from 'unocss/vite'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': path.resolve(import.meta.dirname, 'src'),
+      '#ui': path.resolve(import.meta.dirname, 'src/components/ui'),
+    },
+  },
+  plugins: [UnoCSS(), vueStatic()],
+})`,
+        },
+        tip: {
+          title: '.vue 源码包里的 UnoCSS 类名也能自动识别',
+          body: '构建时插件会把所有编译用到的源文件（包括来自 node_modules 的 .vue）一并交给 UnoCSS 提取器扫描，不需要手动配置 safelist。',
+        },
+      },
+      {
+        id: 'reference-samples-primitives',
+        heading: '样板 1：纯展示基础组件（0 B JS）',
+        paragraphs: [
+          '本文档站自身就使用这套改造后的本地组件（`site/src/components/ui/`）。`UiButton`、`UiBadge`、`UiCard` 和 `UiAlert` 都在构建期展开为 HTML 和作用域 CSS，**不产出任何 JS 文件**。',
+        ],
+        demo: {
+          id: 'ui-primitives',
+          title: '改造样板：基础展示组件',
+          description:
+            '展示改造后的按钮、徽章、卡片和提示框；点击右上角可查看 UiButton.vue 源码和 0 B JS 产物。',
+          badge: '0 B JS',
+          sourcePath: 'components/ui/UiButton.vue',
+          compileProps: { variant: 'default', size: 'md' },
+          defaultExpanded: false,
+        },
+      },
+      {
+        id: 'reference-samples-native',
+        heading: '样板 2：原生 HTML5 浮层和互斥手风琴（0 B JS）',
+        paragraphs: [
+          '气泡浮层和互斥折叠面板改用 HTML5 Popover API 和 `details[name]` 后，点击展开、按 ESC 和点空白处收起都由浏览器原生处理。`useId()` 在构建期分配唯一 ID，多个实例并存也互不冲突。',
+        ],
+        demo: {
+          id: 'ui-native-overlay',
+          title: '改造样板：原生 Popover 和互斥 Accordion',
+          description:
+            '直接点击体验零 JS 气泡和互斥折叠；点击右上角查看 UiPopover.vue 源码和编译产物。',
+          badge: '0 B JS · HTML5 原生',
+          sourcePath: 'components/ui/controls/UiPopover.vue',
+          compileProps: { triggerLabel: '打开零 JS Popover', title: '原生 Popover API' },
+          defaultExpanded: false,
+        },
+      },
+      {
+        id: 'reference-samples-interactive',
+        heading: '样板 3：保留状态的轻响应式控件（轻量 ESM）',
+        paragraphs: [
+          '模态弹窗、选项卡和开关这类确实需要维护状态的控件，保留 `ref()`、`computed()` 和 `defineEmits()` 即可。编译器会生成独立的原生 ESM 初始化函数，多实例之间通过 `data-c` 隔离。',
+        ],
+        demo: {
+          id: 'ui-interactive',
+          title: '改造样板：UiDialog、UiTabs 和 UiSwitch',
+          description: '点击操作弹窗、选项卡和开关；点击右上角查看 UiSwitch.vue 的源码和真实产物。',
+          badge: '轻量 ESM',
+          sourcePath: 'components/ui/controls/UiSwitch.vue',
+          compileProps: { label: '启用自动保存', checked: true },
+          defaultExpanded: false,
+        },
+      },
+    ],
+  },
+  {
+    slug: 'troubleshooting',
+    group: '迁移、工程化和排错',
+    badgeClass:
+      'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    title: '编译限制和报错速查',
+    summary:
+      '集中查阅全部被编译器拦截的 Vue 语法、资源导入限制、英文错误码和对应的静态替代方案，快速定位构建报错。',
+    sections: [
+      {
+        id: 'compile-error-format',
+        heading: '如何读懂编译诊断信息',
+        paragraphs: [
+          '遇到不支持的语法、宏写法或资源导入时，编译器会在解析阶段立即中止，并抛出 `VueStaticCompileError`。每条报错都附带机器可读的错误码（`code`）、文件路径、精确行列号以及英文修复建议，不会静默产出错误代码。',
+          '开发服务器中触发报错后，浏览器遮罩层和终端都会直接高亮出错的文件与行列号；在 Node.js 或浏览器内核调用时，可直接捕获 `err instanceof VueStaticCompileError` 读取 `err.diagnostic`。',
+        ],
+      },
+      {
+        id: 'unsupported-syntax',
+        heading: '不支持语法和常见错误码速查表',
+        paragraphs: ['按报错类别对照下表即可找到对应的规范替代写法：'],
+        table: {
+          headers: ['被拦截的写法或 API', '错误码', '规范替代做法'],
+          rows: [
+            [
+              '<script>、<script setup> 和 <script lang="ts">',
+              'REQUIRE_SCRIPT_SETUP_TS',
+              '统一写成 <script setup lang="ts">（纯静态组件可省略脚本块）',
+            ],
+            [
+              'export default { data(), methods }',
+              'NO_OPTIONS_API',
+              '直接在 <script setup lang="ts"> 顶层写语句',
+            ],
+            ['lang="jsx"、lang="tsx" 和 JSX 节点', 'NO_JSX', '把模板结构写回 <template> 块'],
+            [
+              '<script setup> 内顶层 await',
+              'NO_TOP_LEVEL_AWAIT',
+              '异步数据加载请放入 .ts 数据模块或 [param].paths.ts',
+            ],
+            [
+              '<style lang="scss/less"> 和 <style module>',
+              'NO_STYLE_PREPROCESSOR 和 NO_STYLE_MODULE',
+              '改用现代原生 CSS 和 <style scoped>',
+            ],
+            [
+              'import styles from "./a.css" 或 *.module.css',
+              'UNSUPPORTED_CSS_IMPORT',
+              '共享外部 CSS 请写副作用导入 import "@/styles/a.css"；纯文本读取用 ?raw',
+            ],
+            [
+              '在 .vue 内直接写 ?worker、.wasm?init 或 virtual:*',
+              'UNSUPPORTED_VITE_IMPORT',
+              '移入独立 .ts 工具模块再由组件导入，交由 Vite 8（Rolldown）原生打包',
+            ],
+            [
+              '对静态资源、?raw、?url 或 ?inline 使用命名导入',
+              'UNSUPPORTED_ASSET_NAMED_IMPORT',
+              '改为默认导入，例如 import hero from "@/assets/hero.png"',
+            ],
+            [
+              'withDefaults() 与运行时 defineProps([...])',
+              'NO_WITH_DEFAULTS 和 INVALID_DEFINE_PROPS',
+              '改用 Vue 3.5 类型声明加解构默认值（支持导入类型）',
+            ],
+            [
+              'reactive、shallowRef、toRefs、provide 和 inject',
+              'BANNED_VUE_API',
+              '改用 ref()、computed()、watch()、组合式函数和显式 props',
+            ],
+            [
+              'onMounted、onUnmounted 等生命周期钩子',
+              'NO_LIFECYCLE_HOOK',
+              '把浏览器初始化逻辑直接写在 <script setup lang="ts"> 顶层',
+            ],
+            [
+              'v-bind:、v-on:、v-slot:、v-text、v-once 和 v-memo',
+              'NO_V_BIND_ALIAS、NO_V_ON_ALIAS、NO_V_SLOT_ALIAS、NO_V_TEXT、NO_V_ONCE 和 NO_V_MEMO',
+              '统一用 :attr、@event、#slot 和 {{ expr }} 简写，静态模板默认零运行时',
+            ],
+            [
+              '动态指令参数 :[attr]、@[evt] 和 #[name]',
+              'NO_DYNAMIC_DIRECTIVE_ARG',
+              '改用固定参数名或 v-bind="obj"',
+            ],
+            [
+              '依赖响应式状态的 <slot :name="refVar">',
+              'NO_DYNAMIC_SLOT_NAME',
+              '仅支持静态表达式 <slot :name="tab.id">，运行时切换请改用 v-if 或 v-show',
+            ],
+            [
+              '@click="count++" 与 @click="() => ..."',
+              'NO_INLINE_EVENT_ASSIGNMENT 和 NO_ANONYMOUS_EVENT_HANDLER',
+              '抽成具名函数 @click="handleAdd" 或 @click="select(id)"',
+            ],
+            [
+              '非法 v-model 表达式或不支持的组件修饰符',
+              'INVALID_V_MODEL 和 UNSUPPORTED_COMPONENT_V_MODEL',
+              '绑定到可写 ref 变量；组件 v-model 仅支持 .trim 和 .number 修饰符',
+            ],
+            [
+              '<Teleport>、<Transition>、<KeepAlive> 和 <component :is>',
+              'NO_BUILTIN_COMPONENT 和 NO_DYNAMIC_COMPONENT',
+              '分别改用 <dialog> 与 popover、CSS transition、v-show 和显式 v-if',
+            ],
+          ],
+        },
+        tip: {
+          title: '为什么不默认放宽这些限制？',
+          body: '单一规范和严格的编译期拦截保证了静态分析的确定性，使任意页面都能可靠产出 0 B JS 或可预测的轻响应式原生脚本。',
+        },
+      },
+    ],
+  },
+]

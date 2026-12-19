@@ -1,12 +1,7 @@
-import { highlightCode } from 'vite-plugin-vue-static'
-import rawEntries from '@/data/api-reference.json'
+import { highlightCode } from '@/utils/highlight'
+import { apiEntries } from '@/data/api'
+import type { DocCodeBlock, DocEntry } from '@/data/doc-types'
 import { renderInlineMarkdown } from '@/data/llms'
-
-interface RawCodeBlock {
-  lang: string
-  title?: string
-  content: string
-}
 
 interface HighlightedCodeBlock {
   lang: string
@@ -15,29 +10,10 @@ interface HighlightedCodeBlock {
   highlightedHtml: string
 }
 
-interface RawApiTip {
-  title: string
-  body: string
-  variant?: 'accent' | 'default' | 'destructive'
-}
-
 interface ResolvedApiTip {
   title: string
   body: string
   variant: 'accent' | 'default' | 'destructive'
-}
-
-interface RawApiSection {
-  id: string
-  heading: string
-  badge?: string
-  signature?: RawCodeBlock
-  paragraphs: string[]
-  bullets?: string[]
-  table?: { headers: string[]; rows: string[][] }
-  code?: RawCodeBlock
-  codes?: RawCodeBlock[]
-  tip?: RawApiTip
 }
 
 interface ResolvedApiSection {
@@ -52,17 +28,8 @@ interface ResolvedApiSection {
   tip?: ResolvedApiTip
 }
 
-interface RawApiDoc {
-  slug: string
-  group: string
-  badgeClass: string
-  title: string
-  summary: string
-  sections: RawApiSection[]
-}
-
 async function highlightBlock(
-  block: RawCodeBlock,
+  block: DocCodeBlock,
   defaultTitle: string,
 ): Promise<HighlightedCodeBlock> {
   const highlightedHtml = await highlightCode(block.content, block.lang)
@@ -75,7 +42,7 @@ async function highlightBlock(
 }
 
 export default async function loadApiPaths() {
-  const entries = rawEntries as RawApiDoc[]
+  const entries: DocEntry[] = apiEntries
 
   const highlightedEntries = await Promise.all(
     entries.map(async (article) => {

@@ -1,50 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vite-plugin-vue-static'
+import { docsNavGroups as navGroups } from '@/data/docs'
 
 const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
   currentPath?: string
   rootPrefix?: string
 }>()
 
-const navGroups = [
-  {
-    title: '开始使用',
-    items: [
-      { slug: 'introduction', label: '设计初衷和选包指南' },
-      { slug: 'quick-start', label: '快速上手' },
-    ],
-  },
-  {
-    title: 'Vite 站点开发',
-    items: [
-      { slug: 'syntax', label: '模板和基础语法' },
-      { slug: 'reactivity', label: '轻响应式和局部交互' },
-      { slug: 'layouts-and-routing', label: '多页路由和嵌套布局' },
-      { slug: 'css-and-unocss', label: 'CSS 和 UnoCSS' },
-      { slug: 'vite-build', label: 'Vite 8 构建和静态辅助' },
-      { slug: 'best-practices', label: '动静拆分和多页性能' },
-      { slug: 'components', label: 'Vue 组件改造和生态接入' },
-    ],
-  },
-  {
-    title: '工程化和工具链',
-    items: [
-      { slug: 'typescript', label: 'TypeScript 和 Volar' },
-      { slug: 'eslint', label: 'ESLint 校验' },
-      { slug: 'formatting', label: '代码格式化' },
-      { slug: 'ai', label: '接入 AI' },
-    ],
-  },
-  {
-    title: '脱离 Vite 和内核',
-    items: [
-      { slug: 'node-compiler', label: 'Node.js 编程式编译' },
-      { slug: 'core-and-browser', label: '编译内核和浏览器编译' },
-    ],
-  },
-]
-
-const apiHref = `${rootPrefix}api/vite-plugin.html`
+const apiHref = `${rootPrefix}api/macros.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
 const sidebarOpen = ref(false)

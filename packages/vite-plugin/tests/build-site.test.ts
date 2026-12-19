@@ -42,21 +42,22 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     const expectedDocSlugs = [
       'introduction',
       'quick-start',
+      'ai',
       'syntax',
       'reactivity',
-      'layouts-and-routing',
       'css-and-unocss',
+      'layouts-and-routing',
       'vite-build',
       'best-practices',
       'components',
+      'troubleshooting',
       'typescript',
       'eslint',
       'formatting',
-      'ai',
       'node-compiler',
       'core-and-browser',
     ]
-    const expectedApiSlugs = ['vite-plugin', 'node', 'core', 'macros']
+    const expectedApiSlugs = ['macros', 'vite-plugin', 'node', 'core']
 
     // Layout A invariant: outside assets/, ONLY .html, favicon.svg, and staticFiles (llms*.txt / *.md) exist
     const nonHtmlOutsideAssets = files.filter(

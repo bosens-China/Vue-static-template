@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vite-plugin-vue-static'
+import { apiNavGroups as navGroups } from '@/data/api'
 
-const { currentPath = '/api/vite-plugin', rootPrefix = '../' } = defineProps<{
+const { currentPath = '/api/macros', rootPrefix = '../' } = defineProps<{
   currentPath?: string
   rootPrefix?: string
 }>()
 
-const apiItems = [
-  { slug: 'vite-plugin', label: 'vite-plugin-vue-static' },
-  { slug: 'node', label: '@vue-static-template/node' },
-  { slug: 'core', label: '@vue-static-template/core' },
-  { slug: 'macros', label: '编译宏、原语和内置 Props' },
-]
 const docsHref = `${rootPrefix}docs/introduction.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
@@ -42,15 +37,15 @@ function toggleSidebar() {
 
       <div
         v-show="sidebarOpen"
-        class="mt-2 rounded-xl border border-border bg-card p-4 space-y-4 shadow-sm"
+        class="mt-2 rounded-xl border border-border bg-card p-4 space-y-5 shadow-sm"
       >
-        <div class="space-y-1">
+        <div v-for="group in navGroups" class="space-y-1">
           <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            API 参考
+            {{ group.title }}
           </p>
           <nav class="flex flex-col gap-0.5 text-sm">
             <a
-              v-for="item in apiItems"
+              v-for="item in group.items"
               :href="'./' + item.slug + '.html'"
               class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
               :class="{ 'sidebar-active': currentPath === '/api/' + item.slug }"
@@ -76,13 +71,13 @@ function toggleSidebar() {
     <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10 xl:gap-12">
       <aside class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start">
         <div class="space-y-6 border-r border-border pr-5">
-          <div class="space-y-1.5">
+          <div v-for="group in navGroups" class="space-y-1.5">
             <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              API 参考
+              {{ group.title }}
             </p>
             <nav class="flex flex-col gap-0.5 text-sm">
               <a
-                v-for="item in apiItems"
+                v-for="item in group.items"
                 :href="'./' + item.slug + '.html'"
                 data-prefetch="eager"
                 class="sidebar-link px-3 py-2 rounded-r-lg no-underline"

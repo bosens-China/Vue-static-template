@@ -13,7 +13,7 @@ const { currentPath = '/', rootPrefix = './' } = defineProps<{
 
 const homeHref = `${rootPrefix}index.html`
 const docsHref = `${rootPrefix}docs/introduction.html`
-const apiHref = `${rootPrefix}api/vite-plugin.html`
+const apiHref = `${rootPrefix}api/macros.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 const llmsHref = `${rootPrefix}llms.txt`
 const githubHref = 'https://github.com/bosens-China/Vue-static-template'

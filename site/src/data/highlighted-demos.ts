@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { compilePage, type StaticDataResolver } from '@vue-static-template/core'
-import { highlightCode } from 'vite-plugin-vue-static'
+import { highlightCode } from '../utils/highlight'
 import {
   buildDistFilesFromPage,
   buildDistTreeNodes,
@@ -23,7 +23,7 @@ const sourceTreeCode = `src/pages/
 ├── 404.vue                 # 404.html
 ├── docs/
 │   ├── layout.vue          # 指南侧栏和移动端抽屉
-│   ├── [slug].paths.ts     # 15 篇指南批量数据
+│   ├── [slug].paths.ts     # 16 篇指南批量数据
 │   └── [slug].vue          # 共享 docs-slug.css
 ├── api/
 │   ├── layout.vue          # API 侧栏和移动端抽屉
@@ -34,19 +34,22 @@ const sourceTreeCode = `src/pages/
 const distTreeCode = `dist/
 ├── index.html / 404.html
 ├── llms.txt / llms-full.txt        # AI 友好文档索引和全文
-├── docs/*.{html,md}                # 15 篇指南页面和单篇 Markdown
+├── docs/*.{html,md}                # 16 篇指南页面和单篇 Markdown
 ├── api/*.{html,md}                 # 4 篇 API 参考页面和单篇 Markdown
 ├── playground/index.html           # 实时编译游乐场页面
 └── assets/
     ├── css/                        # 默认经 Vite 8 Lightning CSS 压缩
     │   ├── uno-[hash].css          # UnoCSS 原子样式
     │   ├── transitions-[hash].css  # 原生视图过渡样式
+    │   ├── shared/                 # <script setup> 副作用共享外部 CSS
     │   ├── pages/                  # 仅页面自身 <style> 产物
     │   └── components/             # layout / docs-slug / api-slug / ui-*
     └── js/
         ├── pages/                  # 可读业务入口（index / docs-slug / api-slug / playground）
         ├── components/             # 可读交互组件（layout / theme-toggle / demo-block / ui-*）
-        └── vendor/                 # Tree-shaken 且压缩（lodash-es-[hash].js / core browser）`
+        ├── composables/            # 可读共享组合式函数（use-clipboard / use-dark / use-dialog）
+        ├── utils/                  # 按需输出的浏览器侧本地 .ts 工具模块
+        └── vendor/                 # Tree-shaken 且压缩（reactivity / lodash-es / core browser）`
 
 const virtualHomeDemoEntry = path.resolve(siteSrcRoot, 'pages/__home-counter-demo.vue')
 

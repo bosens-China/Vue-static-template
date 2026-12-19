@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { compileSfc } from '@vue-static-template/core'
-import { highlightCode } from 'vite-plugin-vue-static'
-import rawArticles from '@/data/docs-articles.json'
+import { highlightCode } from '@/utils/highlight'
+import { docArticles } from '@/data/docs'
+import type { DocCodeBlock, DocDemoConfig, DocEntry } from '@/data/doc-types'
 import { renderInlineMarkdown } from '@/data/llms'
 import {
   buildDistFilesFromSfc,
@@ -12,36 +13,17 @@ import {
   type DistTreeNode,
 } from '@/playground/dist-tree'
 
-interface RawCodeBlock {
+interface HighlightedCodeBlock {
   lang: string
   title: string
   content: string
-}
-
-interface HighlightedCodeBlock extends RawCodeBlock {
   highlightedHtml: string
-}
-
-interface RawDocTip {
-  title: string
-  body: string
-  variant?: 'accent' | 'default' | 'destructive'
 }
 
 interface ResolvedDocTip {
   title: string
   body: string
   variant: 'accent' | 'default' | 'destructive'
-}
-
-interface RawDocDemo {
-  id: string
-  title: string
-  description: string
-  badge?: string
-  sourcePath: string
-  compileProps?: Record<string, unknown>
-  defaultExpanded?: boolean
 }
 
 interface CompiledDocDemo {
@@ -58,19 +40,6 @@ interface CompiledDocDemo {
   distSummary: string
 }
 
-interface RawDocSection {
-  id: string
-  heading: string
-  badge?: string
-  paragraphs: string[]
-  bullets?: string[]
-  tip?: RawDocTip
-  code?: RawCodeBlock
-  codes?: RawCodeBlock[]
-  table?: { headers: string[]; rows: string[][] }
-  demo?: RawDocDemo
-}
-
 interface ResolvedDocSection {
   id: string
   heading: string
@@ -83,23 +52,19 @@ interface ResolvedDocSection {
   demo?: CompiledDocDemo
 }
 
-interface RawDocArticle {
-  slug: string
-  group: string
-  badgeClass: string
-  title: string
-  summary: string
-  sections: RawDocSection[]
-}
-
 const siteSrcRoot = path.resolve(import.meta.dirname, '../..')
 
-async function highlightBlock(block: RawCodeBlock): Promise<HighlightedCodeBlock> {
+async function highlightBlock(block: DocCodeBlock): Promise<HighlightedCodeBlock> {
   const highlightedHtml = await highlightCode(block.content, block.lang)
-  return { ...block, highlightedHtml }
+  return {
+    lang: block.lang,
+    title: block.title ?? '示例',
+    content: block.content,
+    highlightedHtml,
+  }
 }
 
-async function buildCompiledDemo(demo: RawDocDemo): Promise<CompiledDocDemo> {
+async function buildCompiledDemo(demo: DocDemoConfig): Promise<CompiledDocDemo> {
   const absSourcePath = path.resolve(siteSrcRoot, demo.sourcePath)
   const source = fs.readFileSync(absSourcePath, 'utf-8').trim()
   const sourceName = path.basename(absSourcePath)
@@ -146,7 +111,7 @@ async function buildCompiledDemo(demo: RawDocDemo): Promise<CompiledDocDemo> {
 }
 
 export default async function loadDocPaths() {
-  const articles = rawArticles as RawDocArticle[]
+  const articles: DocEntry[] = docArticles
 
   const resolvedArticles = await Promise.all(
     articles.map(async (article) => {

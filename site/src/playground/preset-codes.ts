@@ -141,7 +141,7 @@ const releaseNote = '无 ref 与事件绑定时，编译器跳过 JS 生成，�
 const metrics = [
   { name: '客户端运行时', value: '0 B JS', desc: '静态页面不注入任何框架脚本' },
   { name: '作用域样式', value: '按需打标', desc: '只给匹配 scoped 选择器的节点添加 data-v-*' },
-  { name: '交付格式', value: '原生 ES2023', desc: '可读、可格式化，可直接交给后端集成' },
+  { name: '交付格式', value: '原生现代 ES', desc: '保留现代语法、可读可格式化，可直接交给后端集成' },
 ]
 </script>
 

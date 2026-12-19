@@ -16,11 +16,14 @@ pnpm add @vue-static-template/core
 
 - **`@vue-static-template/core`（Node.js 入口）**：
   - `compileSfc()` 和 `compilePage()`：面向构建工具插件、自定义渲染管线和上层封装的纯编译 API。
+  - `createCompilePageCache()` 和 `createComponentIdentityRegistry()`：提供跨页编译缓存和组件身份去重注册表。
   - `formatCode()`、`nodeRuntime` 和 `VueStaticCompileError`：提供轻量排版器、Node.js 编译运行时和编译诊断错误类型。
 - **`@vue-static-template/core/browser`（浏览器安全入口）**：
   - 零 `node:*` 和原生二进制依赖，提供 `compileSfcBrowser()`、`compilePageBrowser()` 和 `browserRuntime`，适用于在线游乐场和边缘环境。
-- **`@vue-static-template/core/client`（全局宏类型声明）**：
-  - 在 `env.d.ts` 中添加 `/// <reference types="@vue-static-template/core/client" />` 即可获得 Volar 和 TypeScript 提示。
+- **`@vue-static-template/core/reactivity`（轻信号运行时）**：
+  - 零依赖、压缩后约 1.5 KB 的轻响应式内核，导出 `ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`，供组合式函数在浏览器和单元测试中共用。
+- **`@vue-static-template/core/client`（全局宏与资源类型声明）**：
+  - 在 `env.d.ts` 中添加 `/// <reference types="@vue-static-template/core/client" />`，即可补齐 Vue 全局宏、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和静态资源模块的类型提示。
 
 ## 快速示例：纯内核编译单个 SFC
 

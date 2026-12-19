@@ -35,14 +35,13 @@
 
 ## 核心能力
 
-| 能力                 | 说明                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **可读静态产物**     | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和 JS；HTML 和业务 JS 默认可读，CSS 经 Lightning CSS 压缩，纯静态页 0 B JS               |
-| **精简 Vue 3 SFC**   | 脚本块固定使用 `<script setup lang="ts">`（纯静态模板可省略），搭配现代原生 `<style>`、`<style scoped>` 和 Vite PostCSS 管线                           |
-| **零 VDOM 轻响应式** | 对 `ref()` 和 `computed()` 编译按 `ref` 拆分的细粒度 DOM 更新；可静态求值的动态 `v-if` 和 `v-for` 直接预渲染首屏 HTML                                  |
-| **多页和批量 SSG**   | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、`cleanUrls`、`.ts` 文件端点和 `files` 虚拟文件      |
-| **Vite 8 原生管线**  | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件                           |
-| **脱离 Vite 和双端** | 提供独立 `@vue-static-template/node` 内存编译包、零 Node.js 依赖的 `@vue-static-template/core/browser`，以及编译期 `highlightCode` 和 `renderMarkdown` |
+| 能力                 | 说明                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **可读静态产物**     | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和 JS；HTML 和业务 JS 默认可读，CSS 经 Lightning CSS 压缩，纯静态页 0 B JS                |
+| **精简 Vue 3 SFC**   | 脚本块固定使用 `<script setup lang="ts">`（纯静态模板可省略），搭配现代原生 `<style>`、`<style scoped>`、共享 CSS 导入和 Vite PostCSS 管线              |
+| **零 VDOM 轻响应式** | 纯本地 `ref()` 和 `computed()` 经编译期擦除生成细粒度 DOM 更新（0 B 运行时）；含外部组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 轻信号内核 |
+| **多页和批量 SSG**   | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、`cleanUrls`、`.ts` 文件端点和 `files` 虚拟文件       |
+| **Vite 8 原生管线**  | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件                            |
 
 ## 快速上手（Vite 8 插件）
 
@@ -112,9 +111,9 @@ button {
 </style>
 ```
 
-> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入并在编译期擦除（0 B 运行时，绝不进入 `vendor/`），如需省略导入也可按需搭配 `unplugin-auto-import`。
+> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`）。纯本地 `ref` 和 `computed` 组件会在编译期擦除导入（0 B 运行时）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 的轻信号内核。如需省略导入，可搭配 `unplugin-auto-import`。
 
-运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源归口至 `assets/{css,js,images,fonts}/`。
+运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（含 `assets/css/{shared,components,pages}/` 与 `assets/js/{pages,components,composables,utils,vendor}/`）。
 
 ## 脱离 Vite 编程式编译（`@vue-static-template/node`）
 
@@ -122,7 +121,7 @@ button {
 pnpm add @vue-static-template/node
 ```
 
-无需 Vite 即可在 Node.js 中编译 `.vue` 文件或源码字符串。编译结果纯内存返回 `{ html, body, css, styles, scripts, files, npmImports, usedFiles, meta }`，并保留标准裸 ESM 依赖供 `<script type="importmap">` 或下游打包器消费：
+无需 Vite 即可在 Node.js 中编译 `.vue` 文件或源码字符串。编译结果纯内存返回 `{ html, body, css, styles, scripts, files, npmImports, usedFiles, meta, warnings }`，并保留标准裸 ESM 依赖供 `<script type="importmap">` 或下游打包器消费：
 
 ```ts
 import { compileFile } from '@vue-static-template/node'

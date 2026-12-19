@@ -19,32 +19,34 @@
 
 ### 1. 模块导入与编译期宏
 
-> `defineProps`、`defineEmits` 和 `defineSlots` 属于 Vue 3 原生全局宏，无需导入（`client.d.ts` 提供全局类型）。`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（如 `vite-plugin-vue-static`、`@vue-static-template/node` 或 `@vue-static-template/core`，兼容 `'vue'`）。组件仅使用本地 `ref` / `computed` 时编译期彻底擦除（0 B 运行时）；调用外部 `use*` Composable 或 `watch` / `watchEffect` 时按需共享单份极轻信号内核（`@vue-static-template/core/reactivity`）。如需省略导入，可按需搭配 `unplugin-auto-import`。
+> `defineProps`、`defineEmits` 和 `defineSlots` 属于 Vue 3 原生全局宏，无需导入（`client.d.ts` 提供全局类型）。8 个轻响应式原语（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 3 个编译期宏（`useTemplateRef`、`useId` 和 `definePageMeta`）默认从当前安装包显式导入（如 `vite-plugin-vue-static`、`@vue-static-template/node` 或 `@vue-static-template/core`，兼容 `'vue'`）。组件仅使用本地 `ref` 和 `computed` 时编译期彻底擦除（0 B 运行时）；调用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享单份极轻信号内核（`@vue-static-template/core/reactivity`）。如需省略导入，可按需搭配 `unplugin-auto-import`。
 
-| 语法                                                                            | 支持状态           | 编译行为                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import { ref, computed, watch, definePageMeta } from 'vite-plugin-vue-static'` | 支持（推荐默认）   | 简单本地 `ref` / `computed` 编译期彻底擦除（0 B 运行时）；搭配外部 `use*` Hook 或 `watch` / `watchEffect` 时按需引入单份共享 `vendor/reactivity-[hash].js`（兼容 `'vue'` 与各安装包）                                 |
-| `import { useDark } from '@/composables/useDark'`                               | 支持（Composable） | 构建期不在 Node.js 执行，保留为浏览器模块并跨组件去重输出至 `assets/js/composables/<name>.js`；支持传入本地 `ref` 与 `useTemplateRef`，模板内自动拆包订阅 DOM 更新                                                    |
-| `import { clamp } from '@/utils/range'`（本地工具函数）                         | 支持（工具模块）   | 仅用于静态常量或静态模板的同步纯函数在编译期直接求值（0 B JS）；被事件或浏览器逻辑引用的函数保留原生 ESM 导入并输出至 `assets/js/utils/<name>.js`，不开启信号内核                                                     |
-| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`（静态分支产出不同 JS 时自动加内容哈希变体）                                                |
-| `import data from './data.json'` 或静态常量模块                                 | 支持               | 构建期静态解析；仅用于静态 HTML 展开或 `ref(data.length)` 折叠为常量时不进入浏览器产物 JS                                                                                                                             |
-| `import { debounce } from 'lodash-es'`（npm 包）                                | 支持               | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离                                                                                                   |
-| `const { title = '默认' } = defineProps<Props>()`                               | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法（支持内联、本地或跨文件导入的 `interface` / `type`、`extends` 和交叉类型）；禁止运行时数组或对象写法以及 `withDefaults()`；父传响应式 prop 时自动生成子组件 `update()` 细粒度同步 |
-| `const emit = defineEmits<Emits>()`                                             | 支持（全局免导入） | 仅支持类型声明写法（支持内联、本地或跨文件导入的 `interface` / `type`、具名元组和调用签名）；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                                       |
-| `defineSlots<{ ... }>()`                                                        | 支持（全局免导入） | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                                                                                                              |
-| `definePageMeta({ title, description, lang, meta })`                            | 支持（显式导入）   | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                                                                                                                 |
-| `useId()`                                                                       | 支持（显式导入）   | Vue 3.5 唯一 ID 原语，编译期直接生成稳定 ID 并写入静态 HTML                                                                                                                                                           |
+| 语法                                                                            | 支持状态           | 编译行为                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import { ref, computed, watch, definePageMeta } from 'vite-plugin-vue-static'` | 支持（推荐默认）   | 简单本地 `ref` 和 `computed` 编译期彻底擦除（0 B 运行时）；搭配外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需引入单份共享 `vendor/reactivity-[hash].js`（兼容 `'vue'` 与各安装包）                                              |
+| `import { useDark } from '@/composables/useDark'`                               | 支持（组合式函数） | 构建期不在 Node.js 执行，保留为浏览器模块并跨组件去重输出至 `assets/js/composables/<name>.js`；支持传入本地 `ref` 与 `useTemplateRef`，模板内自动拆包订阅 DOM 更新                                                                       |
+| `import { clamp } from '@/utils/range'`（本地工具函数）                         | 支持（工具模块）   | 仅用于静态常量或静态模板的同步纯函数在编译期直接求值（0 B JS）；被事件或浏览器逻辑引用的函数保留原生 ESM 导入并输出至 `assets/js/utils/<name>.js`，不开启信号内核                                                                        |
+| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`（静态分支产出不同 JS 时自动加内容哈希变体）                                                                   |
+| `import data from './data.json'` 或静态常量模块                                 | 支持               | 构建期静态解析；仅用于静态 HTML 展开或 `ref(data.length)` 折叠为常量时不进入浏览器产物 JS                                                                                                                                                |
+| `import '@/styles/prose.css'`（副作用 CSS 导入）                                | 支持               | 按文件路径全站去重输出为单份共享 `assets/css/shared/<name>.css`（经 PostCSS、相对 `url(...)` 重写和 Lightning CSS 处理），按需通过 `<link>` 引入在组件自身 `<style>` 之前，纯静态页保持 0 B JS；支持本地、`@/` 别名和 `node_modules` CSS |
+| `import hero from '@/assets/hero.png'`、`?raw`、`?url` 和 `?inline`             | 支持               | 构建期解析为静态字符串（`?raw` 返回源码文本，`?inline` 返回 base64 Data URI，图片和字体等资源以及 `?url` 按 Vite `assetsInlineLimit` 和 Layout A 输出带哈希静态资源并返回准确相对路径或 `base` 路径），纯静态页保持 0 B JS               |
+| `import { debounce } from 'lodash-es'`（npm 包）                                | 支持               | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离；`?worker`、`.wasm?init` 和 `virtual:*` 等浏览器运行时导入请放入独立 `.ts` 工具模块交由 Vite 8（Rolldown）原生打包   |
+| `const { title = '默认' } = defineProps<Props>()`                               | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法（支持内联、本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型）；禁止运行时数组或对象写法以及 `withDefaults()`；父传响应式 prop 时自动生成子组件 `update()` 细粒度同步                     |
+| `const emit = defineEmits<Emits>()`                                             | 支持（全局免导入） | 仅支持类型声明写法（支持内联、本地或跨文件导入的 `interface`、`type`、具名元组和调用签名）；编译为子组件 `initXxx(root, { onClose })` 回调参数                                                                                           |
+| `defineSlots<{ ... }>()`                                                        | 支持（全局免导入） | 纯 TypeScript 插槽类型提示宏，编译期擦除                                                                                                                                                                                                 |
+| `definePageMeta({ title, description, lang, meta })`                            | 支持（显式导入）   | 仅接收静态纯对象字面量；编译期擦除，将页面元数据注入对应 HTML 的 `<head>` 和 `<html>`                                                                                                                                                    |
+| `useId()`                                                                       | 支持（显式导入）   | Vue 3.5 唯一 ID 原语，编译期直接生成稳定 ID 并写入静态 HTML                                                                                                                                                                              |
 
 ### 2. 浏览器轻响应式与 DOM 交互
 
-| 语法                                                  | 支持状态           | 编译行为                                                                                                                                               |
-| ----------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `const count = ref(0)`                                | 支持（显式导入）   | 无外部 Hook / `watch` 时编译期擦除为 `let count = 0` + 细粒度更新函数（0 B 运行时）；使用外部 Hook 或 `watch` / `watchEffect` 时按需切为极轻信号 `ref` |
-| `const double = computed(() => count.value * 2)`      | 支持（显式导入）   | 无外部 Hook / `watch` 时编译为普通 getter 函数；信号模式下为懒计算缓存 `computed`                                                                      |
-| `watch(source, cb)` / `watchEffect(fn)`               | 支持（显式导入）   | 按需引入极轻信号内核（`~1.5 KB` minified），支持单源 / getter / 多源数组、`immediate`、`once` 与 `onCleanup` 清理回调                                  |
-| `const { copied, copy } = useClipboard()`             | 支持（Composable） | 外部 `use*` 组合式函数独立输出为共享 `assets/js/composables/*.js`，模板绑定自动编译为精准 DOM `effect(() => ...)`，零 VDOM                             |
-| `useTemplateRef('box')`                               | 支持（显式导入）   | 简单模式编译为 `root.querySelector('[data-ref="box"]')`；信号模式保持 `{ value: el }` 形态以支持直接传入 `useDialog(el)` 等 Hook                       |
-| 顶层浏览器逻辑（事件函数、`setInterval`、`fetch` 等） | 支持               | 构建期不执行，原样保留到格式化后的产物 JS 中随页面加载直接运行（零生命周期）                                                                           |
+| 语法                                                  | 支持状态           | 编译行为                                                                                                                                 |
+| ----------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `const count = ref(0)`                                | 支持（显式导入）   | 未使用外部组合式函数、`watch` 和 `watchEffect` 时编译期擦除为 `let count = 0` 和细粒度更新函数（0 B 运行时）；否则按需切为极轻信号 `ref` |
+| `const double = computed(() => count.value * 2)`      | 支持（显式导入）   | 未使用外部组合式函数、`watch` 和 `watchEffect` 时编译为普通 getter 函数；信号模式下为懒计算缓存 `computed`                               |
+| `watch(source, cb)` 和 `watchEffect(fn)`              | 支持（显式导入）   | 按需引入极轻信号内核（压缩后约 1.5 KB），支持单源、getter 和多源数组，以及 `immediate`、`once` 和 `onCleanup` 清理回调                   |
+| `const { copied, copy } = useClipboard()`             | 支持（组合式函数） | 外部 `use*` 组合式函数独立输出为共享 `assets/js/composables/*.js`，模板绑定自动编译为精准 DOM `effect(() => ...)`，零 VDOM               |
+| `useTemplateRef('box')`                               | 支持（显式导入）   | 简单模式编译为 `root.querySelector('[data-ref="box"]')`；信号模式保持 `{ value: el }` 形态以支持直接传入 `useDialog(el)` 等组合式函数    |
+| 顶层浏览器逻辑（事件函数、`setInterval`、`fetch` 等） | 支持               | 构建期不执行，原样保留到格式化后的产物 JS 中随页面加载直接运行（零生命周期）                                                             |
 
 ---
 
@@ -52,16 +54,16 @@
 
 ### 1. 基础与静态展开语法
 
-| 能力      | 唯一规范写法                                                                                   | 禁止的旧写法或冗余写法                                                       | 说明                                                                                                            |
-| --------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 文本插值  | `{{ expr }}`                                                                                   | `v-text`                                                                     | 自动 HTML 转义，防范 XSS                                                                                        |
-| 原始 HTML | `v-html="htmlStr"`                                                                             | —                                                                            | 插入原始 HTML 字符串                                                                                            |
-| 属性绑定  | `:href="url"`、同名简写 `:href`、`v-bind="obj"`                                                | `v-bind:href="url"`                                                          | 支持全部 HTML 属性，以及 `:class` 和 `:style`                                                                   |
-| 事件绑定  | `@click="handleClick"`、`@click="handleSelect(item.id)"`（含 `.prevent`、`.stop` 和 `.once`）  | `v-on:click`、内联赋值 `@click="count++"`、匿名箭头函数 `@click="() => ..."` | 必须绑定具名事件处理函数；支持传参，需原生事件对象时传 `$event`                                                 |
-| 显隐控制  | `v-show="visible"`                                                                             | —                                                                            | 静态直接输出 `style="display: none"`；动态编译为 `el.style.display` 切换                                        |
-| 双向绑定  | `v-model="phone"`、`v-model:open="isOpen"`                                                     | —                                                                            | 支持原生 `input`、`textarea`、`select` 和自定义组件（自动解糖为 prop 与 `update:*` 回调并支持父到子响应式同步） |
-| 逻辑分组  | `<template>`                                                                                   | —                                                                            | 不产生多余外层 DOM                                                                                              |
-| 插槽      | `<slot>`、`<slot name="header">`、`<slot :name="staticExpr">`、`#header`、`#header="{ item }"` | `v-slot:header`、`slot="header"`、响应式 `<slot :name="refVar">`             | 支持默认、具名、静态表达式 `:name` 和作用域插槽                                                                 |
+| 能力      | 唯一规范写法                                                                                   | 禁止的旧写法或冗余写法                                                       | 说明                                                                                                                                                                                                |
+| --------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 文本插值  | `{{ expr }}`                                                                                   | `v-text`                                                                     | 自动 HTML 转义，防范 XSS                                                                                                                                                                            |
+| 原始 HTML | `v-html="htmlStr"`                                                                             | —                                                                            | 插入原始 HTML 字符串                                                                                                                                                                                |
+| 属性绑定  | `:href="url"`、同名简写 `:href`、`v-bind="obj"`                                                | `v-bind:href="url"`                                                          | 支持全部 HTML 属性，以及 `:class` 和 `:style`                                                                                                                                                       |
+| 事件绑定  | `@click="handleClick"`、`@click="handleSelect(item.id)"`（含 `.prevent`、`.stop` 和 `.once`）  | `v-on:click`、内联赋值 `@click="count++"`、匿名箭头函数 `@click="() => ..."` | 必须绑定具名事件处理函数；支持传参，需原生事件对象时传 `$event`                                                                                                                                     |
+| 显隐控制  | `v-show="visible"`                                                                             | —                                                                            | 静态直接输出 `style="display: none"`；动态编译为 `el.style.display` 切换                                                                                                                            |
+| 双向绑定  | `v-model="phone"`、`v-model:open="isOpen"`                                                     | —                                                                            | 原生 `input`、`textarea` 和 `select` 支持 `v-model`（`<input type="number">` 自动按数值转换）；自定义组件支持 `v-model`、`v-model:arg` 以及 `.trim` 和 `.number` 修饰符，并自动支持父到子响应式同步 |
+| 逻辑分组  | `<template>`                                                                                   | —                                                                            | 不产生多余外层 DOM                                                                                                                                                                                  |
+| 插槽      | `<slot>`、`<slot name="header">`、`<slot :name="staticExpr">`、`#header`、`#header="{ item }"` | `v-slot:header`、`slot="header"`、响应式 `<slot :name="refVar">`             | 支持默认、具名、静态表达式 `:name` 和作用域插槽                                                                                                                                                     |
 
 ### 2. `v-if` 与 `v-for` 的动静分工
 
@@ -145,7 +147,7 @@ const handleAdd = debounce(() => {
 </style>
 ```
 
-### 编译后产物目录（Layout A · HTML/JS 轻量排版，CSS 默认 Lightning CSS 压缩）
+### 编译后产物目录（Layout A · HTML 和 JS 轻量排版，CSS 默认 Lightning CSS 压缩）
 
 ```text
 dist/
@@ -159,6 +161,8 @@ dist/
     ├── css/                             # 全部 CSS 默认经 Vite 8 Lightning CSS 压缩；build.cssMinify: false 可展开
     │   ├── uno-[hash].css               # 启用 unocss/vite 时输出的单份全站共享原子样式（默认带内容哈希）
     │   ├── transitions-[hash].css       # 多页站点自动输出的 @view-transition 过渡样式（默认带内容哈希）
+    │   ├── shared/
+    │   │   └── prose.css                # <script setup> 副作用导入的跨页共享外部 CSS（按文件自动去重）
     │   ├── components/
     │   │   ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
     │   │   ├── docs-slug.css            # 批量模板共享样式（多页去重）
@@ -171,8 +175,13 @@ dist/
     │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数（保持可读）
     │   ├── components/
     │   │   └── counter.js               # 可复用的 initCounter(root, props)（保持可读）
+    │   ├── composables/
+    │   │   └── use-dark.js              # 跨组件复用的组合式函数（按需输出，保持可读）
+    │   ├── utils/
+    │   │   └── range.js                 # 浏览器侧引用的本地 .ts 工具模块（按需输出，保持可读）
     │   └── vendor/
-    │       └── lodash-es-[hash].js      # 第三方 npm 依赖独立导出（Rolldown Tree-shaking + 压缩 + 哈希）
+    │       ├── reactivity-[hash].js     # 按需共享的轻信号内核（仅使用组合式函数或 watch 时输出）
+    │       └── lodash-es-[hash].js      # 第三方 npm 依赖独立导出（Rolldown Tree-shaking、压缩并带哈希）
     ├── images/                          # 图片静态资源（按需输出）
     └── fonts/                           # 字体静态资源（按需输出）
 ```

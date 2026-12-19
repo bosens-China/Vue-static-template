@@ -18,22 +18,22 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
 
 即使处于离线环境，也必须遵守以下单一规范语法，否则编译期会直接报错：
 
-1. **脚本块**：有脚本时必须使用 `<script setup lang="ts">`（纯静态模板组件可省略脚本块）；支持 `export interface` / `export type` 类型导出、表达式内 `as const` 等 TypeScript 断言与同步静态纯函数调用；禁止裸 `<script>`、`<script setup>`、`<script lang="ts">`、顶层 `await`（异步数据加载请放入 `.ts` 数据模块或 `[param].paths.ts`）、Options API（`export default {}`）、JSX 和 TSX。
-2. **样式块**：只用现代原生 CSS（`<style>` 和 `<style scoped>`），支持相对路径 `@import`（开发与构建均基于 `.vue` 源文件路径解析），可按需配合 UnoCSS；禁止 `lang="scss"`、`lang="less"` 等预处理器以及 `<style module>`。
+1. **脚本块**：有脚本时必须使用 `<script setup lang="ts">`（纯静态模板组件可省略脚本块）。支持 `export interface` 和 `export type` 类型导出、表达式内 `as const` 等 TypeScript 断言以及同步静态纯函数调用。禁止裸 `<script>`、`<script setup>`、`<script lang="ts">`、顶层 `await`（异步数据加载请放入 `.ts` 数据模块或 `[param].paths.ts`）、Options API（`export default {}`）、JSX 和 TSX。
+2. **样式块与资源导入**：只用现代原生 CSS（`<style>` 和 `<style scoped>`），支持相对路径 `@import`（按 CSS 语义原地内联）以及自动重写 CSS 中的相对 `url(...)` 资源，可按需配合 UnoCSS。跨路由或跨组件共享的独立外部 CSS 直接在 `<script setup lang="ts">` 写副作用导入 `import '@/styles/prose.css'`，按文件路径自动去重输出至 `assets/css/shared/*.css` 且保持 0 B JS。同时支持 `?raw`、`?url`、`?inline` 以及图片和字体等静态资源导入；若需使用 `?worker`、`.wasm?init` 或 `virtual:*`，请放入外部 `.ts` 模块交由 Vite 8（Rolldown）原生打包。禁止 `lang="scss"`、`lang="less"` 等预处理器以及 `<style module>`。
 3. **指令唯一写法**：
    - 事件只用 `@event="handler"` 或 `@event="handler(args)"`（修饰符仅支持 `.prevent`、`.stop` 和 `.once`），禁止 `v-on:`、内联赋值和匿名箭头函数。
-   - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`；支持原生表单和自定义组件 `v-model` / `v-model:arg`（含 `.trim` 和 `.number` 修饰符）。
-   - 插槽只用 `#name`、`#name="{ item }"`、`<slot name="header">` 和静态 `<slot :name="staticExpr">`，禁止 `v-slot:`、`slot="..."`、动态插槽参数 `#[expr]` 以及依赖响应式状态的 `<slot :name="refVar">`；插值只用 `{{ expr }}`，禁止 `v-text`。
+   - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`。原生表单元素支持 `v-model`（`<input type="number">` 自动按数值转换）；自定义组件支持 `v-model` 和 `v-model:arg`，以及 `.trim` 和 `.number` 修饰符。
+   - 插槽只用 `#name`、`#name="{ item }"`、`<slot name="header">` 和静态 `<slot :name="staticExpr">`，禁止 `v-slot:`、`slot="..."`、动态插槽参数 `#[expr]` 以及依赖响应式状态的 `<slot :name="refVar">`。插值只用 `{{ expr }}`，禁止 `v-text`。
 4. **轻响应式、组合式函数与宏导入**：
-   - Vue 3 原生 3 个宏保持全局免导入：`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()` 和 `defineSlots<...>()`；`defineProps` 与 `defineEmits` 均支持内联字面量及本地/跨文件导入的 `interface`、`type`、`extends` 和交叉类型；父组件向子组件传递响应式 `props`（含组件 `v-model`）时自动按需生成细粒度 `update()` 同步，静态传参保持 0 B 零开销。
-   - 框架符号默认从当前已安装包显式导入：`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta`（如 `import { ref, computed, watch } from 'vite-plugin-vue-static'`，兼容 `'vue'`，亦支持 `unplugin-auto-import`）。
-   - 无外部 `use*` 组合式函数且无 `watch` / `watchEffect` 的组件在构建期彻底擦除（0 B 运行时）；从本地 `.ts` 模块导入的浏览器工具函数自动按需输出至 `assets/js/utils/*.js` 并保留原生 ESM 导入；调用外部 `use*` Hook（如 `import { useDark } from '@/composables/useDark'`）或 `watch` / `watchEffect` 时，自动按需共享单份约 1.5 KB 轻信号内核（`@vue-static-template/core/reactivity`），Hook 独立去重输出至 `assets/js/composables/*.js`。
+   - Vue 3 原生 3 个宏保持全局免导入：`defineProps<...>()`（Vue 3.5 解构默认值，禁止 `withDefaults()`）、`defineEmits<...>()` 和 `defineSlots<...>()`。`defineProps` 和 `defineEmits` 均支持内联字面量，以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。父组件向子组件传递响应式 `props`（含组件 `v-model`）时，自动按需生成细粒度 `update()` 同步，静态传参保持 0 B 零开销。
+   - 框架符号默认从当前已安装包显式导入：8 个可在浏览器和单测中运行的轻响应式原语（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）以及 3 个仅限 `.vue` 编译期使用的宏（`useTemplateRef`、`useId` 和 `definePageMeta`），兼容 `'vue'` 和 `unplugin-auto-import`。
+   - 未使用外部 `use*` 组合式函数、`watch` 和 `watchEffect` 的组件会在构建期擦除响应式导入（0 B 运行时）。从本地 `.ts` 模块导入的浏览器工具函数按需输出至 `assets/js/utils/*.js` 并保留原生 ESM 导入。调用外部 `use*` 组合式函数（如 `import { useDark } from '@/composables/useDark'`）、`watch` 或 `watchEffect` 时，自动按需共享单份压缩后约 1.5 KB 的轻信号内核（`@vue-static-template/core/reactivity`），组合式函数独立去重输出至 `assets/js/composables/*.js`。
    - 禁止 `reactive`、`shallowRef`、`toRefs`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
 5. **页面、组件库与 ESLint**：
    - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）。
    - 动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`；非 HTML 静态端点（如 `rss.xml`、`llms.txt`）可直接写 `src/pages/*.ts` 文件端点（如 `src/pages/rss.xml.ts`），或通过插件的 `files` 选项返回 `{ [path]: content }` 虚拟映射。
    - 发布零 VDOM 源码 `.vue` 组件库时，在 `package.json` 的 `exports` 中按 `.vue` 子路径显式暴露组件（如 `"./LuButton.vue": "./src/LuButton.vue"`），并在组件样式中为 CSS 变量提供兜底值。
    - ESLint 直接复用 `eslint-plugin-vue`（`flat/essential`）与 `typescript-eslint`，按需关闭 `vue/multi-word-component-names`、`vue/require-v-for-key`、`vue/no-v-html` 和 `vue/no-textarea-mustache` 即可，无需自定义插件。
-6. **选包与 CSS 压缩**：
+6. **选包、类型与 CSS 压缩**：
    - 完整静态站点用 `vite-plugin-vue-static`；全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），如需展开可读 CSS 可配置 `build: { cssMinify: false }`。
-   - 脱离 Vite 的 Node.js 编程式编译（邮件 HTML、报表导出、自定义下游打包）使用 `@vue-static-template/node`（`compileFile` / `compileSource` / `createCompiler` / `createNodeResolver` / `injectHtmlShell`），不要从 `@vue-static-template/core` 导入已移除的文档渲染 API。
+   - 脱离 Vite 的 Node.js 编程式编译（邮件 HTML、报表导出和自定义下游打包）使用 `@vue-static-template/node`（`compileFile`、`compileSource`、`createCompiler`、`createNodeResolver` 和 `injectHtmlShell`），类型引用使用 `/// <reference types="@vue-static-template/node/client" />`。不要从 `vite-plugin-vue-static` 或 `@vue-static-template/*` 导入已移除的 `highlightCode` 和 `renderMarkdown`。

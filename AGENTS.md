@@ -1,4 +1,4 @@
-# Vue Static Template — 仓库开发约束
+# Vue Static Template · 仓库开发约束
 
 > 面向本仓库维护者与 AI Agent 的工程护栏。外部使用者查阅插件用法请看 `skills/vue-static-template/SKILL.md` 与线上 `llms.txt`；产品设计基线见 `docs/index.md` 与 `docs/PRD.md`。
 
@@ -13,18 +13,18 @@
 ## 2. 单一规范 SFC 语法
 
 - **脚本块唯一写法**：存在脚本块时仅允许 `<script setup lang="ts">`，严禁裸 `<script>`、Options API、JSX 和 TSX（纯静态组件可省略脚本块）。
-- **样式块唯一写法**：仅允许现代原生 `<style>` / `<style scoped>` 搭配 UnoCSS，严禁 SCSS / Less 等预处理器。
-- **指令与宏**：只用 `@event="fn"` / `@event="fn(arg)"`、`:attr` / `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`，亦支持可选 `unplugin-auto-import`）；无外部 Composable 且无 `watch` / `watchEffect` 的组件保持 0 B 编译期擦除，使用外部 `use*` Composable 或 `watch` / `watchEffect` 的组件自动按需切换至单份共享的极轻响应式内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、生命周期钩子与 Vue 运行时内置组件。
+- **样式块唯一写法**：仅允许现代原生 `<style>` 和 `<style scoped>` 搭配 UnoCSS，支持相对 `url(...)` 资源重写以及 `<script setup>` 副作用共享 CSS 导入，严禁 SCSS、Less 等预处理器。
+- **指令与宏**：只用 `@event="fn"` 或 `@event="fn(arg)"`、`:attr` 或 `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`，亦支持可选 `unplugin-auto-import`）；未使用外部组合式函数、`watch` 和 `watchEffect` 的组件保持 0 B 编译期擦除，使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 的组件自动按需切换至单份共享的极轻响应式内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、生命周期钩子与 Vue 运行时内置组件。
 
 ## 3. 内核跨运行时与构建层约束
 
 - **三层包边界与核心浏览器兼容**：
   - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏。
-  - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`、`createNodeResolver`（支持 `.vue` / `.json` / `.ts` / `.mts` / `.js` / `.mjs` / `.cjs`、`alias` 与 `node_modules` `.vue` 包）及 `injectHtmlShell`，支持可选 `template`、`inlineCss`、`htmlAttrs`/`head`/`body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
+  - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、`alias`、`resolveAssetUrl` 和 `node_modules` 包）及 `injectHtmlShell`，暴露 `./client` 和 `./reactivity` 子入口，支持可选 `template`、`inlineCss` 以及 `htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层。
 - **产物分层策略**：
-  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
-  - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
+  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
+  - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、`assets/css/shared/`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
   - `assets/js/vendor/`、`assets/css/uno-[hash].css`、`assets/css/transitions-[hash].css` 及图片字体默认开启内容哈希（`hash: 'external'`），第三方依赖由 Rolldown 自动 Tree-shaking 并经 Vite 8 `minify()` 压缩；
   - 多页切换性能依赖 `<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions（多页自动开启、单页自动关闭），HTTP/2 下不强行合并小组件 CSS。
 
@@ -37,7 +37,7 @@
 
 ## 5. 质量门禁与提交验证
 
-- **类型与 Lint**：零 `any`、零跳过检查注释；`eslint.config.mjs` 保持克制配置（`globals.browser` + `eslint-plugin-vue` 的 `flat/essential` + `typescript-eslint`，零自定义全局变量，仅关闭 `multi-word-component-names`、`require-v-for-key` 和 `no-v-html`）。
+- **类型与 Lint**：零 `any`、零跳过检查注释；`eslint.config.mjs` 保持克制配置（`globals.browser`、`eslint-plugin-vue` 的 `flat/essential` 和 `typescript-eslint`，零自定义全局变量，仅关闭 `multi-word-component-names`、`require-v-for-key`、`no-v-html` 和 `no-textarea-mustache`）。
 - **体量硬红线**：
   - 所有源码、测试与文档文件严格 **`< 400` 物理行**（CI 由官方 `file-line-audit` + `.line-audit.json` 强制拦截）；
   - 所有非根目录直接文件数 **`<= 6` 个**。

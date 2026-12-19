@@ -1,41 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticFilesMap } from 'vite-plugin-vue-static'
-
-interface DocCodeBlock {
-  lang: string
-  title?: string
-  content: string
-}
-
-interface DocDemoRef {
-  id: string
-  title: string
-  description: string
-  sourcePath: string
-}
-
-interface DocSection {
-  id: string
-  heading: string
-  badge?: string
-  signature?: DocCodeBlock
-  paragraphs: string[]
-  bullets?: string[]
-  tip?: { title: string; body: string }
-  code?: DocCodeBlock
-  codes?: DocCodeBlock[]
-  table?: { headers: string[]; rows: string[][] }
-  demo?: DocDemoRef
-}
-
-interface DocEntry {
-  slug: string
-  group: string
-  title: string
-  summary: string
-  sections: DocSection[]
-}
+import { apiEntries } from './api/index'
+import { docArticles } from './docs/index'
+import type { DocCodeBlock, DocEntry, DocSection } from './doc-types'
 
 export interface SearchIndexItem {
   kind: 'doc' | 'api' | 'page'
@@ -143,7 +111,7 @@ function renderSectionMarkdown(section: DocSection, isApi: boolean): string {
   const blocks: string[] = [`## ${section.heading}${headingSuffix}`]
 
   if (section.signature) {
-    blocks.push(`### 类型签名\n\n${renderCodeBlock(section.signature)}`)
+    blocks.push(`**类型签名**\n\n${renderCodeBlock(section.signature)}`)
   }
 
   for (const paragraph of section.paragraphs) {
@@ -200,15 +168,10 @@ function renderEntryMarkdown(entry: DocEntry, isApi: boolean): string {
   return `${parts.join('\n\n')}\n`
 }
 
-function loadJsonEntries(fileName: string): DocEntry[] {
-  const filePath = path.resolve(import.meta.dirname, fileName)
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as DocEntry[]
-}
-
 export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMap {
   const baseUrl = siteOrigin.endsWith('/') ? siteOrigin : `${siteOrigin}/`
-  const docs = loadJsonEntries('docs-articles.json')
-  const apis = loadJsonEntries('api-reference.json')
+  const docs = docArticles
+  const apis = apiEntries
 
   const docFiles: StaticFilesMap = {}
   const docLinks: string[] = []
