@@ -265,7 +265,7 @@ import AliasB from '~/components/AliasB.vue'
         null,
         2,
       ),
-      'node_modules/ext-tip-lib/index.js': `import { ref } from 'vue'
+      'node_modules/ext-tip-lib/index.js': `import { ref } from '@vue-static-template/core/reactivity'
 export function useExtTip() {
   const open = ref(false)
   return { open, toggle: () => { open.value = !open.value } }

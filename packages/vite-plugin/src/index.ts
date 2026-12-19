@@ -15,7 +15,11 @@ import { createSiteCompileSession } from './assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext } from './assets/unocss.js'
-import { createBuildRolldownConfig, resolvePluginModuleId } from './assets/vendor.js'
+import {
+  createBuildRolldownConfig,
+  createOptimizeDepsConfig,
+  resolvePluginModuleId,
+} from './assets/vendor.js'
 import { injectIntoHtmlShell, stripVueStaticScript } from './html.js'
 import {
   computeRootPrefix,
@@ -106,15 +110,19 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     config(userConfig, env) {
       explicitBase = normalizeExplicitBase(userConfig.base)
-      if (env.command !== 'build') return undefined
-      return createBuildRolldownConfig({
-        userConfig,
-        hashStrategy,
-        vendorJsDir: VENDOR_JS_DIR,
-        virtualPrefix: VIRTUAL_PREFIX,
-        knownVendorByPath: session.knownVendorByPath,
-        localModuleNameByPath: session.localModuleNameByPath,
-      })
+      const optimizeDeps = createOptimizeDepsConfig(userConfig)
+      if (env.command !== 'build') return { optimizeDeps }
+      return {
+        ...createBuildRolldownConfig({
+          userConfig,
+          hashStrategy,
+          vendorJsDir: VENDOR_JS_DIR,
+          virtualPrefix: VIRTUAL_PREFIX,
+          knownVendorByPath: session.knownVendorByPath,
+          localModuleNameByPath: session.localModuleNameByPath,
+        }),
+        optimizeDeps,
+      }
     },
 
     configResolved(config) {

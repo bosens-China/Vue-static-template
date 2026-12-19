@@ -18,8 +18,25 @@ const BROWSER_FRAMEWORK_IDS = new Set([
   'vite-plugin-vue-static',
   '@vue-static-template/core',
   '@vue-static-template/node',
-  'vue',
 ])
+
+export const FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE = [
+  REACTIVITY_PKG,
+  'vite-plugin-vue-static/reactivity',
+  '@vue-static-template/node/reactivity',
+  'vite-plugin-vue-static',
+  '@vue-static-template/core',
+  '@vue-static-template/node',
+] as const
+
+export function createOptimizeDepsConfig(
+  userConfig: UserConfig,
+): NonNullable<UserConfig['optimizeDeps']> {
+  const existing = userConfig.optimizeDeps?.exclude ?? []
+  return {
+    exclude: Array.from(new Set([...existing, ...FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE])),
+  }
+}
 
 let cachedReactivityPath: string | null = null
 
@@ -44,24 +61,13 @@ export function isReactivityModuleId(
 export function resolveReactivityRedirect(
   id: string,
   importer: string | undefined,
-  root: string,
-  virtualPrefix: string,
   isSsr?: boolean,
 ): string | null {
   if (DIRECT_REACTIVITY_IDS.has(id)) {
     return getReactivityRuntimePath()
   }
   if (!isSsr && BROWSER_FRAMEWORK_IDS.has(id) && importer) {
-    const cleanImporter = importer.split('?')[0] ?? importer
-    const resolvedImporter = path.resolve(cleanImporter)
-    const resolvedRoot = path.resolve(root)
-    if (
-      importer.startsWith(virtualPrefix) ||
-      resolvedImporter === resolvedRoot ||
-      resolvedImporter.startsWith(`${resolvedRoot}${path.sep}`)
-    ) {
-      return getReactivityRuntimePath()
-    }
+    return getReactivityRuntimePath()
   }
   return null
 }
@@ -84,13 +90,7 @@ export async function resolvePluginModuleId(params: {
   if (id.startsWith(devPrefix) && id.endsWith('.js')) {
     return `${virtualPrefix}${id.slice(devPrefix.length)}`
   }
-  const reactivityTarget = resolveReactivityRedirect(
-    id,
-    importer,
-    root,
-    virtualPrefix,
-    params.isSsr,
-  )
+  const reactivityTarget = resolveReactivityRedirect(id, importer, params.isSsr)
   if (reactivityTarget) {
     knownVendorByPath.set(normalizeModulePath(reactivityTarget), 'reactivity')
     return reactivityTarget

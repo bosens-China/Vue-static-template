@@ -22,7 +22,7 @@ function createCrossDirDemoProject() {
     'src/components/SharedBadge.vue': `<template><span class="shared-badge">Shared</span></template>
 <style scoped>.shared-badge { border-radius: 4px; }</style>`,
     'src/components/card/demos/basic.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const count = ref(0)
 function increment() {
   count.value += 1
@@ -37,7 +37,7 @@ function increment() {
 .demo-box { color: rgb(220, 38, 38); }
 </style>`,
     'src/components/select/demos/basic.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const label = ref('opt-a')
 function selectNext() {
   label.value = 'opt-b'

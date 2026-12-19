@@ -19,7 +19,7 @@ describe('V043-01 & V043-03: cross-page pre-hashed variant dedup and session cac
     const dir = createTempProject({
       'index.html': `<!doctype html><html><head><title>Variants</title></head><body><div id="app"></div></body></html>`,
       'src/components/LuDrawer.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { showFooter = false } = defineProps<{ showFooter?: boolean }>()
 const open = ref(false)
 function toggle() {
@@ -36,7 +36,7 @@ function confirm() {
   </div>
 </template>`,
       'src/components/ThemeCustomizerDrawer.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuDrawer from './LuDrawer.vue'
 const accent = ref('blue')
 function switchAccent() {
@@ -50,13 +50,13 @@ function switchAccent() {
   </aside>
 </template>`,
       'src/components/a/Basic.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const count = ref(1)
 function inc() { count.value++ }
 </script><template><button class="a-btn" @click="inc">{{ count }}</button></template>
 <style scoped>.a-btn { color: red; }</style>`,
       'src/components/b/Basic.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const count = ref(2)
 function inc() { count.value++ }
 </script><template><button class="b-btn" @click="inc">{{ count }}</button></template>
