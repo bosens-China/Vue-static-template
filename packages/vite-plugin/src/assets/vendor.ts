@@ -5,6 +5,7 @@ import type { UserConfig, ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
+import { resolveTransitiveLocalUtilChunk, resolveVendorChunkName } from './helpers/static-assets.js'
 
 const VENDOR_PATH_RE = /^(?:\.\.?\/)+(?:assets\/js\/)?vendor\/(.+?)\.js$/
 const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
@@ -143,9 +144,6 @@ export function findLocalModuleSourcePath(
   return fallback
 }
 
-const NODE_MODULES_PKG_RE =
-  /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
-
 function resolveVendorPkg(vendorSlug: string, npmImports: readonly string[]): string {
   return (
     npmImports.find((pkg) => pkg === vendorSlug || pkg.replace(/\//g, '-') === vendorSlug) ??
@@ -226,28 +224,6 @@ export function rewriteVendorImportsToBare(code: string, npmImports: readonly st
   })
 }
 
-/** Resolve a clean vendor chunk name for any external / non-virtual module during Rolldown codeSplitting. */
-export function resolveVendorChunkName(
-  moduleId: string,
-  virtualPrefix: string,
-  knownVendorByPath: ReadonlyMap<string, string>,
-): string | null {
-  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) return null
-  const cleanId = normalizeModulePath(moduleId)
-  if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) return null
-  if (isReactivityModuleId(cleanId, knownVendorByPath)) return 'reactivity'
-  const known = knownVendorByPath.get(cleanId)
-  if (known) return known
-  const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
-  if (nmMatch?.[1]) return nmMatch[1].replace(/\\/g, '/')
-  for (const [entryPath, groupName] of knownVendorByPath.entries()) {
-    if (groupName === 'reactivity' || groupName === REACTIVITY_PKG) continue
-    const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
-    if (dir && cleanId.startsWith(dir)) return groupName
-  }
-  return null
-}
-
 function collectPagesVendorBindings(pages: Iterable<CachedPageCompilation>): VendorBindings[] {
   const scripts: CompiledAsset[] = []
   const npm = new Set<string>()
@@ -306,7 +282,7 @@ export function createBuildRolldownConfig(params: {
   vendorJsDir: string
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
-  localModuleNameByPath: ReadonlyMap<string, string>
+  localModuleNameByPath: Map<string, string>
 }): UserConfig {
   const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
   const { localModuleNameByPath } = params
@@ -337,24 +313,25 @@ export function createBuildRolldownConfig(params: {
           priority: 20,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (moduleId) =>
-            isReactivityModuleId(moduleId, knownVendorByPath) ? 'reactivity' : null,
+          name: (id) => (isReactivityModuleId(id, knownVendorByPath) ? 'reactivity' : null),
         },
         {
           debugName: 'vue-static-component',
+          priority: 15,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (moduleId) =>
-            moduleId.startsWith(componentVirtualPrefix)
-              ? moduleId.slice(virtualPrefix.length).replace(/\.js$/, '')
+          name: (id) =>
+            id.startsWith(componentVirtualPrefix)
+              ? id.slice(virtualPrefix.length).replace(/\.js$/, '')
               : null,
         },
         {
           debugName: 'vue-static-composable',
+          priority: 12,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (moduleId) => {
-            const cleanId = moduleId.split('?')[0] ?? moduleId
+          name: (id) => {
+            const cleanId = id.split('?')[0] ?? id
             return (
               localModuleNameByPath.get(cleanId) ??
               localModuleNameByPath.get(path.resolve(cleanId)) ??
@@ -364,9 +341,24 @@ export function createBuildRolldownConfig(params: {
         },
         {
           debugName: 'vue-static-vendor',
+          priority: 10,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (moduleId) => resolveVendorChunkName(moduleId, virtualPrefix, knownVendorByPath),
+          name: (id) =>
+            resolveVendorChunkName(
+              id,
+              virtualPrefix,
+              knownVendorByPath,
+              isReactivityModuleId,
+              REACTIVITY_PKG,
+            ),
+        },
+        {
+          debugName: 'vue-static-local-dep',
+          priority: 5,
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (id) => resolveTransitiveLocalUtilChunk(id, virtualPrefix, localModuleNameByPath),
         },
       ],
     }

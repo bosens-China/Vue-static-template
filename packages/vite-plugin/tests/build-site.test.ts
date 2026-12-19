@@ -205,11 +205,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(vendorJsFiles.some((f) => f.includes('vite-plugin-vue-static'))).toBe(false)
     for (const vf of vendorJsFiles) {
       const code = read(vf)
-      expect(code, `Node builtin leak in ${vf}`).not.toMatch(/from\s+['"]node:/)
-      expect(code, `Plugin import leak in ${vf}`).not.toMatch(
-        /from\s+['"]vite-plugin-vue-static['"]/,
+      expect(code, `Leak in ${vf}`).not.toMatch(
+        /\b(?:from|import)\s*['"](?:node:|vite-plugin-vue-static['"])/,
+      )
+      expect(code, `Reverse import in ${vf}`).not.toMatch(
+        /\b(?:from|import)\s*['"](?:\.\.\/)+(?:pages|components|composables|utils)\//,
       )
     }
+    expect(read('assets/js/utils/editor.js')).not.toMatch(/from\s+['"]\.\.\/pages\//)
 
     const demoBlockJs = read('assets/js/components/demo-block.js')
     expectAll(demoBlockJs, ['selectVue', 'selectDist', 'handleTreeClick', 'use-clipboard.js'])

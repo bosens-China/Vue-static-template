@@ -73,6 +73,61 @@ function allocateBuildAssetFileName(
   return candidate
 }
 
+const LOCAL_SCRIPT_EXT_RE = /\.[cm]?[jt]s$/i
+const NODE_MODULES_PKG_RE =
+  /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
+
+export function resolveVendorChunkName(
+  moduleId: string,
+  virtualPrefix: string,
+  knownVendorByPath: ReadonlyMap<string, string>,
+  isReactivity: (id: string, known: ReadonlyMap<string, string>) => boolean,
+  reactivityPkg: string,
+): string | null {
+  if (moduleId.startsWith(virtualPrefix)) return null
+  if (moduleId.includes('__vite-browser-external')) return 'browser-external'
+  if (moduleId.startsWith('\0')) return null
+  const cleanId = (moduleId.split('?')[0] ?? moduleId).replace(/\\/g, '/')
+  if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) return null
+  if (isReactivity(cleanId, knownVendorByPath)) return 'reactivity'
+  const known = knownVendorByPath.get(cleanId)
+  if (known) return known
+  const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
+  if (nmMatch?.[1]) return nmMatch[1].replace(/\\/g, '/')
+  for (const [entryPath, groupName] of knownVendorByPath.entries()) {
+    if (groupName === 'reactivity' || groupName === reactivityPkg) continue
+    const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
+    if (dir && cleanId.startsWith(dir)) return groupName
+  }
+  return null
+}
+
+export function resolveTransitiveLocalUtilChunk(
+  moduleId: string,
+  virtualPrefix: string,
+  localModuleNameByPath: Map<string, string>,
+): string | null {
+  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) return null
+  const cleanId = (moduleId.split('?')[0] ?? moduleId).replace(/\\/g, '/')
+  if (cleanId.includes('/node_modules/') || !LOCAL_SCRIPT_EXT_RE.test(cleanId)) return null
+  const resolved = path.resolve(cleanId)
+  const existing = localModuleNameByPath.get(cleanId) ?? localModuleNameByPath.get(resolved)
+  if (existing) return existing
+  const usedNames = new Set(localModuleNameByPath.values())
+  const rawBase = path.basename(cleanId, path.extname(cleanId))
+  const kebab = rawBase
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .toLowerCase()
+  let candidate = `assets/js/utils/${kebab || 'module'}`
+  let suffix = 2
+  while (usedNames.has(candidate)) {
+    candidate = `assets/js/utils/${kebab || 'module'}-${suffix++}`
+  }
+  localModuleNameByPath.set(resolved, candidate)
+  return candidate
+}
+
 export function resolveCssPreprocessFile(
   root: string,
   fileName: string,

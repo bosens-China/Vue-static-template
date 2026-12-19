@@ -321,10 +321,17 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     expect(rules.prefetch).toEqual([
       { where: { selector_matches: 'a[data-prefetch="eager"]' }, eagerness: 'eager' },
     ])
+    const nonHtmlExcludes = ['.txt', '.md', '.json', '.xml', '.pdf', '.zip'].map((ext) => ({
+      not: { href_matches: `/*${ext}` },
+    }))
     expect(rules.prerender).toEqual([
       {
         where: {
-          and: [{ href_matches: '/*' }, { not: { selector_matches: '[data-no-prerender]' } }],
+          and: [
+            { href_matches: '/*' },
+            ...nonHtmlExcludes,
+            { not: { selector_matches: '[data-no-prerender], [download], [target]' } },
+          ],
         },
         eagerness: 'moderate',
       },

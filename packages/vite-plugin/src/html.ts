@@ -34,7 +34,13 @@ export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">
         "where": {
           "and": [
             { "href_matches": "/*" },
-            { "not": { "selector_matches": "[data-no-prerender]" } }
+            { "not": { "href_matches": "/*.txt" } },
+            { "not": { "href_matches": "/*.md" } },
+            { "not": { "href_matches": "/*.json" } },
+            { "not": { "href_matches": "/*.xml" } },
+            { "not": { "href_matches": "/*.pdf" } },
+            { "not": { "href_matches": "/*.zip" } },
+            { "not": { "selector_matches": "[data-no-prerender], [download], [target]" } }
           ]
         },
         "eagerness": "moderate"
