@@ -8,7 +8,9 @@
 - **明确不做**：
   - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本；
   - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
+  - 不在编译器或插件包内绑定 Markdown、代码高亮等文档内容库（如 `shiki`、`marked`），内容处理交由业务项目的 `.paths.ts` 或静态数据模块按需接入；
   - 不另造自定义 ESLint 插件（框架语法红线由编译器报错负责，不重复维护两套规则）。
+- **工程实现原则**：涉及语法解析、CSS 处理、模块解析与资源重写时，优先复用成熟库和 Vite / PostCSS / `@vue/compiler-sfc` 原生能力，避免手写脆弱的正则或字符串拼接方案。
 
 ## 2. 单一规范 SFC 语法
 
@@ -22,6 +24,9 @@
   - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、`alias`、`resolveAssetUrl` 和 `node_modules` 包）及 `injectHtmlShell`，暴露 `./client` 和 `./reactivity` 子入口，支持可选 `template`、`inlineCss` 以及 `htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层。
+- **缓存与路径边界**：
+  - 共享 `CompilePageCache` 仅用于磁盘文件路径编译，内联源码编译（`compileSource`）不得复用或污染磁盘路径缓存；
+  - Dev 模式 URL 基准统一以 `resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'` 为准（兼容 CDN 绝对 URL `base`），`transformIndexHtml` 在 `post` 阶段重写 `<head>` 链接时须按去前导斜杠前缀防重拼，并同步覆盖 `/favicon.svg` 与 CDN `base` 回归用例。
 - **产物分层策略**：
   - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
   - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、`assets/css/shared/`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
@@ -33,6 +38,7 @@
 - **组件库狗食**：优先复用 `site/src/components/ui/`（shadcn-vue 风格零运行时组件库），持续验证组件库零 VDOM 编译能力；站内导入统一使用 `@/` 别名。
 - **全站宽屏对齐**：顶栏、页脚、首页、文档、API 和在线游乐场统一采用 `max-w-[1440px]` 容器，保持大屏左右边线严格对齐。
 - **文档结构与 AI 友好**：指南与 API 参考沿用 Vue 3 官方文档清晰结构（类型签名 → 详细说明 → 参数表 → 示例），由 `files` 选项自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`；中文文案遵循 `chinese-article-writing`（中英文/数字/单位空格、并列顿号末项用「和」、短句克制、无 AI 套话）。
+- **单一事实来源与模块化数据**：站点指南与 API 内容拆分至 `< 400` 行的模块化 `.ts` 数据文件（`site/src/data/{docs,api}/`），禁止堆叠巨型 `.json`；侧边栏导航、`.paths.ts` 与 `llms.ts` 统一由数据层驱动，避免硬编码导航和跨文档手写易漂移的精确符号计数。
 - **协议展示约定**：`LICENSE` 与 `package.json` 保留作者 `yliu`，`README.md` 结尾仅保留 `[MIT](./LICENSE)`，不出现作者名。
 
 ## 5. 质量门禁与提交验证
