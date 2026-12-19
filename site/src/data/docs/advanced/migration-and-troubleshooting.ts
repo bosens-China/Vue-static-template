@@ -370,6 +370,14 @@ export default {
           body: '单一规范和严格的编译期拦截保证了静态分析的确定性，使任意页面都能可靠产出 0 B JS 或可预测的轻响应式原生脚本。',
         },
       },
+      {
+        id: 'build-warnings',
+        heading: '构建末段体检告警和常见体积排查',
+        paragraphs: [
+          '不要在同一个 `.ts` 文件中同时导出依赖 `marked`、`shiki` 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入，将构建期包拖进 `assets/js/vendor/`。`vite build` 末段会自动检测并告警此类裸副作用 `vendor` 导入，将两类函数拆至独立 `.ts` 模块即可消除。',
+          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`。',
+        ],
+      },
     ],
   },
 ]

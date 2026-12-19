@@ -17,12 +17,12 @@
   {
     "icon": "04",
     "title": "现代 CSS 和 Lightning CSS",
-    "description": "支持全局样式表、UnoCSS 和按需 data-v-* 跨页去重；全部 CSS 默认经 Lightning CSS 压缩（可设 build.cssMinify: false 展开）。"
+    "description": "支持全局样式表、UnoCSS 和按需 data-v-* 隔离；生产构建按 common + page 合并为每页 1～2 个 CSS，并默认经 Lightning CSS 压缩。"
   },
   {
     "icon": "05",
     "title": "Vite 8 原生管线和智能拆包",
-    "description": "接入 Vite 8（Rolldown + Oxc），业务 JS 保持可读且不带哈希，第三方依赖自动 Tree-shaking 并压缩拆至 vendor/。"
+    "description": "接入 Vite 8（Rolldown + Oxc），业务 JS 默认可读（可设 build.minify: true 压缩），第三方依赖自动 Tree-shaking 并压缩拆至 vendor/。"
   },
   {
     "icon": "06",

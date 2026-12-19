@@ -29,11 +29,11 @@
   - 非根组件（含 `layout.vue`）向交互子组件传递依赖自身 props（如 `rootPrefix`）或可序列化派生常量的静态 prop 时，运行时须经 `prop-forward.ts` 保留符号表达式并擦除派生常量 TS 标注，防止跨目录层级重复打包组件变体（依赖 Node 函数或不可序列化值时安全回退序列化）；
   - Dev 模式 URL 基准统一以 `resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'` 为准（兼容 CDN 绝对 URL `base`），`transformIndexHtml` 在 `post` 阶段重写 `<head>` 链接时须按去前导斜杠前缀防重拼，并同步覆盖 `/favicon.svg` 与 CDN `base` 回归用例。
 - **产物分层策略**：
-  - HTML 与业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；
-  - `vite build` 末段经 Oxc AST（`report/inline-data.ts`）扫描超过 `16 KB` 的业务 JS 内联常量/组件 init 传参及重复组件变体，在终端提示迁移至静态 JSON 端点按需 `fetch()`；
-  - 全部 CSS 产物（`uno-[hash].css`、`transitions-[hash].css`、`assets/css/shared/`、组件与页面 CSS 及 `index.html` 全局 CSS）默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），用户如需展开可读 CSS 可配置 `build: { cssMinify: false }`；
-  - `assets/js/vendor/`、`assets/css/uno-[hash].css`、`assets/css/transitions-[hash].css` 及图片字体默认开启内容哈希（`hash: 'external'`），第三方依赖由 Rolldown 自动 Tree-shaking 并经 Vite 8 `minify()` 压缩；
-  - 多页切换性能依赖 `<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions（多页自动开启、单页自动关闭），HTTP/2 下不强行合并小组件 CSS。
+  - HTML 与业务 JS（含组件初始 props，分布于 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`）经 Vite 8（Rolldown）编译后默认保持轻量排版可读（`format: true`、`build.minify: false`），业务文件名默认不带哈希（可通过 `hash: 'all'` 开启）；如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`；
+  - `vite build` 末段经 Oxc AST（`report/inline-data.ts` 与 `report/side-effect-vendor.ts`）扫描超过 `16 KB` 的业务 JS 内联常量/组件 init 传参、重复组件变体，以及因构建期包与浏览器工具混写在同一 `.ts` 模块而残留的裸副作用 `vendor` 导入，并在终端提示拆分独立工具模块或迁移至静态 JSON 端点按需 `fetch()`；
+  - 生产构建 CSS 输出遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`：默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件），多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由 `[slug].vue` 共享 `assets/css/pages/<batchSlug>.css`，跨页相同样式自动去重，单页/多页变体自动消歧），每页最多 1～2 个 `<link>`；设为 `cssCodeSplit: false` 时全站合并为唯一 1 份 `assets/css/style-[hash].css`（若 `index.html` 含手写全局 CSS，自动隔离为 `assets/css/global-[hash].css` 防撞车；非 scoped 页面样式将全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 时保留来源分段注释并展开可读；`vite dev` 单文件虚拟 CSS 以及 `@vue-static-template/core`、`@vue-static-template/node` 的结构化 `styles[]` 保持不变；
+  - `hash: 'external'`（默认）为跨页公共底座 `assets/css/common-[hash].css`、全站合并 `assets/css/style-[hash].css`、`assets/js/vendor/`、全局 CSS 及图片字体加内容哈希，页面级入口 `assets/css/pages/<page>.css` 与业务 JS 保持固定可读名（单页站点如需 CSS 强缓存可开启 `hash: 'all'` 或 `build.cssCodeSplit: false`）；第三方依赖由 Rolldown 自动 Tree-shaking 并经 Vite 8 `minify()` 压缩；
+  - 多页切换性能依赖 `common-[hash].css` 加 `pages/<page>.css` 极少阻塞 `<link>`、`<link rel="modulepreload">`（拍平 ESM 串行瀑布）、原生 `Speculation Rules` 预渲染和 `120 ms` View Transitions（多页自动开启、单页自动关闭）。
 
 ## 4. 文档站（`site/`）与文案规范
 

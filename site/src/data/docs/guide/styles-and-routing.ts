@@ -8,15 +8,19 @@ export const stylesAndRoutingDocs: DocEntry[] = [
       'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
     title: 'CSS、UnoCSS 和样式导入',
     summary:
-      '掌握全局 CSS、共享 CSS 副作用导入与 <style> @import 的分工、CSS 相对 url() 重写、UnoCSS 自动扫描，以及 Vite 8 Lightning CSS 默认压缩。',
+      '掌握全局 CSS、层叠顺序、生产 CSS 合并策略（build.cssCodeSplit）、共享 CSS 副作用导入、CSS 相对 url() 重写、UnoCSS 扫描，以及 Lightning CSS 默认压缩。',
     sections: [
       {
         id: 'global-css-and-cascade',
         heading: '全局 CSS 和样式层叠顺序',
         paragraphs: [
-          '插件将整套样式管线交给 Vite 8 原生生态处理。在 `index.html` 中通过 `<link rel="stylesheet">` 引入的全局样式会自动修正子页面路径，构建时全部 CSS 按固定 5 层顺序层叠加载：',
+          '插件将整套样式管线交给 Vite 8 原生生态处理。在 `index.html` 中通过 `<link rel="stylesheet">` 引入的全局样式会自动修正子页面路径，构建时全部 CSS 严格按固定 5 层顺序层叠：`index.html` 全局 CSS → UnoCSS → `transitions` → 外层到内层布局的共享与组件 CSS → 当前页共享 CSS、组件 CSS 与页面自身 CSS。',
         ],
         diagram: 'css-cascade',
+        tip: {
+          title: '全站共享 CSS 推荐放在根 layout.vue 导入',
+          body: '将全站共享样式或组件库公共 Token 放在根 layout.vue 的 <script setup> 中做副作用导入，可确保它们稳定落在全站共同头部前缀里，自动进入 assets/css/common-[hash].css 跨页复用。',
+        },
       },
       {
         id: 'shared-css-vs-style-import',
@@ -31,7 +35,7 @@ export const stylesAndRoutingDocs: DocEntry[] = [
               badge: '跨页共享 · 0 B JS',
               tone: 'primary',
               description:
-                "写 `import '@/styles/prose.css'`（支持别名与 `node_modules`），按路径去重产出单份 `assets/css/shared/*.css` 并自动注入 `<link>`。",
+                "写 `import '@/styles/prose.css'`（支持别名与 `node_modules`），按路径自动去重并按“外到内布局优先于当前页”的顺序并入站点 CSS 产物，保持 0 B JS。",
             },
             {
               icon: 'i-lucide-paintbrush',
@@ -45,7 +49,7 @@ export const stylesAndRoutingDocs: DocEntry[] = [
         },
         code: {
           lang: 'vue',
-          title: '跨页共享外部 CSS（输出单份 shared/prose.css，0 B JS）',
+          title: '在根 layout.vue 副作用导入共享 CSS（稳定进入 common-[hash].css，0 B JS）',
           content: `<script setup lang="ts">
 import '@/styles/prose.css'
 </script>
@@ -62,7 +66,7 @@ import '@/styles/prose.css'
         heading: 'UnoCSS 原子样式自动扫描',
         paragraphs: [
           '启用 `unocss/vite` 后，插件会在构建期扫描全部用到的文本源码（`.vue`、`.ts`、`.js` 和 `.html`，含 `node_modules` 中的 `.vue` 源码包，自动跳过图片、字体等二进制文件）、静态展开后的 HTML 以及生成的业务 JS。',
-          '最终只输出单份带内容哈希的 `assets/css/uno-[hash].css`，方便多页共享和浏览器强缓存。扫描前会自动跳过 `<pre>` 代码块正文，避免文档示例里的类名被误提取。',
+          '生成的原子样式按层序直接并入站点 CSS（单页并入 `assets/css/pages/<page>.css`，多页作为共同前缀并入 `assets/css/common-[hash].css`，全站合并模式下并入 `assets/css/style-[hash].css`），免去额外阻塞请求。扫描前会自动跳过 `<pre>` 代码块正文，避免文档示例里的类名被误提取。',
         ],
         code: {
           lang: 'ts',
@@ -78,22 +82,24 @@ export default defineConfig({
       },
       {
         id: 'postcss-and-lightningcss',
-        heading: 'PostCSS、CSS url() 资源重写和 Lightning CSS 压缩',
+        heading: '生产 CSS 合并策略、PostCSS 与 Lightning CSS',
         paragraphs: [
-          '组件内的 `<style>`、`<style scoped>` 以及副作用导入的共享 CSS，都会经 Vite 原生 `preprocessCSS` 走完你配置的 PostCSS 插件（如 Autoprefixer），并自动重写相对路径的 `url(...)` 背景图和字体引用（包含 `@import` 嵌套引入的样式表）。',
-          '被 CSS 引用的本地静态资源遵循 Vite `build.assetsInlineLimit`，超限资源按内容哈希去重拷贝至 `assets/images/` 或 `assets/fonts/`，并按 CSS 文件输出层级自动计算相对路径。',
-          '全部 CSS 产物默认开启 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。如果交付场景需要展开可读的 CSS，在 `vite.config.ts` 中将 `build.cssMinify` 设为 `false` 即可。',
+          '生产构建直接复用 Vite 原生 `build.cssCodeSplit` 控制 CSS 输出粒度。默认 `build.cssCodeSplit: true` 下：单页站点合并为 1 份 `assets/css/pages/<page>.css`（每页 1 个 `<link>`，零 CSS 不输出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由 `[slug].vue` 共享 `assets/css/pages/<batchSlug>.css`，跨页相同样式自动去重，单页/多页变体自动消歧），每页最多 1～2 个 `<link>`。',
+          '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写 Vite 原生全局 CSS，会自动隔离为 `assets/css/global-[hash].css` 避免撞车（注意此模式下非 scoped 页面样式会全站共享）。`vite dev` 开发期仍保持单文件虚拟 CSS 以便局部 HMR，`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
+          '合并前每个样式片段都会经 Vite 原生 `preprocessCSS` 走 PostCSS 插件（如 Autoprefixer），并按最终输出 CSS 的目录深度重写相对 `url(...)` 资源（超限图片与字体按哈希拷贝至 `assets/images/` 或 `assets/fonts/`）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`）；设为 `false` 时会保留来源分段注释并展开可读。',
         ],
         code: {
           lang: 'ts',
-          title: 'vite.config.ts：按需切换展开可读 CSS',
+          title: 'vite.config.ts：按需切换全站合并或展开可读 CSS',
           content: `import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
   build: {
-    // 默认 true（Lightning CSS 压缩全部 CSS）；设为 false 输出展开可读 CSS
+    // 默认 true（单页 1 份 / 多页 common + page）；设为 false 合并为唯一 style-[hash].css
+    // cssCodeSplit: false,
+    // 默认 true（Lightning CSS 压缩）；设为 false 保留来源分段注释并展开可读
     cssMinify: false,
   },
   plugins: [UnoCSS(), vueStatic()],
@@ -206,7 +212,7 @@ export default async function loadDocPaths() {
         },
         tip: {
           title: '批量页自动去重',
-          body: '同一个 [slug].vue 批量生成的多个页面会自动共用一份 assets/css/components/<dir>-<param>.css；若各页交互入口一致，JS 也会去重为单个文件。',
+          body: '同一个 [slug].vue 批量生成的多个页面会自动共享 assets/css/pages/<batchSlug>.css（如 pages/docs-slug.css），存在静态 v-if 剪枝差异的页面自动消歧输出独立变体；若各页交互入口一致，JS 也会去重为单个文件。',
         },
       },
       {

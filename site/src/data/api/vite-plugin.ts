@@ -39,9 +39,9 @@ export interface VueStaticPluginOptions {
       },
       paragraphs: [
         '插件同时提供具名导出 `vueStatic` 和默认导出。构建期直接接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）主流程。',
-        '业务 JS 和第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`resolve.alias`、PostCSS 和任意用户插件。HTML 和业务 JS 默认保持轻量排版可读（`format: true`、`build.minify: false`）。',
-        '全部输出 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），并在 PostCSS 阶段自动重写 `<style>` 与外部 CSS 中的相对 `url(...)` 资源。范围包括 `uno-[hash].css`、`transitions-[hash].css`、`assets/css/shared/`、组件和页面样式，以及 `index.html` 引入的全局样式表。',
-        '若需要展开可读的 CSS，在 `vite.config.ts` 中设置 Vite 原生 `build: { cssMinify: false }` 即可，无需额外的插件开关。',
+        '业务 JS 和第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`build.minify`、`resolve.alias`、PostCSS 和任意用户插件。HTML 和业务 JS（含组件初始 props）默认保持轻量排版可读（`format: true`、`build.minify: false`），如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。',
+        '生产构建 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`，并在 PostCSS 阶段按最终输出深度自动重写 `<style>` 与外部 CSS 中的相对 `url(...)`。默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页相同样式自动去重，单页/多页变体自动消歧），每页最多 1～2 个 `<link>`。',
+        '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`（若 `index.html` 含手写 Vite 原生全局 CSS，自动隔离为 `assets/css/global-[hash].css` 避免撞车；此时非 scoped 页面样式会全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 可保留来源分段注释并展开可读。`vite dev` 保持单文件虚拟 CSS 以便局部 HMR，`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
       ],
       table: {
         headers: ['配置项', '类型和默认值', '说明'],
@@ -54,17 +54,17 @@ export interface VueStaticPluginOptions {
           [
             'format?',
             'boolean | CodeFormatter（默认 true）',
-            '默认用内置轻量排版器整理 HTML、业务 JS（以及 build.cssMinify: false 时的 CSS）；设为 false 关闭，或传回调接入 Prettier 和 Oxfmt',
+            '默认用内置轻量排版器整理 HTML、业务 JS（以及 build.cssMinify: false 时带来源分段注释的 CSS）；设为 false 关闭，或传回调接入 Prettier 和 Oxfmt',
           ],
           [
             'hash?',
             "'external' | 'all' | 'none'（默认 'external'）",
-            "'external' 仅对 vendor JS、UnoCSS、transitions CSS、全局 CSS、图片和字体加哈希，业务文件不带哈希；'all' 全量加哈希；'none' 关闭哈希",
+            "'external' 为跨页公共底座 assets/css/common-[hash].css、全站合并 assets/css/style-[hash].css、vendor JS、全局 CSS、图片和字体加哈希，页面级入口 pages/<page>.css 与业务 JS 保持固定可读名（单页站点如需 CSS 强缓存可开启 'all' 或 build.cssCodeSplit: false）；'all' 全量加哈希；'none' 关闭哈希",
           ],
           [
             'navigation?',
             'boolean（默认多页自动开启，单页关闭）',
-            '控制是否生成外部共享的 transitions-[hash].css（@view-transition）并注入 Speculation Rules；显式传 true 或 false 可覆盖自动判断',
+            '控制是否生成 120 ms @view-transition 过渡样式（合入站点外部 CSS）并注入 Speculation Rules；显式传 true 或 false 可覆盖自动判断',
           ],
           [
             'cleanUrls?',
@@ -86,10 +86,12 @@ import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
-  // 语法兼容目标和 CSS 压缩均直接走 Vite 8 原生配置
+  // 语法兼容目标、CSS 合并策略与压缩选项均直接走 Vite 8 原生配置
   build: {
     // target: 'es2020',
-    // cssMinify: false, // 默认为 true（Lightning CSS 压缩全部 CSS）；需要展开可读 CSS 时设为 false
+    // cssCodeSplit: false, // 默认 true（单页 1 份 / 多页 common + page）；false 合并为单份 style-[hash].css
+    // cssMinify: false, // 默认 true（Lightning CSS 压缩）；false 保留来源分段注释并展开可读
+    // minify: true, // 业务 JS 默认保持展开可读；需要压缩整份业务 JS 时设为 true
   },
   plugins: [
     UnoCSS(),

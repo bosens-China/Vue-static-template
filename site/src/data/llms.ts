@@ -13,17 +13,17 @@ const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
   'compile-pipeline':
     '- **构建期静态编译管线**：Vue 3 SFC 源码（`<script setup lang="ts">` + `<template>` + `<style scoped>`） → 构建期静态分析（静态求值与分支剪枝、追踪 `ref` 依赖生成精准更新，不执行浏览器脚本） → 原生静态产物（语义化缩进可读 HTML、Lightning CSS 压缩 CSS、纯展示 `0 B` 或局部原生 ESM JS）。',
   'layout-a-tree':
-    '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（`uno-[hash].css`、`transitions-[hash].css`、`css/{shared,components,pages}/*`、`js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
+    '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（CSS 默认按 `build.cssCodeSplit: true` 输出单页 `css/pages/<page>.css` 或多页 `css/common-[hash].css` 加 `css/pages/<page>.css`，设为 `false` 时合并为 `css/style-[hash].css`；JS 分层输出至 `js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
   'reactivity-modes': [
     '- **模式 A（0 B 擦除模式）**：仅使用本地 `ref()` 与 `computed()` 时，剥壳为普通 `let`、getter 与精准 DOM 更新函数，0 B 运行时且不生成 vendor 内核。',
     '- **模式 B（轻信号内核模式）**：调用外部 `use*`、`watch()` 或 `watchEffect()` 时，模板绑定编译为精准 DOM `effect()` 并保留 `.value`，跨页共用单份约 1.5 KB `reactivity-[hash].js` 与 `assets/js/composables/`。',
   ].join('\n'),
   'css-cascade': [
-    '1. **全局样式**：`index.html` 的 `<link rel="stylesheet">`（公共变量、重置与全局样式）。',
-    '2. **UnoCSS 原子样式**：`assets/css/uno-[hash].css`（`unocss/vite` 自动扫描源码与展开 HTML）。',
-    '3. **页面过渡样式**：`assets/css/transitions-[hash].css`（多页站点自动生成）。',
-    '4. **共享外部 CSS**：`assets/css/shared/*.css`（`<script setup>` 副作用导入，外层布局优先）。',
-    '5. **组件与页面样式**：`assets/css/{components,pages}/*`（`<style>` 与 `<style scoped>` 按需去重）。',
+    '1. **全局样式**：`index.html` 的 `<link rel="stylesheet">`（公共变量与重置；`build.cssCodeSplit: false` 时自动隔离为 `assets/css/global-[hash].css`）。',
+    '2. **UnoCSS 原子样式**：`unocss/vite` 自动扫描源码与展开 HTML 后并入站点 CSS。',
+    '3. **页面过渡样式**：多页站点自动生成 `120 ms` `@view-transition` 并合入站点 CSS。',
+    '4. **外层到内层布局的共享与组件 CSS**：推荐将全站共享 CSS 或组件库公共 Token 放在根 `layout.vue` 副作用导入，以稳定进入 `assets/css/common-[hash].css` 跨页复用。',
+    '5. **当前页共享 CSS、组件 CSS 与页面自身 CSS**：按原层序合并至 `assets/css/pages/<page>.css`（批量路由共享 `pages/<batchSlug>.css`），每页最多 1～2 个 `<link>`。',
   ].join('\n'),
   'nested-layouts':
     '- **嵌套布局包裹关系**：`src/pages/layout.vue`（全站顶栏、搜索与页脚） → `src/pages/docs/layout.vue`（文档侧边栏与移动端目录） → `src/pages/docs/[slug].vue`（经 `.paths.ts` 批量展开的文档页）；每层自动注入静态 props：`currentPath`、`pageTitle` 和 `rootPrefix`。',

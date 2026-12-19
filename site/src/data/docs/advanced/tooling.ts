@@ -319,7 +319,7 @@ pnpm exec prettier --write .`,
           rows: [
             [
               'true（默认）',
-              '使用零依赖内置轻量排版器整理 HTML 和业务 JS（以及 cssMinify: false 时的 CSS）',
+              '使用零依赖内置轻量排版器整理 HTML 和业务 JS（以及 build.cssMinify: false 时带来源分段注释的 CSS）',
               '绝大多数站点交付和可读源码审查',
             ],
             ['false', '跳过产物排版，原样输出', '纯内部预览或下游自带格式化流水线'],
@@ -336,7 +336,7 @@ pnpm exec prettier --write .`,
         heading: '通过 format 回调接入 Prettier 或 Oxfmt',
         paragraphs: [
           '当交付规范要求 `dist/` 产物也严格遵循团队的 Prettier 或 Oxfmt 风格时，可以给 `vueStatic({ format })` 或 `@vue-static-template/node` 传入自定义回调函数。',
-          '全部 CSS 产物默认由 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`）。只有把 `build.cssMinify` 设为 `false` 时，CSS 才会以展开可读形式输出。',
+          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 时可配置 Vite 原生 `build: { minify: true }`。全部 CSS 产物默认由 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），只有设为 `false` 时才会保留来源分段注释并以展开可读形式输出。',
         ],
         code: {
           lang: 'ts',

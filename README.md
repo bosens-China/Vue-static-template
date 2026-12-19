@@ -35,13 +35,13 @@
 
 ## 核心能力
 
-| 能力                 | 说明                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **可读静态产物**     | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和 JS；HTML 和业务 JS 默认可读，CSS 经 Lightning CSS 压缩，纯静态页 0 B JS                |
-| **精简 Vue 3 SFC**   | 脚本块固定使用 `<script setup lang="ts">`（纯静态模板可省略），搭配现代原生 `<style>`、`<style scoped>`、共享 CSS 导入和 Vite PostCSS 管线              |
-| **零 VDOM 轻响应式** | 纯本地 `ref()` 和 `computed()` 经编译期擦除生成细粒度 DOM 更新（0 B 运行时）；含外部组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 轻信号内核 |
-| **多页和批量 SSG**   | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、`cleanUrls`、`.ts` 文件端点和 `files` 虚拟文件       |
-| **Vite 8 原生管线**  | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件                            |
+| 能力                 | 说明                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **可读静态产物**     | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和 JS；HTML 和业务 JS 默认可读，CSS 经 Lightning CSS 压缩，纯静态页 0 B JS                           |
+| **精简 Vue 3 SFC**   | 脚本块固定使用 `<script setup lang="ts">`（纯静态模板可省略），搭配现代原生 `<style>`、`<style scoped>`、共享 CSS 导入和 Vite PostCSS 管线                         |
+| **零 VDOM 轻响应式** | 纯本地 `ref()` 和 `computed()` 经编译期擦除生成细粒度 DOM 更新（0 B 运行时）；含外部组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 轻信号内核            |
+| **多页和批量 SSG**   | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、`cleanUrls`、`.ts` 文件端点和 `files` 虚拟文件                  |
+| **Vite 8 原生管线**  | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.minify`、`build.cssCodeSplit`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件 |
 
 ## 快速上手（Vite 8 插件）
 
@@ -60,14 +60,16 @@ import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
   build: {
-    // 全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩；需要展开可读 CSS 时设为 false
+    // 全部 CSS 默认按 build.cssCodeSplit: true 合并输出并经 Lightning CSS 压缩；需要展开可读 CSS 时设为 false
+    // cssCodeSplit: false, // 设为 false 时全站样式合并为单份 assets/css/style-[hash].css
     // cssMinify: false,
+    // minify: true, // 业务 JS 默认保持展开可读；需要压缩整份业务 JS 时设为 true
   },
   plugins: [
     UnoCSS(),
     vueStatic({
       cleanUrls: false, // 设为 true 可输出 <route>/index.html
-      hash: 'external', // 默认非用户产物带哈希、业务 JS 和 CSS 保持清晰文件名；可选 'all' | 'none'
+      hash: 'external', // 默认公共 CSS、vendor、全局 CSS 及图片字体带哈希，页面级入口与业务 JS 保持可读名；可选 'all' | 'none'
       // files: () => ({ 'rss.xml': '<rss version="2.0"></rss>' }),
     }),
   ],
@@ -113,7 +115,7 @@ button {
 
 > `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。纯本地 `ref` 和 `computed` 组件会在编译期擦除导入（0 B 运行时）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 的轻信号内核。如需省略导入，可搭配 `unplugin-auto-import`。
 
-运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（含 `assets/css/{shared,components,pages}/` 与 `assets/js/{pages,components,composables,utils,vendor}/`）。
+运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（CSS 默认按 `build.cssCodeSplit: true` 输出为单页 `assets/css/pages/<page>.css` 或多页 `assets/css/common-[hash].css` 加 `assets/css/pages/<page>.css`，每页最多 1～2 个 `<link>`；JS 归口至 `assets/js/{pages,components,composables,utils,vendor}/`）。
 
 ## 脱离 Vite 编程式编译（`@vue-static-template/node`）
 

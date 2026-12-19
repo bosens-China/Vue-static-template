@@ -9,32 +9,32 @@ const cascadeLayers = [
   {
     order: '01',
     name: '全局样式',
-    source: 'index.html <link rel="stylesheet">',
+    source: 'index.html <link rel="stylesheet">（cssCodeSplit: false 时隔离为 global）',
     output: '公共变量、重置与全局样式',
   },
   {
     order: '02',
     name: 'UnoCSS 原子样式',
     source: 'unocss/vite 自动扫描源码与展开 HTML',
-    output: 'assets/css/uno-[hash].css',
+    output: '并入 common-[hash].css / pages/<page>.css',
   },
   {
     order: '03',
     name: '页面过渡样式',
-    source: '多页站点自动生成',
-    output: 'assets/css/transitions-[hash].css',
+    source: '多页站点自动生成 120 ms @view-transition',
+    output: '并入 common-[hash].css / style-[hash].css',
   },
   {
     order: '04',
-    name: '共享外部 CSS',
-    source: '<script setup> 副作用 import（外层布局优先）',
-    output: 'assets/css/shared/*.css',
+    name: '外到内布局 CSS',
+    source: '各层 layout.vue 的共享导入与组件样式（推荐根布局放公共 Token）',
+    output: '稳定进入 common-[hash].css 跨页复用',
   },
   {
     order: '05',
-    name: '组件与页面样式',
-    source: '<style> / <style scoped>（按需去重）',
-    output: 'assets/css/{components,pages}/*',
+    name: '当前页样式',
+    source: '当前页共享导入、组件样式与页面自身 <style>',
+    output: '按原层序合并至 assets/css/pages/<page>.css',
   },
 ]
 </script>
@@ -126,7 +126,9 @@ const cascadeLayers = [
       <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
         CSS 层叠加载顺序（自上而下，后者优先级更高）
       </span>
-      <span class="text-[11px] font-mono text-primary">默认 Lightning CSS 全量压缩</span>
+      <span class="text-[11px] font-mono text-primary"
+        >每页最多 1～2 个 link · Lightning CSS 压缩</span
+      >
     </div>
 
     <div class="space-y-2">

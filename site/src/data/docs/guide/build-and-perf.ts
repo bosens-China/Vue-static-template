@@ -22,7 +22,7 @@ export const buildAndPerfDocs: DocEntry[] = [
         id: 'page-transitions',
         heading: '多页渐进过渡（navigation）',
         paragraphs: [
-          '多页站点（`routes.length > 1`）默认开启 `navigation`。构建时会自动生成共享的 `assets/css/transitions-[hash].css` 并注入 `Speculation Rules`，兼顾严格 CSP，也不会在每个 HTML 里重复内联 `<style>`。',
+          '多页站点（`routes.length > 1`）默认开启 `navigation`。构建时会自动生成 `120 ms` 的 `@view-transition` 样式并合入站点外部 CSS（如多页 `common-[hash].css` 或全站 `style-[hash].css`），同时注入 `Speculation Rules`，兼顾严格 CSP，也不会在每个 HTML 里重复内联 `<style>`。',
           '单页站点会自动关闭 `navigation`，零额外开销；多页站点也可以传入 `navigation: false` 显式关闭。',
         ],
       },
@@ -31,40 +31,42 @@ export const buildAndPerfDocs: DocEntry[] = [
         heading: '分层哈希、vendor 拆包和 build.target',
         paragraphs: [
           '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
-          '业务脚本留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认保持排版可读（`build.minify: false`）。浏览器语法兼容目标直接复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。',
+          '业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。',
           '关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
         ],
         table: {
           headers: [
             'hash 选项',
-            '非用户产物（vendor、UnoCSS、transitions、图片和字体）',
-            '用户业务产物（pages、components、shared、composables 和 utils）',
+            '跨页公共与外部产物（common、style、vendor、全局 CSS、图片和字体）',
+            '页面级入口与业务 JS（pages/<page>.css 与 js/{pages,components,composables,utils}/）',
           ],
           rows: [
             [
               "'external'（默认）",
               '带内容哈希，利于 CDN 强缓存',
-              '保持清晰无哈希文件名，便于审查和二次交付',
+              '保持固定可读名，便于审查和二次交付（单页站点如需 CSS 强缓存可设 `all` 或 `build.cssCodeSplit: false`）',
             ],
             [
               "'all'",
               '带内容哈希',
-              '同样带内容哈希（业务 JS 保持可读；CSS 默认经 Lightning CSS 压缩）',
+              '全部带内容哈希（业务 JS 默认可读，可配 `build.minify: true` 压缩）',
             ],
             ["'none'", '不带哈希', '不带哈希'],
           ],
         },
         code: {
           lang: 'ts',
-          title: 'vite.config.ts：配置 build.target 和分层哈希',
+          title: 'vite.config.ts：配置 build.target、build.minify 和分层哈希',
           content: `import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
   build: {
-    // 需要兼容更旧浏览器时，直接设置 Vite 原生 build.target 即可
+    // 需要兼容更旧浏览器或压缩整份业务 JS 时，直接设置 Vite 原生配置即可
     target: 'es2020',
+    // minify: true,
+    // cssCodeSplit: false,
   },
   plugins: [
     UnoCSS(),
@@ -75,8 +77,8 @@ export default defineConfig({
 })`,
         },
         tip: {
-          title: '构建期依赖不会泄漏',
-          body: '只有真正留在浏览器交互脚本里的 npm 导入才会进入 assets/js/vendor/；.paths.ts 和静态数据模块里的 Node.js 依赖不会出现在浏览器产物中。',
+          title: '构建期依赖与浏览器工具分模块存放',
+          body: '不要在同一个 .ts 文件中同时导出依赖 marked、shiki 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入并将构建期包拖进 assets/js/vendor/。请将两类函数拆至独立 .ts 文件，vite build 末段也会自动检测并告警此类裸副作用 vendor 导入。',
         },
       },
       {
@@ -113,7 +115,7 @@ import demoCode from '@/components/Demo.vue?raw'
         paragraphs: [
           '`vite-plugin-vue-static` 专注将 Vue 3 SFC 编译为静态 HTML、CSS 和 JS，不绑定特定的 Markdown 或代码高亮依赖。',
           '需要在构建期渲染技术文档或高亮代码块时，可以直接安装你偏好的 Node.js 库（如 `shiki`、`marked`、`markdown-it` 或 `gray-matter`），在 `.paths.ts` 或静态数据模块中调用并把结果通过 props 传入页面。',
-          '所有解析与高亮都在 Node.js 构建期完成，不会进入浏览器脚本或 `assets/js/vendor/`，保持浏览器端 **0 B 运行时**。',
+          '所有解析与高亮都在 Node.js 构建期完成，不会进入浏览器脚本或 `assets/js/vendor/`，保持浏览器端 **0 B 运行时**。注意将依赖 `shiki` 或 `marked` 的构建期函数单独放在构建专用 `.ts` 文件中，不要与浏览器侧工具函数混写在同一模块里，避免触发裸副作用 `vendor` 导入告警。',
         ],
         code: {
           lang: 'ts',
@@ -243,21 +245,21 @@ const plans = [
               badge: '零动画脚本',
               tone: 'neutral',
               description:
-                '多页站自动输出 `transitions-[hash].css`，给顶栏或侧边栏设 `view-transition-name` 即可平滑衔接。',
+                '多页站自动将 `@view-transition` 规则合入 `common-[hash].css`，给顶栏或侧边栏设 `view-transition-name` 即可平滑衔接。',
             },
             {
               icon: 'i-lucide-gauge',
-              title: 'HTTP/2 独立小文件缓存',
-              badge: '不强行合并',
+              title: '底座与页面两层 CSS 合并',
+              badge: '每页 1～2 个 link',
               tone: 'neutral',
               description:
-                '小组件 CSS 保持拆分并按连接并发复用，单页修改不会导致全站 CSS 缓存同时失效。',
+                '多页站提取共同前缀为强缓存 `common-[hash].css`，各页剩余样式合并为 `pages/<page>.css`，大幅减少阻塞请求且互不污染缓存。',
             },
           ],
         },
         tip: {
-          title: '大体积客户端数据走异步 JSON 静态端点',
-          body: '全局搜索索引、全量检索表等超过 16 KB 的数据集不要直接作为客户端 JS 常量或布局 props 内联打包（vite build 会在终端自动提示具体变量与体积来源）。推荐通过 src/pages/search-index.json.ts 或插件 files 选项输出独立 JSON 静态文件，交互触发时再异步 fetch() 加载。',
+          title: '大体积数据走异步 JSON，业务 JS 可按需压缩',
+          body: '业务 JS（含组件初始 props）默认因 build.minify: false 保持展开可读，需要压缩整份业务 JS 可配置 build: { minify: true }。但全局搜索索引、全量检索表等超过 16 KB 的数据集仍推荐通过 src/pages/search-index.json.ts 或 files 选项输出独立 JSON 静态文件，交互触发时再异步 fetch() 加载（vite build 会在终端自动提示超限来源）。',
         },
       },
     ],

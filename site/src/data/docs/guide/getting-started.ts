@@ -114,18 +114,21 @@ export const gettingStartedDocs: DocEntry[] = [
           headers: ['输出路径', '存放内容', '纯静态页是否生成'],
           rows: [
             ['`dist/*.html` 与 `dist/docs/*.html`', '缩进清晰的语义化 HTML，无水合注释', '会'],
-            ['`dist/assets/css/uno-[hash].css`', '启用 `unocss/vite` 时生成的共享原子样式', '按需'],
             [
-              '`dist/assets/css/transitions-[hash].css`',
-              '多页站点自动生成的 `@view-transition` 过渡样式',
-              '多页站点',
+              '`dist/assets/css/common-[hash].css`',
+              '多页站点自动提取的全站共同头部前缀（UnoCSS、`transitions`、`shared` 与根布局样式）',
+              '多页按需',
             ],
             [
-              '`dist/assets/css/shared/*.css`',
-              '`<script setup>` 副作用导入的跨页共享外部 CSS',
-              '按需（0 B JS）',
+              '`dist/assets/css/pages/<page>.css`',
+              '单页全量样式，或多页各页剩余样式（批量路由共享 `pages/<batchSlug>.css`，每页最多 1～2 个 `<link>`）',
+              '按需（零 CSS 不生成）',
             ],
-            ['`dist/assets/css/{components,pages}/*`', '跨页去重的组件样式与页面自有样式', '按需'],
+            [
+              '`dist/assets/css/style-[hash].css`',
+              '设 `build.cssCodeSplit: false` 时的全站合并样式（`index.html` 全局 CSS 自动隔离为 `global-[hash].css`）',
+              '按需',
+            ],
             [
               '`dist/assets/js/{pages,components}/*`',
               '格式化可读的页面入口脚本与 `initXxx(root, props)`',

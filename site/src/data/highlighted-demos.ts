@@ -24,11 +24,11 @@ const sourceTreeCode = `src/pages/
 ├── docs/
 │   ├── layout.vue          # 指南侧栏和移动端抽屉
 │   ├── [slug].paths.ts     # 16 篇指南批量数据
-│   └── [slug].vue          # 共享 docs-slug.css
+│   └── [slug].vue          # 共享 pages/docs-slug.css
 ├── api/
 │   ├── layout.vue          # API 侧栏和移动端抽屉
 │   ├── [slug].paths.ts     # 4 篇 API 参考批量数据
-│   └── [slug].vue          # 共享 api-slug.css
+│   └── [slug].vue          # 共享 pages/api-slug.css
 └── playground/index.vue    # 浏览器内实时 SFC 编译游乐场`
 
 const distTreeCode = `dist/
@@ -38,18 +38,16 @@ const distTreeCode = `dist/
 ├── api/*.{html,md}                 # 4 篇 API 参考页面和单篇 Markdown
 ├── playground/index.html           # 实时编译游乐场页面
 └── assets/
-    ├── css/                        # 默认经 Vite 8 Lightning CSS 压缩
-    │   ├── uno-[hash].css          # UnoCSS 原子样式
-    │   ├── transitions-[hash].css  # 原生视图过渡样式
-    │   ├── shared/                 # <script setup> 副作用共享外部 CSS
-    │   ├── pages/                  # 仅页面自身 <style> 产物
-    │   └── components/             # layout / docs-slug / api-slug / ui-*
+    ├── css/                        # 默认 build.cssCodeSplit: true 且 Lightning CSS 压缩（每页 1～2 个 <link>）
+    │   ├── common-[hash].css       # 全站共同头部前缀（UnoCSS、transitions 和根布局样式）
+    │   └── pages/                  # 各页剩余样式（index / docs-slug / api-slug / playground）
     └── js/
         ├── pages/                  # 可读业务入口（index / docs-slug / api-slug / playground）
         ├── components/             # 可读交互组件（layout / theme-toggle / demo-block / ui-*）
         ├── composables/            # 可读共享组合式函数（use-clipboard / use-dark / use-dialog）
         ├── utils/                  # 按需输出的浏览器侧本地 .ts 工具模块
-        └── vendor/                 # Tree-shaken 且压缩（reactivity / lodash-es / core browser）`
+        └── vendor/                 # Tree-shaken 且压缩（reactivity / lodash-es / core browser）
+# 说明：上图为 vite-plugin-vue-static 生产站点打包产物；下方交互示例展示 @vue-static-template/core 单页编译内核的逻辑产物（保留 components/*.css）`
 
 const virtualHomeDemoEntry = path.resolve(siteSrcRoot, 'pages/__home-counter-demo.vue')
 
@@ -108,7 +106,7 @@ export const homeCounterDemo = {
   highlightedCode: homeCounterHtml,
   outputFiles: highlightedDistFiles,
   treeNodes: buildDistTreeNodes(highlightedDistFiles),
-  distSummary: formatDistSummary(highlightedDistFiles),
+  distSummary: `${formatDistSummary(highlightedDistFiles)} · 单页内核逻辑产物`,
 }
 
 export { homeCounterHtml, sourceTreeCode, sourceTreeHtml, distTreeCode, distTreeHtml }

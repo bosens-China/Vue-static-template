@@ -25,10 +25,10 @@
 | ------------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `import { ref, computed, watch, definePageMeta } from 'vite-plugin-vue-static'` | 支持（推荐默认）   | 简单本地 `ref` 和 `computed` 编译期彻底擦除（0 B 运行时）；搭配外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需引入单份共享 `vendor/reactivity-[hash].js`（支持各框架安装包及 `@vue-static-template/core/reactivity`；`.vue` 内禁止从 `'vue'` 导入运行时符号，纯 `import type` 允许） |
 | `import { useDark } from '@/composables/useDark'`                               | 支持（组合式函数） | 构建期不在 Node.js 执行，保留为浏览器模块并跨组件去重输出至 `assets/js/composables/<name>.js`；支持传入本地 `ref` 与 `useTemplateRef`，模板内自动拆包订阅 DOM 更新                                                                                                                           |
-| `import { clamp } from '@/utils/range'`（本地工具函数）                         | 支持（工具模块）   | 仅用于静态常量或静态模板的同步纯函数在编译期直接求值（0 B JS）；被事件或浏览器逻辑引用的函数保留原生 ESM 导入并输出至 `assets/js/utils/<name>.js`，不开启信号内核                                                                                                                            |
-| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式和交互按需拆至 `assets/css/components/<name>.css` 和 `assets/js/components/<name>.js`（静态分支产出不同 JS 时自动加内容哈希变体）                                                                                                                       |
+| `import { clamp } from '@/utils/range'`（本地工具函数）                         | 支持（工具模块）   | 仅用于静态常量或静态模板的同步纯函数在编译期直接求值（0 B JS）；被事件或浏览器逻辑引用的函数保留原生 ESM 导入并输出至 `assets/js/utils/<name>.js`，不开启信号内核；构建期包（如 `marked`、`shiki`）勿与浏览器工具混写在同一 `.ts` 文件，避免裸副作用 `vendor` 告警                           |
+| `import Comp from './Comp.vue'`                                                 | 支持               | 自动注册子组件，模板内展开 HTML，样式按层序并入站点 CSS（`common-[hash].css` 或 `pages/<page>.css`），交互按需拆至 `assets/js/components/<name>.js`（静态分支产出不同 JS 时自动加内容哈希变体）                                                                                              |
 | `import data from './data.json'` 或静态常量模块                                 | 支持               | 构建期静态解析；仅用于静态 HTML 展开或 `ref(data.length)` 折叠为常量时不进入浏览器产物 JS                                                                                                                                                                                                    |
-| `import '@/styles/prose.css'`（副作用 CSS 导入）                                | 支持               | 按文件路径全站去重输出为单份共享 `assets/css/shared/<name>.css`（经 PostCSS、相对 `url(...)` 重写和 Lightning CSS 处理），按需通过 `<link>` 引入在组件自身 `<style>` 之前，纯静态页保持 0 B JS；支持本地、`@/` 别名和 `node_modules` CSS                                                     |
+| `import '@/styles/prose.css'`（副作用 CSS 导入）                                | 支持               | 按文件路径全站去重并按外到内布局优先于当前页的层叠顺序并入站点 CSS（经 PostCSS、相对 `url(...)` 重写和 Lightning CSS 处理；放根 `layout.vue` 可稳定进入 `common-[hash].css`），纯静态页保持 0 B JS；支持本地、`@/` 别名和 `node_modules` CSS                                                 |
 | `import hero from '@/assets/hero.png'`、`?raw`、`?url` 和 `?inline`             | 支持               | 构建期解析为静态字符串（`?raw` 返回源码文本，`?inline` 返回 base64 Data URI，图片和字体等资源以及 `?url` 按 Vite `assetsInlineLimit` 和 Layout A 输出带哈希静态资源并返回准确相对路径或 `base` 路径），纯静态页保持 0 B JS                                                                   |
 | `import { debounce } from 'lodash-es'`（npm 包）                                | 支持               | 浏览器用到的第三方包由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，与业务代码清晰分离；`?worker`、`.wasm?init` 和 `virtual:*` 等浏览器运行时导入请放入独立 `.ts` 工具模块交由 Vite 8（Rolldown）原生打包                                                       |
 | `const { title = '默认' } = defineProps<Props>()`                               | 支持（全局免导入） | 仅支持 Vue 3.5 类型加解构默认值写法（支持内联、本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型）；禁止运行时数组或对象写法以及 `withDefaults()`；父传响应式 prop 时自动生成子组件 `update()` 细粒度同步                                                                         |
@@ -160,18 +160,12 @@ dist/
 ├── playground/
 │   └── index.html                       # 交互页面
 └── assets/
-    ├── css/                             # 全部 CSS 默认经 Vite 8 Lightning CSS 压缩；build.cssMinify: false 可展开
-    │   ├── uno-[hash].css               # 启用 unocss/vite 时输出的单份全站共享原子样式（默认带内容哈希）
-    │   ├── transitions-[hash].css       # 多页站点自动输出的 @view-transition 过渡样式（默认带内容哈希）
-    │   ├── shared/
-    │   │   └── prose.css                # <script setup> 副作用导入的跨页共享外部 CSS（按文件自动去重）
-    │   ├── components/
-    │   │   ├── layout.css               # 布局与复用组件样式（原生 CSS 嵌套、跨页去重）
-    │   │   ├── docs-slug.css            # 批量模板共享样式（多页去重）
-    │   │   └── counter.css
+    ├── css/                             # 默认 build.cssCodeSplit: true 且 Lightning CSS 压缩（每页最多 1～2 个 <link>）
+    │   ├── common-[hash].css            # 多页站点全站共同头部前缀（UnoCSS、transitions、shared 与根布局样式，带内容哈希）
     │   └── pages/
-    │       └── index.css                # 页面私有样式（为空时不输出）
-    ├── js/
+    │       ├── index.css                # 单页全量样式，或多页下该页剩余样式（零 CSS 不产出空文件）
+    │       └── docs-slug.css            # 批量模板共享剩余样式（多页去重，静态分支差异自动消歧；cssCodeSplit: false 合并为 style-[hash].css）
+    ├── js/                              # 默认 build.minify: false 保持可读；如需压缩整份业务 JS 可设 build.minify: true
     │   ├── pages/
     │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按内容去重，保持可读）
     │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数（保持可读）
