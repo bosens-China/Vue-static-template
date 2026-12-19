@@ -14,7 +14,7 @@ export const migrationAndTroubleshootingDocs: DocEntry[] = [
         id: 'ecosystem-boundaries',
         heading: '哪些库能直接用，哪些需要改造',
         paragraphs: [
-          '浏览器端不带 Vue 运行时和虚拟 DOM，挑选生态库前只需确认它**是否绑定了 Vue 运行时**：',
+          "本项目对齐的是 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，而非 `vue` 运行时包：浏览器端不带 Vue 运行时和虚拟 DOM，插件也不劫持 `'vue'`。挑选生态库前只需确认它**是否绑定了 Vue 运行时**：",
         ],
         cards: {
           columns: 2,
@@ -142,7 +142,7 @@ const btnClass = \`inline-flex items-center px-4 h-9 rounded-md \${variantClasse
         ],
         bullets: [
           '**方式 1（推荐）：源码放进项目目录**（如 `src/components/ui/`）。按需拷贝、随时修改样式，配合语义 HSL 变量和 UnoCSS 维护成本最低。',
-          '**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`。',
+          "**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`；组件库内部 `.ts`/`.js` 组合式函数应从 `@vue-static-template/core/reactivity`（或框架安装包）导入响应式原语而非 `'vue'`，确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
           '**方式 3：重交互交给 Web Components 或无头引擎**。日期选择、代码编辑器或复杂定位配合 `useTemplateRef()` 引入 `@floating-ui/dom`、CodeMirror 或 Web Components，依赖自动拆入 `assets/js/vendor/`。',
         ],
         code: {
@@ -288,6 +288,11 @@ export default defineConfig({
               '`withDefaults()` 与运行时 `defineProps([...])`',
               '`NO_WITH_DEFAULTS` / `INVALID_DEFINE_PROPS`',
               '改用 Vue 3.5 类型声明加解构默认值（支持导入类型）',
+            ],
+            [
+              "在 `.vue` 内从 `'vue'` 导入运行时符号或 `import 'vue'`",
+              '`UNSUPPORTED_VUE_IMPORT`',
+              '改从 `vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity` 导入；纯 `import type` 仍允许，`.vue` 外交由 Vite 原生处理',
             ],
             [
               '`reactive`、`shallowRef`、`toRefs`、`provide` 和 `inject`',

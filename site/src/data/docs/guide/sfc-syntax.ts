@@ -14,7 +14,7 @@ export const sfcSyntaxDocs: DocEntry[] = [
         id: 'script-and-style-blocks',
         heading: '脚本块、样式块与类型化宏的唯一写法',
         paragraphs: [
-          '组件统一使用 `<script setup lang="ts">` 与现代原生 CSS（纯展示组件可省略脚本块），直接复用 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整生态支持。',
+          '组件统一使用 `<script setup lang="ts">` 与现代原生 CSS（纯展示组件可省略脚本块），对齐 Vue 3 SFC 语法与 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 工具链（不依赖也不劫持 `vue` 运行时包）。',
           '`defineProps<...>()` 与 `defineEmits<...>()` 完整支持内联类型以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。',
         ],
         compare: {
@@ -194,7 +194,7 @@ function handleAdd() {
         },
         tip: {
           title: '按需 0 B 擦除与轻信号切换',
-          body: "默认从当前安装包显式导入 ref、computed、watch、watchEffect、isRef、unref、toValue、useTemplateRef、useId 和 definePageMeta（兼容从 'vue' 导入）。仅使用本地 ref 和 computed 的组件在构建期擦除导入（0 B 运行时）；调用外部 use* 组合式函数、watch 或 watchEffect 时按需共享约 1.5 KB 轻信号内核。",
+          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（触发 UNSUPPORTED_VUE_IMPORT，纯 import type 允许）。仅使用本地 ref 和 computed 的组件保持 0 B 擦除；调用外部 use* 组合式函数、watch 或 watchEffect 时按需共享约 1.5 KB 轻信号内核。",
         },
       },
       {
@@ -341,7 +341,7 @@ function openDrawer() {
         paragraphs: [
           '多个组件需要复用带状态的交互逻辑（如一键复制 `useClipboard`、主题切换 `useDark` 和原生弹窗 `useDialog`）时，可以直接抽成 `use*` 组合式函数放在 `.ts` 模块中，再通过相对路径或 `@/` 别名导入。',
           '编译器采用**按需切换**策略：纯静态页和仅用本地 `ref`、`computed` 的组件继续保持 0 B 运行时；一旦组件调用外部 `use*` 组合式函数、`watch()` 或 `watchEffect()`，该组件会自动接入单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB、gzip 小于 0.8 KB），模板绑定编译为精准的 DOM `effect(() => ...)`，依然不含 VDOM。',
-          '用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。',
+          "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
         ],
         codes: [
           {

@@ -30,7 +30,8 @@ import {
   useId,
   definePageMeta,
 } from 'vite-plugin-vue-static'
-// 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 './browser'（兼容 'vue'）
+// 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 '@vue-static-template/core/reactivity'
+// 注意：.vue 内禁止从 'vue' 导入运行时符号（仅允许纯 import type）
 
 // 2. 在 src/env.d.ts 中补齐 3 个全局宏、*.vue、*.css、?raw/?url/?inline 和静态资源类型
 /// <reference types="vite-plugin-vue-static/client" />
@@ -40,7 +41,7 @@ import {
       },
       paragraphs: [
         '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、`eslint-plugin-vue` 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
-        "**8 个轻响应式原语**（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 **3 个编译期专用宏**（`useTemplateRef`、`useId` 和 `definePageMeta`）均由三层包和 `@vue-static-template/core/browser` 直接导出（兼容从 `'vue'` 导入）。",
+        "**8 个轻响应式原语**（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 **3 个编译期专用宏**（`useTemplateRef`、`useId` 和 `definePageMeta`）均由三层包和 `@vue-static-template/core/browser` 直接导出（8 个原语亦由 `@vue-static-template/core/reactivity` 导出）。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
         '仅使用本地 `ref` 和 `computed` 的组件会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时，会自动按需共享单份轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）。上述 8 个原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行，仅 `useTemplateRef`、`useId` 和 `definePageMeta` 在 `.vue` 之外直接调用会抛出异常。',
         '偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置导出清单并生成 `src/auto-imports.d.ts`。',
       ],

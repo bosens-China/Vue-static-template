@@ -6,7 +6,7 @@
 
 - 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
 - **明确不做**：
-  - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本；
+  - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本，且不劫持 `'vue'` 包（本项目仅对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 等工具链，`.vue` 外交由 Vite 原生解析）；
   - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
   - 不在编译器或插件包内绑定 Markdown、代码高亮等文档内容库（如 `shiki`、`marked`），内容处理交由业务项目的 `.paths.ts` 或静态数据模块按需接入；
   - 不另造自定义 ESLint 插件（框架语法红线由编译器报错负责，不重复维护两套规则）。
@@ -16,14 +16,14 @@
 
 - **脚本块唯一写法**：存在脚本块时仅允许 `<script setup lang="ts">`，严禁裸 `<script>`、Options API、JSX 和 TSX（纯静态组件可省略脚本块）。
 - **样式块唯一写法**：仅允许现代原生 `<style>` 和 `<style scoped>` 搭配 UnoCSS，支持相对 `url(...)` 资源重写以及 `<script setup>` 副作用共享 CSS 导入，严禁 SCSS、Less 等预处理器。
-- **指令与宏**：只用 `@event="fn"` 或 `@event="fn(arg)"`、`:attr` 或 `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`，亦支持可选 `unplugin-auto-import`）；未使用外部组合式函数、`watch` 和 `watchEffect` 的组件保持 0 B 编译期擦除，使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 的组件自动按需切换至单份共享的极轻响应式内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）；支持单根静态组件属性与原生事件透传；禁止 `reactive`、生命周期钩子与 Vue 运行时内置组件。
+- **指令与宏**：只用 `@event="fn"` 或 `@event="fn(arg)"`、`:attr` 或 `v-bind="obj"`、`#name`、`{{ expr }}`；`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局宏（无需导入），`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入（`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`，纯 `import type` 仍允许；亦支持可选 `unplugin-auto-import`）；未使用外部组合式函数、`watch` 和 `watchEffect` 的组件保持 0 B 编译期擦除，使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 的组件自动按需切换至单份共享的极轻响应式内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）；面向本框架的零 VDOM `.vue` 组件库在 `.ts`/`.js` 组合式函数中应从 `@vue-static-template/core/reactivity`（或框架安装包）导入响应式原语而非 `'vue'`，确保 Dev（`optimizeDeps`）与 Build 共用单份响应式实例；支持单根静态组件属性与原生事件透传；禁止 `reactive`、生命周期钩子与 Vue 运行时内置组件。
 
 ## 3. 内核跨运行时与构建层约束
 
 - **三层包边界与核心浏览器兼容**：
   - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、`alias`、`resolveAssetUrl` 和 `node_modules` 包）及 `injectHtmlShell`，暴露 `./client` 和 `./reactivity` 子入口，支持可选 `template`、`inlineCss` 以及 `htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
-  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层。
+  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层，不劫持 `'vue'`（`.vue` 外交由 Vite 原生处理），并将框架轻响应式包排除出 Dev `optimizeDeps` 预构建，确保 `.vue` 组件、`.ts`/`.js` 组合式函数及第三方源码组件库在开发和构建期共享单份响应式内核实例。
 - **缓存与路径边界**：
   - 共享 `CompilePageCache` 仅用于磁盘文件路径编译，内联源码编译（`compileSource`）不得复用或污染磁盘路径缓存；
   - Dev 模式 URL 基准统一以 `resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'` 为准（兼容 CDN 绝对 URL `base`），`transformIndexHtml` 在 `post` 阶段重写 `<head>` 链接时须按去前导斜杠前缀防重拼，并同步覆盖 `/favicon.svg` 与 CDN `base` 回归用例。

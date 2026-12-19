@@ -13,7 +13,7 @@ function ref<T = undefined>(): Ref<T | undefined>
 function computed<T>(getter: () => T): ComputedRef<T>`,
     },
     paragraphs: [
-      "`ref(initial)` 和 `computed(() => expr)` 由已安装包导出（兼容从 `'vue'` 导入）。当组件未调用外部 `use*` 组合式函数且未使用 `watch()` 和 `watchEffect()` 时，编译器在构建期擦除导入语句并直接降维为原生 JS（0 B 运行时）。",
+      "`ref(initial)` 和 `computed(() => expr)` 须从当前已安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入；`.vue` 内禁止从 `'vue'` 导入运行时符号（仅允许纯 `import type`）。当组件未调用外部 `use*` 组合式函数且未使用 `watch()` 和 `watchEffect()` 时，编译器在构建期擦除导入语句并直接降维为原生 JS（0 B 运行时）。",
       '若组件使用了外部组合式函数、`watch()` 或 `watchEffect()`，则自动按需切换为单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）。此时 `ref` 和 `computed` 保留真实 `{ value }` 对象形态，可直接传入组合式函数或在 Vitest 单元测试中运行。',
     ],
     table: {
@@ -74,7 +74,7 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
     paragraphs: [
       '用于编写跨组件复用的 `use*` 组合式函数，或在组件内响应状态变化并执行副作用（如同步 `localStorage`、更新 `document.documentElement.classList` 或发起防抖请求）。',
       '`watch()` 支持单个 `Ref`、`ComputedRef`、getter 函数以及多源数组，支持 `{ immediate, once }` 选项与 `onCleanup` 清理回调，且回调内部默认不追踪额外依赖。`watchEffect()` 立即运行并自动追踪依赖，再次触发或调用返回句柄停止前会先执行 `onCleanup`。',
-      "通过 `import { useDark } from '@/composables/useDark'` 导入的本地或别名组合式函数不会在 Node.js 构建期执行。Vite 构建时会跨页去重并输出至 `assets/js/composables/<name>.js`，全站仅共享一份 `assets/js/vendor/reactivity-[hash].js`。",
+      "通过 `import { useDark } from '@/composables/useDark'` 导入的本地或别名组合式函数不会在 Node.js 构建期执行。Vite 构建时会跨页去重并输出至 `assets/js/composables/<name>.js`，全站仅共享一份 `assets/js/vendor/reactivity-[hash].js`。无论项目本地组合式函数还是零 VDOM `.vue` 组件库内的 `.ts`/`.js` 组合式函数，都应从 `@vue-static-template/core/reactivity`（或当前框架安装包）导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
     ],
     table: {
       headers: ['原语', '作用', '说明'],
