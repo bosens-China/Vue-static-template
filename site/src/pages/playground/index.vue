@@ -14,7 +14,6 @@ import {
   type DistOutputFile,
 } from 'site/playground/editor'
 import {
-  DEFAULT_PRESET_CODE,
   DEFAULT_PRESET_ID,
   DEFAULT_PRESET_SUMMARY,
   OUTPUT_TABS,
@@ -47,7 +46,7 @@ const outputHost = useTemplateRef<HTMLDivElement>('outputHost')
 const previewFrame = useTemplateRef<HTMLIFrameElement>('previewFrame')
 const copyLabel = computed(() => (copied.value ? '已复制' : '复制当前文件'))
 
-let currentSource = DEFAULT_PRESET_CODE
+let currentSource = PLAYGROUND_PRESETS[0]!.code
 let activeFilePath = 'index.html'
 let currentDistFiles: DistOutputFile[] = []
 let compileTimer = 0

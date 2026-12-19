@@ -97,7 +97,9 @@ function handlePreviewChange(nextValue: number) {
       <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
         <UiButton size="lg" href="./docs/quick-start.html">快速开始 →</UiButton>
         <UiButton size="lg" variant="outline" href="./api/macros.html">API 参考</UiButton>
-        <UiButton size="lg" variant="secondary" href="./playground/index.html">在线游乐场</UiButton>
+        <UiButton size="lg" variant="secondary" href="./playground/index.html" data-no-prerender>
+          在线游乐场
+        </UiButton>
       </div>
     </section>
 

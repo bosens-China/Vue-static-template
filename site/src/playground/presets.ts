@@ -196,5 +196,4 @@ export const OUTPUT_TABS = [
 ]
 
 export const DEFAULT_PRESET_ID = PLAYGROUND_PRESETS[0]!.id
-export const DEFAULT_PRESET_CODE = PLAYGROUND_PRESETS[0]!.code
 export const DEFAULT_PRESET_SUMMARY = PLAYGROUND_PRESETS[0]!.summary

@@ -27,7 +27,7 @@ const playgroundHref = `${rootPrefix}playground/index.html`
     <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
       <UiButton :href="homeHref">返回首页</UiButton>
       <UiButton variant="outline" :href="docsHref">浏览文档</UiButton>
-      <UiButton variant="secondary" :href="playgroundHref">进入游乐场</UiButton>
+      <UiButton variant="secondary" :href="playgroundHref" data-no-prerender>进入游乐场</UiButton>
     </div>
   </main>
 </template>

@@ -1,6 +1,16 @@
 import { defineConfig, presetIcons, presetWind3 } from 'unocss'
 
 export default defineConfig({
+  blocklist: [
+    'container',
+    'h2',
+    'h3',
+    'view-transition-name',
+    'backdrop-filter',
+    'ms',
+    'px',
+    'tab',
+  ],
   presets: [
     presetWind3({ dark: 'class' }),
     presetIcons({
