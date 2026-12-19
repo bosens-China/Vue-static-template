@@ -7,6 +7,7 @@ import type {
 } from '../types.js'
 import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
+import { resolvePageMeta } from '../sfc/page-meta/index.js'
 import { loadImportedStyles } from './assets/index.js'
 import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
@@ -209,13 +210,15 @@ async function renderComponentStage(args: InternalCompileArgs) {
   loadImportedStyles(ctx, rawAnalyzed, filePath)
   const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
 
-  const { staticScope, analyzed } = ctx.withRuntime(() => {
+  const { staticScope, analyzed, pageMeta } = ctx.withRuntime(() => {
     const scope = resolveStaticPropValues(rawAnalyzed, passedProps, baseScope, filePath)
     for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId()
     const effective = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+    const nextAnalyzed = applyReactivePropsOverlay(effective, args.reactivePropKeys)
     return {
       staticScope: scope,
-      analyzed: applyReactivePropsOverlay(effective, args.reactivePropKeys),
+      analyzed: nextAnalyzed,
+      pageMeta: resolvePageMeta(nextAnalyzed, scope, filePath),
     }
   })
 
@@ -271,7 +274,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
     css,
     html,
     bindings,
-    pageMeta: analyzed.pageMeta,
+    pageMeta,
   }
 }
 

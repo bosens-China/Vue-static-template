@@ -1,4 +1,5 @@
 import type { AnalyzedScript, StaticConstInfo } from '../../sfc/analyze-script.js'
+import { collectPageMetaIdentifiers } from '../../sfc/page-meta/index.js'
 import {
   NODE_TYPES,
   type ParsedSfc,
@@ -38,6 +39,7 @@ export function collectStaticNeededIdentifiers(
   for (const refDef of analyzed.refs.values()) {
     addExpr(refDef.initExpr)
   }
+  collectPageMetaIdentifiers(analyzed.pageMetaExprs, needed)
   if (sfc.templateAst) {
     collectTemplateStaticIds(sfc.templateAst.children, analyzed.reactiveVarNames, needed)
   }

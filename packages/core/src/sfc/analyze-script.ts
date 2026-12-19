@@ -1,6 +1,6 @@
 import { tryClassifySpecialSfcImport } from '../compiler/assets/index.js'
 import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js'
-import { VueStaticCompileError, type PageMeta, type StaticDataResolver } from '../types.js'
+import { VueStaticCompileError, type StaticDataResolver } from '../types.js'
 import {
   collectBindingNames,
   getStringLiteralValue,
@@ -14,7 +14,6 @@ import {
   appendResolvedTypeProps,
   detectSignalRuntimeUsage,
   extractDestructuredProps,
-  extractPageMeta,
   hasComposableSpecifier,
   isComposableName,
   isTypeOnlyExport,
@@ -29,6 +28,7 @@ import {
   type StyleImportInfo,
   type TemplateRefDefInfo,
 } from './script-props.js'
+import { extractPageMetaExprs, type PageMetaExprMap } from './page-meta/index.js'
 import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
 
 export {
@@ -59,7 +59,7 @@ export interface AnalyzedScript {
   emitEvents: string[]
   emitsStatementIndex: number | null
   slotsStatementIndex: number | null
-  pageMeta: PageMeta | undefined
+  pageMetaExprs: PageMetaExprMap | undefined
   useIdVars: Array<{ name: string; statementIndex: number }>
   refs: Map<string, RefDefInfo>
   computeds: Map<string, ComputedDefInfo>
@@ -98,7 +98,7 @@ export function analyzeScript(
     emitEvents: [],
     emitsStatementIndex: null,
     slotsStatementIndex: null,
-    pageMeta: undefined,
+    pageMetaExprs: undefined,
     useIdVars: [],
     refs: new Map(),
     computeds: new Map(),
@@ -234,7 +234,7 @@ export function analyzeScript(
           return
         }
         if (callee.name === 'definePageMeta') {
-          result.pageMeta = extractPageMeta(stmt.expression)
+          result.pageMetaExprs = extractPageMetaExprs(stmt.expression, source, sfc.scriptLineOffset)
           return
         }
       }

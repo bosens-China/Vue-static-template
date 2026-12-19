@@ -1,6 +1,6 @@
 import type { CallExpression, ImportDeclaration, Node, Program, Statement } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
-import { VueStaticCompileError, type PageMeta } from '../types.js'
+import { VueStaticCompileError } from '../types.js'
 import {
   collectFreeIdentifiersFromNode,
   getStringLiteralValue,
@@ -196,37 +196,6 @@ export function resolveStaticPropValues(
     }
   }
   return scope
-}
-
-export function extractPageMeta(call: CallExpression): PageMeta | undefined {
-  const arg = call.arguments[0]
-  if (!arg || arg.type !== 'ObjectExpression') return undefined
-
-  const metaObj: PageMeta = {}
-  for (const prop of arg.properties) {
-    if (prop.type !== 'Property' || prop.computed) continue
-    const key = prop.key.type === 'Identifier' ? prop.key.name : getStringLiteralValue(prop.key)
-    if (!key) continue
-
-    if (key === 'meta' && prop.value.type === 'ObjectExpression') {
-      const extra: Record<string, string> = {}
-      for (const mp of prop.value.properties) {
-        if (mp.type !== 'Property' || mp.computed) continue
-        const mk = mp.key.type === 'Identifier' ? mp.key.name : getStringLiteralValue(mp.key)
-        const mv = getStringLiteralValue(mp.value)
-        if (mk && mv !== null) extra[mk] = mv
-      }
-      metaObj.meta = extra
-    } else {
-      const val = getStringLiteralValue(prop.value)
-      if (val !== null) {
-        if (key === 'title') metaObj.title = val
-        else if (key === 'description') metaObj.description = val
-        else if (key === 'lang') metaObj.lang = val
-      }
-    }
-  }
-  return metaObj
 }
 
 const SIGNAL_TRIGGER_APIS = new Set(['effect', 'watch', 'watchEffect', 'isRef', 'unref', 'toValue'])

@@ -18,7 +18,7 @@ const PURE_GLOBALS = new Set(
 
 const PURE_CONSTRUCTORS = new Set(['Set', 'Map', 'RegExp'])
 
-const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
+export const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
   'window document navigator location history localStorage sessionStorage fetch setInterval setTimeout requestAnimationFrame console alert confirm prompt XMLHttpRequest WebSocket EventSource CustomEvent Event HTMLElement Element Node Date'.split(
     ' ',
   ),

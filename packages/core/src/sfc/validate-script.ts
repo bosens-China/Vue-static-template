@@ -210,10 +210,10 @@ function validateDefinePageMetaCall(
   if (obj.type !== 'ObjectExpression') return
 
   for (const prop of obj.properties) {
-    if (prop.type !== 'Property' || prop.computed) {
+    if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init' || prop.method) {
       raise(
         'INVALID_PAGE_META',
-        '`definePageMeta()` only accepts static key-value properties (spread and computed keys are not supported).',
+        '`definePageMeta()` only accepts static key-value properties (spread, computed keys, methods, and accessors are not supported).',
         prop,
       )
       return
@@ -236,30 +236,27 @@ function validateDefinePageMetaCall(
       if (prop.value.type !== 'ObjectExpression') {
         raise(
           'INVALID_PAGE_META',
-          '`definePageMeta({ meta })` expects `meta` to be a static object literal with string literal values.',
+          '`definePageMeta({ meta })` expects `meta` to be a static object literal with statically evaluable string values.',
           prop.value,
         )
         return
       }
       for (const mProp of prop.value.properties) {
-        if (
-          mProp.type !== 'Property' ||
-          mProp.computed ||
-          !(mProp.value.type === 'Literal' && typeof mProp.value.value === 'string')
-        ) {
+        const validMetaKey =
+          mProp.type === 'Property' &&
+          !mProp.computed &&
+          mProp.kind === 'init' &&
+          !mProp.method &&
+          (mProp.key.type === 'Identifier' ||
+            (mProp.key.type === 'Literal' && typeof mProp.key.value === 'string'))
+        if (!validMetaKey) {
           raise(
             'INVALID_PAGE_META',
-            'Every value inside `definePageMeta({ meta })` must be a static string literal.',
+            'Every entry inside `definePageMeta({ meta })` must be a static string-keyed property.',
             mProp,
           )
         }
       }
-    } else if (!(prop.value.type === 'Literal' && typeof prop.value.value === 'string')) {
-      raise(
-        'INVALID_PAGE_META',
-        `\`definePageMeta({ ${key} })\` must be a static string literal (dynamic expressions are not supported).`,
-        prop.value,
-      )
     }
   }
 }
