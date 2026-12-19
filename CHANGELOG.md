@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/bosens-China/Vue-static-template/compare/v0.9.0...v0.10.0) (2026-12-19)
+
+
+### Features
+
+* **core,vite-plugin:** bundle production CSS into common and per-page outputs ([74e5633](https://github.com/bosens-China/Vue-static-template/commit/74e563361bdf550256cc65c02b15597952d6cfc7))
+* **vite-plugin:** warn on bare side-effect vendor imports in business JS ([6e0db4d](https://github.com/bosens-China/Vue-static-template/commit/6e0db4d65e36dd0bba59d9b862d09334acfdcbe3))
+
 ## [0.9.0](https://github.com/bosens-China/Vue-static-template/compare/v0.8.0...v0.9.0) (2026-12-19)
 
 
