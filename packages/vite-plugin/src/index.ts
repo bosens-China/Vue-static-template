@@ -340,7 +340,6 @@ export {
   type FormatOption,
   type FormatParser,
   type PageMeta,
-  type TemplateRef,
 } from '@vue-static-template/core'
 export type {
   AssetHashStrategy,

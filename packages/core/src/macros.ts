@@ -1,6 +1,6 @@
-import type { ShallowRef as VueShallowRef } from '@vue/reactivity'
 import type { ImportDeclaration } from 'oxc-parser'
 import type { PageMeta } from './types.js'
+import type { TemplateRef } from './runtime/reactivity.js'
 export {
   computed,
   effect,
@@ -15,6 +15,7 @@ export {
   type MaybeRefOrGetter,
   type OnCleanup,
   type Ref,
+  type TemplateRef,
   type WatchCallback,
   type WatchOptions,
   type WatchSource,
@@ -25,10 +26,6 @@ type DomElement = typeof globalThis extends { Element: { prototype: infer E } } 
 type DomHtmlElement = typeof globalThis extends { HTMLElement: { prototype: infer E } }
   ? E
   : unknown
-
-export type TemplateRef<T extends DomElement | null = DomElement | null> = Readonly<
-  VueShallowRef<T>
->
 
 export const REACTIVITY_RUNTIME_PACKAGE = '@vue-static-template/core/reactivity'
 

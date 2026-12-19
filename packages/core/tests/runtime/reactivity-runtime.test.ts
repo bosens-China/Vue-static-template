@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   computed,
@@ -8,6 +10,7 @@ import {
   unref,
   watch,
   watchEffect,
+  type TemplateRef,
 } from '../../src/runtime/reactivity.js'
 
 describe('@vue-static-template/core/reactivity runtime', () => {
@@ -191,5 +194,18 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     expect(onceRuns).toHaveBeenCalledTimes(1)
     expect(onceRuns).toHaveBeenCalledWith(1)
     expect(num.value).toBe(2)
+  })
+
+  it('exports TemplateRef type and aligns browser reactivity condition on core package root', () => {
+    const mockElRef: TemplateRef<null> = ref(null)
+    expect(mockElRef.value).toBeNull()
+
+    const pkgPath = path.resolve(import.meta.dirname, '../../package.json')
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+      exports: Record<string, Record<string, string>>
+    }
+    expect(pkg.exports['.']?.browser).toBe('./dist/reactivity.js')
+    expect(pkg.exports['./reactivity']?.browser).toBe('./dist/reactivity.js')
+    expect(pkg.exports['./browser']?.browser).toBe('./dist/browser.js')
   })
 })

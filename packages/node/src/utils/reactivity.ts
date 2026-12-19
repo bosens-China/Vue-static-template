@@ -12,6 +12,7 @@ export {
   type MaybeRefOrGetter,
   type OnCleanup,
   type Ref,
+  type TemplateRef,
   type WatchCallback,
   type WatchOptions,
   type WatchSource,

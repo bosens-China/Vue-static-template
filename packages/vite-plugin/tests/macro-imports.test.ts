@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { build } from 'vite'
 import { computed, definePageMeta, ref, useId, useTemplateRef, vueStatic } from '../src/index.js'
+import type { TemplateRef } from '../src/reactivity/index.js'
 
 const tempDirs: string[] = []
 
@@ -78,5 +79,8 @@ function inc() {
     expect(() => useTemplateRef('btn')).toThrow(/compile-time primitive\/macro/)
     expect(() => useId()).toThrow(/compile-time primitive\/macro/)
     expect(() => definePageMeta({ title: 'x' })).toThrow(/compile-time primitive\/macro/)
+
+    const dialogRef: TemplateRef<null> = ref(null)
+    expect(dialogRef.value).toBeNull()
   })
 })

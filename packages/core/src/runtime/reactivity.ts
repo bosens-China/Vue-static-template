@@ -1,6 +1,12 @@
-import type { ComputedRef as VueComputedRef, Ref as VueRef } from '@vue/reactivity'
+import type {
+  ComputedRef as VueComputedRef,
+  Ref as VueRef,
+  ShallowRef as VueShallowRef,
+} from '@vue/reactivity'
 
 const REF_BRAND = '__v_isRef'
+
+type DomElement = typeof globalThis extends { Element: { prototype: infer E } } ? E : unknown
 
 export interface Ref<T = unknown> extends VueRef<T, T> {
   value: T
@@ -14,6 +20,10 @@ export interface ComputedRef<T = unknown> extends VueComputedRef<T> {
 
 export type MaybeRef<T = unknown> = T | Ref<T> | ComputedRef<T>
 export type MaybeRefOrGetter<T = unknown> = MaybeRef<T> | (() => T)
+
+export type TemplateRef<T extends DomElement | null = DomElement | null> = Readonly<
+  VueShallowRef<T>
+>
 
 export type WatchSource<T = unknown> = Ref<T> | ComputedRef<T> | (() => T)
 export type OnCleanup = (cleanupFn: () => void) => void
