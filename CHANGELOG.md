@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/bosens-China/Vue-static-template/compare/v0.8.0...v0.9.0) (2026-12-19)
+
+
+### Features
+
+* **core,node,vite-plugin:** export TemplateRef from reactivity subpaths and align core browser export ([a4de963](https://github.com/bosens-China/Vue-static-template/commit/a4de963a81903295fb648dd0103a488083b23541))
+
 ## [0.8.0](https://github.com/bosens-China/Vue-static-template/compare/v0.7.0...v0.8.0) (2026-12-19)
 
 
