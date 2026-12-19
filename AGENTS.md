@@ -21,7 +21,7 @@
 ## 3. 内核跨运行时与构建层约束
 
 - **三层包边界与核心浏览器兼容**：
-  - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏；编译期静态求值（如 `definePageMeta`）不得依赖 Node 下 `ReferenceError` 兜底，须在求值前显式拦截 `BROWSER_SIDE_EFFECT_GLOBALS`、`process` 和 `globalThis`，确保 Node 与 Browser 入口校验一致。
+  - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏；`exports['.']` 与上层两包对齐提供 `"browser": "./dist/reactivity.js"` 条件，三层包的 `./reactivity` 子入口均同步导出 `type TemplateRef`；编译期静态求值（如 `definePageMeta`）不得依赖 Node 下 `ReferenceError` 兜底，须在求值前显式拦截 `BROWSER_SIDE_EFFECT_GLOBALS`、`process` 和 `globalThis`，确保 Node 与 Browser 入口校验一致。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、`alias`、`resolveAssetUrl` 和 `node_modules` 包）及 `injectHtmlShell`，暴露 `./client` 和 `./reactivity` 子入口，支持可选 `template`、`inlineCss` 以及 `htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 站点构建与开发插件层，严禁将 `'vue'` 加入 `BROWSER_FRAMEWORK_IDS` 或 `resolve.alias`（`.vue` 外交由 Vite 原生处理）；仅对自家框架包配置 `optimizeDeps.exclude` 并在非 SSR 场景放开外部包/monorepo 重定向（同时严守 `!isSsr` 保护 `.paths.ts` 与 `ModuleRunner`），确保 `.vue` 组件、`.ts`/`.js` 组合式函数及第三方源码组件库在开发和构建期共享单份响应式内核实例。
 - **缓存与路径边界**：

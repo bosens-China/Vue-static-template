@@ -142,13 +142,14 @@ const btnClass = \`inline-flex items-center px-4 h-9 rounded-md \${variantClasse
         ],
         bullets: [
           '**方式 1（推荐）：源码放进项目目录**（如 `src/components/ui/`）。按需拷贝、随时修改样式，配合语义 HSL 变量和 UnoCSS 维护成本最低。',
-          "**方式 2：团队内部 `.vue` 源码 npm 包**。只要包通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`；组件库内部 `.ts`/`.js` 组合式函数应从 `@vue-static-template/core/reactivity`（或框架安装包）导入响应式原语而非 `'vue'`，确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
+          "**方式 2：团队内部 `.vue` 源码 npm 包**。通过 `exports` 暴露规范的 `.vue` 源文件（如 `@acme/static-ui/Card.vue`），Vite 插件和 `@vue-static-template/node` 都会直接编译源码，不打进 `vendor/`。按消费范围选定单一主包（面向 Vite 站点用 `vite-plugin-vue-static`，跨 Vite 和 Node 用 `@vue-static-template/core`）；`.ts`/`.js` 组合式函数若希望在 Node.js 单测中避免加载插件/编译器主入口，可改用对应 `./reactivity` 子路径（均导出 8 个原语与 `TemplateRef` 类型），不要写 `from 'vue'`，确保 Dev（`optimizeDeps`）与 Build 共用单份响应式实例。",
           '**方式 3：重交互交给 Web Components 或无头引擎**。日期选择、代码编辑器或复杂定位配合 `useTemplateRef()` 引入 `@floating-ui/dom`、CodeMirror 或 Web Components，依赖自动拆入 `assets/js/vendor/`。',
         ],
-        code: {
-          lang: 'ts',
-          title: 'vite.config.ts：配置别名以同时支持本地源码目录和 .vue 源码包',
-          content: `import path from 'node:path'
+        codes: [
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：配置别名以同时支持本地源码目录和 .vue 源码包',
+            content: `import path from 'node:path'
 import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
@@ -162,7 +163,30 @@ export default defineConfig({
   },
   plugins: [UnoCSS(), vueStatic()],
 })`,
-        },
+          },
+          {
+            lang: 'ts',
+            title: '.storybook/main.ts：在 Storybook（真实 Vue 3 渲染器）中预览组件库',
+            content: `// Storybook 使用 @vitejs/plugin-vue 渲染组件时，用数组正则把框架包精确映射回 'vue'
+// 注意：不要用对象形式 { 'vite-plugin-vue-static': 'vue' }，避免前缀匹配误改为不存在的 'vue/reactivity'
+export default {
+  async viteFinal(config) {
+    config.resolve ??= {}
+    const existing = Array.isArray(config.resolve.alias)
+      ? config.resolve.alias
+      : Object.entries(config.resolve.alias ?? {}).map(([find, replacement]) => ({
+          find,
+          replacement,
+        }))
+    config.resolve.alias = [
+      { find: /^vite-plugin-vue-static(?:\\/reactivity)?$/, replacement: 'vue' },
+      ...existing,
+    ]
+    return config
+  },
+}`,
+          },
+        ],
         tip: {
           title: '.vue 源码包里的 UnoCSS 类名也能自动识别',
           body: '构建时插件会把所有编译用到的源文件（包括来自 node_modules 的 .vue）一并交给 UnoCSS 提取器扫描，不需要手动配置 safelist。',
