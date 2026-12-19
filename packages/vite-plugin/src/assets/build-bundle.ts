@@ -32,6 +32,7 @@ import { deduplicateComponentScriptVariants } from './helpers/component-variants
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { loadStaticFileEntries } from './static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './unocss.js'
+import { reportBuildInlineDataWarnings } from './report/inline-data.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
 
 export const UNO_CSS_FILE = 'assets/css/uno.css'
@@ -387,4 +388,11 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   if (!emittedRootIndex && htmlAsset) {
     delete bundle['index.html']
   }
+
+  reportBuildInlineDataWarnings({
+    emittedScriptMap,
+    actualScriptByLogical,
+    compiledList,
+    resolvedConfig,
+  })
 }
