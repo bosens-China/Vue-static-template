@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/bosens-China/Vue-static-template/compare/v0.7.0...v0.8.0) (2026-12-19)
+
+
+### Features
+
+* **core,node:** reject runtime 'vue' imports and stop rewriting 'vue' in composables ([a0d8daf](https://github.com/bosens-China/Vue-static-template/commit/a0d8daf22cd7324d625674edde2f954fc6f62981))
+
+
+### Bug Fixes
+
+* **vite-plugin:** stop hijacking vue and enforce single reactivity instance in dev and build ([ac83694](https://github.com/bosens-China/Vue-static-template/commit/ac836949f6510e5ec14820b1f774cf4218ccf74a))
+
 ## [0.7.0](https://github.com/bosens-China/Vue-static-template/compare/v0.6.2...v0.7.0) (2026-12-19)
 
 
