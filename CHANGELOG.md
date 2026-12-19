@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0](https://github.com/bosens-China/Vue-static-template/compare/v0.6.2...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **core:** support build-time static expressions in definePageMeta ([b71b081](https://github.com/bosens-China/Vue-static-template/commit/b71b0813924175a65b1a69a82fc72d1c1ff86653))
+* **site:** add zero-JS doc visual components and enrich guide content ([794ea5a](https://github.com/bosens-China/Vue-static-template/commit/794ea5ab0873229e989209872976bcbee134b3e7))
+* **site:** default theme mode to auto with three-state switcher ([07a3a59](https://github.com/bosens-China/Vue-static-template/commit/07a3a59147706756cddbf737f7c20db0e72bf84f))
+* **vite-plugin:** warn on large client inline data and duplicate variants in build ([56bd3d3](https://github.com/bosens-China/Vue-static-template/commit/56bd3d397d06b82c251125d898a6f7b0a3e00a9c))
+
+
+### Bug Fixes
+
+* **core:** reject child components in dynamic blocks and forward layout props ([55b9e7e](https://github.com/bosens-China/Vue-static-template/commit/55b9e7e412cb997b0cf55df9eb4519dc06438b0d))
+
 ## [0.6.2](https://github.com/bosens-China/Vue-static-template/compare/v0.6.1...v0.6.2) (2026-12-19)
 
 
