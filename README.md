@@ -111,7 +111,7 @@ button {
 </style>
 ```
 
-> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 默认从当前安装包显式导入（兼容 `'vue'`）。纯本地 `ref` 和 `computed` 组件会在编译期擦除导入（0 B 运行时）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 的轻信号内核。如需省略导入，可搭配 `unplugin-auto-import`。
+> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。纯本地 `ref` 和 `computed` 组件会在编译期擦除导入（0 B 运行时）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 的轻信号内核。如需省略导入，可搭配 `unplugin-auto-import`。
 
 运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（含 `assets/css/{shared,components,pages}/` 与 `assets/js/{pages,components,composables,utils,vendor}/`）。
 
