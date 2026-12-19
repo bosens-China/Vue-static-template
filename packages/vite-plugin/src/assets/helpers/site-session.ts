@@ -12,6 +12,7 @@ import { invalidateDevVendorModules, loadDevVendorModule } from '../vendor.js'
 import { resolveDevComponentStyleVariants } from './component-styles.js'
 import { resolveDevComponentScriptVariants } from './component-variants.js'
 import { emitCompileWarnings } from './dev-css.js'
+import type { EmittedStaticAsset } from './static-assets.js'
 
 export interface SiteCompileSessionOptions {
   virtualPrefix: string
@@ -44,6 +45,8 @@ export class SiteCompileSession {
   readonly knownVendorByPath = new Map<string, string>()
   readonly localModuleNameByPath = new Map<string, string>()
   readonly emittedWarnings = new Set<string>()
+  readonly emittedStaticAssets = new Map<string, EmittedStaticAsset>()
+  readonly devCssDeps = new Set<string>()
   readonly compileCache: CompilePageCache = createCompilePageCache()
 
   buildState: PreparedBuildState | null = null
@@ -106,6 +109,8 @@ export class SiteCompileSession {
     this.cachedPages.clear()
     this.moduleCache.clear()
     this.emittedWarnings.clear()
+    this.emittedStaticAssets.clear()
+    this.devCssDeps.clear()
     this.compileCache.clear()
     this.identityRegistry?.clear()
   }

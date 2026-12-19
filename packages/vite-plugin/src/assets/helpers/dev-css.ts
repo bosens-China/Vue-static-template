@@ -1,20 +1,25 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CompileDiagnostic } from '@vue-static-template/core'
-import { preprocessCSS, type ResolvedConfig, type ViteDevServer } from 'vite'
+import type { CompileDiagnostic, StaticDataResolver } from '@vue-static-template/core'
+import type { ResolvedConfig, ViteDevServer } from 'vite'
 import { createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
 import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
+import { preprocessCssWithUrlRewrite } from './css-urls.js'
+import { resolveCssPreprocessFile } from './static-assets.js'
 
 export async function warmDevVueGraph(
   usedFiles: readonly string[],
   root: string,
   server: ViteDevServer,
 ): Promise<void> {
+  const resolvedRoot = path.resolve(root)
   for (const file of usedFiles) {
-    if (!file.endsWith('.vue')) continue
-    const rel = path.relative(root, file).split(path.sep).join('/')
-    if (!rel.startsWith('..')) {
+    const absFile = path.resolve(file)
+    const rel = path.relative(resolvedRoot, absFile).split(path.sep).join('/')
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      server.watcher.add(absFile)
+    } else if (file.endsWith('.vue')) {
       await server.transformRequest(`/${rel}`).catch(() => undefined)
     }
   }
@@ -38,11 +43,22 @@ export async function findAndProcessDevVirtualCss(
   relName: string,
   cachedPages: Iterable<CachedPageCompilation>,
   resolvedConfig: ResolvedConfig,
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl'],
+  devCssDeps?: Set<string>,
+  devServer?: ViteDevServer,
 ): Promise<string | null> {
   for (const entry of cachedPages) {
     const style = entry.result.styles.find((s) => s.fileName === relName)
     if (style) {
-      return processDevVirtualCss(style.code, style.fileName, style.sourceFile, resolvedConfig)
+      return processDevVirtualCss(
+        style.code,
+        style.fileName,
+        style.sourceFile,
+        resolvedConfig,
+        resolveAssetUrl,
+        devCssDeps,
+        devServer,
+      )
     }
   }
   return null
@@ -55,8 +71,21 @@ export async function tryServeDevCss(params: {
   devTransitionsPath: string
   cachedPages: Map<string, CachedPageCompilation>
   resolvedConfig: ResolvedConfig
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  devCssDeps?: Set<string>
+  devServer?: ViteDevServer
 }): Promise<string | null> {
-  const { url, devPrefix, devUnoPath, devTransitionsPath, cachedPages, resolvedConfig } = params
+  const {
+    url,
+    devPrefix,
+    devUnoPath,
+    devTransitionsPath,
+    cachedPages,
+    resolvedConfig,
+    resolveAssetUrl,
+    devCssDeps,
+    devServer,
+  } = params
   if (url === devTransitionsPath) return TRANSITIONS_CSS
   if (url === devUnoPath) {
     const unoCtx = findUnoContext(resolvedConfig)
@@ -68,6 +97,9 @@ export async function tryServeDevCss(params: {
       url.slice(devPrefix.length),
       cachedPages.values(),
       resolvedConfig,
+      resolveAssetUrl,
+      devCssDeps,
+      devServer,
     )
   }
   return null
@@ -117,13 +149,30 @@ export async function processDevVirtualCss(
   fileName: string,
   sourceFile: string | undefined,
   resolvedConfig: ResolvedConfig,
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl'],
+  devCssDeps?: Set<string>,
+  devServer?: ViteDevServer,
 ): Promise<string> {
   if (code.trim().length === 0) return ''
-  const absFile = sourceFile
-    ? `${path.resolve(sourceFile)}.css`
-    : path.resolve(resolvedConfig.root, fileName)
+  const absFile = resolveCssPreprocessFile(resolvedConfig.root, fileName, sourceFile)
   try {
-    const processed = await preprocessCSS(code, absFile, resolvedConfig)
+    const processed = await preprocessCssWithUrlRewrite(code, absFile, resolvedConfig, {
+      outputFileName: fileName,
+      fallbackSourceFile: absFile,
+      isDev: true,
+      resolveAssetUrl,
+    })
+    if (devCssDeps) {
+      const resolvedRoot = path.resolve(resolvedConfig.root)
+      for (const dep of processed.deps) {
+        const absDep = path.resolve(dep)
+        devCssDeps.add(absDep)
+        const rel = path.relative(resolvedRoot, absDep).split(path.sep).join('/')
+        if (devServer && (rel.startsWith('..') || path.isAbsolute(rel))) {
+          devServer.watcher.add(absDep)
+        }
+      }
+    }
     return processed.code
   } catch {
     if (sourceFile) {

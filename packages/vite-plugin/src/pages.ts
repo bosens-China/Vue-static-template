@@ -267,10 +267,12 @@ export function isTrackedDevFile(
   root: string,
   pagesRoot: string,
   cachedPages: Iterable<{ route: PageRoute; result: { usedFiles: string[] } }>,
+  extraTrackedFiles?: ReadonlySet<string>,
 ): boolean {
   if (
     normalizedFile.startsWith(`${pagesRoot}${path.sep}`) ||
-    normalizedFile === path.resolve(root, 'index.html')
+    normalizedFile === path.resolve(root, 'index.html') ||
+    extraTrackedFiles?.has(normalizedFile)
   ) {
     return true
   }

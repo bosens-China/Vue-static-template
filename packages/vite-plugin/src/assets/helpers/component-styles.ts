@@ -1,5 +1,9 @@
 import crypto from 'node:crypto'
+import type { FormatOption, StaticDataResolver } from '@vue-static-template/core'
+import type { ResolvedConfig } from 'vite'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import { applyContentHash } from '../post-process.js'
+import { processCssWithPostcss } from './css-urls.js'
 
 export interface StyleAssetEntry {
   code: string
@@ -15,12 +19,58 @@ function normalizeComponentFilePath(filePath: string): string {
   return /^[A-Z]:\//.test(posix) ? `${posix[0]!.toLowerCase()}${posix.slice(1)}` : posix
 }
 
+const SHARED_CSS_PREFIX = 'assets/css/shared/'
+
+function canReuseByRawCode(existing: StyleAssetEntry, incoming: StyleAssetEntry): boolean {
+  if (existing.code !== incoming.code) return false
+  if (
+    existing.sourceFile &&
+    incoming.sourceFile &&
+    normalizeComponentFilePath(existing.sourceFile) !==
+      normalizeComponentFilePath(incoming.sourceFile) &&
+    incoming.code.includes('@import')
+  ) {
+    return false
+  }
+  return true
+}
+
+function allocateSharedStyleBySource(
+  baseFileName: string,
+  entry: StyleAssetEntry,
+  stylesByFile: Map<string, StyleAssetEntry>,
+  sharedBySource: Map<string, string>,
+): string {
+  const sourceKey = normalizeComponentFilePath(entry.sourceFile!)
+  const existingName = sharedBySource.get(sourceKey)
+  if (existingName) return existingName
+
+  const cleanBase = baseFileName.replace(/-\d+\.css$/, '.css')
+  let candidate = cleanBase
+  let suffix = 2
+  while (stylesByFile.has(candidate)) {
+    const claimed = stylesByFile.get(candidate)
+    if (claimed?.sourceFile && normalizeComponentFilePath(claimed.sourceFile) === sourceKey) {
+      sharedBySource.set(sourceKey, candidate)
+      return candidate
+    }
+    candidate = cleanBase.replace(/\.css$/, `-${suffix++}.css`)
+  }
+  stylesByFile.set(candidate, entry)
+  sharedBySource.set(sourceKey, candidate)
+  return candidate
+}
+
 function allocateStyleFileName(
   baseFileName: string,
   entry: StyleAssetEntry,
   stylesByFile: Map<string, StyleAssetEntry>,
   variantByBaseAndCode: Map<string, Map<string, string>>,
+  sharedBySource?: Map<string, string>,
 ): string {
+  if (sharedBySource && entry.sourceFile && baseFileName.startsWith(SHARED_CSS_PREFIX)) {
+    return allocateSharedStyleBySource(baseFileName, entry, stylesByFile, sharedBySource)
+  }
   const existing = stylesByFile.get(baseFileName)
   if (!existing) {
     stylesByFile.set(baseFileName, entry)
@@ -32,7 +82,7 @@ function allocateStyleFileName(
     variants.set(entry.code, baseFileName)
     return baseFileName
   }
-  if (existing.code === entry.code) {
+  if (canReuseByRawCode(existing, entry)) {
     return baseFileName
   }
 
@@ -43,10 +93,17 @@ function allocateStyleFileName(
   }
   const matched = variants.get(entry.code)
   if (matched) {
-    return matched
+    const matchedEntry = stylesByFile.get(matched)
+    if (matchedEntry && canReuseByRawCode(matchedEntry, entry)) {
+      return matched
+    }
   }
 
-  const hash = shortCssHash(entry.code)
+  const hash = shortCssHash(
+    entry.sourceFile && entry.code.includes('@import')
+      ? `${normalizeComponentFilePath(entry.sourceFile)}\0${entry.code}`
+      : entry.code,
+  )
   let candidate = baseFileName.replace(/\.css$/, `-${hash}.css`)
   let suffix = 2
   while (stylesByFile.has(candidate) && stylesByFile.get(candidate)?.code !== entry.code) {
@@ -93,6 +150,7 @@ export function collectDeduplicatedComponentStyles(
   const allComponentStyles = new Map<string, StyleAssetEntry>()
   const pageOwnStyles = new Map<string, StyleAssetEntry>()
   const variantByBaseAndCode = new Map<string, Map<string, string>>()
+  const sharedBySource = new Map<string, string>()
 
   for (const compiled of compiledList) {
     const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
@@ -109,6 +167,7 @@ export function collectDeduplicatedComponentStyles(
         entry,
         allComponentStyles,
         variantByBaseAndCode,
+        sharedBySource,
       )
       if (assigned !== style.fileName) {
         remapped = true
@@ -135,6 +194,7 @@ export function resolveDevComponentStyleVariants(
 ): void {
   const stylesByFile = new Map<string, StyleAssetEntry>()
   const variantByBaseAndCode = new Map<string, Map<string, string>>()
+  const sharedBySource = new Map<string, string>()
 
   for (const entry of cachedPages) {
     if (entry.route.htmlFileName === compiled.route.htmlFileName) continue
@@ -143,6 +203,10 @@ export function resolveDevComponentStyleVariants(
       if (style.code.trim().length === 0 || style.fileName === entryPageCss) continue
       if (!stylesByFile.has(style.fileName)) {
         stylesByFile.set(style.fileName, { code: style.code, sourceFile: style.sourceFile })
+      }
+      if (style.sourceFile && style.fileName.startsWith(SHARED_CSS_PREFIX)) {
+        sharedBySource.set(normalizeComponentFilePath(style.sourceFile), style.fileName)
+        continue
       }
       const baseName = style.fileName.replace(/-[0-9a-f]{8}(?:-\d+)?\.css$/, '.css')
       let variants = variantByBaseAndCode.get(baseName)
@@ -165,6 +229,7 @@ export function resolveDevComponentStyleVariants(
       { code: style.code, sourceFile: style.sourceFile },
       stylesByFile,
       variantByBaseAndCode,
+      sharedBySource,
     )
     if (assigned !== style.fileName) {
       remapped = true
@@ -175,4 +240,37 @@ export function resolveDevComponentStyleVariants(
   if (remapped) {
     compiled.result.styles = updatedStyles
   }
+}
+
+export async function emitProcessedCssEntries(params: {
+  entries: Array<{ key: string; logicalName: string; code: string; sourceFile?: string }>
+  emitter: {
+    emitFile(asset: { type: 'asset'; fileName: string; source: string | Uint8Array }): void
+  }
+  resolvedConfig: ResolvedConfig
+  formatOption: FormatOption
+  hashUser: boolean
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+}): Promise<Map<string, string>> {
+  const { entries, emitter, resolvedConfig, formatOption, hashUser, resolveAssetUrl } = params
+  const out = new Map<string, string>()
+  const processed = await Promise.all(
+    entries.map(async (item) => {
+      const source = await processCssWithPostcss(
+        item.code,
+        item.logicalName,
+        resolvedConfig,
+        formatOption,
+        item.sourceFile,
+        resolveAssetUrl,
+      )
+      const fileName = hashUser ? applyContentHash(item.logicalName, source) : item.logicalName
+      return { key: item.key, fileName, source }
+    }),
+  )
+  for (const item of processed) {
+    emitter.emitFile({ type: 'asset', fileName: item.fileName, source: item.source })
+    out.set(item.key, item.fileName)
+  }
+  return out
 }

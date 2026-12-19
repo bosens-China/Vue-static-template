@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { StaticDataResolver } from '@vue-static-template/core'
+import { isStaticAssetPath, type StaticDataResolver } from '@vue-static-template/core'
 import { ResolverFactory } from 'oxc-resolver'
 import { createServer, createServerModuleRunner, runnerImport } from 'vite'
 import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
@@ -17,6 +17,7 @@ const WORKSPACE_CONDITIONS = [
   'import',
   'module',
   'node',
+  'style',
   'default',
 ]
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
@@ -178,6 +179,7 @@ export interface ResolverOptions {
   aliases?: readonly Alias[]
   getServer?: () => ViteDevServer | undefined
   moduleCache?: Map<string, Record<string, unknown>>
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
@@ -211,7 +213,10 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         const matched = oxcResolver.sync(importerDir, candidate).path ?? null
         if (matched && !DECL_EXT_RE.test(matched)) {
           if (!NODE_MODULES_RE.test(matched)) return matched
-          if (path.extname(matched).toLowerCase() === '.vue') return tryRealpath(matched)
+          const ext = path.extname(matched).toLowerCase()
+          if (ext === '.vue' || ext === '.css' || isStaticAssetPath(matched)) {
+            return tryRealpath(matched)
+          }
         }
       }
 
@@ -226,7 +231,10 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         (importerDir !== rootDir ? oxcResolver.sync(rootDir, specifier).path : undefined)
       if (!resolved || DECL_EXT_RE.test(resolved)) return null
       if (NODE_MODULES_RE.test(resolved)) {
-        return path.extname(resolved).toLowerCase() === '.vue' ? tryRealpath(resolved) : null
+        const ext = path.extname(resolved).toLowerCase()
+        return ext === '.vue' || ext === '.css' || isStaticAssetPath(resolved)
+          ? tryRealpath(resolved)
+          : null
       }
       return resolved
     },
@@ -234,6 +242,12 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
     readFile(filePath: string): string {
       return fs.readFileSync(filePath, 'utf-8')
     },
+
+    readBinaryFile(filePath: string): Uint8Array {
+      return fs.readFileSync(filePath)
+    },
+
+    ...(options.resolveAssetUrl ? { resolveAssetUrl: options.resolveAssetUrl } : {}),
 
     async loadStaticData(filePath: string): Promise<Record<string, unknown>> {
       const ext = path.extname(filePath).toLowerCase()

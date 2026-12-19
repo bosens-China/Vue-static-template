@@ -10,6 +10,7 @@ export interface UnoSourceInput {
 }
 
 const PRE_BLOCK_RE = /(<pre\b[^>]*>)[\s\S]*?(<\/pre>)/gi
+const UNO_SOURCE_EXT_RE = /\.(?:vue|[cm]?[jt]s|html?)$/i
 
 function stripPreBodiesForHtml(source: UnoSourceInput): string {
   if (!source.id.endsWith('.html')) {
@@ -27,6 +28,7 @@ export function collectUnoSources(
   const sources: UnoSourceInput[] = []
 
   for (const file of usedFiles) {
+    if (!UNO_SOURCE_EXT_RE.test(file)) continue
     try {
       sources.push({ id: file, code: fs.readFileSync(file, 'utf-8') })
     } catch {

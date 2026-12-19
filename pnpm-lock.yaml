@@ -131,12 +131,6 @@ importers:
       lodash-es:
         specifier: ^4.17.21
         version: 4.18.1
-      marked:
-        specifier: ^15.0.0
-        version: 15.0.12
-      shiki:
-        specifier: ^3.2.0
-        version: 3.23.0
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
@@ -195,9 +189,6 @@ importers:
       '@vue-static-template/core':
         specifier: workspace:*
         version: link:../packages/core
-      marked:
-        specifier: ^15.0.0
-        version: 15.0.12
       shiki:
         specifier: ^3.2.0
         version: 3.23.0
@@ -1771,11 +1762,6 @@ packages:
 
   magic-string@1.5.0:
     resolution: {integrity: sha512-BwC5l3uC6a3G0/UsDKnicfm5ZMaXbvHxwxqMuAlJ4mhdEMgkYA/+1MhKTXEbhFYfbXfiaBUHHnf0Ye0r7mTXaw==}
-
-  marked@15.0.12:
-    resolution: {integrity: sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA==}
-    engines: {node: '>= 18'}
-    hasBin: true
 
   mdast-util-to-hast@13.2.2:
     resolution: {integrity: sha512-l2pnmOuqs+SGLVpTVXnRLQu5v1AzvDe181404fbXzzqObVxrAnnVxapAP27pUwzLBL/ABIkgUhGlPVU7QSvIFg==}
@@ -3943,8 +3929,6 @@ snapshots:
   magic-string@1.5.0:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  marked@15.0.12: {}
 
   mdast-util-to-hast@13.2.2:
     dependencies:

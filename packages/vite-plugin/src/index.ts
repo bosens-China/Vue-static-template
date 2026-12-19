@@ -12,6 +12,7 @@ import {
 } from './assets/build-bundle.js'
 import { renderDevRouteShell, tryServeDevCss, warmDevVueGraph } from './assets/helpers/dev-css.js'
 import { createSiteCompileSession } from './assets/helpers/site-session.js'
+import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext } from './assets/unocss.js'
 import { createBuildRolldownConfig, resolvePluginModuleId } from './assets/vendor.js'
@@ -56,6 +57,11 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         aliases: resolvedConfig.resolve.alias,
         getServer: () => devServer,
         moduleCache: session.moduleCache,
+        resolveAssetUrl: createViteAssetUrlResolver({
+          resolvedConfig,
+          hashStrategy,
+          emittedStaticAssets: session.emittedStaticAssets,
+        }),
       }),
     )
 
@@ -165,6 +171,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
             devTransitionsPath: DEV_TRANSITIONS_PATH,
             cachedPages: session.cachedPages,
             resolvedConfig,
+            resolveAssetUrl: getResolver().resolveAssetUrl,
+            devCssDeps: session.devCssDeps,
+            devServer: server,
           })
           if (devCss !== null) {
             res.setHeader('Content-Type', 'text/css; charset=utf-8')
@@ -238,6 +247,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           resolvedConfig.root,
           getPagesRoot(),
           session.cachedPages.values(),
+          session.devCssDeps,
         )
       ) {
         session.invalidateDev(ctx.server)
@@ -248,11 +258,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     },
 
     transformIndexHtml: {
-      order: 'pre',
+      order: 'post',
       async handler(html, ctx) {
         if (!ctx.server) return stripVueStaticScript(html)
 
         const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
+        const devBasePrefix = devBase.slice(1)
+        const devPrefixHref = `${devBase}${DEV_PREFIX.slice(1)}`
         const routes = await getRoutes()
         const reqPath = stripDevBase(ctx.originalUrl ?? ctx.path ?? '/', devBase)
         const route =
@@ -263,22 +275,25 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, ctx.server)
 
         const styleHrefs: string[] = []
-        if (findUnoContext(resolvedConfig)) styleHrefs.push(DEV_UNO_PATH)
+        if (findUnoContext(resolvedConfig)) styleHrefs.push(`${devPrefixHref}${UNO_CSS_FILE}`)
         if (shouldEnableTransitions(routes, options.navigation)) {
-          styleHrefs.push(DEV_TRANSITIONS_PATH)
+          styleHrefs.push(`${devPrefixHref}${TRANSITIONS_CSS_FILE}`)
         }
         for (const style of compiled.result.styles) {
-          if (style.code.trim().length > 0) styleHrefs.push(`${DEV_PREFIX}${style.fileName}`)
+          if (style.code.trim().length > 0) styleHrefs.push(`${devPrefixHref}${style.fileName}`)
         }
         const scriptSrcs = getPageEntryScripts(compiled.result.scripts, route.pagePrefix).map(
-          (fileName) => `${DEV_PREFIX}${fileName}`,
+          (fileName) => `${devPrefixHref}${fileName}`,
         )
         return injectIntoHtmlShell(html, {
           bodyHtml: compiled.result.html,
           styleHrefs,
           scriptSrcs,
           meta: compiled.result.meta,
-          resolveHeadHref: (assetPath) => `${devBase}${assetPath}`,
+          resolveHeadHref: (assetPath) =>
+            devBasePrefix && assetPath.startsWith(devBasePrefix)
+              ? `/${assetPath}`
+              : `${devBase}${assetPath}`,
         })
       },
     },
@@ -299,6 +314,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           virtualPrefix: VIRTUAL_PREFIX,
           files: options.files,
           buildState: session.buildState,
+          emittedStaticAssets: session.emittedStaticAssets,
+          resolveAssetUrl: getResolver().resolveAssetUrl,
         })
       },
     },
@@ -306,8 +323,6 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 }
 
 export default vueStatic
-export { highlightCode, renderMarkdown } from './markdown.js'
-export type { HighlightOptions, MarkdownTocItem, RenderMarkdownResult } from './markdown.js'
 export * from './reactivity/index.js'
 export {
   definePageMeta,

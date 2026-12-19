@@ -3,6 +3,7 @@ import {
   type CompiledAsset,
   type ComponentIdentityRegistry,
   type FormatOption,
+  type StaticDataResolver,
 } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import { createFallbackHtmlShell, injectIntoHtmlShell, TRANSITIONS_CSS } from '../html.js'
@@ -24,9 +25,11 @@ import {
 } from './post-process.js'
 import {
   collectDeduplicatedComponentStyles,
+  emitProcessedCssEntries,
   recompileCollidingRoutes,
 } from './helpers/component-styles.js'
 import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
+import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { loadStaticFileEntries } from './static-files.js'
 import { findUnoContext, generateSiteUnoCss } from './unocss.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
@@ -70,6 +73,8 @@ export interface EmitSiteBundleParams {
   virtualPrefix: string
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
   buildState: PreparedBuildState
+  emittedStaticAssets?: ReadonlyMap<string, EmittedStaticAsset>
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }
 
 export function getPageEntryScripts(scripts: CompiledAsset[], pagePrefix: string): string[] {
@@ -268,45 +273,35 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     })
   }
 
-  const emittedComponentCss = new Map<string, string>()
-  const processedCompStyles = await Promise.all(
-    Array.from(allComponentStyles.entries(), async ([logicalName, { code, sourceFile }]) => {
-      const source = await processCssWithPostcss(
-        code,
-        logicalName,
-        resolvedConfig,
-        formatOption,
-        sourceFile,
-      )
-      const fileName = hashUser ? applyContentHash(logicalName, source) : logicalName
-      return { logicalName, fileName, source }
-    }),
-  )
-  for (const item of processedCompStyles) {
-    emitter.emitFile({ type: 'asset', fileName: item.fileName, source: item.source })
-    emittedComponentCss.set(item.logicalName, item.fileName)
-  }
-
-  const emittedPageCss = new Map<string, string>()
-  const processedPageStyles = await Promise.all(
-    Array.from(pageOwnStyles.entries(), async ([htmlFileName, { code, sourceFile }]) => {
+  const emittedComponentCss = await emitProcessedCssEntries({
+    entries: Array.from(allComponentStyles.entries(), ([logicalName, { code, sourceFile }]) => ({
+      key: logicalName,
+      logicalName,
+      code,
+      sourceFile,
+    })),
+    emitter,
+    resolvedConfig,
+    formatOption,
+    hashUser,
+    resolveAssetUrl: params.resolveAssetUrl,
+  })
+  const emittedPageCss = await emitProcessedCssEntries({
+    entries: Array.from(pageOwnStyles.entries(), ([htmlFileName, { code, sourceFile }]) => {
       const match = compiledList.find((c) => c.route.htmlFileName === htmlFileName)!
-      const logicalName = `assets/css/pages/${match.route.pagePrefix}.css`
-      const source = await processCssWithPostcss(
+      return {
+        key: htmlFileName,
+        logicalName: `assets/css/pages/${match.route.pagePrefix}.css`,
         code,
-        logicalName,
-        resolvedConfig,
-        formatOption,
         sourceFile,
-      )
-      const fileName = hashUser ? applyContentHash(logicalName, source) : logicalName
-      return { htmlFileName, fileName, source }
+      }
     }),
-  )
-  for (const item of processedPageStyles) {
-    emitter.emitFile({ type: 'asset', fileName: item.fileName, source: item.source })
-    emittedPageCss.set(item.htmlFileName, item.fileName)
-  }
+    emitter,
+    resolvedConfig,
+    formatOption,
+    hashUser,
+    resolveAssetUrl: params.resolveAssetUrl,
+  })
 
   const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
   const normalizeShellAsset = (href: string): string => {
@@ -384,6 +379,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   })
   for (const entry of extraStaticFiles.values()) {
     emitter.emitFile({ type: 'asset', fileName: entry.fileName, source: entry.content })
+  }
+  for (const asset of params.emittedStaticAssets?.values() ?? []) {
+    emitter.emitFile({ type: 'asset', fileName: asset.fileName, source: asset.source })
   }
 
   if (!emittedRootIndex && htmlAsset) {
