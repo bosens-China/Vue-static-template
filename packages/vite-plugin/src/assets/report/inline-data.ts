@@ -1,6 +1,14 @@
 import { nodeRuntime } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import type { CachedPageCompilation } from '../../types.js'
+import { reportSideEffectVendorWarnings } from './side-effect-vendor.js'
+
+export {
+  analyzeSideEffectVendorImports,
+  formatSideEffectVendorWarningMessage,
+  reportSideEffectVendorWarnings,
+  type SideEffectVendorImportHit,
+} from './side-effect-vendor.js'
 
 export const DEFAULT_INLINE_DATA_WARN_BYTES = 16 * 1024
 
@@ -277,4 +285,8 @@ export function reportBuildInlineDataWarnings(params: {
   if (message) {
     params.resolvedConfig.logger.warn(message)
   }
+  reportSideEffectVendorWarnings({
+    emittedScriptMap: params.emittedScriptMap,
+    resolvedConfig: params.resolvedConfig,
+  })
 }
