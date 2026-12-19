@@ -19,6 +19,7 @@ import {
 import type { RenderComponentOptions } from '../static-render.js'
 import type { ChildEventCallback } from '../variants/binding-types.js'
 import type { FallthroughLayer } from './index.js'
+import { canForwardParentPropExpr } from './prop-forward.js'
 
 const SUPPORTED_COMPONENT_MODEL_MODIFIERS = new Set(['trim', 'number'])
 
@@ -157,12 +158,10 @@ export function partitionChildProps(
   const extraStaticAttrs: Array<[string, unknown]> = []
 
   const reactiveVars = opts.analyzed.reactiveVarNames
-  const excludedProps = opts.isRoot
-    ? undefined
-    : new Set([
-        ...opts.analyzed.props.map((p) => p.localName),
-        ...collectPropDerivedNames(opts.analyzed).propDerivedConsts.keys(),
-      ])
+  const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed)
+  const excludedProps = propDerived
+    ? new Set([...propDerived.propNames, ...propDerived.propDerivedConsts.keys()])
+    : undefined
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
   for (const prop of el.props) {
@@ -210,7 +209,18 @@ export function partitionChildProps(
       if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
         const val = evaluateStaticExpression(expr, scope, opts.sfc.filePath, prop.loc.start.line)
         passedProps[propKey] = val
-        runtimeProps.push({ key: propKey, expr: JSON.stringify(val) })
+        const runtimeExpr =
+          propDerived &&
+          canForwardParentPropExpr({
+            expr,
+            propNames: propDerived.propNames,
+            propDerivedConsts: propDerived.propDerivedConsts,
+            localStaticVars,
+            scope,
+          })
+            ? rewriteTemplateExpr(expr, opts.analyzed, staticSubs)
+            : JSON.stringify(val)
+        runtimeProps.push({ key: propKey, expr: runtimeExpr })
       } else {
         const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed)
         if (initialVal.ok && initialVal.value !== undefined) {

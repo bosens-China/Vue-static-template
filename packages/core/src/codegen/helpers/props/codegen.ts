@@ -4,7 +4,9 @@ import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js
 import {
   collectFreeIdentifiersFromNode,
   extractFreeIdentifiers,
+  parseJsExpression,
   parseScriptAst,
+  stripTsExpressionForEval,
 } from '../../../utils/ast.js'
 import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
 import {
@@ -13,6 +15,20 @@ import {
   formatPropWithDefault,
   rewritePropExprForSignal,
 } from './index.js'
+
+export function formatPropDerivedInitExpr(
+  rawExpr: string,
+  useSignalPropBox: boolean,
+  propSignalMap: ReadonlyMap<string, string>,
+): string {
+  let stripped = rawExpr
+  try {
+    stripped = stripTsExpressionForEval(rawExpr, parseJsExpression(rawExpr).expr)
+  } catch {
+    // Keep original expression if stripping fails
+  }
+  return useSignalPropBox ? rewritePropExprForSignal(stripped, propSignalMap) : stripped
+}
 
 export function collectChildInitImports(
   childInits: readonly ChildInitCall[],

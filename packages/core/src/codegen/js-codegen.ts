@@ -10,11 +10,7 @@ import {
   resolveRuntimeLocalUtilImports,
   serializeStaticVarOrThrow,
 } from './helpers/local-imports.js'
-import {
-  buildPropSignalMap,
-  collectActiveReactiveProps,
-  rewritePropExprForSignal,
-} from './helpers/props/index.js'
+import { buildPropSignalMap, collectActiveReactiveProps } from './helpers/props/index.js'
 import {
   addBindingReferencedIds,
   allocateChildHandles,
@@ -24,6 +20,7 @@ import {
   buildSignalPropPreamble,
   collectChildInitImports,
   expandPropDerivedReferencedIds,
+  formatPropDerivedInitExpr,
 } from './helpers/props/codegen.js'
 import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
@@ -167,10 +164,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       continue
     }
     if (!isRoot && propDerivedConsts.has(name)) {
-      const rawExpr = propDerivedConsts.get(name)!
-      const finalExpr = useSignalPropBox
-        ? rewritePropExprForSignal(rawExpr, propSignalMap)
-        : rawExpr
+      const finalExpr = formatPropDerivedInitExpr(
+        propDerivedConsts.get(name)!,
+        useSignalPropBox,
+        propSignalMap,
+      )
       propDerivedChunks.push(`const ${name} = ${finalExpr}`)
     } else if (name in staticScope) {
       staticValueChunks.push(

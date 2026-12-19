@@ -18,7 +18,7 @@ import {
   tryEvaluateInitialExpr,
 } from '../utils/initial-eval.js'
 import { createRenderBindings, type DynamicIfBranch } from './context.js'
-import { findDirective, type ParsedForExpr } from './render-helpers.js'
+import { findDirective, resolveImportedComponent, type ParsedForExpr } from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
 import { partitionChildProps } from './fallthrough/partition.js'
 import { isComponentInteractiveRecursive } from './variants/component-variants.js'
@@ -258,6 +258,28 @@ function makeStaticPrerenderOpts(opts: RenderComponentOptions): RenderComponentO
   }
 }
 
+function assertNoComponentsInDynamicBlock(
+  nodes: readonly TemplateChildNode[],
+  opts: RenderComponentOptions,
+  blockKind: 'v-if' | 'v-for',
+): void {
+  for (const node of nodes) {
+    if (node.type !== NODE_TYPES.ELEMENT) continue
+    if (resolveImportedComponent(node.tag, opts.analyzed)) {
+      throw new VueStaticCompileError({
+        code: 'NO_COMPONENT_IN_DYNAMIC_BLOCK',
+        message: `Imported Vue component \`<${node.tag}>\` cannot be used inside a reactive \`${blockKind}\` block because dynamic DOM blocks only emit native HTML/SVG elements at runtime. Use native HTML elements inside the dynamic \`${blockKind}\`, or render \`<${node.tag}>\` statically and toggle visibility with \`v-show\`.`,
+        file: opts.sfc.filePath,
+        line: node.loc.start.line,
+        column: node.loc.start.column,
+      })
+    }
+    if (node.children.length > 0) {
+      assertNoComponentsInDynamicBlock(node.children, opts, blockKind)
+    }
+  }
+}
+
 export async function tryPrerenderDynamicIf(
   branches: DynamicIfBranch[],
   scope: Record<string, unknown>,
@@ -265,6 +287,11 @@ export async function tryPrerenderDynamicIf(
   localStaticVars: ReadonlySet<string>,
   renderNodes: NodesRenderer,
 ): Promise<{ ok: boolean; html: string }> {
+  assertNoComponentsInDynamicBlock(
+    branches.flatMap((b) => b.nodes),
+    opts,
+    'v-if',
+  )
   const initial = buildInitialReactiveScope(scope, opts.analyzed)
   for (const branch of branches) {
     if (branch.condition !== null) {
@@ -313,6 +340,7 @@ export async function tryPrerenderDynamicFor(
   ) => Promise<string>,
   line?: number,
 ): Promise<{ ok: boolean; html: string }> {
+  assertNoComponentsInDynamicBlock([strippedEl], opts, 'v-for')
   const initial = buildInitialReactiveScope(scope, opts.analyzed)
   const evaluated = tryEvaluateInitialExpr(
     parsed.sourceExpr,
