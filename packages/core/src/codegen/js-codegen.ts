@@ -23,6 +23,7 @@ import {
   buildChildUpdateReturnBlock,
   buildSignalPropPreamble,
   collectChildInitImports,
+  expandPropDerivedReferencedIds,
 } from './helpers/props/codegen.js'
 import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
@@ -109,8 +110,34 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     sfc.filePath,
   )
 
+  const dynamicRenderCtx = {
+    analyzed,
+    computedNames,
+    templateRefNames,
+    scopeAttr,
+    scopeMatcher,
+    reactiveVarNames: analyzed.reactiveVarNames,
+    excludedStaticNames,
+  }
+  const dynamicFnLines: string[] = []
+  bindings.dynamicIfBlocks.forEach((block, i) => {
+    dynamicFnLines.push(generateDynamicIfFunction(block, `renderIf${i + 1}`, dynamicRenderCtx))
+  })
+  bindings.dynamicForBlocks.forEach((block, i) => {
+    dynamicFnLines.push(generateDynamicForFunction(block, `renderList${i + 1}`, dynamicRenderCtx))
+  })
+
   const browserReferencedIds = findBrowserReferencedIdsWithFolding(sfc, analyzed, foldedRefInits)
-  addBindingReferencedIds(bindings, analyzed, runtimePropNames, browserReferencedIds)
+  addBindingReferencedIds(
+    bindings,
+    analyzed,
+    runtimePropNames,
+    browserReferencedIds,
+    dynamicFnLines,
+  )
+  if (!isRoot) {
+    expandPropDerivedReferencedIds(propDerivedConsts, browserReferencedIds)
+  }
 
   const { utilImportLines, importedBindingNames } = resolveRuntimeLocalUtilImports({
     analyzed,
@@ -246,23 +273,6 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const helperLines: string[] = []
   if (bindings.needsClassHelper) helperLines.push(CLASS_HELPER_CODE)
   if (bindings.needsStyleHelper) helperLines.push(STYLE_HELPER_CODE)
-
-  const dynamicRenderCtx = {
-    analyzed,
-    computedNames,
-    templateRefNames,
-    scopeAttr,
-    scopeMatcher,
-    reactiveVarNames: analyzed.reactiveVarNames,
-    excludedStaticNames,
-  }
-  const dynamicFnLines: string[] = []
-  bindings.dynamicIfBlocks.forEach((block, i) => {
-    dynamicFnLines.push(generateDynamicIfFunction(block, `renderIf${i + 1}`, dynamicRenderCtx))
-  })
-  bindings.dynamicForBlocks.forEach((block, i) => {
-    dynamicFnLines.push(generateDynamicForFunction(block, `renderList${i + 1}`, dynamicRenderCtx))
-  })
 
   const listenerLines = buildListenerLines(
     bindings,

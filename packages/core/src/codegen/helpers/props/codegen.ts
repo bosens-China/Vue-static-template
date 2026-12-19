@@ -1,7 +1,11 @@
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
-import { extractFreeIdentifiers } from '../../../utils/ast.js'
+import {
+  collectFreeIdentifiersFromNode,
+  extractFreeIdentifiers,
+  parseScriptAst,
+} from '../../../utils/ast.js'
 import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
 import {
   formatPropAccess,
@@ -36,6 +40,7 @@ export function addBindingReferencedIds(
   analyzed: AnalyzedScript,
   runtimePropNames: ReadonlySet<string>,
   out: Set<string>,
+  dynamicFnLines: readonly string[] = [],
 ): void {
   const add = (expr: string): void => {
     for (const id of extractFreeIdentifiers(expr)) out.add(id)
@@ -45,16 +50,43 @@ export function addBindingReferencedIds(
   for (const b of bindings.attrBindings) add(b.expr)
   for (const b of bindings.showBindings) add(b.expr)
   for (const b of bindings.eventBindings) add(b.handlerExpr)
-  for (const b of bindings.dynamicIfBlocks) {
-    for (const br of b.branches) if (br.condition) add(br.condition)
+  for (const fnCode of dynamicFnLines) {
+    const parsed = parseScriptAst(fnCode)
+    if (!parsed.error) collectFreeIdentifiersFromNode(parsed.program, undefined, out)
   }
-  for (const b of bindings.dynamicForBlocks) add(b.sourceExpr)
   for (const c of bindings.childInits) {
     for (const rp of c.runtimeProps) add(rp.expr)
     for (const cb of c.eventCallbacks) add(cb.handlerExpr)
   }
   for (const prop of analyzed.props) {
     if (runtimePropNames.has(prop.localName) && prop.defaultExpr) add(prop.defaultExpr)
+  }
+}
+
+/**
+ * Transitively expand referenced identifiers across `propDerivedConsts` so that
+ * chained prop-derived constants (e.g. `safePageSize` -> `totalPages` -> `ref`)
+ * and any static values or local util imports they depend on are emitted in child JS.
+ */
+export function expandPropDerivedReferencedIds(
+  propDerivedConsts: ReadonlyMap<string, string>,
+  out: Set<string>,
+): void {
+  if (propDerivedConsts.size === 0) return
+  const expanded = new Set<string>()
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [constName, initExpr] of propDerivedConsts) {
+      if (expanded.has(constName) || !out.has(constName)) continue
+      expanded.add(constName)
+      for (const id of extractFreeIdentifiers(initExpr)) {
+        if (!out.has(id)) {
+          out.add(id)
+          changed = true
+        }
+      }
+    }
   }
 }
 
