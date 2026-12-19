@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/bosens-China/Vue-static-template/compare/v0.6.1...v0.6.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **core:** transitively retain prop-derived consts and scan dynamic render functions ([0da0119](https://github.com/bosens-China/Vue-static-template/commit/0da0119d7ef1d26f84bf12892e2038e05812f346))
+
 ## [0.6.1](https://github.com/bosens-China/Vue-static-template/compare/v0.6.0...v0.6.1) (2026-12-19)
 
 
