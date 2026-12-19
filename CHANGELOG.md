@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/bosens-China/Vue-static-template/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **core:** support script setup shared CSS, static assets, and Vite query imports ([795b62e](https://github.com/bosens-China/Vue-static-template/commit/795b62e364f595494ae20a1b54b0a5902cb2710d))
+* **node:** support shared CSS, static assets, client types, and CompilePageCache ([14bb787](https://github.com/bosens-China/Vue-static-template/commit/14bb787e2fb673be5187991ec5d59175c37ed507))
+* **vite-plugin:** support shared CSS, CSS url() rewriting, static assets, and remove markdown helpers ([45d5bb1](https://github.com/bosens-China/Vue-static-template/commit/45d5bb1b6b187bf1f22379f71257747ea73bb859))
+
 ## [0.5.0](https://github.com/bosens-China/Vue-static-template/compare/v0.4.3...v0.5.0) (2026-12-18)
 
 
