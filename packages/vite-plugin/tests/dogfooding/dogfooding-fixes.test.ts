@@ -76,9 +76,10 @@ const { slug } = defineProps<{ slug: string }>()
       expect(code).toContain('../utils/range.js')
     }
 
-    // DF-11 (build): 4-level relative @import '../../../../tokens.css' resolved against real .vue path
-    const layoutCssFile = files.find((f) => f.endsWith('layout.css'))!
-    const layoutCss = read(dist, layoutCssFile)
+    // DF-11 (build): 4-level relative @import '../../../../tokens.css' resolved against real .vue path into common CSS
+    const commonCssFile = files.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))!
+    expect(commonCssFile).toBeDefined()
+    const layoutCss = read(dist, commonCssFile)
     expect(layoutCss).toContain('--ui-blue: #2a80eb')
     expect(layoutCss).toContain('html.dark')
 

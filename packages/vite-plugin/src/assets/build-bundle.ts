@@ -6,7 +6,7 @@ import {
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
-import { createFallbackHtmlShell, injectIntoHtmlShell, TRANSITIONS_CSS } from '../html.js'
+import { createFallbackHtmlShell, injectIntoHtmlShell } from '../html.js'
 import { resolveAssetHref, scanPages } from '../pages.js'
 import type {
   AssetHashStrategy,
@@ -14,24 +14,18 @@ import type {
   PageRoute,
   StaticFilesMap,
 } from '../types.js'
+import { emitBundledSiteCss } from './css/bundle.js'
 import {
-  applyContentHash,
   collectDeduplicatedLocalModules,
   collectTransitiveJsPreloads,
   deduplicateBatchEntryScripts,
   minifyVendorChunk,
-  processCssWithPostcss,
   stripRolldownVirtualComments,
 } from './post-process.js'
-import {
-  collectDeduplicatedComponentStyles,
-  emitProcessedCssEntries,
-  recompileCollidingRoutes,
-} from './helpers/component-styles.js'
+import { recompileCollidingRoutes } from './helpers/component-styles.js'
 import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { loadStaticFileEntries } from './static-files.js'
-import { findUnoContext, generateSiteUnoCss } from './unocss.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
 
@@ -178,8 +172,6 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   const { routes, compiledList, sharedBatchScripts } = buildState
   const enableTransitions = shouldEnableTransitions(routes, navigation)
-  const hashExternal = hashStrategy !== 'none'
-  const hashUser = hashStrategy === 'all'
 
   const actualScriptByLogical = new Map<string, string>()
   const emittedScriptMap = new Map<string, string>()
@@ -233,74 +225,17 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   }
   await Promise.all(chunkTasks)
 
-  const { allComponentStyles, pageOwnStyles } = collectDeduplicatedComponentStyles(compiledList)
-
-  let emittedUnoFile: string | null = null
-  const unoCtx = findUnoContext(resolvedConfig)
-  if (unoCtx) {
-    const rawUno = await generateSiteUnoCss(
-      unoCtx,
-      compiledList,
-      resolvedConfig.root,
-      businessScriptsForUno,
-    )
-    if (rawUno.trim().length > 0) {
-      const processedUno = await processCssWithPostcss(
-        rawUno,
-        UNO_CSS_FILE,
-        resolvedConfig,
-        formatOption,
-      )
-      emittedUnoFile = hashExternal ? applyContentHash(UNO_CSS_FILE, processedUno) : UNO_CSS_FILE
-      emitter.emitFile({ type: 'asset', fileName: emittedUnoFile, source: processedUno })
-    }
-  }
-
-  let emittedTransitionsFile: string | null = null
-  if (enableTransitions) {
-    const processedTransitions = await processCssWithPostcss(
-      TRANSITIONS_CSS,
-      TRANSITIONS_CSS_FILE,
-      resolvedConfig,
-      formatOption,
-    )
-    emittedTransitionsFile = hashExternal
-      ? applyContentHash(TRANSITIONS_CSS_FILE, processedTransitions)
-      : TRANSITIONS_CSS_FILE
-    emitter.emitFile({
-      type: 'asset',
-      fileName: emittedTransitionsFile,
-      source: processedTransitions,
-    })
-  }
-
-  const emittedComponentCss = await emitProcessedCssEntries({
-    entries: Array.from(allComponentStyles.entries(), ([logicalName, { code, sourceFile }]) => ({
-      key: logicalName,
-      logicalName,
-      code,
-      sourceFile,
-    })),
+  const pageCssFiles = await emitBundledSiteCss({
     emitter,
+    bundle,
     resolvedConfig,
+    compiledList,
+    businessScriptsForUno,
+    enableTransitions,
+    unoFileName: UNO_CSS_FILE,
+    transitionsFileName: TRANSITIONS_CSS_FILE,
     formatOption,
-    hashUser,
-    resolveAssetUrl: params.resolveAssetUrl,
-  })
-  const emittedPageCss = await emitProcessedCssEntries({
-    entries: Array.from(pageOwnStyles.entries(), ([htmlFileName, { code, sourceFile }]) => {
-      const match = compiledList.find((c) => c.route.htmlFileName === htmlFileName)!
-      return {
-        key: htmlFileName,
-        logicalName: `assets/css/pages/${match.route.pagePrefix}.css`,
-        code,
-        sourceFile,
-      }
-    }),
-    emitter,
-    resolvedConfig,
-    formatOption,
-    hashUser,
+    hashStrategy,
     resolveAssetUrl: params.resolveAssetUrl,
   })
 
@@ -315,24 +250,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
   let emittedRootIndex = false
   const renderedHtmlPages = await Promise.all(
     compiledList.map(async ({ route, result }) => {
-      const pageCssLogical = `assets/css/pages/${route.pagePrefix}.css`
-      const styleHrefs: string[] = []
-      if (emittedUnoFile) {
-        styleHrefs.push(resolveAssetHref(emittedUnoFile, route.htmlFileName, explicitBase))
-      }
-      if (emittedTransitionsFile) {
-        styleHrefs.push(resolveAssetHref(emittedTransitionsFile, route.htmlFileName, explicitBase))
-      }
-      for (const style of result.styles) {
-        if (style.code.trim().length > 0 && style.fileName !== pageCssLogical) {
-          const emitted = emittedComponentCss.get(style.fileName) ?? style.fileName
-          styleHrefs.push(resolveAssetHref(emitted, route.htmlFileName, explicitBase))
-        }
-      }
-      const emittedPageStyle = emittedPageCss.get(route.htmlFileName)
-      if (emittedPageStyle) {
-        styleHrefs.push(resolveAssetHref(emittedPageStyle, route.htmlFileName, explicitBase))
-      }
+      const styleHrefs = (pageCssFiles.get(route.htmlFileName) ?? []).map((cssFile) =>
+        resolveAssetHref(cssFile, route.htmlFileName, explicitBase),
+      )
 
       const sharedLogical = sharedBatchScripts.get(route.htmlFileName)
       const logicalEntries = sharedLogical

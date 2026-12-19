@@ -183,11 +183,9 @@ const { codeHtml } = defineProps<{ codeHtml: string }>()
 
     await runBuild({ root, plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()] })
 
-    const unoFile = listFilesRecursive(path.join(root, 'dist')).find((f) =>
-      /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f),
-    )
-    expect(unoFile).toBeDefined()
-    const unoCss = read(path.join(root, 'dist'), unoFile!)
+    const pageCssFile = 'assets/css/pages/snippets/demo.css'
+    expect(listFilesRecursive(path.join(root, 'dist'))).toContain(pageCssFile)
+    const unoCss = read(path.join(root, 'dist'), pageCssFile)
     expect(unoCss).toContain('.bg-slate-900')
     expect(unoCss).toContain('.text-slate-100')
     expect(unoCss).not.toContain('.bg-fuchsia-950')
@@ -242,40 +240,38 @@ function inc() { count.value++ }
       plugins: [UnoCSS({ presets: [presetWind3()], safelist: ['bg-amber-500'] }), vueStatic()],
     })
     const extFiles = listFilesRecursive(externalOut)
-    const extUno = extFiles.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
-    const extTrans = extFiles.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
+    const extCommon = extFiles.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
     const extGlobal = extFiles.find((f) => /^assets\/css\/index-[\w-]+\.css$/.test(f))
-    expect(extUno).toBeDefined()
-    expect(extTrans).toBeDefined()
+    expect(extCommon).toBeDefined()
     expect(extGlobal).toBeDefined()
-    expect(extFiles).toContain('assets/css/components/layout.css')
     expect(extFiles).toContain('assets/css/pages/index.css')
     expect(extFiles).toContain('assets/js/pages/index.js')
+    expect(extFiles.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
+    expect(extFiles).not.toContain('assets/css/pages/docs/guide.css')
 
-    const extUnoCss = read(externalOut, extUno!)
-    expect(extUnoCss).toContain('.flex')
-    expect(extUnoCss).toContain('.bg-amber-500')
-    expect(extUnoCss).toContain('.bg-purple-700')
+    const extCommonCss = read(externalOut, extCommon!)
+    expect(extCommonCss).toContain('.flex')
+    expect(extCommonCss).toContain('.bg-amber-500')
+    expect(extCommonCss).toContain('.bg-purple-700')
+    expect(extCommonCss).toContain('@view-transition')
+    expect(extCommonCss).toContain('.shell[data-v-layout]')
 
     const homeHtml = read(externalOut, 'index.html')
     expect(homeHtml).not.toContain('./src/global.css')
     const globalIdx = homeHtml.indexOf(`./${extGlobal}`)
-    const unoIdx = homeHtml.indexOf(`./${extUno}`)
-    const transIdx = homeHtml.indexOf(`./${extTrans}`)
-    const compIdx = homeHtml.indexOf('./assets/css/components/layout.css')
+    const commonIdx = homeHtml.indexOf(`./${extCommon}`)
     const pageIdx = homeHtml.indexOf('./assets/css/pages/index.css')
     expect(globalIdx).toBeGreaterThan(-1)
-    expect(unoIdx).toBeGreaterThan(globalIdx)
-    expect(transIdx).toBeGreaterThan(unoIdx)
-    expect(compIdx).toBeGreaterThan(transIdx)
-    expect(pageIdx).toBeGreaterThan(compIdx)
+    expect(commonIdx).toBeGreaterThan(globalIdx)
+    expect(pageIdx).toBeGreaterThan(commonIdx)
 
     const nestedHtml = read(externalOut, 'docs/guide.html')
     expect(nestedHtml).toContain(`../${extGlobal}`)
-    expect(nestedHtml).toContain(`../${extUno}`)
+    expect(nestedHtml).toContain(`../${extCommon}`)
     expect(nestedHtml).not.toContain('./src/global.css')
+    expect(nestedHtml).not.toContain('pages/docs/guide.css')
 
-    // 2. hash: 'all' — user JS and CSS also hashed while remaining readable
+    // 2. hash: 'all' — user JS and page CSS also hashed while remaining readable
     await runBuild({
       root,
       build: { outDir: allOut, emptyOutDir: true },
@@ -283,11 +279,11 @@ function inc() { count.value++ }
     })
     const allFiles = listFilesRecursive(allOut)
     const hashedPageJs = allFiles.find((f) => /^assets\/js\/pages\/index-[\w-]+\.js$/.test(f))
-    const hashedCompCss = allFiles.find((f) =>
-      /^assets\/css\/components\/layout-[a-f0-9]+\.css$/.test(f),
-    )
+    const hashedCommonCss = allFiles.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
+    const hashedPageCss = allFiles.find((f) => /^assets\/css\/pages\/index-[a-f0-9]+\.css$/.test(f))
     expect(hashedPageJs).toBeDefined()
-    expect(hashedCompCss).toBeDefined()
+    expect(hashedCommonCss).toBeDefined()
+    expect(hashedPageCss).toBeDefined()
     expect(read(allOut, hashedPageJs!)).toContain('function inc()')
 
     // 3. hash: 'none' — no hashes on generated CSS/JS
@@ -297,8 +293,8 @@ function inc() { count.value++ }
       plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic({ hash: 'none' })],
     })
     const noneFiles = listFilesRecursive(noneOut)
-    expect(noneFiles).toContain('assets/css/uno.css')
-    expect(noneFiles).toContain('assets/css/transitions.css')
+    expect(noneFiles).toContain('assets/css/common.css')
+    expect(noneFiles).toContain('assets/css/pages/index.css')
     expect(noneFiles).toContain('assets/js/pages/index.js')
   })
 
@@ -371,14 +367,9 @@ function inc() { count.value++ }
         findCss(rawOut, /^assets\/css\/index-[\w-]+\.css$/),
       ],
       [
-        findCss(minOut, /^assets\/css\/uno-[a-f0-9]+\.css$/),
-        findCss(rawOut, /^assets\/css\/uno-[a-f0-9]+\.css$/),
+        findCss(minOut, /^assets\/css\/common-[a-f0-9]+\.css$/),
+        findCss(rawOut, /^assets\/css\/common-[a-f0-9]+\.css$/),
       ],
-      [
-        findCss(minOut, /^assets\/css\/transitions-[a-f0-9]+\.css$/),
-        findCss(rawOut, /^assets\/css\/transitions-[a-f0-9]+\.css$/),
-      ],
-      ['assets/css/components/layout.css', 'assets/css/components/layout.css'],
       ['assets/css/pages/index.css', 'assets/css/pages/index.css'],
     ]
     for (const [minFile, rawFile] of pairs) {
@@ -386,13 +377,13 @@ function inc() { count.value++ }
       const rawCss = read(rawOut, rawFile)
       expect(minCss.trim(), minFile).not.toContain('\n')
       expect(rawCss, rawFile).toContain('\n  ')
-      if (!minFile.includes('transitions')) {
-        expect(minCss.length, minFile).toBeLessThan(rawCss.length)
-      }
+      expect(minCss.length, minFile).toBeLessThan(rawCss.length)
     }
     expect(read(minOut, 'assets/css/pages/index.css')).toContain('color:#fff')
     expect(read(rawOut, 'assets/css/pages/index.css')).toContain('color: #ffffff;')
-    expect(read(minOut, pairs[2]![0])).toContain('animation-duration:.12s')
-    expect(read(rawOut, pairs[2]![1])).toContain('animation-duration: 120ms;')
+    expect(read(rawOut, pairs[1]![1])).toContain('/* --- uno.css --- */')
+    expect(read(rawOut, pairs[1]![1])).toContain('/* --- transitions.css --- */')
+    expect(read(minOut, pairs[1]![0])).toContain('animation-duration:.12s')
+    expect(read(rawOut, pairs[1]![1])).toContain('animation-duration: 120ms;')
   })
 })

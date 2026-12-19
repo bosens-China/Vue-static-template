@@ -81,22 +81,22 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ])
     expect(read('llms-full.txt').length).toBeGreaterThan(1000)
 
-    const unoFile = files.find((f) => /^assets\/css\/uno-[a-f0-9]+\.css$/.test(f))
-    const transFile = files.find((f) => /^assets\/css\/transitions-[a-f0-9]+\.css$/.test(f))
+    const commonFile = files.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
     const lodashVendor = files.find((f) => /^assets\/js\/vendor\/lodash-es-[\w-]+\.js$/.test(f))
     const reactivityVendor = files.find((f) =>
       /^assets\/js\/vendor\/reactivity-[\w-]+\.js$/.test(f),
     )
-    expect([unoFile, transFile, lodashVendor, reactivityVendor].every(Boolean)).toBe(true)
+    expect([commonFile, lodashVendor, reactivityVendor].every(Boolean)).toBe(true)
+    expect(files.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
+    expect(files.some((f) => /^assets\/css\/(?:uno|transitions)-/.test(f))).toBe(false)
 
     const requiredAssets = [
       'index.html',
       '404.html',
       'favicon.svg',
       'playground/index.html',
-      'assets/css/components/docs-slug.css',
-      'assets/css/components/api-slug.css',
-      'assets/css/components/page-toc.css',
+      'assets/css/pages/docs-slug.css',
+      'assets/css/pages/api-slug.css',
       'assets/js/pages/docs-slug.js',
       'assets/js/pages/api-slug.js',
       'assets/js/pages/playground/index.js',
@@ -136,13 +136,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       const expectedJs = demoDocSlugs.has(slug)
         ? `../assets/js/pages/docs/${slug}.js`
         : '../assets/js/pages/docs-slug.js'
-      expectAll(html, [
-        `../${unoFile}`,
-        `../${transFile}`,
-        '../assets/css/components/docs-slug.css',
-        '../assets/css/components/page-toc.css',
-        expectedJs,
-      ])
+      expectAll(html, [`../${commonFile}`, expectedJs])
+      expect(html.match(/rel="stylesheet"/g)?.length ?? 0).toBeLessThanOrEqual(2)
       expect(html).not.toContain('<!--[-->')
     }
 
@@ -151,10 +146,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(files).toContain(`api/${slug}.md`)
       const html = read(`api/${slug}.html`)
       expectAll(html, [
-        '../assets/css/components/api-slug.css',
-        '../assets/css/components/page-toc.css',
+        `../${commonFile}`,
+        '../assets/css/pages/api-slug.css',
         '../assets/js/pages/api-slug.js',
       ])
+      expect(html.match(/rel="stylesheet"/g)?.length).toBe(2)
       expect(html).not.toContain('<!--[-->')
     }
 
@@ -319,13 +315,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ])
     expect(apiCoreHtml).not.toContain('rel="modulepreload" href="../assets/js/pages/api-slug.js"')
 
-    const unoCss = read(unoFile!)
-    expectAll(unoCss, [
+    const commonCss = read(commonFile!)
+    expectAll(commonCss, [
       '.bg-emerald-50',
       '.bg-primary',
       '.i-lucide-sun',
       '.dark .dark\\:',
       '.bg-violet-50',
+      '@view-transition',
     ])
 
     expect(read(lodashVendor!)).toContain('debounce')

@@ -53,15 +53,19 @@ const { title } = defineProps<{ title: string }>()
     expect(files).toContain('articles/123/index.html')
     expect(files).not.toContain('articles/123.html')
 
+    const commonFile = files.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
+    expect(commonFile).toBeDefined()
+    expect(fs.readFileSync(path.join(distDir, commonFile!), 'utf-8')).toContain('.clean-shell')
+
     const aboutHtml = fs.readFileSync(path.join(distDir, 'about/index.html'), 'utf-8')
     expect(aboutHtml).toContain('data-path="/about/"')
     expect(aboutHtml).toContain('data-prefix="../"')
-    expect(aboutHtml).toContain('../assets/css/components/layout.css')
+    expect(aboutHtml).toContain(`../${commonFile}`)
 
     const postHtml = fs.readFileSync(path.join(distDir, 'articles/123/index.html'), 'utf-8')
     expect(postHtml).toContain('data-path="/articles/123/"')
     expect(postHtml).toContain('data-prefix="../../"')
-    expect(postHtml).toContain('../../assets/css/components/layout.css')
+    expect(postHtml).toContain(`../../${commonFile}`)
 
     const server = await createServer({
       root,
@@ -337,9 +341,11 @@ const { title } = defineProps<{ title: string }>()
 
     const files = listFilesRecursive(outDir)
     expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
-    expect(files).toContain('assets/css/components/local-badge.css')
-    expect(files).toContain('assets/css/components/card.css')
+    expect(files).toContain('assets/css/pages/index.css')
     expect(files).toContain('items/hello.html')
+    const indexCss = fs.readFileSync(path.join(outDir, 'assets/css/pages/index.css'), 'utf-8')
+    expect(indexCss).toContain('.local-badge[data-v-local-badge]')
+    expect(indexCss).toContain('.pkg-card[data-v-card]')
 
     const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
     expect(html).toContain('来自源码包')

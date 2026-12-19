@@ -28,7 +28,7 @@ export interface VueStaticPluginOptions {
   pagesDir?: string
   /** Format emitted HTML, CSS, and business JS with the built-in lightweight formatter (`true`), disable (`false`), or pass a custom formatter callback. Defaults to `true`. */
   format?: FormatOption
-  /** Asset filename hashing strategy: `'external'` (default: hash vendor/UnoCSS/transitions/media while keeping user business CSS/JS clean), `'all'` (also hash user business CSS/JS), or `'none'`. */
+  /** Asset filename hashing strategy: `'external'` (default: hash shared `common`/`style` CSS, global CSS, vendor JS, and media while keeping page CSS and business JS clean), `'all'` (also hash page CSS and business JS), or `'none'`. */
   hash?: AssetHashStrategy
   /** Progressive multi-page transitions (`@view-transition`) and Speculation Rules. Defaults to auto-enabled when the site has more than 1 page. */
   navigation?: boolean

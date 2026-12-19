@@ -46,6 +46,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const cleanUrls = options.cleanUrls ?? false
 
   let resolvedConfig: ResolvedConfig
+  let resolvedCssCodeSplit: boolean | undefined
   let explicitBase: string | null = null
   let devServer: ViteDevServer | undefined
   const session = createSiteCompileSession({
@@ -120,6 +121,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           virtualPrefix: VIRTUAL_PREFIX,
           knownVendorByPath: session.knownVendorByPath,
           localModuleNameByPath: session.localModuleNameByPath,
+          isCssCodeSplit: () => (resolvedCssCodeSplit ?? userConfig.build?.cssCodeSplit) !== false,
         }),
         optimizeDeps,
       }
@@ -127,6 +129,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     configResolved(config) {
       resolvedConfig = config
+      resolvedCssCodeSplit = config.build.cssCodeSplit
       session.configure(config.root)
     },
 

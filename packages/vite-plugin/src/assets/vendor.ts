@@ -283,9 +283,10 @@ export function createBuildRolldownConfig(params: {
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
   localModuleNameByPath: Map<string, string>
+  isCssCodeSplit?: () => boolean
 }): UserConfig {
   const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
-  const { localModuleNameByPath } = params
+  const { localModuleNameByPath, isCssCodeSplit } = params
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
   const componentVirtualPrefix = `${virtualPrefix}assets/js/components/`
@@ -298,7 +299,9 @@ export function createBuildRolldownConfig(params: {
   > = {}
   if (userOut?.minifyInternalExports === undefined) output.minifyInternalExports = false
   if (userOut?.assetFileNames === undefined) {
-    output.assetFileNames = (assetInfo) => resolveLayoutAssetFileName(assetInfo, hashStrategy)
+    const checkCssCodeSplit = isCssCodeSplit ?? (() => userConfig.build?.cssCodeSplit !== false)
+    output.assetFileNames = (assetInfo) =>
+      resolveLayoutAssetFileName(assetInfo, hashStrategy, checkCssCodeSplit())
   }
   if (userOut?.entryFileNames === undefined) output.entryFileNames = entryPattern
   if (userOut?.chunkFileNames === undefined) {

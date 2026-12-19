@@ -3,10 +3,9 @@ import http from 'node:http'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { build, createServer } from 'vite'
-import {
-  collectDeduplicatedComponentStyles,
-  resolveDevComponentStyleVariants,
-} from '../../src/assets/helpers/component-styles.js'
+import { planSiteCssBuckets } from '../../src/assets/css/buckets.js'
+import { buildPageCssSegments } from '../../src/assets/css/segments.js'
+import { resolveDevComponentStyleVariants } from '../../src/assets/helpers/component-styles.js'
 import { vueStatic } from '../../src/index.js'
 import type { CachedPageCompilation } from '../../src/types.js'
 import { assertValidStaticLinks, createTempTracker, listFilesRecursive } from '../helpers.js'
@@ -92,36 +91,35 @@ describe('cross-directory same-basename component CSS & scope deduplication (V04
     const files = listFilesRecursive(outDir)
     assertValidStaticLinks(files, (rel) => read(outDir, rel))
 
-    // Non-colliding component keeps clean readable filename with zero hash
-    expect(files).toContain('assets/css/components/shared-badge.css')
+    // SharedBadge + transitions are lifted into common-[hash].css across all 3 pages
+    const commonFile = files.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
+    expect(commonFile).toBeDefined()
+    expect(read(outDir, commonFile!)).toContain('.shared-badge[data-v-shared-badge]')
+    expect(files.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
 
-    // Colliding basic.vue files in card/ and select/ each get their own hashed CSS & JS
-    const basicCssFiles = files.filter((f) =>
-      /^assets\/css\/components\/basic-[0-9a-f]{8}\.css$/.test(f),
-    )
+    // Colliding basic.vue files in card/ and select/ each get their own hashed JS & distinct page CSS
     const basicJsFiles = files.filter((f) =>
       /^assets\/js\/components\/basic-[0-9a-f]{8}\.js$/.test(f),
     )
-    expect(basicCssFiles).toHaveLength(2)
     expect(basicJsFiles).toHaveLength(2)
-    expect(files).not.toContain('assets/css/components/basic.css')
     expect(files).not.toContain('assets/js/components/basic.js')
+    expect(files).toContain('assets/css/pages/card.css')
+    expect(files).toContain('assets/css/pages/select.css')
+    expect(files).not.toContain('assets/css/pages/index.css')
 
     const cardHtml = read(outDir, 'card.html')
     const selectHtml = read(outDir, 'select.html')
     expect(cardHtml).toContain('data-v-shared-badge')
     expect(selectHtml).toContain('data-v-shared-badge')
 
-    const cardBasicCssHref = extractCssHrefs(cardHtml).find((h) => h.includes('/basic-'))!
-    const selectBasicCssHref = extractCssHrefs(selectHtml).find((h) => h.includes('/basic-'))!
-    expect(cardBasicCssHref).toBeTruthy()
-    expect(selectBasicCssHref).toBeTruthy()
-    expect(cardBasicCssHref).not.toBe(selectBasicCssHref)
+    const cardCssHref = extractCssHrefs(cardHtml).find((h) => h.endsWith('/pages/card.css'))!
+    const selectCssHref = extractCssHrefs(selectHtml).find((h) => h.endsWith('/pages/select.css'))!
+    expect(cardCssHref).toBeTruthy()
+    expect(selectCssHref).toBeTruthy()
+    expect(cardCssHref).not.toBe(selectCssHref)
 
-    const cardCssFile = cardBasicCssHref.replace(/^\.\//, '')
-    const selectCssFile = selectBasicCssHref.replace(/^\.\//, '')
-    const cardCss = read(outDir, cardCssFile)
-    const selectCss = read(outDir, selectCssFile)
+    const cardCss = read(outDir, cardCssHref.replace(/^\.\//, ''))
+    const selectCss = read(outDir, selectCssHref.replace(/^\.\//, ''))
 
     expect(cardCss).toContain('rgb(220, 38, 38)')
     expect(cardCss).not.toContain('rgb(37, 99, 235)')
@@ -166,10 +164,8 @@ import AlphaBasic from '../components/alpha/basic.vue'
     const files = listFilesRecursive(outDir)
     assertValidStaticLinks(files, (rel) => read(outDir, rel))
 
-    const basicCssFiles = files.filter((f) =>
-      /^assets\/css\/components\/basic-[0-9a-f]{8}\.css$/.test(f),
-    )
-    expect(basicCssFiles).toHaveLength(2)
+    expect(files).toContain('assets/css/pages/index.css')
+    expect(files).toContain('assets/css/pages/reversed.css')
 
     const indexHtml = read(outDir, 'index.html')
     const reversedHtml = read(outDir, 'reversed.html')
@@ -184,6 +180,8 @@ import AlphaBasic from '../components/alpha/basic.vue'
     expect(alphaScopeIndex).not.toBe(betaScopeIndex)
     expect(alphaScopeReversed).toBe(alphaScopeIndex)
     expect(betaScopeReversed).toBe(betaScopeIndex)
+    expect(read(outDir, 'assets/css/pages/index.css')).toContain(`[${alphaScopeIndex}]`)
+    expect(read(outDir, 'assets/css/pages/reversed.css')).toContain(`[${betaScopeReversed}]`)
   })
 
   it('serves distinct non-colliding virtual CSS in vite dev mode regardless of page visit order', async () => {
@@ -266,17 +264,26 @@ import AlphaBasic from '../components/alpha/basic.vue'
     const p2 = makePage('b', '.x { color: blue; }')
     const p3 = makePage('c', '.x { color: blue; }')
 
-    const { allComponentStyles } = collectDeduplicatedComponentStyles([p1, p2, p3])
-    expect(allComponentStyles.size).toBe(2)
-    expect(p1.result.styles[0]!.fileName).toBe('assets/css/components/shared.css')
-    expect(p2.result.styles[0]!.fileName).toMatch(
-      /^assets\/css\/components\/shared-[0-9a-f]{8}\.css$/,
+    const pageSegments = buildPageCssSegments({
+      compiledList: [p1, p2, p3],
+      rootDir: '/proj',
+      rawUnoCss: null,
+      unoFileName: 'assets/css/uno.css',
+      rawTransitionsCss: null,
+      transitionsFileName: 'assets/css/transitions.css',
+    })
+    const plan = planSiteCssBuckets({
+      compiledList: [p1, p2, p3],
+      pageSegments,
+      cssCodeSplit: true,
+    })
+    expect(plan.buckets).toHaveLength(2)
+    expect(plan.buckets.map((b) => b.logicalFileName)).toContain('assets/css/pages/a.css')
+    const sharedBucket = plan.buckets.find((b) =>
+      /^assets\/css\/pages\/shared-[0-9a-f]{8}\.css$/.test(b.logicalFileName),
     )
-    expect(p3.result.styles[0]!.fileName).toBe(p2.result.styles[0]!.fileName)
-    expect(allComponentStyles.get('assets/css/components/shared.css')?.code).toBe(
-      '.x { color: red; }',
-    )
-    expect(allComponentStyles.get(p2.result.styles[0]!.fileName)?.code).toBe('.x { color: blue; }')
+    expect(sharedBucket).toBeDefined()
+    expect(plan.pageBucketIndices.get('b.html')).toEqual(plan.pageBucketIndices.get('c.html'))
 
     // Dev variant helper disambiguates incrementally as well
     const devA = makePage('a', '.y { color: green; }')

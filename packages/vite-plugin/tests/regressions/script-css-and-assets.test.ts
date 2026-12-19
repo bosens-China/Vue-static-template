@@ -83,9 +83,15 @@ import heroImg from '@/assets/hero.png'
     })
 
     const distDir = path.join(root, 'dist')
-    const sharedCssPath = path.join(distDir, 'assets/css/shared/prose.css')
-    expect(fs.existsSync(sharedCssPath)).toBe(true)
-    expect(fs.readFileSync(sharedCssPath, 'utf-8')).toContain('max-width:68ch')
+    const indexCssPath = path.join(distDir, 'assets/css/pages/index.css')
+    const guideCssPath = path.join(distDir, 'assets/css/pages/docs/guide.css')
+    expect(fs.existsSync(indexCssPath)).toBe(true)
+    expect(fs.existsSync(guideCssPath)).toBe(true)
+    const indexCss = fs.readFileSync(indexCssPath, 'utf-8')
+    expect(indexCss).toContain('max-width:68ch')
+    expect(indexCss.indexOf('max-width:68ch')).toBeLessThan(indexCss.indexOf('padding:16px'))
+    expect(fs.readFileSync(guideCssPath, 'utf-8')).toContain('max-width:68ch')
+    expect(fs.existsSync(path.join(distDir, 'assets/css/common.css'))).toBe(false)
 
     const imagesDir = path.join(distDir, 'assets/images')
     const imageFiles = fs.readdirSync(imagesDir)
@@ -99,11 +105,10 @@ import heroImg from '@/assets/hero.png'
     const guideHtml = fs.readFileSync(path.join(distDir, 'docs/guide.html'), 'utf-8')
     const aboutHtml = fs.readFileSync(path.join(distDir, 'about.html'), 'utf-8')
 
-    // Shared CSS linked before page CSS on routes A & B, absent on route C
-    expect(indexHtml).toContain('href="./assets/css/shared/prose.css"')
-    expect(indexHtml.indexOf('shared/prose.css')).toBeLessThan(indexHtml.indexOf('pages/index.css'))
-    expect(guideHtml).toContain('href="../assets/css/shared/prose.css"')
-    expect(aboutHtml).not.toContain('prose.css')
+    // Bundled page CSS linked on routes A & B, zero stylesheet link on unstyled route C
+    expect(indexHtml).toContain('href="./assets/css/pages/index.css"')
+    expect(guideHtml).toContain('href="../assets/css/pages/docs/guide.css"')
+    expect(aboutHtml).not.toContain('rel="stylesheet"')
 
     // Zero JS emitted across all static routes
     expect(indexHtml).not.toContain('<script')
@@ -203,6 +208,10 @@ import logoB from '@/assets/b/logo.png'
     <img :src="logoB" alt="b" />
   </main>
 </template>`,
+      'src/pages/first.vue': `<script setup lang="ts">
+import '@/styles/a/theme.css'
+</script>
+<template><section>First</section></template>`,
       'src/pages/second.vue': `<script setup lang="ts">
 import '@/styles/b/theme.css'
 </script>
@@ -220,9 +229,11 @@ import '@/styles/b/theme.css'
     })
 
     const distDir = path.join(root, 'dist')
-    const proseCss = fs.readFileSync(path.join(distDir, 'assets/css/shared/prose.css'), 'utf-8')
-    expect(proseCss).toMatch(/url\(\.\.\/\.\.\/images\/bg-[0-9a-f]{8}\.png\)/)
-    expect(proseCss).toMatch(/url\(\.\.\/\.\.\/fonts\/demo-[0-9a-f]{8}\.woff2\)/)
+    const indexCss = fs.readFileSync(path.join(distDir, 'assets/css/pages/index.css'), 'utf-8')
+    expect(indexCss).toMatch(/url\(\.\.\/\.\.\/images\/bg-[0-9a-f]{8}\.png\)/)
+    expect(indexCss).toMatch(/url\(\.\.\/\.\.\/fonts\/demo-[0-9a-f]{8}\.woff2\)/)
+    expect(indexCss).toContain('.pkg-reset')
+    expect(indexCss).toContain('--t:#222')
     expect(fs.readdirSync(path.join(distDir, 'assets/fonts')).some((f) => /^demo-/.test(f))).toBe(
       true,
     )
@@ -233,20 +244,16 @@ import '@/styles/b/theme.css'
       .filter((f) => f.startsWith('logo-'))
     expect(logoFiles).toHaveLength(1)
 
-    // Cross-page shared CSS: a/theme.css & b/theme.css stay distinct with different tokens, no 3rd duplicate file
-    const sharedDirFiles = fs.readdirSync(path.join(distDir, 'assets/css/shared'))
-    const themeFiles = sharedDirFiles.filter((f) => f.startsWith('theme'))
-    expect(themeFiles.sort()).toEqual(['theme-2.css', 'theme.css'])
-    expect(fs.readFileSync(path.join(distDir, 'assets/css/shared/theme.css'), 'utf-8')).toContain(
-      '--t:#111',
-    )
-    expect(fs.readFileSync(path.join(distDir, 'assets/css/shared/theme-2.css'), 'utf-8')).toContain(
-      '--t:#222',
-    )
+    // Same-basename shared CSS (a/theme.css vs b/theme.css) stay distinct via sourceFile fingerprint
+    const firstCss = fs.readFileSync(path.join(distDir, 'assets/css/pages/first.css'), 'utf-8')
+    const secondCss = fs.readFileSync(path.join(distDir, 'assets/css/pages/second.css'), 'utf-8')
+    expect(firstCss).toContain('--t:#111')
+    expect(firstCss).not.toContain('--t:#222')
+    expect(secondCss).toContain('--t:#222')
+    expect(secondCss).not.toContain('--t:#111')
     expect(fs.readFileSync(path.join(distDir, 'second.html'), 'utf-8')).toContain(
-      '/sub/assets/css/shared/theme-2.css',
+      '/sub/assets/css/pages/second.css',
     )
-    expect(fs.existsSync(path.join(distDir, 'assets/css/shared/reset.css'))).toBe(true)
 
     // 2. Dev mode with base: '/sub/': NO double '/sub/sub/' prefix
     const server = await createServer({

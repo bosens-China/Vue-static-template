@@ -84,6 +84,7 @@ export function deduplicateBatchEntryScripts(
 export function resolveLayoutAssetFileName(
   assetInfo: { names?: string[]; name?: string },
   hashStrategy: AssetHashStrategy = 'external',
+  cssCodeSplit = true,
 ): string {
   const firstName = assetInfo.names?.[0] ?? assetInfo.name ?? ''
   const suffix = hashStrategy === 'none' ? '[name][extname]' : '[name]-[hash][extname]'
@@ -94,6 +95,10 @@ export function resolveLayoutAssetFileName(
     return `assets/fonts/${suffix}`
   }
   if (CSS_EXT_RE.test(firstName)) {
+    const posixBase = path.posix.basename(firstName.replace(/\\/g, '/')).toLowerCase()
+    if (!cssCodeSplit && posixBase === 'style.css') {
+      return hashStrategy === 'none' ? 'assets/css/global.css' : 'assets/css/global-[hash][extname]'
+    }
     return `assets/css/${suffix}`
   }
   return `assets/${suffix}`

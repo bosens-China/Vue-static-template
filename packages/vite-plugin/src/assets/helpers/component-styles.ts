@@ -1,9 +1,5 @@
 import crypto from 'node:crypto'
-import type { FormatOption, StaticDataResolver } from '@vue-static-template/core'
-import type { ResolvedConfig } from 'vite'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
-import { applyContentHash } from '../post-process.js'
-import { processCssWithPostcss } from './css-urls.js'
 
 export interface StyleAssetEntry {
   code: string
@@ -136,54 +132,6 @@ export async function recompileCollidingRoutes(
 }
 
 /**
- * Collect component and page CSS across all compiled routes.
- * If two component styles ever share the same logical `fileName` with different CSS `code`,
- * allocate a deterministic content-hashed filename and rewrite the page's style entry so
- * neither page's CSS is silently overwritten.
- */
-export function collectDeduplicatedComponentStyles(
-  compiledList: readonly CachedPageCompilation[],
-): {
-  allComponentStyles: Map<string, StyleAssetEntry>
-  pageOwnStyles: Map<string, StyleAssetEntry>
-} {
-  const allComponentStyles = new Map<string, StyleAssetEntry>()
-  const pageOwnStyles = new Map<string, StyleAssetEntry>()
-  const variantByBaseAndCode = new Map<string, Map<string, string>>()
-  const sharedBySource = new Map<string, string>()
-
-  for (const compiled of compiledList) {
-    const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
-    let remapped = false
-    const updatedStyles = compiled.result.styles.map((style) => {
-      if (style.code.trim().length === 0) return style
-      const entry: StyleAssetEntry = { code: style.code, sourceFile: style.sourceFile }
-      if (style.fileName === pageCssFile) {
-        pageOwnStyles.set(compiled.route.htmlFileName, entry)
-        return style
-      }
-      const assigned = allocateStyleFileName(
-        style.fileName,
-        entry,
-        allComponentStyles,
-        variantByBaseAndCode,
-        sharedBySource,
-      )
-      if (assigned !== style.fileName) {
-        remapped = true
-        return { ...style, fileName: assigned }
-      }
-      return style
-    })
-    if (remapped) {
-      compiled.result.styles = updatedStyles
-    }
-  }
-
-  return { allComponentStyles, pageOwnStyles }
-}
-
-/**
  * Defensive dev-mode CSS deduplication: if two distinct cached pages ever emit different
  * component CSS under the same logical `fileName`, disambiguate the newly compiled page's
  * CSS filename with a content hash so virtual dev CSS serving never returns stale styles.
@@ -240,37 +188,4 @@ export function resolveDevComponentStyleVariants(
   if (remapped) {
     compiled.result.styles = updatedStyles
   }
-}
-
-export async function emitProcessedCssEntries(params: {
-  entries: Array<{ key: string; logicalName: string; code: string; sourceFile?: string }>
-  emitter: {
-    emitFile(asset: { type: 'asset'; fileName: string; source: string | Uint8Array }): void
-  }
-  resolvedConfig: ResolvedConfig
-  formatOption: FormatOption
-  hashUser: boolean
-  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
-}): Promise<Map<string, string>> {
-  const { entries, emitter, resolvedConfig, formatOption, hashUser, resolveAssetUrl } = params
-  const out = new Map<string, string>()
-  const processed = await Promise.all(
-    entries.map(async (item) => {
-      const source = await processCssWithPostcss(
-        item.code,
-        item.logicalName,
-        resolvedConfig,
-        formatOption,
-        item.sourceFile,
-        resolveAssetUrl,
-      )
-      const fileName = hashUser ? applyContentHash(item.logicalName, source) : item.logicalName
-      return { key: item.key, fileName, source }
-    }),
-  )
-  for (const item of processed) {
-    emitter.emitFile({ type: 'asset', fileName: item.fileName, source: item.source })
-    out.set(item.key, item.fileName)
-  }
-  return out
 }

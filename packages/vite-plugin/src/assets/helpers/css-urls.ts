@@ -93,7 +93,7 @@ function convertCssTargets(
   return Object.keys(targets).length > 0 ? targets : undefined
 }
 
-function minifyCssWithLightning(
+export function minifyCssWithLightning(
   code: string,
   filename: string,
   resolvedConfig: ResolvedConfig,

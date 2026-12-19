@@ -168,10 +168,12 @@ import iconDataUri from '../../assets/icon.svg?inline'
     }
   })
 
-  it('orders layout shared CSS, page/child shared CSS, layout CSS, child CSS, and page CSS strictly', async () => {
+  it('orders outer-to-inner layout [shared + component] before page [shared + component + pageOwn], preserving layout prefix even when page reuses layout styles', async () => {
     const resolver = createMemoryResolver({
       '/src/styles/reset.css': '*,*::before{box-sizing:border-box}',
       '/src/styles/prose.css': '.prose{line-height:1.7}',
+      '/src/components/SharedNav.vue': `<template><nav class="nav">Nav</nav></template>
+<style scoped>.nav{display:flex}</style>`,
       '/src/components/FirstBtn.vue': `<template><button class="btn">OK</button></template>
 <style scoped>.btn{color:green}</style>`,
       '/src/components/ArticleBox.vue': `<script setup lang="ts">
@@ -181,14 +183,17 @@ import '../styles/prose.css'
 <style scoped>.prose{padding:8px}</style>`,
       '/src/pages/layout.vue': `<script setup lang="ts">
 import '../styles/reset.css'
+import SharedNav from '../components/SharedNav.vue'
 </script>
-<template><div class="shell"><slot /></div></template>
+<template><div class="shell"><SharedNav /><slot /></div></template>
 <style>.shell{min-height:100vh}</style>`,
       '/src/pages/index.vue': `<script setup lang="ts">
+import '../styles/reset.css'
+import SharedNav from '../components/SharedNav.vue'
 import FirstBtn from '../components/FirstBtn.vue'
 import ArticleBox from '../components/ArticleBox.vue'
 </script>
-<template><main><FirstBtn /><ArticleBox>Body</ArticleBox></main></template>
+<template><main><SharedNav /><FirstBtn /><ArticleBox>Body</ArticleBox></main></template>
 <style>main{padding:16px}</style>`,
     })
 
@@ -201,8 +206,9 @@ import ArticleBox from '../components/ArticleBox.vue'
 
     expect(res.styles.map((s) => s.fileName)).toEqual([
       'assets/css/shared/reset.css',
-      'assets/css/shared/prose.css',
       'assets/css/components/layout.css',
+      'assets/css/components/shared-nav.css',
+      'assets/css/shared/prose.css',
       'assets/css/components/first-btn.css',
       'assets/css/components/article-box.css',
       'assets/css/pages/index.css',
