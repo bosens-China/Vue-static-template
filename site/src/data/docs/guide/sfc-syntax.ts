@@ -201,8 +201,8 @@ function handleAdd() {
         id: 'dynamic-conditionals-and-lists',
         heading: '动态 v-if、v-for 和 v-show',
         paragraphs: [
-          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态并预渲染首屏 HTML，后续由原生 `DocumentFragment` 增量更新；动态块内仅支持原生 HTML/SVG 元素（嵌套子 Vue 组件会触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`，组件显隐请静态渲染并配合 `v-show`）。',
-          '如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单或选项卡面板），直接使用 `v-show`。',
+          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态并预渲染首屏 HTML，后续由原生 `DocumentFragment` 增量更新。由于零 VDOM 架构不包含客户端组件挂载与销毁运行时，动态块内仅支持原生 HTML/SVG 元素，嵌套子 Vue 组件会在编译期触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`。',
+          '如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单、选项卡面板或子组件显隐），请将内容静态渲染并配合 `v-show` 切换。',
         ],
         table: {
           headers: ['指令场景', '数据来源', '编译产物', '首屏表现'],
@@ -226,6 +226,10 @@ function handleAdd() {
               '保留 DOM 状态，适合菜单和面板',
             ],
           ],
+        },
+        tip: {
+          title: '动态列表与条件块的推荐写法',
+          body: '动态 v-for 列表项推荐直接使用原生 HTML/SVG 搭配样式类或设计系统 CSS Token（如按钮、标签和卡片类名）复用视觉样式；动态显隐子组件则静态渲染后配合 v-show 控制。依赖 props、常量或静态数据的静态 v-if / v-for 不受此限制，可自由嵌套任意子组件。',
         },
       },
       {

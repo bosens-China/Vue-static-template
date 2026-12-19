@@ -22,7 +22,7 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
 2. **样式块与资源导入**：只用现代原生 CSS（`<style>` 和 `<style scoped>`），支持相对路径 `@import`（按 CSS 语义原地内联）以及自动重写 CSS 中的相对 `url(...)` 资源，可按需配合 UnoCSS。跨路由或跨组件共享的独立外部 CSS 直接在 `<script setup lang="ts">` 写副作用导入 `import '@/styles/prose.css'`，按文件路径自动去重输出至 `assets/css/shared/*.css` 且保持 0 B JS。同时支持 `?raw`、`?url`、`?inline` 以及图片和字体等静态资源导入；若需使用 `?worker`、`.wasm?init` 或 `virtual:*`，请放入外部 `.ts` 模块交由 Vite 8（Rolldown）原生打包。禁止 `lang="scss"`、`lang="less"` 等预处理器以及 `<style module>`。
 3. **指令唯一写法**：
    - **事件处理（高频踩坑）**：只用 `@event="handler"` 或 `@event="handler(args)"`（修饰符仅支持 `.prevent`、`.stop` 和 `.once`），**严禁内联赋值与匿名箭头函数**（如 `@click="query = ''"`、`@click="count++"`、`@click="() => open = false"` 会触发 `NO_INLINE_EVENT_ASSIGNMENT` / `NO_ANONYMOUS_EVENT_HANDLER`），必须抽成具名函数（如 `@click="clearQuery"`）。
-   - **动态块与组件边界**：静态 `v-if` / `v-for` 支持展开任意子 Vue 组件；但依赖 `ref` / `computed` 的**动态 `v-if` / `v-for` 块内禁止嵌套子 Vue 组件**（会触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`），请改用原生 HTML/SVG 元素搭配样式类，或将组件静态渲染后用 `v-show` 切换显隐。
+   - **动态块与组件边界**：静态 `v-if` / `v-for` 支持展开任意子 Vue 组件；但依赖 `ref` / `computed` 的**动态 `v-if` / `v-for` 块内禁止嵌套子 Vue 组件**（会触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`），列表项推荐改用原生 HTML/SVG 搭配样式类或设计系统 CSS Token，组件显隐请静态渲染后用 `v-show` 切换。
    - 属性只用 `:attr`、同名简写或 `v-bind="obj"`，禁止 `v-bind:attr` 和动态参数 `:[attr]`。原生表单元素支持 `v-model`（`<input type="number">` 自动按数值转换）；自定义组件支持 `v-model` 和 `v-model:arg`，以及 `.trim` 和 `.number` 修饰符。
    - 插槽只用 `#name`、`#name="{ item }"`、`<slot name="header">` 和静态 `<slot :name="staticExpr">`，禁止 `v-slot:`、`slot="..."`、动态插槽参数 `#[expr]` 以及依赖响应式状态的 `<slot :name="refVar">`。插值只用 `{{ expr }}`，禁止 `v-text`。
 4. **轻响应式、组合式函数与宏导入**：

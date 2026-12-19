@@ -97,7 +97,7 @@
 - **样式与脚本旧形态**：`<style lang="less">`、`<style lang="scss">`、裸 `<script>`、`<script setup>`、`<script lang="ts">`、`<script setup lang="js">`、顶层 `await`（异步数据加载请放入 `.ts` 数据模块或 `[param].paths.ts`）、Options API（`export default { data(), methods, components }`）、JSX 和 TSX。
 - **非规范写法别名**：`v-bind:attr`、`v-on:event`、`v-slot:name`、`v-text`、内联事件赋值和匿名箭头函数、`withDefaults()`，以及非类型版 `defineProps(['a'])` 和 `defineEmits(['a'])`。
 - **非静态页面元数据**：向 `definePageMeta()` 传入响应式变量、浏览器运行时表达式、非字符串求值结果、展开运算符或不支持的字段。
-- **动态块内嵌套子组件**：在依赖 `ref` / `computed` 的动态 `v-if` 或 `v-for` 块内使用导入的子 Vue 组件（`NO_COMPONENT_IN_DYNAMIC_BLOCK`）；请改用原生 HTML/SVG 元素，或将组件静态渲染后用 `v-show` 切换显隐。
+- **动态块内嵌套子组件**：在依赖 `ref` / `computed` 的动态 `v-if` 或 `v-for` 块内使用导入的子 Vue 组件（`NO_COMPONENT_IN_DYNAMIC_BLOCK`）；列表项请改用原生 HTML/SVG 搭配样式类或设计系统 CSS Token，组件显隐请静态渲染后用 `v-show` 切换。
 - **从 `'vue'` 导入运行时 API**：在 `.vue` `<script setup lang="ts">` 内从 `'vue'` 导入运行时符号或副作用 `import 'vue'`（`UNSUPPORTED_VUE_IMPORT`）；请改从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）导入，纯 `import type` 仍允许。
 - **复杂响应式与生命周期**：`reactive`、`shallowRef`、`toRefs`、`toRef`、`watchPostEffect`、`watchSyncEffect`、`onMounted` 及其他生命周期钩子。
 - **内置运行时组件**：`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`。

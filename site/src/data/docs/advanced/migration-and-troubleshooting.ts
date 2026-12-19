@@ -351,7 +351,7 @@ export default {
             [
               '动态 `v-if` / `v-for` 块内嵌套导入的子 Vue 组件',
               '`NO_COMPONENT_IN_DYNAMIC_BLOCK`',
-              '动态 DOM 块仅生成原生 HTML/SVG 节点；请改用原生标签配样式类，或静态渲染组件后用 `v-show` 切换',
+              '零 VDOM 不含客户端组件挂载运行时，动态块仅生成原生 HTML/SVG 节点；列表项改用原生 HTML 搭配样式类或 CSS Token，组件显隐改用静态渲染配合 `v-show`',
             ],
             [
               '非法 `v-model` 表达式或不支持的组件修饰符',
