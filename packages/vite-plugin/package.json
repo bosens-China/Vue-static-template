@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-vue-static",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Vite 8 plugin for Vue Static Template: zero-VDOM multi-page SSG, nested layouts, Lightning CSS minification, and readable static HTML/JS output.",
   "type": "module",
   "author": "yliu",
