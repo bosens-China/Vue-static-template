@@ -96,31 +96,23 @@ export function validateScript(sfc: ParsedSfc): void {
 
     if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
       const sourcePkg = stmt.source.value
-      const isVue = sourcePkg === 'vue'
-      const isFramework = FRAMEWORK_MACRO_SOURCES.has(sourcePkg)
-      if (isVue || isFramework) {
+      if (sourcePkg === 'vue') {
+        const hasRuntimeSpecifier =
+          stmt.specifiers.length === 0 ||
+          stmt.specifiers.some(
+            (spec) => spec.type !== 'ImportSpecifier' || spec.importKind !== 'type',
+          )
+        if (hasRuntimeSpecifier) {
+          raise(
+            'UNSUPPORTED_VUE_IMPORT',
+            "Importing runtime APIs from `'vue'` is not supported. Import reactive primitives and macros from `'vite-plugin-vue-static'`, `'@vue-static-template/node'`, or `'@vue-static-template/core'` instead.",
+            stmt,
+          )
+        }
+      } else if (FRAMEWORK_MACRO_SOURCES.has(sourcePkg)) {
         for (const spec of stmt.specifiers) {
           if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
             const importedName = getImportedSpecifierName(spec.imported)
-            if (isVue) {
-              if (BANNED_LIFECYCLES.has(importedName)) {
-                raise(
-                  'NO_LIFECYCLE_HOOK',
-                  `Lifecycle hook \`${importedName}\` is not supported. Place browser initialization logic directly at the top level of \`<script setup lang="ts">\`.`,
-                  spec,
-                )
-              }
-              if (importedName in BANNED_REACTIVITY_APIS) {
-                raise('BANNED_VUE_API', BANNED_REACTIVITY_APIS[importedName]!, spec)
-              }
-              if (!ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName)) {
-                raise(
-                  'UNSUPPORTED_VUE_API',
-                  `Unsupported import \`${importedName}\` from 'vue'. Allowed imports: ref, computed, effect, watch, watchEffect, isRef, unref, toValue, useTemplateRef, useId, defineProps, defineEmits, defineSlots, definePageMeta.`,
-                  spec,
-                )
-              }
-            }
             if (
               ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName) &&
               spec.local.name !== importedName

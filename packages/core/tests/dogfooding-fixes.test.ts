@@ -44,7 +44,7 @@ describe('dogfooding audit regression suite (DF-01 ~ DF-10)', () => {
     const resolver = createMemResolver({
       '/src/utils/range.ts': `export function clampRangeValue(v: number) { return Math.min(100, Math.max(0, v)) }`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import { clampRangeValue } from '../utils/range'
 const val = ref(50)
 function apply(n: number) {
@@ -71,7 +71,7 @@ function apply(n: number) {
       {
         '/src/utils/math.ts': `export const DEFAULT_MIN = 10; export function clamp(n: number) { return Math.max(10, n) }`,
         '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import { DEFAULT_MIN, clamp } from '../utils/math'
 const val = ref(DEFAULT_MIN)
 function set(n: number) { val.value = clamp(n) }
@@ -96,7 +96,7 @@ function set(n: number) { val.value = clamp(n) }
   it('DF-02: disambiguates component script variants when static v-if produces different runtime JS', async () => {
     const resolver = createMemResolver({
       '/src/components/Showcase.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { kind } = defineProps<{ kind: 'a' | 'b' }>()
 const count = ref(0)
 function inc() { count.value++ }
@@ -139,7 +139,7 @@ const { cols = [] } = defineProps<{ cols?: LuTableColumn[]; align?: TableAlign }
 
     const dynamicComp = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 export interface Opt { label: string }
 const open = ref(false)
 function toggle() { open.value = !open.value }
@@ -216,7 +216,7 @@ for await (const chunk of ([] as unknown as AsyncIterable<string>)) { console.lo
     // `await` inside an async event handler remains valid
     const asyncHandler = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const done = ref(false)
 async function run() {
   await Promise.resolve()
@@ -239,7 +239,7 @@ async function run() {
       {
         '/src/data/catalog.json': JSON.stringify(bigCatalog),
         '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import catalog from '../data/catalog.json'
 const matchCount = ref(catalog.length)
 function reset() { matchCount.value = 0 }
@@ -269,13 +269,13 @@ const { value = 0, show = false } = defineProps<{ value?: number; show?: boolean
 </script>
 <template><div><span v-if="show">{{ value }}</span><span>Static</span></div></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuProgress from '../components/LuProgress.vue'
 const heroProgress = ref(72)
 </script>
 <template><LuProgress :value="heroProgress" /></template>`,
       '/src/pages/ignored.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import StaticBanner from '../components/StaticBanner.vue'
 const heroProgress = ref(72)
 </script>
@@ -305,7 +305,7 @@ const heroProgress = ref(72)
     const resolver = createMemResolver({
       '/src/components/LuTable.vue': `<template><table><tbody><slot name="body" /></tbody></table></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuTable from '../components/LuTable.vue'
 const rows = ref(['A', 'B'])
 const pages = ref([1, 2, 3])
@@ -331,7 +331,7 @@ const pages = ref([1, 2, 3])
   it('DF-10: fixes nested interactive root data-c order, forwarded ref targeting, and semicolon-free ASI hazards', async () => {
     const resolver = createMemResolver({
       '/src/components/InnerSwitch.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const on = ref(false)
 function toggle() { on.value = !on.value }
 </script>
@@ -341,14 +341,14 @@ import InnerSwitch from './InnerSwitch.vue'
 </script>
 <template><InnerSwitch /></template>`,
       '/src/components/ThemeModeSwitch.vue': `<script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { useTemplateRef } from 'vite-plugin-vue-static'
 import WrapSwitch from './WrapSwitch.vue'
 const host = useTemplateRef('sw')
 function inspect() { return host.value?.tagName }
 </script>
 <template><WrapSwitch ref="sw" @click="inspect" /></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import ThemeModeSwitch from '../components/ThemeModeSwitch.vue'
 const fontSize = ref(14)
 function reset() {

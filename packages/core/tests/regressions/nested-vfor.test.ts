@@ -238,7 +238,7 @@ function toggleCity() {
 
     const signalRuntime = await compileSfc(
       `<script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch } from 'vite-plugin-vue-static'
 const rows = ref([{ name: 'Alice', role: 'Admin' }])
 const cols = ref(['name'])
 const colCount = computed(() => cols.value.length)

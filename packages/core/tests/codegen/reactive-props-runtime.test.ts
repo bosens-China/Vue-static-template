@@ -211,7 +211,7 @@ describe('Parent -> Child reactive props runtime execution', () => {
   it('syncs v-model:open + async ref mutation + watch(() => open) + dialog @close between Erased Parent and Signal Child', async () => {
     const resolver = createMemoryResolver({
       '/src/components/LuDialog.vue': `<script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { useTemplateRef, watch } from 'vite-plugin-vue-static'
 const { open = false } = defineProps<{ open?: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 const dialogEl = useTemplateRef<HTMLDialogElement>('dialog')
@@ -228,7 +228,7 @@ function onClose() {
   <dialog ref="dialog" @close="onClose"><span data-ref="state">{{ open }}</span></dialog>
 </template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuDialog from '../components/LuDialog.vue'
 const open = ref(false)
 async function saveAndOpen() {
@@ -298,7 +298,7 @@ const { count = 99, items = [] } = defineProps<{ count?: number | undefined; ite
   </div>
 </template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import ListCard from '../components/ListCard.vue'
 const count = ref<number | undefined>(1)
 const items = ref(['a'])
@@ -335,7 +335,7 @@ function addItem() { items.value.push('b') }
   it('syncs 3-level Grandparent -> Middle -> Inner forwarding and Signal Parent -> Erased/Signal children', async () => {
     const resolver = createMemoryResolver({
       '/src/components/InnerBox.vue': `<script setup lang="ts">
-import { watch } from 'vue'
+import { watch } from 'vite-plugin-vue-static'
 const { open = false, opt = { value: 'init' } } = defineProps<{
   open?: boolean
   opt?: { value: string }
@@ -356,7 +356,7 @@ const { open = false, opt = { value: 'init' } } = defineProps<{
 </script>
 <template><section><InnerBox :open="open" :opt="opt" /></section></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 import MiddleWrap from '../components/MiddleWrap.vue'
 const open = ref(false)
 const opt = ref({ value: 'v1' })

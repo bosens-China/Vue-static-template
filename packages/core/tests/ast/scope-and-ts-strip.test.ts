@@ -82,7 +82,7 @@ const okCode = Code.Ok
   it('compiles SFCs using enums, satisfies, and instantiation expressions in both Node and Browser', async () => {
     const sfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 enum Direction { Up = 1, Down = -1 }
 const step = ref<number>(0)
 function move(dir: Direction): void {

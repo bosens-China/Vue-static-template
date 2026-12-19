@@ -69,7 +69,7 @@ function handleFocus() {
 `,
       '/project/src/pages/index.vue': `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import RichField from '../components/RichField.vue'
 
 const latest = ref('')
@@ -205,7 +205,7 @@ function onInput(ev: Event) {
 `,
       '/project/src/pages/index.vue': `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuInput from '../components/LuInput.vue'
 
 const keyword = ref('init')

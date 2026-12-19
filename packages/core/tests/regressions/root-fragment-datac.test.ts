@@ -4,14 +4,14 @@ import { compilePageBrowser } from '../../src/browser.js'
 import { createMemoryResolver } from '../helpers.js'
 
 const CHILD_A = `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const count = ref(0)
 function inc() { count.value += 1 }
 </script>
 <template><button class="child-a" type="button" @click="inc">A: {{ count }}</button></template>`
 
 const CHILD_B = `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const open = ref(false)
 function toggle() { open.value = !open.value }
 </script>
@@ -142,7 +142,7 @@ import MultiSwitch from '../components/MultiSwitch.vue'
     const resolver = createMemoryResolver({
       '/src/components/ChildA.vue': CHILD_A,
       '/src/components/SingleTpl.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const active = ref(false)
 function flip() { active.value = !active.value }
 </script>
@@ -287,14 +287,14 @@ import StaticSlot from '../components/StaticSlot.vue'
   it('wraps single dynamic <template v-if> and root v-for interactive components with data-c', async () => {
     const resolver = createMemoryResolver({
       '/src/components/DynTplIf.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const show = ref(true)
 </script>
 <template>
   <template v-if="show"><span>Dynamic</span></template>
 </template>`,
       '/src/components/RootFor.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const items = ref(['x', 'y'])
 </script>
 <template>

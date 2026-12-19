@@ -9,7 +9,7 @@ import { createMemoryResolver } from '../helpers.js'
 
 const TABS_SFC = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 
 interface TabItem {
   key: string
@@ -216,7 +216,7 @@ import Semantics from '../components/Semantics.vue'
     const resolver = createMemoryResolver({
       '/src/components/DynamicTable.vue': `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { bodySlot = 'body', showDead = false } = defineProps<{
   bodySlot?: string
   showDead?: boolean
@@ -232,7 +232,7 @@ const reactiveDeadSlot = ref('body')
 `,
       '/src/pages/index.vue': `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import DynamicTable from '../components/DynamicTable.vue'
 const rows = ref(['Alice', 'Bob'])
 function addRow(): void {
@@ -263,14 +263,14 @@ function addRow(): void {
   it('throws NO_DYNAMIC_SLOT_NAME for reactive :name in Node and Browser, while allowing shadowed v-for vars', async () => {
     const reactiveRefSfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const activeTab = ref('overview')
 </script>
 <template><slot :name="activeTab" /></template>
 `
     const reactiveComputedSfc = `
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed } from 'vite-plugin-vue-static'
 const idx = ref(1)
 const currentSlot = computed(() => 'panel-' + idx.value)
 </script>
@@ -278,7 +278,7 @@ const currentSlot = computed(() => 'panel-' + idx.value)
 `
     const reactiveInForSfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const tabs = [{ key: 'a' }]
 const suffix = ref('1')
 </script>
@@ -286,14 +286,14 @@ const suffix = ref('1')
 `
     const reactiveShorthandSfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const name = ref('a')
 </script>
 <template><slot :name /></template>
 `
     const reactiveSoleSlotSfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const bodySlot = ref('rows')
 </script>
 <template><table><tbody><slot :name="bodySlot" /></tbody></table></template>
@@ -329,7 +329,7 @@ const bodySlot = ref('rows')
     const resolver = createMemoryResolver({
       '/src/components/Shadowed.vue': `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const tab = ref('reactive-outer')
 const tabs = [{ key: 'alpha' }, { key: 'beta' }]
 function touch(): string { return tab.value }

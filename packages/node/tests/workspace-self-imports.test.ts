@@ -44,7 +44,7 @@ describe('@vue-static-template/node workspace self-imports & custom aliases', ()
         null,
         2,
       ),
-      'src/composables/useTip.ts': `import { ref } from 'vue'
+      'src/composables/useTip.ts': `import { ref } from '@vue-static-template/node'
 export function useTip() {
   const msg = ref('hello')
   return { msg, set: (v: string) => { msg.value = v } }
@@ -276,5 +276,31 @@ import Card from '@demo/ui/Card.vue'
     const res = await compileFile('src/pages/pnpm.vue', { rootDir })
     expect(res.html).toContain('<div class="pnpm-card">')
     expect(res.html).toContain('<i class="icon-star">*</i>')
+  })
+
+  it('does not rewrite bare vue imports in local .ts composables to core reactivity', async () => {
+    const rootDir = createTempProject({
+      'package.json': JSON.stringify({ name: 'no-vue-hijack', type: 'module' }),
+      'src/composables/useExternalVue.ts': `import { ref } from 'vue'
+export function useExternalVue() {
+  return { count: ref(0) }
+}
+`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import { useExternalVue } from '../composables/useExternalVue'
+
+const { count } = useExternalVue()
+</script>
+<template><p>{{ count }}</p></template>
+`,
+    })
+
+    const res = await compileFile('src/pages/index.vue', { rootDir })
+    const composable = res.scripts.find(
+      (s) => s.fileName === 'assets/js/composables/use-external-vue.js',
+    )
+    expect(composable?.code).toMatch(/from ['"]vue['"]/)
+    expect(composable?.code).not.toContain('@vue-static-template/core/reactivity')
+    expect(res.npmImports).toContain('vue')
   })
 })

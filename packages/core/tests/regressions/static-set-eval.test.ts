@@ -124,7 +124,7 @@ const allowed = new Set(['a'])
   it('serializes Set, Map, and RegExp cleanly when used in both static template and script handlers', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const allowed = new Set(['lu-button', 'lu-icon'])
 const labels = new Map([['lu-button', 'Button'], ['lu-icon', 'Icon']])
 const pattern = new RegExp('^lu-', 'i')
@@ -163,7 +163,7 @@ function inspect() {
   it('rewrites Set, Map, and RegExp cleanly inside inline reactive template expressions and handlers', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const allowed = new Set(['lu-button', 'lu-icon'])
 const labels = new Map([['lu-button', 'Button'], ['lu-icon', 'Icon']])
 const pattern = new RegExp('^lu-', 'i')

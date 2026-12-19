@@ -25,7 +25,7 @@ import LuBadge from '../components/LuBadge.vue'
 </script>
 <template><LuBadge :count="5" variant="danger" /></template>`,
       '/src/pages/mixed.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuBadge from '../components/LuBadge.vue'
 const unread = ref(3)
 function bump() {
@@ -77,7 +77,7 @@ function bump() {
   it('supports all 4 Parent x Child quadrants including v-model:open and watch(() => open)', async () => {
     const resolver = createMemoryResolver({
       '/src/components/LuDialog.vue': `<script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { useTemplateRef, watch } from 'vite-plugin-vue-static'
 const { open = false, title = 'Modal' } = defineProps<{ open?: boolean; title?: string }>()
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 const dialogEl = useTemplateRef<HTMLDialogElement>('dialog')
@@ -97,7 +97,7 @@ const { value = 0 } = defineProps<{ value?: number }>()
 </script>
 <template><meter :value="value" max="100"></meter></template>`,
       '/src/pages/erased-to-signal.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuDialog from '../components/LuDialog.vue'
 const open = ref(false)
 async function saveAndOpen() {
@@ -112,7 +112,7 @@ async function saveAndOpen() {
   </div>
 </template>`,
       '/src/pages/signal-to-both.vue': `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 import LuDialog from '../components/LuDialog.vue'
 import ErasedMeter from '../components/ErasedMeter.vue'
 const open = ref(false)
@@ -182,7 +182,7 @@ function trigger() {
   it('handles aliased props, object .value props, template v-if/v-for/v-show, script-only props, slots, and 3-level forwarding', async () => {
     const resolver = createMemoryResolver({
       '/src/components/OptionView.vue': `<script setup lang="ts">
-import { watch } from 'vue'
+import { watch } from 'vite-plugin-vue-static'
 const {
   modelValue: val = '',
   option = { value: 'none', label: 'None' },
@@ -230,7 +230,7 @@ function forward(next: boolean) {
 <template><div class="wrap"><ScriptOnlyToggle :active="active" @update:active="forward" /></div></template>`,
       '/src/components/SlotCard.vue': `<template><article><slot /></article></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import OptionView from '../components/OptionView.vue'
 import MiddleWrap from '../components/MiddleWrap.vue'
 import SlotCard from '../components/SlotCard.vue'

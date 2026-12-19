@@ -298,7 +298,7 @@ function onInput(ev: Event) {
 </template>
 `,
       'src/pages/form.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from '@vue-static-template/node'
 import LuInput from '../components/LuInput.vue'
 
 const text = ref('hello')

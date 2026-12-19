@@ -24,11 +24,10 @@ const MACRO_IMPORT_SOURCES = [
   '@vue-static-template/node',
   '@vue-static-template/core',
   '@vue-static-template/core/browser',
-  'vue',
 ] as const
 
 describe('explicit compile-time macro imports & erasure', () => {
-  it('erases compile-time imports from all framework packages and vue with 0 B vendor import (Node and Browser)', async () => {
+  it('erases compile-time imports from all framework packages with 0 B vendor import (Node and Browser)', async () => {
     for (const sourcePkg of MACRO_IMPORT_SOURCES) {
       const sfc = `<script setup lang="ts">
 import {
@@ -209,21 +208,67 @@ function bump() {
     expect(page.scripts[0]?.code).toContain('let count = 2')
   })
 
-  it('preserves validation errors for unsupported or banned imports from vue', async () => {
-    await expect(
-      compileSfc(
-        `<script setup lang="ts">
-import { onMounted } from 'vue'
-</script>
-<template><div>hi</div></template>`,
-        '/virtual/Lifecycle.vue',
-      ),
-    ).rejects.toThrow(VueStaticCompileError)
+  it('rejects runtime imports from vue while allowing pure type imports and preserving call validation (Node and Browser)', async () => {
+    const unsupportedVueCases = [
+      `import { ref } from 'vue'\nconst count = ref(0)`,
+      `import { onMounted } from 'vue'`,
+      `import { reactive } from 'vue'`,
+      `import { type Ref, ref } from 'vue'\nconst count: Ref<number> = ref(0)`,
+      `import Vue from 'vue'`,
+      `import * as Vue from 'vue'`,
+      `import 'vue'`,
+    ]
+
+    for (const scriptBody of unsupportedVueCases) {
+      const sfc = `<script setup lang="ts">\n${scriptBody}\n</script>\n<template><div>hi</div></template>`
+      for (const runtime of ['node', 'browser'] as const) {
+        let caught: unknown
+        try {
+          if (runtime === 'browser') {
+            await compileSfcBrowser(sfc, '/virtual/UnsupportedVue.vue')
+          } else {
+            await compileSfc(sfc, '/virtual/UnsupportedVue.vue')
+          }
+        } catch (err) {
+          caught = err
+        }
+        expect(caught).toBeInstanceOf(VueStaticCompileError)
+        expect((caught as VueStaticCompileError).diagnostic.code).toBe('UNSUPPORTED_VUE_IMPORT')
+      }
+    }
+
+    const typeOnlyVueCases = [
+      `import type { Ref } from 'vue'\ntype NumRef = Ref<number>`,
+      `import { type Ref } from 'vue'\ntype NumRef = Ref<number>`,
+    ]
+
+    for (const scriptBody of typeOnlyVueCases) {
+      const sfc = `<script setup lang="ts">\n${scriptBody}\n</script>\n<template><div>hi</div></template>`
+      for (const runtime of ['node', 'browser'] as const) {
+        const res =
+          runtime === 'browser'
+            ? await compileSfcBrowser(sfc, '/virtual/VueTypeOnly.vue')
+            : await compileSfc(sfc, '/virtual/VueTypeOnly.vue')
+        expect(res.hasInteraction).toBe(false)
+        expect(res.js).toBe('')
+        expect(res.usedNpmPackages).toEqual([])
+      }
+    }
 
     await expect(
       compileSfc(
         `<script setup lang="ts">
-import { reactive } from 'vue'
+onMounted(() => {})
+</script>
+<template><div>hi</div></template>`,
+        '/virtual/Lifecycle.vue',
+      ),
+    ).rejects.toThrow(/NO_LIFECYCLE_HOOK/)
+
+    await expect(
+      compileSfc(
+        `<script setup lang="ts">
+const s = reactive({})
 </script>
 <template><div>hi</div></template>`,
         '/virtual/Reactive.vue',
@@ -233,25 +278,13 @@ import { reactive } from 'vue'
     await expect(
       compileSfc(
         `<script setup lang="ts">
-import { nextTick } from 'vue'
-</script>
-<template><div>hi</div></template>`,
-        '/virtual/NextTick.vue',
-      ),
-    ).rejects.toThrow(/UNSUPPORTED_VUE_API/)
-
-    for (const src of ['vite-plugin-vue-static', 'vue']) {
-      await expect(
-        compileSfc(
-          `<script setup lang="ts">
-import { ref as myRef } from '${src}'
+import { ref as myRef } from 'vite-plugin-vue-static'
 const count = myRef(0)
 </script>
 <template><div>{{ count }}</div></template>`,
-          '/virtual/AliasedMacro.vue',
-        ),
-      ).rejects.toThrow(/NO_ALIASED_MACRO_IMPORT/)
-    }
+        '/virtual/AliasedMacro.vue',
+      ),
+    ).rejects.toThrow(/NO_ALIASED_MACRO_IMPORT/)
   })
 
   it('throws a compile-time-only error for macro stubs while allowing runtime ref/computed in composables', () => {

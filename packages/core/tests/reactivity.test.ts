@@ -283,7 +283,7 @@ function toggleNote() {
   it('parenthesizes folded static numbers/objects before member access and serializes missing static props as undefined', async () => {
     const resolver = createMemoryResolver({
       '/src/App.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 interface Item {
   id: number
   price: number

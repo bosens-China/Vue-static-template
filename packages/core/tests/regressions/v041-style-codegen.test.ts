@@ -149,7 +149,7 @@ describe('V041-04: parenthesized expressions before ?? in ref-deps and dynamic-r
   it('wraps ternary, ||, and && expressions before ?? in direct text, v-html, and v-bind bindings', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const open = ref(true)
 const nick = ref<string | null>(null)
 const fallback = ref('Guest')
@@ -196,7 +196,7 @@ function toggle() {
   it('wraps ternary, ||, and && expressions before ?? inside dynamic v-if and v-for renderers', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const show = ref(true)
 const open = ref(true)
 const items = ref<Array<{ nick: string | null; html: string; attrs: Record<string, string> | null }>>([
@@ -237,7 +237,7 @@ describe('V041-05: pure annotation on computed() declarations in signal-runtime 
   it('annotates computed() declarations as pure in both Node and Browser builds while keeping watch()', async () => {
     const resolver = createMemoryResolver({
       '/src/pages/index.vue': `<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vite-plugin-vue-static'
 const showBranch = false
 const count = ref(1)
 const unused = computed(() => count.value * 2)

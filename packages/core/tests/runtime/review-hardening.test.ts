@@ -33,7 +33,7 @@ describe('diff-review edge-case hardening', () => {
       {
         '/src/utils/cfg.ts': '',
         '/src/components/Sw.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const on = ref(false)
 function flip() { on.value = !on.value }
 </script><template><button @click="flip">{{ on }}</button></template>`,
@@ -44,7 +44,7 @@ import Sw from './Sw.vue'
 const { show = false } = defineProps<{ show?: boolean }>()
 </script><template><table><tbody><slot v-if="show" name="body" /></tbody></table></template>`,
         '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import { CONFIG, readStorage } from '../utils/cfg'
 import Bar from '../components/Bar.vue'
 import Sw from '../components/Sw.vue'

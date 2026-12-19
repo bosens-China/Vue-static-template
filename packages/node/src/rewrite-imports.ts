@@ -15,7 +15,6 @@ const REACTIVITY_ALIAS_SOURCES = new Set([
   '@vue-static-template/node/reactivity',
   '@vue-static-template/core',
   REACTIVITY_PKG,
-  'vue',
 ])
 
 interface SpanReplacement {

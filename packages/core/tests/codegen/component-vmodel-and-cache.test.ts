@@ -6,7 +6,7 @@ import { parseScriptAst } from '../../src/utils/ast.js'
 import { createMemoryResolver } from '../helpers.js'
 
 const segmentedSfc = `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { modelValue = 'a' } = defineProps<{ modelValue?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [v: string] }>()
 const active = ref(modelValue)
@@ -24,7 +24,7 @@ describe('V043-02: custom component v-model / v-model:arg desugaring', () => {
     const resolver = createMemoryResolver({
       '/src/components/LuSegmented.vue': segmentedSfc,
       '/src/pages/erased.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuSegmented from '../components/LuSegmented.vue'
 const period = ref('day')
 </script>
@@ -35,7 +35,7 @@ const period = ref('day')
   </main>
 </template>`,
       '/src/pages/signal.vue': `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 import LuSegmented from '../components/LuSegmented.vue'
 const period = ref('day')
 const log: string[] = []
@@ -99,7 +99,7 @@ function fire() {
 }
 </script><template><button @click="fire">{{ open }}|{{ title }}|{{ count }}</button></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import DrawerBox from '../components/DrawerBox.vue'
 const form = ref({ open: false })
 const title = ref('init')
@@ -148,7 +148,7 @@ const { label = 'ok' } = defineProps<{ label?: string }>()
       {
         code: 'UNSUPPORTED_COMPONENT_V_MODEL',
         page: `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import StaticBadge from '../components/StaticBadge.vue'
 const val = ref('a')
 </script><template><StaticBadge v-model="val" /></template>`,
@@ -156,7 +156,7 @@ const val = ref('a')
       {
         code: 'INVALID_V_MODEL',
         page: `<script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref } from 'vite-plugin-vue-static'
 import LuSegmented from '../components/LuSegmented.vue'
 const base = ref('a')
 const ro = computed(() => base.value)
@@ -165,7 +165,7 @@ const ro = computed(() => base.value)
       {
         code: 'UNSUPPORTED_V_MODEL_MODIFIER',
         page: `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuSegmented from '../components/LuSegmented.vue'
 const val = ref('a')
 </script><template><LuSegmented v-model.capitalize="val" /></template>`,

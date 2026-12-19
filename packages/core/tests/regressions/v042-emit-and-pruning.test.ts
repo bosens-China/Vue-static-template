@@ -11,14 +11,14 @@ describe('V042-01: defineEmits with colon event names (e.g. update:modelValue)',
   it('generates valid identifier callbacks in child & parent (standard + signal modes, camel & kebab listeners)', async () => {
     const resolver = createMemoryResolver({
       '/src/components/LuSegmented.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { modelValue = 'a', options = ['a', 'b'] } = defineProps<{ modelValue?: string; options?: string[] }>()
 const emit = defineEmits<{ 'update:modelValue': [v: string]; change: [v: string] }>()
 const current = ref(modelValue)
 function select(next: string) { current.value = next; emit('update:modelValue', next); emit('change', next) }
 </script><template><div class="seg"><button type="button" @click="select('b')">{{ current }}</button></div></template>`,
       '/src/components/SignalSegmented.vue': `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 const { modelValue = 'a' } = defineProps<{ modelValue?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [v: string] }>()
 const active = ref(modelValue)
@@ -26,7 +26,7 @@ watch(active, (val) => { emit('update:modelValue', val) })
 function toggle() { active.value = active.value === 'a' ? 'b' : 'a' }
 </script><template><button type="button" @click="toggle">{{ active }}</button></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuSegmented from '../components/LuSegmented.vue'
 import SignalSegmented from '../components/SignalSegmented.vue'
 const selected = ref('a')
@@ -72,7 +72,7 @@ function onModelChange(val: string) { selected.value = val }
   it('deduplicates normalized callback params against props and equivalent emit names', async () => {
     const resolver = createMemoryResolver({
       '/src/components/DupEmit.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { onChange } = defineProps<{ onChange?: () => void }>()
 const emit = defineEmits<{
   change: []
@@ -106,7 +106,7 @@ import DupEmit from '../components/DupEmit.vue'
 
 describe('V041-05: conservative dead ref / unreachable watch pruning after static v-if pruning', () => {
   const tableComponent = `<script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vite-plugin-vue-static'
 const {
   rows = ['A', 'B', 'C'],
   pagination = true,
@@ -193,7 +193,7 @@ import LuTable from '../components/LuTable.vue'
   it('prunes only the dead feature slice when another interactive feature remains active', async () => {
     const res = await compileSfc(
       `<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vite-plugin-vue-static'
 const pagination = false
 const currentPage = ref(1)
 const pageLabel = computed(() => 'P' + currentPage.value)
@@ -232,7 +232,7 @@ function toggleSort() {
       {
         name: 'immediate watch',
         sfc: `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 const page = ref(1)
 watch(page, (v) => { console.log(v) }, { immediate: true })
 </script><template><div /></template>`,
@@ -241,7 +241,7 @@ watch(page, (v) => { console.log(v) }, { immediate: true })
       {
         name: 'watchEffect',
         sfc: `<script setup lang="ts">
-import { ref, watchEffect } from 'vue'
+import { ref, watchEffect } from 'vite-plugin-vue-static'
 const page = ref(1)
 watchEffect(() => { console.log(page.value) })
 </script><template><div /></template>`,
@@ -250,7 +250,7 @@ watchEffect(() => { console.log(page.value) })
       {
         name: 'escaped ref passed to external function',
         sfc: `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 const page = ref(1)
 ;(window as unknown as Record<string, (r: unknown) => void>).__bind?.(page)
 watch(page, (v) => { console.log(v) })
@@ -260,7 +260,7 @@ watch(page, (v) => { console.log(v) })
       {
         name: 'impure ref initializer',
         sfc: `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const token = ref(Math.random())
 </script><template><div /></template>`,
         expectMatches: ['Math.random()'],
@@ -268,7 +268,7 @@ const token = ref(Math.random())
       {
         name: 'service get, map callback, string immediate, impure watch/computed args',
         sfc: `<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vite-plugin-vue-static'
 const dead = ref(1)
 const p1 = ref(1)
 const p2 = ref(2)
@@ -290,7 +290,7 @@ watch(p2, (() => (v: number) => console.log(v))())
       {
         name: 'nested computed via composable, TS cast mutation, destructuring write & defaults',
         sfc: `<script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vite-plugin-vue-static'
 const dead = ref(1)
 const ext = useCounter()
 const compB = computed(() => ext.count.value + dead.value)
@@ -318,7 +318,7 @@ watch(page, () => {})
       {
         name: 'shorthand :count bind inside dynamic v-if block',
         sfc: `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 const show = ref(true)
 const count = ref(1)
 const dead = ref(0)
@@ -347,7 +347,7 @@ watch(count, () => {})
     const resolver = createMemoryResolver({
       '/src/components/LuTable.vue': tableComponent,
       '/src/components/TableWrapper.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuTable from './LuTable.vue'
 const clicks = ref(0)
 function onRootClick() { clicks.value++ }

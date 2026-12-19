@@ -5,7 +5,7 @@ import { createMemoryResolver } from '../helpers.js'
 
 const COMP_A = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const countA = ref(1)
 function incA() {
   countA.value += 1
@@ -21,7 +21,7 @@ function incA() {
 
 const COMP_B = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const countB = ref(2)
 function incB() {
   countB.value += 1

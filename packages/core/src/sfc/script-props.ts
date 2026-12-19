@@ -226,7 +226,7 @@ export function detectSignalRuntimeUsage(
   for (const stmt of ast.body) {
     if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
       const src = stmt.source.value
-      if (src === 'vue' || FRAMEWORK_MACRO_SOURCES.has(src)) {
+      if (FRAMEWORK_MACRO_SOURCES.has(src)) {
         for (const spec of stmt.specifiers) {
           if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
             const name = getImportedSpecifierName(spec.imported)

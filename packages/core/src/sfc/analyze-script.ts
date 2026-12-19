@@ -79,7 +79,7 @@ export interface AnalyzedScript {
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 
 export function isBareNpmSpecifier(specifier: string): boolean {
-  return specifier !== 'vue' && !/^(?:\.|\/|@\/|virtual:)/.test(specifier)
+  return !/^(?:\.|\/|@\/|virtual:)/.test(specifier)
 }
 
 export function analyzeScript(
@@ -135,9 +135,14 @@ export function analyzeScript(
 
   body.forEach((stmt, index) => {
     if (stmt.type === 'ImportDeclaration') {
-      if (stmt.importKind === 'type') return
+      if (
+        stmt.importKind === 'type' ||
+        (stmt.specifiers.length > 0 &&
+          stmt.specifiers.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type'))
+      ) {
+        return
+      }
       const spec = stmt.source.value
-      if (spec === 'vue') return
 
       if (
         tryClassifySpecialSfcImport({

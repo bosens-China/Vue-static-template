@@ -9,7 +9,7 @@ describe('V061-01: transitive prop-derived const closure and dynamic block refs'
   it('retains chained prop-derived consts (Node & Browser) and executes without ReferenceError', async () => {
     const resolver = createMemoryResolver({
       '/src/components/LuPagination.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const { total = 120, pageSize = 10, currentPage = 1 } = defineProps<{
   total?: number
   pageSize?: number
@@ -84,7 +84,7 @@ import LuPagination from '../components/LuPagination.vue'
   it('retains chained prop-derived consts in signal mode with reactive v-model prop', async () => {
     const resolver = createMemoryResolver({
       '/src/components/LuTab.vue': `<script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch } from 'vite-plugin-vue-static'
 const { modelValue = 'a', keys = ['a', 'b', 'c'] } = defineProps<{
   modelValue?: string
   keys?: string[]
@@ -109,7 +109,7 @@ function pick(i: number) {
   <button type="button" @click="pick(1)">{{ activeIdx }}</button>
 </template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import LuTab from '../components/LuTab.vue'
 const tab = ref('b')
 </script>
@@ -139,7 +139,7 @@ const tab = ref('b')
   return Math.min(max, Math.max(min, n))
 }`,
       '/src/components/Stepper.vue': `<script setup lang="ts">
-import { ref, useId } from 'vue'
+import { ref, useId } from 'vite-plugin-vue-static'
 import { clamp } from '../utils/math'
 const MIN_STEP = 1
 const MAX_STEP = 50
@@ -200,7 +200,7 @@ import Stepper from '../components/Stepper.vue'
   it('retains prop-derived consts in dynamic v-if/v-for without leaking inlined static values or shadowed v-for locals', async () => {
     const resolver = createMemoryResolver({
       '/src/components/DynamicPanel.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const UNIT = 'pg'
 const { total = 100, pageSize = 20 } = defineProps<{
   total?: number
@@ -254,7 +254,7 @@ import DynamicPanel from '../components/DynamicPanel.vue'
       '/src/data/site.ts': `export const meta = { title: 'Docs', buildTime: new Date(0) }
 export const CATALOG = ['a', 'b', 'c']`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import { meta, CATALOG } from '../data/site'
 const open = ref(false)
 function toggle() {
@@ -297,7 +297,7 @@ function toggle() {
   it('keeps root page static const folding without emitting unused upstream intermediates', async () => {
     const resolver = createMemoryResolver({
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const base = 10
 const doubled = base * 2
 const total = doubled + 5

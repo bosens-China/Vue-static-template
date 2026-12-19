@@ -63,7 +63,7 @@ const heading = title.toUpperCase()
     const sfc = `
 <script setup lang="ts">
 import type { Ref } from 'vue'
-import { ref, computed, useTemplateRef } from 'vue'
+import { ref, computed, useTemplateRef } from 'vite-plugin-vue-static'
 import { debounce, type DebouncedFunc } from 'lodash-es'
 
 interface StepConfig {
@@ -136,11 +136,23 @@ const syncFocus = debounce((label?: string): void => {
         'NO_JSX',
       ],
       [
-        `<script setup lang="ts">import { onMounted } from 'vue'\nonMounted(() => {})</script><template><p /></template>`,
+        `<script setup lang="ts">import { ref } from 'vue'\nconst n = ref(0)</script><template><p>{{ n }}</p></template>`,
+        'UNSUPPORTED_VUE_IMPORT',
+      ],
+      [
+        `<script setup lang="ts">import { onMounted } from 'vue'</script><template><p /></template>`,
+        'UNSUPPORTED_VUE_IMPORT',
+      ],
+      [
+        `<script setup lang="ts">import 'vue'</script><template><p /></template>`,
+        'UNSUPPORTED_VUE_IMPORT',
+      ],
+      [
+        `<script setup lang="ts">onMounted(() => {})</script><template><p /></template>`,
         'NO_LIFECYCLE_HOOK',
       ],
       [
-        `<script setup lang="ts">import { reactive } from 'vue'\nconst s = reactive({})</script><template><p /></template>`,
+        `<script setup lang="ts">const s = reactive({})</script><template><p /></template>`,
         'BANNED_VUE_API',
       ],
       [
@@ -181,7 +193,7 @@ const syncFocus = debounce((label?: string): void => {
 
     const sfc = `
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 const n = ref<number>(1)
 const inc = (step?: number): void => { n.value += step ?? 1 }
 </script>

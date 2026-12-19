@@ -16,7 +16,7 @@ describe('Parent -> Child reactive props edge cases (TDZ, defaults, multi-ref, c
 const { base = 10, limit = base * 2 } = defineProps<{ base?: number; limit?: number }>()
 </script><template><span>{{ limit }}</span></template>`,
       '/src/components/SignalDefault.vue': `<script setup lang="ts">
-import { watch } from 'vue'
+import { watch } from 'vite-plugin-vue-static'
 import limits from '../data/limits.json'
 const {
   base = limits.defaultMax,
@@ -26,7 +26,7 @@ const seen: number[] = []
 watch(() => limit, (v) => { seen.push(v) })
 </script><template><span>{{ limit }}</span></template>`,
       '/src/pages/static-base.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import ErasedDefault from '../components/ErasedDefault.vue'
 import SignalDefault from '../components/SignalDefault.vue'
 const lim = ref<number | undefined>(undefined)
@@ -38,7 +38,7 @@ const lim = ref<number | undefined>(undefined)
   </div>
 </template>`,
       '/src/pages/reactive-base.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import SignalDefault from '../components/SignalDefault.vue'
 const base = ref<number | undefined>(undefined)
 const lim = ref<number | undefined>(undefined)
@@ -101,7 +101,7 @@ const lim = ref<number | undefined>(undefined)
 const { disabled = false } = defineProps<{ disabled?: boolean }>()
 </script><template><button type="button" :disabled="disabled">Go</button></template>`,
       '/src/pages/dynamic.vue': `<script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref } from 'vite-plugin-vue-static'
 import ActionBtn from '../components/ActionBtn.vue'
 const loading = ref(false)
 const name = ref('')
@@ -167,7 +167,7 @@ export interface TabPanelEmits {
   'update:activeKey': [key: string]
 }`,
       '/src/components/TabPanel.vue': `<script setup lang="ts">
-import { watch } from 'vue'
+import { watch } from 'vite-plugin-vue-static'
 import type { TabPanelEmits, TabPanelProps } from './types'
 
 const { tabs, activeKey = 'info' } = defineProps<TabPanelProps>()
@@ -201,7 +201,7 @@ function select(key: string) {
   </div>
 </template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import TabPanel from '../components/TabPanel.vue'
 import type { TabItem } from '../components/types'
 
@@ -277,7 +277,7 @@ function pick() {
 </script>
 <template><button @click="pick">Pick</button></template>`,
       '/src/components/WrapPicker.vue': `<script setup lang="ts">
-import { watch } from 'vue'
+import { watch } from 'vite-plugin-vue-static'
 import SubPicker from './SubPicker.vue'
 const { onPick } = defineProps<{ onPick?: (id: string) => void }>()
 watch(() => onPick, () => {})
@@ -292,7 +292,7 @@ function toggle() {
 </script>
 <template><button @click="toggle">{{ open }}</button></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
-import { ref } from 'vue'
+import { ref } from 'vite-plugin-vue-static'
 import Badge from '../components/Badge.vue'
 import WrapPicker from '../components/WrapPicker.vue'
 import NestedBox from '../components/NestedBox.vue'
