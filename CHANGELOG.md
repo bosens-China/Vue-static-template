@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.1](https://github.com/bosens-China/Vue-static-template/compare/v0.6.0...v0.6.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **vite-plugin:** isolate browser-external and transitive local chunks and refine Speculation Rules ([92840c5](https://github.com/bosens-China/Vue-static-template/commit/92840c5fb7447fb558cdf9abc486e75c7da2829c))
+
+
+### Performance Improvements
+
+* **site:** exclude playground and llms.txt from prerender, deduplicate preset code, and block unused UnoCSS tokens ([ae9c7be](https://github.com/bosens-China/Vue-static-template/commit/ae9c7be5a016cc71d44bc6acf56517ae8f2cd481))
+
 ## [0.6.0](https://github.com/bosens-China/Vue-static-template/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 
