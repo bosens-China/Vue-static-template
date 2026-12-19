@@ -1,9 +1,25 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { nodeRuntime, type StaticDataResolver } from '@vue-static-template/core'
+import {
+  classifyViteImportQuery,
+  encodeDataUri,
+  isStaticAssetPath,
+  nodeRuntime,
+  parseImportSpecifier,
+  type CompilePageCache,
+  type StaticDataResolver,
+} from '@vue-static-template/core'
 import { ResolverFactory } from 'oxc-resolver'
 import type { NodeResolverOptions } from './types.js'
+import {
+  applyTextEdits,
+  collectImportMetaEdits,
+  compileJsonToDataUrl,
+  isRecord,
+  toJsDataUrl,
+  type TextEdit,
+} from './utils/ts-data.js'
 
 const LOCAL_EXTENSIONS = ['.vue', '.ts', '.mts', '.json', '.mjs', '.js', '.cjs']
 const NODE_PKG_EXTENSIONS = ['.mjs', '.js', '.cjs', '.json', '.node']
@@ -18,32 +34,18 @@ const WORKSPACE_CONDITIONS = [
   'import',
   'module',
   'node',
+  'style',
   'default',
 ]
 const NODE_PKG_CONDITIONS = ['import', 'node', 'default']
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 const DECL_EXT_RE = /\.d\.[cm]?ts$/i
 const RELATIVE_SPEC_RE = /^\.\.?(?:\/|$)/
-const JS_IDENTIFIER_RE = /^[A-Za-z_$][\w$]*$/
-const RESERVED_WORDS = new Set(
-  'break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await'.split(
-    ' ',
-  ),
-)
-
-interface TextEdit {
-  start: number
-  end: number
-  replacement: string
-}
 
 export interface NodeResolverCaches {
   files: Map<string, string>
   data: Map<string, Promise<Record<string, unknown>>>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  compileCache?: CompilePageCache
 }
 
 function getFileMtimeToken(filePath: string): string {
@@ -120,72 +122,6 @@ function resolveFromDirs(
   return null
 }
 
-function toJsDataUrl(code: string): string {
-  return `data:text/javascript;base64,${Buffer.from(code, 'utf-8').toString('base64')}`
-}
-
-function applyTextEdits(source: string, edits: TextEdit[]): string {
-  if (edits.length === 0) return source
-  let output = source
-  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-    output = `${output.slice(0, edit.start)}${edit.replacement}${output.slice(edit.end)}`
-  }
-  return output
-}
-
-function collectImportMetaEdits(node: unknown, filePath: string, edits: TextEdit[]): void {
-  if (!isRecord(node)) return
-  const obj = isRecord(node.object) ? node.object : null
-  const prop = isRecord(node.property) ? node.property : null
-  if (
-    node.type === 'MemberExpression' &&
-    node.computed === false &&
-    obj?.type === 'MetaProperty' &&
-    isRecord(obj.meta) &&
-    obj.meta.name === 'import' &&
-    isRecord(obj.property) &&
-    obj.property.name === 'meta' &&
-    prop?.type === 'Identifier' &&
-    typeof prop.name === 'string' &&
-    typeof node.start === 'number' &&
-    typeof node.end === 'number'
-  ) {
-    const target =
-      prop.name === 'url'
-        ? pathToFileURL(filePath).href
-        : prop.name === 'dirname'
-          ? path.dirname(filePath)
-          : prop.name === 'filename'
-            ? filePath
-            : undefined
-    if (target !== undefined) {
-      edits.push({ start: node.start, end: node.end, replacement: JSON.stringify(target) })
-      return
-    }
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'start' || key === 'end') continue
-    if (Array.isArray(value)) {
-      for (const item of value) collectImportMetaEdits(item, filePath, edits)
-    } else if (isRecord(value)) {
-      collectImportMetaEdits(value, filePath, edits)
-    }
-  }
-}
-
-function compileJsonToDataUrl(jsonPath: string, readFile: (fp: string) => string): string {
-  const parsed: unknown = JSON.parse(readFile(jsonPath))
-  const lines = [`const __data = ${JSON.stringify(parsed)};`, 'export default __data;']
-  if (isRecord(parsed)) {
-    for (const key of Object.keys(parsed)) {
-      if (JS_IDENTIFIER_RE.test(key) && !RESERVED_WORDS.has(key)) {
-        lines.push(`export const ${key} = __data[${JSON.stringify(key)}];`)
-      }
-    }
-  }
-  return toJsDataUrl(lines.join('\n'))
-}
-
 function toImportHref(filePath: string, ext: string): string {
   const base = pathToFileURL(filePath).href
   return ext === '.cjs' ? base : `${base}?t=${getFileMtimeToken(filePath)}`
@@ -196,6 +132,8 @@ function compileTsToDataUrl(
   resolveImport: (specifier: string, importer: string) => string | null,
   resolveBarePackage: (specifier: string, importer: string) => string | null,
   readFile: (fp: string) => string,
+  readBinaryFile: (fp: string) => Uint8Array,
+  resolveAssetUrl: StaticDataResolver['resolveAssetUrl'] | undefined,
   compiledUrls: Map<string, string>,
   inProgress: Set<string>,
 ): { dataUrl: string; usedLocalRewrite: boolean } {
@@ -226,14 +164,33 @@ function compileTsToDataUrl(
       if (!sourceNode) continue
 
       const spec = sourceNode.value
+      const { cleanSpec, query } = parseImportSpecifier(spec)
+      const queryClass = classifyViteImportQuery(query)
       const pushEdit = (val: string) =>
         edits.push({
           start: sourceNode.start,
           end: sourceNode.end,
           replacement: JSON.stringify(val),
         })
-      const resolved = resolveImport(spec, filePath)
+      const resolved = resolveImport(cleanSpec, filePath)
       if (resolved) {
+        const assetMode =
+          queryClass && 'mode' in queryClass
+            ? queryClass.mode
+            : isStaticAssetPath(resolved)
+              ? 'asset'
+              : undefined
+        if (assetMode) {
+          usedLocalRewrite = true
+          const assetVal =
+            assetMode === 'raw'
+              ? readFile(resolved)
+              : resolveAssetUrl
+                ? resolveAssetUrl(resolved, { rootPrefix: './', mode: assetMode })
+                : encodeDataUri(readBinaryFile(resolved), resolved)
+          pushEdit(toJsDataUrl(`export default ${JSON.stringify(assetVal)};`))
+          continue
+        }
         const depExt = path.extname(resolved).toLowerCase()
         if (depExt === '.vue') {
           throw new Error(
@@ -248,6 +205,8 @@ function compileTsToDataUrl(
               resolveImport,
               resolveBarePackage,
               readFile,
+              readBinaryFile,
+              resolveAssetUrl,
               compiledUrls,
               inProgress,
             ).dataUrl,
@@ -320,7 +279,10 @@ export function createNodeResolverWithCaches(
     const resolved = resolveFromDirs(localResolver, importerDir, rootDir, specifier)
     if (!resolved || DECL_EXT_RE.test(resolved)) return null
     if (NODE_MODULES_RE.test(resolved)) {
-      return path.extname(resolved).toLowerCase() === '.vue' ? tryRealpath(resolved) : null
+      const ext = path.extname(resolved).toLowerCase()
+      return ext === '.vue' || ext === '.css' || isStaticAssetPath(resolved)
+        ? tryRealpath(resolved)
+        : null
     }
     return resolved
   }
@@ -335,6 +297,8 @@ export function createNodeResolverWithCaches(
     )
     return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
   }
+
+  const readBinaryFile = (filePath: string): Uint8Array => fs.readFileSync(path.resolve(filePath))
 
   const loadModuleUncached = async (absPath: string): Promise<Record<string, unknown>> => {
     const ext = path.extname(absPath).toLowerCase()
@@ -353,6 +317,8 @@ export function createNodeResolverWithCaches(
         resolveImport,
         resolveBarePackage,
         readFile,
+        readBinaryFile,
+        options.resolveAssetUrl,
         new Map(),
         new Set(),
       )
@@ -384,7 +350,13 @@ export function createNodeResolverWithCaches(
     return promise
   }
 
-  return { resolveImport, readFile, loadStaticData }
+  return {
+    resolveImport,
+    readFile,
+    readBinaryFile,
+    loadStaticData,
+    ...(options.resolveAssetUrl ? { resolveAssetUrl: options.resolveAssetUrl } : {}),
+  }
 }
 
 export function createNodeResolver(options: NodeResolverOptions = {}): StaticDataResolver {

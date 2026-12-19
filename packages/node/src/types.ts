@@ -39,6 +39,8 @@ export interface NodeResolverOptions {
   rootDir?: string
   /** Custom path alias map (e.g. `{ '@': './src', '#ui': './components' }`). */
   alias?: Record<string, string>
+  /** Optional hook to resolve static assets (`import img from './logo.png'`, `?url`, `?inline`) to external URLs or custom data URIs. */
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }
 
 export interface HtmlShellInjectOptions {

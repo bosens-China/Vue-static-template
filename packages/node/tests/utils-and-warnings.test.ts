@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { compileFile } from '../src/index.js'
+import { compileFile, createCompiler, createNodeResolver } from '../src/index.js'
 
 const tempDirs: string[] = []
 
@@ -76,5 +76,32 @@ const pct = ref(65)
     const ignored = await compileFile('src/pages/ignored.vue', { rootDir })
     expect(ignored.warnings).toHaveLength(1)
     expect(ignored.warnings![0]!.code).toBe('STATIC_CHILD_DYNAMIC_PROP')
+  })
+
+  it('resolves ?raw and static assets inside .ts static data modules and supports custom resolveAssetUrl', async () => {
+    const rootDir = makeProject({
+      'src/components/Btn.vue': `<template><button>Go</button></template>`,
+      'src/data/demo.ts': `import btnSource from '../components/Btn.vue?raw'
+import iconUrl from '../assets/icon.svg'
+export const demo = { btnSource, iconUrl }`,
+      'src/assets/icon.svg': `<svg><rect width="4" height="4"/></svg>`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import { demo } from '../data/demo'
+</script>
+<template><article><img :src="demo.iconUrl" alt="ic" /><pre>{{ demo.btnSource }}</pre></article></template>`,
+    })
+
+    const resolver = createNodeResolver({
+      rootDir,
+      resolveAssetUrl: (fp) => `https://cdn.example.com/${path.basename(fp)}`,
+    })
+    const compiler = createCompiler({ rootDir, resolver })
+    const res1 = await compiler.compile('src/pages/index.vue')
+    const res2 = await compiler.compile('src/pages/index.vue')
+
+    expect(res1.body).toContain('src="https://cdn.example.com/icon.svg"')
+    expect(res1.body).toContain('&lt;template&gt;&lt;button&gt;Go&lt;/button&gt;&lt;/template&gt;')
+    expect(res2.body).toBe(res1.body)
+    compiler.clearCache()
   })
 })

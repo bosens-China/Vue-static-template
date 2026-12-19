@@ -253,6 +253,18 @@ import { version } from '../data/info'
 
     const refreshed = await compiler.compile('pages/home.vue')
     expect(refreshed.html).toContain('Updated v2')
+
+    const inlineA = await compiler.compileSource('<template><p>Inline A</p></template>')
+    const inlineB = await compiler.compileSource('<template><p>Inline B</p></template>')
+    expect(inlineA.html).toContain('Inline A')
+    expect(inlineB.html).toContain('Inline B')
+
+    const overrideHome = await compiler.compileSource('<template><p>Override</p></template>', {
+      filePath: 'pages/home.vue',
+    })
+    expect(overrideHome.html).toContain('Override')
+    const afterOverride = await compiler.compile('pages/home.vue')
+    expect(afterOverride.html).toContain('Updated v2')
   })
 
   it('resolves imported defineProps and defineEmits types across .ts, @/ aliases, and .d.ts on disk', async () => {
@@ -315,5 +327,43 @@ function handleChange(val: string) {
     expect(pageJs).not.toContain("addEventListener('change'")
     expect(result.usedFiles).toContain(path.join(rootDir, 'src/types/input.ts'))
     expect(result.usedFiles).toContain(path.join(rootDir, 'src/types/base.d.ts'))
+  })
+
+  it('supports side-effect CSS imports, ?raw text, and ?inline binary assets with inlineCss', async () => {
+    const rootDir = createFixture({
+      'src/styles/email.css': `.mail { font-family: sans-serif; color: #111; }`,
+      'src/snippets/code.txt': `const ok = true`,
+      'src/pages/mail.vue': `<script setup lang="ts">
+import '@/styles/email.css'
+import rawSnippet from '@/snippets/code.txt?raw'
+import pixelUri from '@/assets/pixel.png?inline'
+</script>
+<template>
+  <section class="mail">
+    <img :src="pixelUri" alt="pixel" />
+    <pre>{{ rawSnippet }}</pre>
+  </section>
+</template>`,
+    })
+    fs.mkdirSync(path.join(rootDir, 'src/assets'), { recursive: true })
+    fs.writeFileSync(
+      path.join(rootDir, 'src/assets/pixel.png'),
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    )
+
+    const result = await compileFile('src/pages/mail.vue', {
+      rootDir,
+      template: true,
+      inlineCss: true,
+      pagePrefix: 'mail',
+    })
+
+    expect(result.scripts).toHaveLength(0)
+    expect(result.html).toContain('font-family: sans-serif')
+    expect(result.html).toContain('src="data:image/png;base64,iVBORw=="')
+    expect(result.html).toContain('<pre>const ok = true</pre>')
+    expect(result.usedFiles).toContain(path.join(rootDir, 'src/styles/email.css'))
+    expect(result.usedFiles).toContain(path.join(rootDir, 'src/snippets/code.txt'))
+    expect(result.usedFiles).toContain(path.join(rootDir, 'src/assets/pixel.png'))
   })
 })

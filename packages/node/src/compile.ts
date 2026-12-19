@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   compilePage,
+  createCompilePageCache,
   formatCode,
   type CompiledAsset,
   type PageMeta,
@@ -108,6 +109,17 @@ function wrapResolverWithSource(
       return baseResolver.readFile(filePath)
     },
     loadStaticData: (filePath) => baseResolver.loadStaticData(filePath),
+    ...(baseResolver.readBinaryFile
+      ? { readBinaryFile: (filePath: string) => baseResolver.readBinaryFile!(filePath) }
+      : {}),
+    ...(baseResolver.resolveAssetUrl
+      ? {
+          resolveAssetUrl: (
+            filePath: string,
+            options: Parameters<NonNullable<StaticDataResolver['resolveAssetUrl']>>[1],
+          ) => baseResolver.resolveAssetUrl!(filePath, options),
+        }
+      : {}),
   }
 }
 
@@ -169,6 +181,7 @@ async function compileInternal(
     styleFileName: options.styleFileName,
     scriptFileName: options.scriptFileName,
     rootPrefix,
+    compileCache: inlineSource === undefined ? caches?.compileCache : undefined,
   })
 
   const npmImports = [...compiled.npmImports]
@@ -296,6 +309,7 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
   const caches: NodeResolverCaches = {
     files: new Map(),
     data: new Map(),
+    compileCache: createCompilePageCache(),
   }
 
   return {
@@ -317,6 +331,7 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
     clearCache(): void {
       caches.files.clear()
       caches.data.clear()
+      caches.compileCache?.clear()
     },
   }
 }

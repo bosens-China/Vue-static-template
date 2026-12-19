@@ -44,10 +44,14 @@
       "types": "./dist/reactivity.d.ts",
       "browser": "./dist/reactivity.js",
       "import": "./dist/reactivity.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     }
   },
   "files": [
     "dist",
+    "client.d.ts",
     "README.md"
   ],
   "scripts": {
