@@ -1,3 +1,15 @@
+export type DocDiagramId =
+  | 'package-layers'
+  | 'compile-pipeline'
+  | 'layout-a-tree'
+  | 'reactivity-modes'
+  | 'css-cascade'
+  | 'nested-layouts'
+  | 'islands-architecture'
+  | 'runtime-adapters'
+
+export type DocTone = 'primary' | 'info' | 'warning' | 'danger' | 'neutral'
+
 export interface DocCodeBlock {
   lang: string
   title?: string
@@ -8,6 +20,39 @@ export interface DocTip {
   title: string
   body: string
   variant?: 'accent' | 'default' | 'destructive'
+}
+
+export interface DocCardItem {
+  icon: string
+  title: string
+  badge?: string
+  tone?: DocTone
+  description: string
+  href?: string
+  hrefLabel?: string
+}
+
+export interface DocCardsBlock {
+  columns?: 2 | 3
+  items: DocCardItem[]
+}
+
+export interface DocStepItem {
+  title: string
+  badge?: string
+  description: string
+}
+
+export interface DocCompareColumn {
+  title: string
+  badge?: string
+  tone: 'positive' | 'negative'
+  items: string[]
+}
+
+export interface DocCompareBlock {
+  left: DocCompareColumn
+  right: DocCompareColumn
 }
 
 export interface DocDemoConfig {
@@ -31,6 +76,10 @@ export interface DocSection {
   badge?: string
   signature?: DocCodeBlock
   paragraphs: string[]
+  diagram?: DocDiagramId
+  cards?: DocCardsBlock
+  steps?: DocStepItem[]
+  compare?: DocCompareBlock
   bullets?: string[]
   tip?: DocTip
   code?: DocCodeBlock

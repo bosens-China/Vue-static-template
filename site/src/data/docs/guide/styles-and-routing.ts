@@ -14,24 +14,35 @@ export const stylesAndRoutingDocs: DocEntry[] = [
         id: 'global-css-and-cascade',
         heading: '全局 CSS 和样式层叠顺序',
         paragraphs: [
-          '插件将整套样式管线交给 Vite 8 原生生态处理。在 `index.html` 中通过 `<link rel="stylesheet" href="./src/global.css">` 引入的全局样式（如 Tailwind CSS v4 或自定义主题变量），会经 Vite 编译并在各子页面自动修正相对路径。',
-          '构建时样式按固定顺序层叠加载，避免不同层级之间互相覆盖：',
+          '插件将整套样式管线交给 Vite 8 原生生态处理。在 `index.html` 中通过 `<link rel="stylesheet">` 引入的全局样式会自动修正子页面路径，构建时全部 CSS 按固定 5 层顺序层叠加载：',
         ],
-        bullets: [
-          '**1. 全局样式**：`index.html` 引入的公共样式表和 CSS 变量。',
-          '**2. UnoCSS 原子样式**：启用 `unocss/vite` 时生成的共享 `assets/css/uno-[hash].css`。',
-          '**3. 页面过渡样式**：多页站点自动生成的 `assets/css/transitions-[hash].css`。',
-          '**4. 共享外部 CSS**：`<script setup lang="ts">` 中副作用导入的 `assets/css/shared/*.css`（外层布局优先于内层布局和页面）。',
-          '**5. 组件和页面样式**：依次产出 `assets/css/components/*.css` 和 `assets/css/pages/<page>.css`。',
-        ],
+        diagram: 'css-cascade',
       },
       {
         id: 'shared-css-vs-style-import',
         heading: '共享 CSS 导入与 <style> 内 @import 的区别',
-        paragraphs: [
-          '多路由或多组件共用的独立外部 CSS（例如排版样式 `prose.css` 或第三方样式表），推荐直接在 `<script setup lang="ts">` 中写副作用导入 `import \'@/styles/prose.css\'`（支持相对路径、`@/` 别名和 `node_modules` 包，自动识别 `package.json` 的 `"style"` 条件）。编译器按规范文件路径自动去重，只产出单份 `assets/css/shared/prose.css` 并按需注入 `<link>`，纯静态页面依然保持 **0 B JS**。',
-          '写在 `<style>` 或 `<style scoped>` 内的 `@import` 则遵循标准 CSS 和 Vite 语义，原地展开进当前组件样式块，适合需要参与 `scoped` 隔离或局部 `@layer` 的片段。',
-        ],
+        paragraphs: ['引入外部样式表时，根据是否需要跨页去重或参与 `scoped` 隔离选择对应写法：'],
+        cards: {
+          columns: 2,
+          items: [
+            {
+              icon: 'i-lucide-layers',
+              title: '<script setup> 副作用 import',
+              badge: '跨页共享 · 0 B JS',
+              tone: 'primary',
+              description:
+                "写 `import '@/styles/prose.css'`（支持别名与 `node_modules`），按路径去重产出单份 `assets/css/shared/*.css` 并自动注入 `<link>`。",
+            },
+            {
+              icon: 'i-lucide-paintbrush',
+              title: '<style> 内 @import',
+              badge: '原地展开',
+              tone: 'info',
+              description:
+                '遵循标准 CSS 与 Vite 语义，原地展开进当前组件样式块，适合参与 `scoped` 隔离或局部 `@layer` 的片段。',
+            },
+          ],
+        },
         code: {
           lang: 'vue',
           title: '跨页共享外部 CSS（输出单份 shared/prose.css，0 B JS）',
@@ -132,9 +143,9 @@ export default defineConfig({
         id: 'nested-layouts',
         heading: '多层嵌套 layout.vue 和内置 Props',
         paragraphs: [
-          '在任意目录放置 `layout.vue`，它会从外到内自动包裹该目录下的所有子页面。例如，全站顶栏放在 `src/pages/layout.vue`，文档侧边栏放在 `src/pages/docs/layout.vue`。',
-          '编译器会自动向每一层 `layout.vue` 注入 `currentPath`、`pageTitle` 和 `rootPrefix` 三个静态 props。你在构建期就能零 JS 计算导航高亮、面包屑和跨目录深度的相对链接。',
+          '在任意目录放置 `layout.vue`，它会从外到内自动包裹该目录下的所有子页面，并向每层注入静态 props，在构建期零 JS 计算导航高亮和相对路径。',
         ],
+        diagram: 'nested-layouts',
         code: {
           lang: 'vue',
           title: 'src/pages/layout.vue',
@@ -202,14 +213,35 @@ export default async function loadDocPaths() {
         id: 'clean-urls-and-static-files',
         heading: 'cleanUrls、.ts 文件端点和 files 虚拟文件',
         paragraphs: [
-          '如果托管平台偏好无 `.html` 后缀的链接，可以开启 `cleanUrls: true`。开启后，除 `index.vue` 和 `404.vue` 外的页面都会输出为 `<route>/index.html`，相对路径和 `rootPrefix` 自动同步调整。',
-          '对于 `robots.txt`、`rss.xml`、`sitemap.xml`、`llms.txt` 或搜索索引 JSON 等非 HTML 文件，可以按场景选择 3 种方式：',
+          '如果托管平台偏好无 `.html` 后缀的链接，可开启 `cleanUrls: true`（输出 `<route>/index.html`）。生成 `robots.txt`、`rss.xml`、`llms.txt` 等非 HTML 文件时按需选择三种方式：',
         ],
-        bullets: [
-          '**固定静态文件**：直接放入 Vite 原生 `public/` 目录，构建时原样复制。',
-          '**单个动态文件**：在 `src/pages/` 下建 `.ts` 端点（例如 `src/pages/rss.xml.ts`），默认导出字符串或 `Uint8Array`。',
-          '**一次生成多个文件**：在 `src/pages/llms.ts` 默认导出 `{ [path]: content }` 对象，或在插件的 `files` 选项里注册虚拟文件映射。',
-        ],
+        cards: {
+          columns: 3,
+          items: [
+            {
+              icon: 'i-lucide-folder-open',
+              title: 'public/ 静态目录',
+              badge: '固定文件',
+              tone: 'neutral',
+              description: '直接放入 Vite 原生 `public/` 目录，构建时原样复制至产物根目录。',
+            },
+            {
+              icon: 'i-lucide-file-code',
+              title: '.ts 文件端点',
+              badge: '单文件生成',
+              tone: 'info',
+              description: '在 `src/pages/` 下建如 `rss.xml.ts`，默认导出字符串或 `Uint8Array`。',
+            },
+            {
+              icon: 'i-lucide-layers',
+              title: 'files 虚拟文件映射',
+              badge: '批量生成',
+              tone: 'primary',
+              description:
+                '在 `src/pages/llms.ts` 或 `vueStatic({ files })` 中一次返回多个 `{ [path]: content }`。',
+            },
+          ],
+        },
         codes: [
           {
             lang: 'ts',

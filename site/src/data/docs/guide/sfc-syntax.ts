@@ -14,10 +14,31 @@ export const sfcSyntaxDocs: DocEntry[] = [
         id: 'script-and-style-blocks',
         heading: '脚本块、样式块与类型化宏的唯一写法',
         paragraphs: [
-          '包含脚本逻辑的组件统一使用 `<script setup lang="ts">`，纯展示组件可以省略脚本块。',
-          '只保留这一种写法，就能直接复用 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整支持，团队协作时也不会出现多种历史风格混杂。',
-          '`defineProps<...>()` 和 `defineEmits<...>()` 不仅支持内联类型字面量，也完整支持本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。样式块统一使用现代原生 CSS（`<style>` 或 `<style scoped>`），不再引入 SCSS 或 Less。',
+          '组件统一使用 `<script setup lang="ts">` 与现代原生 CSS（纯展示组件可省略脚本块），直接复用 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 的完整生态支持。',
+          '`defineProps<...>()` 与 `defineEmits<...>()` 完整支持内联类型以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。',
         ],
+        compare: {
+          left: {
+            title: '唯一允许的规范写法',
+            badge: '推荐',
+            tone: 'positive',
+            items: [
+              '脚本块：`<script setup lang="ts">`（纯静态组件可省略）。',
+              '样式块：`<style>` 或 `<style scoped>` 搭配原生 CSS 与 UnoCSS。',
+              'Props / Emits：`defineProps<T>()` 解构默认值与 `defineEmits<T>()`。',
+            ],
+          },
+          right: {
+            title: '会被编译器拦截的写法',
+            badge: '禁止',
+            tone: 'negative',
+            items: [
+              '裸 `<script>`、`<script setup>`（缺 `lang="ts"`）、顶层 `await`、Options API 与 JSX/TSX。',
+              '`<style lang="scss">`、`<style lang="less">` 和 `<style module>`。',
+              '`withDefaults()`、`defineProps([...])` 和 `defineProps({...})`。',
+            ],
+          },
+        },
         code: {
           lang: 'vue',
           title: '标准 SFC 结构、跨文件导入类型与 Vue 3.5 解构默认值',
@@ -43,26 +64,6 @@ const { title, count = 0 } = defineProps<CardProps>()
   }
 }
 </style>`,
-        },
-        table: {
-          headers: ['SFC 块或宏', '唯一允许写法', '会被拦截的写法'],
-          rows: [
-            [
-              '脚本块',
-              '<script setup lang="ts">（纯静态可省略）',
-              '<script>、<script setup>、<script lang="ts">、顶层 await、export default {}、JSX 和 TSX',
-            ],
-            [
-              '样式块',
-              '<style> 或 <style scoped>（现代原生 CSS）',
-              '<style lang="scss">、<style lang="less"> 和 <style module>',
-            ],
-            [
-              'Props 和 Emits',
-              'defineProps<T>() 解构默认值、defineEmits<T>()（支持导入类型）',
-              'withDefaults()、defineProps([...]) 和 defineProps({...})',
-            ],
-          ],
         },
       },
       {
@@ -91,13 +92,13 @@ const linkAttrs = { target: '_blank', rel: 'noopener' }
         table: {
           headers: ['模板能力', '唯一写法', '不支持的旧写法'],
           rows: [
-            ['文本插值', '{{ expr }}', 'v-text'],
+            ['文本插值', '`{{ expr }}`', '`v-text`'],
             [
               '属性绑定',
-              ':href="url"、同名简写 :href、v-bind="obj"',
-              'v-bind:href="url" 和动态参数 :[attr]',
+              '`:href="url"`、同名简写 `:href`、`v-bind="obj"`',
+              '`v-bind:href="url"` 和动态参数 `:[attr]`',
             ],
-            ['HTML 注入', 'v-html="compiledHtml"', '把不可信的用户输入直接拼进 HTML'],
+            ['HTML 注入', '`v-html="compiledHtml"`', '把不可信的用户输入直接拼进 HTML'],
           ],
         },
       },
@@ -168,9 +169,9 @@ const inputId = useId()
         id: 'reactivity-fundamentals',
         heading: 'ref() 和 computed()：无 VDOM 的细粒度更新',
         paragraphs: [
-          '简单交互组件直接使用 `ref()` 和 `computed()`。编译器不引入 Proxy 或虚拟 DOM，而是把 `ref()` 剥壳成普通的 `let` 变量，把 `computed()` 转换为轻量 getter 函数（0 B 运行时）。',
-          '编译时会分析模板中每个 DOM 节点依赖的 `ref`，按变量拆出精准的更新函数（例如 `updateCount()`）。修改 `count.value` 时，浏览器只更新依赖它的节点，不波及页面其他区域。',
+          '简单交互组件直接使用 `ref()` 和 `computed()`，编译期自动按组件粒度选择 0 B 擦除或按需共享轻信号内核，全程不引入虚拟 DOM。',
         ],
+        diagram: 'reactivity-modes',
         code: {
           lang: 'vue',
           title: 'ref() 和 computed() 编译为精准的局部更新',
@@ -232,10 +233,34 @@ function handleAdd() {
         id: 'event-handling',
         heading: '事件处理和 3 个常用修饰符',
         paragraphs: [
-          '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`）。模板里不允许写 `count++` 或匿名箭头函数。',
-          '这样写有两个直接好处：模板保持简洁，且编译后的原生 JS 函数名与源码一一对应，在浏览器 DevTools 中打断点非常清晰。',
-          '事件修饰符支持 3 个常用项：`.prevent`（阻止默认行为）、`.stop`（阻止冒泡）和 `.once`（只触发一次），可以自由组合。',
+          '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`），编译后的原生函数名与源码一一对应，便于 DevTools 断点调试。',
         ],
+        cards: {
+          columns: 3,
+          items: [
+            {
+              icon: 'i-lucide-shield-check',
+              title: '.prevent',
+              badge: '默认行为',
+              tone: 'primary',
+              description: '调用 `event.preventDefault()`，常用于表单提交与链接拦截。',
+            },
+            {
+              icon: 'i-lucide-hand',
+              title: '.stop',
+              badge: '事件冒泡',
+              tone: 'info',
+              description: '调用 `event.stopPropagation()`，避免点击穿透到外层容器。',
+            },
+            {
+              icon: 'i-lucide-repeat-1',
+              title: '.once',
+              badge: '单次触发',
+              tone: 'neutral',
+              description: '绑定 `{ once: true }`，事件仅触发一次后自动解除监听。',
+            },
+          ],
+        },
         code: {
           lang: 'vue',
           title: '具名事件函数和修饰符',

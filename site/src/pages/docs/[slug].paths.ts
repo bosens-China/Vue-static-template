@@ -3,7 +3,7 @@ import path from 'node:path'
 import { compileSfc } from '@vue-static-template/core'
 import { highlightCode } from '@/utils/highlight'
 import { docArticles } from '@/data/docs'
-import type { DocCodeBlock, DocDemoConfig, DocEntry } from '@/data/doc-types'
+import type { DocCodeBlock, DocDemoConfig, DocDiagramId, DocEntry, DocTone } from '@/data/doc-types'
 import { renderInlineMarkdown } from '@/data/llms'
 import {
   buildDistFilesFromSfc,
@@ -22,8 +22,39 @@ interface HighlightedCodeBlock {
 
 interface ResolvedDocTip {
   title: string
-  body: string
+  bodyHtml: string
   variant: 'accent' | 'default' | 'destructive'
+}
+
+interface ResolvedDocCards {
+  columns: 2 | 3
+  items: Array<{
+    icon: string
+    title: string
+    badge?: string
+    tone?: DocTone
+    descriptionHtml: string
+    href?: string
+    hrefLabel?: string
+  }>
+}
+
+interface ResolvedDocStep {
+  title: string
+  badge?: string
+  descriptionHtml: string
+}
+
+interface ResolvedDocCompareColumn {
+  title: string
+  badge?: string
+  tone: 'positive' | 'negative'
+  itemsHtml: string[]
+}
+
+interface ResolvedDocCompare {
+  left: ResolvedDocCompareColumn
+  right: ResolvedDocCompareColumn
 }
 
 interface CompiledDocDemo {
@@ -45,6 +76,10 @@ interface ResolvedDocSection {
   heading: string
   badge?: string
   paragraphs: string[]
+  diagram?: DocDiagramId
+  cards?: ResolvedDocCards
+  steps?: ResolvedDocStep[]
+  compare?: ResolvedDocCompare
   bullets?: string[]
   tip?: ResolvedDocTip
   codes?: HighlightedCodeBlock[]
@@ -130,6 +165,52 @@ export default async function loadDocPaths() {
             heading: section.heading,
             ...(section.badge ? { badge: section.badge } : {}),
             paragraphs: section.paragraphs.map(renderInlineMarkdown),
+            ...(section.diagram ? { diagram: section.diagram } : {}),
+            ...(section.cards
+              ? {
+                  cards: {
+                    columns: section.cards.columns ?? 2,
+                    items: section.cards.items.map((item) => ({
+                      icon: item.icon,
+                      title: item.title,
+                      ...(item.badge ? { badge: item.badge } : {}),
+                      ...(item.tone ? { tone: item.tone } : {}),
+                      descriptionHtml: renderInlineMarkdown(item.description),
+                      ...(item.href ? { href: item.href } : {}),
+                      ...(item.hrefLabel ? { hrefLabel: item.hrefLabel } : {}),
+                    })),
+                  },
+                }
+              : {}),
+            ...(section.steps && section.steps.length > 0
+              ? {
+                  steps: section.steps.map((step) => ({
+                    title: step.title,
+                    ...(step.badge ? { badge: step.badge } : {}),
+                    descriptionHtml: renderInlineMarkdown(step.description),
+                  })),
+                }
+              : {}),
+            ...(section.compare
+              ? {
+                  compare: {
+                    left: {
+                      title: section.compare.left.title,
+                      ...(section.compare.left.badge ? { badge: section.compare.left.badge } : {}),
+                      tone: section.compare.left.tone,
+                      itemsHtml: section.compare.left.items.map(renderInlineMarkdown),
+                    },
+                    right: {
+                      title: section.compare.right.title,
+                      ...(section.compare.right.badge
+                        ? { badge: section.compare.right.badge }
+                        : {}),
+                      tone: section.compare.right.tone,
+                      itemsHtml: section.compare.right.items.map(renderInlineMarkdown),
+                    },
+                  },
+                }
+              : {}),
             ...(section.bullets && section.bullets.length > 0
               ? { bullets: section.bullets.map(renderInlineMarkdown) }
               : {}),
@@ -137,13 +218,20 @@ export default async function loadDocPaths() {
               ? {
                   tip: {
                     title: section.tip.title,
-                    body: section.tip.body,
+                    bodyHtml: renderInlineMarkdown(section.tip.body),
                     variant: section.tip.variant ?? 'accent',
                   },
                 }
               : {}),
             ...(highlightedCodes ? { codes: highlightedCodes } : {}),
-            ...(section.table ? { table: section.table } : {}),
+            ...(section.table
+              ? {
+                  table: {
+                    headers: section.table.headers,
+                    rows: section.table.rows.map((row) => row.map(renderInlineMarkdown)),
+                  },
+                }
+              : {}),
             ...(resolvedDemo ? { demo: resolvedDemo } : {}),
           }
         }),

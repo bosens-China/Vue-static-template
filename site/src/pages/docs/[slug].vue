@@ -2,6 +2,13 @@
 import CodeBlock from '@/components/code/CodeBlock.vue'
 import DemoBlock from '@/components/DemoBlock.vue'
 import PageToc from '@/components/PageToc.vue'
+import DocCards from '@/components/docs/DocCards.vue'
+import DocCompare from '@/components/docs/DocCompare.vue'
+import DocDiagram from '@/components/docs/DocDiagram.vue'
+import DocPager from '@/components/docs/DocPager.vue'
+import DocSteps from '@/components/docs/DocSteps.vue'
+import DocTable from '@/components/docs/DocTable.vue'
+import type { DocDiagramId, DocTone } from '@/data/doc-types'
 import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 import QuickStartCounterDemo from '@/components/demos/QuickStartCounterDemo.vue'
 import SyntaxDirectivesDemo from '@/components/demos/SyntaxDirectivesDemo.vue'
@@ -19,8 +26,39 @@ interface DocCodeBlock {
 
 interface DocTip {
   title: string
-  body: string
+  bodyHtml: string
   variant: 'accent' | 'default' | 'destructive'
+}
+
+interface ResolvedDocCards {
+  columns: 2 | 3
+  items: Array<{
+    icon: string
+    title: string
+    badge?: string
+    tone?: DocTone
+    descriptionHtml: string
+    href?: string
+    hrefLabel?: string
+  }>
+}
+
+interface ResolvedDocStep {
+  title: string
+  badge?: string
+  descriptionHtml: string
+}
+
+interface ResolvedDocCompareColumn {
+  title: string
+  badge?: string
+  tone: 'positive' | 'negative'
+  itemsHtml: string[]
+}
+
+interface ResolvedDocCompare {
+  left: ResolvedDocCompareColumn
+  right: ResolvedDocCompareColumn
 }
 
 interface DocDemo {
@@ -42,6 +80,10 @@ interface DocSection {
   heading: string
   badge?: string
   paragraphs: string[]
+  diagram?: DocDiagramId
+  cards?: ResolvedDocCards
+  steps?: ResolvedDocStep[]
+  compare?: ResolvedDocCompare
   bullets?: string[]
   tip?: DocTip
   codes?: DocCodeBlock[]
@@ -72,143 +114,144 @@ const {
   prev?: NavItem | null
   next?: NavItem | null
 }>()
+
+const sectionCountLabel = `${article.sections.length} 个主题小节`
 </script>
 
 <template>
   <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_232px] gap-10 xl:gap-12 items-start">
-    <article class="doc-article min-w-0 w-full max-w-[840px] space-y-12">
-      <header class="space-y-3 pb-6 border-b border-border">
-        <span
-          class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
-          :class="article.badgeClass"
-        >
-          {{ article.group }}
-        </span>
+    <article class="doc-article min-w-0 w-full max-w-[840px]">
+      <header class="doc-header space-y-4 pb-7 mb-10 border-b border-border">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
+            :class="article.badgeClass"
+          >
+            {{ article.group }}
+          </span>
+          <span
+            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-border bg-muted/45 text-xs text-muted-foreground"
+          >
+            <span class="i-lucide-list-tree text-xs text-primary" aria-hidden="true"></span>
+            <span>{{ sectionCountLabel }}</span>
+          </span>
+        </div>
+
         <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-foreground m-0">
           {{ article.title }}
         </h1>
-        <p class="text-base leading-relaxed text-muted-foreground m-0">
+
+        <p class="doc-lead text-base sm:text-[17px] leading-relaxed text-muted-foreground m-0">
           {{ article.summary }}
         </p>
       </header>
 
-      <section
-        v-for="section in article.sections"
-        :id="section.id"
-        class="doc-section space-y-4 scroll-mt-24"
-      >
-        <div class="flex flex-wrap items-center gap-2.5">
-          <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0">
-            {{ section.heading }}
-          </h2>
-          <span
-            v-if="section.badge"
-            class="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/60 text-xs font-medium text-muted-foreground"
+      <div class="space-y-12">
+        <section
+          v-for="section in article.sections"
+          :id="section.id"
+          class="doc-section space-y-5 pt-10 first:pt-0 border-t border-border/65 first:border-t-0 scroll-mt-24"
+        >
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2
+              class="doc-heading text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0"
+            >
+              <span>{{ section.heading }}</span>
+              <a
+                :href="'#' + section.id"
+                :aria-label="'跳转到 ' + section.heading"
+                class="doc-anchor ml-1.5 no-underline font-mono font-normal"
+              >
+                #
+              </a>
+            </h2>
+            <span
+              v-if="section.badge"
+              class="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/60 text-xs font-medium text-muted-foreground"
+            >
+              {{ section.badge }}
+            </span>
+          </div>
+
+          <div v-if="section.paragraphs.length > 0" class="space-y-3.5">
+            <p
+              v-for="paragraph in section.paragraphs"
+              class="text-[15.5px] leading-7 text-foreground/85 m-0"
+              v-html="paragraph"
+            ></p>
+          </div>
+
+          <DocDiagram v-if="section.diagram" :id="section.diagram" />
+
+          <DocCards
+            v-if="section.cards"
+            :columns="section.cards.columns"
+            :items="section.cards.items"
+          />
+
+          <DocSteps v-if="section.steps" :items="section.steps" />
+
+          <DocCompare
+            v-if="section.compare"
+            :left="section.compare.left"
+            :right="section.compare.right"
+          />
+
+          <ul
+            v-if="section.bullets"
+            class="doc-bullets list-none p-0 m-0 space-y-2.5 text-[15px] leading-7 text-foreground/85"
           >
-            {{ section.badge }}
-          </span>
-        </div>
+            <li v-for="item in section.bullets" class="doc-bullet-item flex items-start gap-2.5">
+              <span class="doc-bullet-dot mt-2.5 shrink-0" aria-hidden="true"></span>
+              <span class="min-w-0" v-html="item"></span>
+            </li>
+          </ul>
 
-        <p
-          v-for="paragraph in section.paragraphs"
-          class="text-base leading-7 text-foreground/85 m-0"
-          v-html="paragraph"
-        ></p>
+          <CodeBlock
+            v-for="block in section.codes"
+            :key="block.title"
+            :title="block.title"
+            :lang="block.lang"
+            :content="block.content"
+            :highlightedHtml="block.highlightedHtml"
+          />
 
-        <ul
-          v-if="section.bullets"
-          class="space-y-2.5 pl-5 m-0 text-base leading-7 text-foreground/85"
-        >
-          <li v-for="item in section.bullets" class="doc-bullet" v-html="item"></li>
-        </ul>
+          <DemoBlock
+            v-if="section.demo"
+            :title="section.demo.title"
+            :description="section.demo.description"
+            :badge="section.demo.badge"
+            :sourceName="section.demo.sourceName"
+            :code="section.demo.code"
+            :highlightedCode="section.demo.highlightedCode"
+            :outputFiles="section.demo.outputFiles"
+            :treeNodes="section.demo.treeNodes"
+            :distSummary="section.demo.distSummary"
+            :defaultExpanded="section.demo.defaultExpanded"
+          >
+            <QuickStartCounterDemo v-if="section.demo.id === 'quick-start-counter'" />
+            <SyntaxDirectivesDemo v-else-if="section.demo.id === 'syntax-directives'" />
+            <UiPrimitivesDemo v-else-if="section.demo.id === 'ui-primitives'" />
+            <UiNativeOverlayDemo v-else-if="section.demo.id === 'ui-native-overlay'" />
+            <UiInteractiveDemo v-else-if="section.demo.id === 'ui-interactive'" />
+          </DemoBlock>
 
-        <CodeBlock
-          v-for="block in section.codes"
-          :key="block.title"
-          :title="block.title"
-          :lang="block.lang"
-          :content="block.content"
-          :highlightedHtml="block.highlightedHtml"
-        />
+          <DocTable
+            v-if="section.table"
+            :headers="section.table.headers"
+            :rows="section.table.rows"
+          />
 
-        <DemoBlock
-          v-if="section.demo"
-          :title="section.demo.title"
-          :description="section.demo.description"
-          :badge="section.demo.badge"
-          :sourceName="section.demo.sourceName"
-          :code="section.demo.code"
-          :highlightedCode="section.demo.highlightedCode"
-          :outputFiles="section.demo.outputFiles"
-          :treeNodes="section.demo.treeNodes"
-          :distSummary="section.demo.distSummary"
-          :defaultExpanded="section.demo.defaultExpanded"
-        >
-          <QuickStartCounterDemo v-if="section.demo.id === 'quick-start-counter'" />
-          <SyntaxDirectivesDemo v-else-if="section.demo.id === 'syntax-directives'" />
-          <UiPrimitivesDemo v-else-if="section.demo.id === 'ui-primitives'" />
-          <UiNativeOverlayDemo v-else-if="section.demo.id === 'ui-native-overlay'" />
-          <UiInteractiveDemo v-else-if="section.demo.id === 'ui-interactive'" />
-        </DemoBlock>
+          <UiAlert
+            v-if="section.tip"
+            :variant="section.tip.variant"
+            :title="section.tip.title"
+            :descriptionHtml="section.tip.bodyHtml"
+          />
+        </section>
+      </div>
 
-        <div v-if="section.table" class="overflow-x-auto rounded-xl border border-border">
-          <table class="doc-table w-full min-w-[640px] text-left text-sm border-collapse">
-            <thead class="bg-muted/60 border-b border-border text-muted-foreground">
-              <tr>
-                <th
-                  v-for="header in section.table.headers"
-                  class="px-4 py-3 font-semibold whitespace-nowrap"
-                >
-                  {{ header }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border bg-card">
-              <tr v-for="row in section.table.rows">
-                <td
-                  v-for="cell in row"
-                  class="doc-cell px-4 py-3 text-card-foreground/90 leading-6 align-top"
-                >
-                  {{ cell }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <UiAlert
-          v-if="section.tip"
-          :variant="section.tip.variant"
-          :title="section.tip.title"
-          :description="section.tip.body"
-        />
-      </section>
-
-      <nav class="pt-8 mt-10 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <a
-          v-if="prev"
-          :href="prev.href"
-          class="pager-link rounded-xl border border-border bg-card p-4 no-underline block"
-        >
-          <span class="block text-xs text-muted-foreground mb-1">← 上一篇</span>
-          <span class="block text-sm font-semibold text-primary">
-            {{ prev.title }}
-          </span>
-        </a>
-        <div v-else></div>
-
-        <a
-          v-if="next"
-          :href="next.href"
-          data-prerender="eager"
-          class="pager-link rounded-xl border border-border bg-card p-4 no-underline text-right block"
-        >
-          <span class="block text-xs text-muted-foreground mb-1">下一篇 →</span>
-          <span class="block text-sm font-semibold text-primary">
-            {{ next.title }}
-          </span>
-        </a>
-      </nav>
+      <DocPager :prev="prev" :next="next" />
     </article>
 
     <PageToc :items="article.sections" />
@@ -216,32 +259,26 @@ const {
 </template>
 
 <style scoped>
-.doc-table .doc-cell:first-child {
-  font-weight: 500;
+.doc-lead {
+  padding-left: 0.875rem;
+  border-left: 3px solid hsl(var(--primary) / 0.55);
 }
 
-.doc-bullet::marker {
+.doc-anchor {
   color: hsl(var(--primary));
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
 
-.doc-section :deep(.doc-inline-code) {
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.375rem;
-  background-color: hsl(var(--muted));
-  border: 1px solid hsl(var(--border));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.875em;
-  color: hsl(var(--foreground));
+.doc-heading:hover .doc-anchor,
+.doc-anchor:focus-visible {
+  opacity: 0.85;
 }
 
-.pager-link {
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease;
-
-  &:hover {
-    border-color: hsl(var(--primary));
-    background-color: hsl(var(--primary-soft) / 0.5);
-  }
+.doc-bullet-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: hsl(var(--primary));
 }
 </style>

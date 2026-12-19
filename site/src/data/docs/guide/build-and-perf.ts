@@ -146,10 +146,9 @@ const html = await marked.parse(markdownText)`,
         id: 'static-dynamic-splitting',
         heading: '把静态外壳和交互孤岛分开',
         paragraphs: [
-          '想把静态出包的性能优势用足，最核心的习惯只有一条：**不要把状态放进大布局里**。',
-          '页眉骨架、文章正文、特性卡片和页脚这些展示区域保持纯静态（0 B JS）；只把真正响应点击的小部件（如暗色主题按钮、计费周期开关和复制按钮）单独拆成叶子组件。',
-          '弹窗、气泡和手风琴优先使用 HTML5 原生能力（`<dialog>`、`popover="auto"` 和 `<details name="...">`），能不写 JS 就不写。',
+          '想把静态出包的性能优势用足，最核心的习惯只有一条：**不要把状态放进大布局里**。把展示骨架保持纯静态（0 B JS），只把真正响应点击的小部件拆成叶子组件，弹窗与折叠优先交给原生 HTML5。',
         ],
+        diagram: 'islands-architecture',
         code: {
           lang: 'vue',
           title: '推荐：0 B JS 静态页面中只嵌入一个小交互组件',
@@ -180,27 +179,82 @@ const plans = [
       {
         id: 'zero-runtime-checklist',
         heading: '发版前的 3 项零运行时自查',
-        paragraphs: ['打包完成后，花 10 秒检查 `dist/` 目录，就能确认有没有混入多余代码：'],
-        bullets: [
-          '**查纯展示 HTML**：打开纯文档或纯着陆页 HTML，底部不应有任何 `<script>`，也不应出现 `<!--[-->` 水合注释。',
-          '**查 `assets/js/components/`**：卡片、徽章、提示框等纯展示组件，目录里不应出现对应的 `.js` 文件。',
-          '**查 `assets/js/vendor/`**：目录里只应包含浏览器实际用到的轻量包，不应混入 `shiki`、`marked` 或构建期工具。',
+        paragraphs: [
+          '打包完成后，花 10 秒检查 `dist/` 目录中的三处关键位置，即可确认没有混入多余代码：',
         ],
+        cards: {
+          columns: 3,
+          items: [
+            {
+              icon: 'i-lucide-file-code-2',
+              title: '查纯展示 HTML',
+              badge: '0 个 script',
+              tone: 'primary',
+              description:
+                '打开纯文档或纯着陆页 HTML，底部不应有 `<script>`，也不应出现 `<!--[-->` 水合注释。',
+            },
+            {
+              icon: 'i-lucide-component',
+              title: '查 components/ 目录',
+              badge: '无多余 JS',
+              tone: 'info',
+              description:
+                '卡片、徽章、提示框等纯展示组件在 `assets/js/components/` 中不应生成 `.js`。',
+            },
+            {
+              icon: 'i-lucide-package',
+              title: '查 vendor/ 拆包',
+              badge: '零构建泄漏',
+              tone: 'warning',
+              description:
+                '`assets/js/vendor/` 只含浏览器真实依赖，不应混入 `shiki`、`marked` 或构建期工具。',
+            },
+          ],
+        },
       },
       {
         id: 'mpa-navigation-performance',
         heading: '不用 SPA 路由，多页切换如何保持流畅',
         paragraphs: [
-          '传统多页站切页慢，主要是因为点击链接后才开始下载 HTML，再串行拉取脚本依赖。',
-          '本项目不引入前端局部 DOM 替换脚本（避免脚本重复初始化和滚动位置错乱），而是直接配合现代浏览器原生能力压缩切页延迟：',
+          '本项目不引入前端局部 DOM 替换脚本（避免脚本重复初始化和滚动位置错乱），而是直接配合现代浏览器原生能力压缩多页切页延迟：',
         ],
-        bullets: [
-          '**小组件 CSS 保持拆分**：HTTP/2 下多个小文件可并发复用同一连接，单页修改也不会让全站 CSS 缓存一起失效。',
-          '**自动注入 `modulepreload`**：构建期追踪入口脚本依赖链（`pages` → `components` → `vendor`）。插件会在 `<head>` 自动补齐 `<link rel="modulepreload">`，把串行请求拍平为并发下载。',
-          '**按成本分层预热导航**：多页站默认开启 `Speculation Rules`，普通链接在悬停时预渲染（`moderate`）。下一篇链接可加 `data-prerender="eager"` 提前就绪，高频导航可加 `data-prefetch="eager"` 仅预拉取约 10 KB HTML。',
-          '**重交互页避免盲目预拉取**：像在线游乐场这类带大型 `vendor` 的页面，不要加 `data-prefetch="eager"`，必要时加 `data-no-prerender` 排除自动预渲染。',
-          '**120 ms 原生视图过渡**：多页站点自动输出共享的 `transitions-[hash].css`，给顶栏或侧边栏加上 `view-transition-name`，切页即可平滑衔接，无需动画脚本。',
-        ],
+        cards: {
+          columns: 2,
+          items: [
+            {
+              icon: 'i-lucide-zap',
+              title: '自动注入 modulepreload',
+              badge: '拍平串行瀑布',
+              tone: 'primary',
+              description:
+                '构建期追踪 `pages` → `components` → `vendor` 依赖链，在 `<head>` 自动补齐 `<link rel="modulepreload">` 并发下载。',
+            },
+            {
+              icon: 'i-lucide-rocket',
+              title: '分层 Speculation Rules',
+              badge: '按成本预热',
+              tone: 'info',
+              description:
+                '普通链接悬停预渲染；下一篇加 `data-prerender="eager"`，高频导航加 `data-prefetch="eager"`，重交互页加 `data-no-prerender`。',
+            },
+            {
+              icon: 'i-lucide-sparkles',
+              title: '120 ms 原生视图过渡',
+              badge: '零动画脚本',
+              tone: 'neutral',
+              description:
+                '多页站自动输出 `transitions-[hash].css`，给顶栏或侧边栏设 `view-transition-name` 即可平滑衔接。',
+            },
+            {
+              icon: 'i-lucide-gauge',
+              title: 'HTTP/2 独立小文件缓存',
+              badge: '不强行合并',
+              tone: 'neutral',
+              description:
+                '小组件 CSS 保持拆分并按连接并发复用，单页修改不会导致全站 CSS 缓存同时失效。',
+            },
+          ],
+        },
         tip: {
           title: '不要为了减少请求数强行合并资源',
           body: '纯展示页优先靠动静拆分把 JS 降到 0 B；含交互页交给自动 modulepreload、分层 Speculation Rules 和 HTTP/2 缓存复用，切页速度和缓存命中率都会更好。',

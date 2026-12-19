@@ -12,7 +12,7 @@ interface HighlightedCodeBlock {
 
 interface ResolvedApiTip {
   title: string
-  body: string
+  bodyHtml: string
   variant: 'accent' | 'default' | 'destructive'
 }
 
@@ -67,13 +67,20 @@ export default async function loadApiPaths() {
             ...(section.bullets && section.bullets.length > 0
               ? { bullets: section.bullets.map(renderInlineMarkdown) }
               : {}),
-            ...(section.table ? { table: section.table } : {}),
+            ...(section.table
+              ? {
+                  table: {
+                    headers: section.table.headers,
+                    rows: section.table.rows.map((row) => row.map(renderInlineMarkdown)),
+                  },
+                }
+              : {}),
             ...(codes ? { codes } : {}),
             ...(section.tip
               ? {
                   tip: {
                     title: section.tip.title,
-                    body: section.tip.body,
+                    bodyHtml: renderInlineMarkdown(section.tip.body),
                     variant: section.tip.variant ?? 'accent',
                   },
                 }

@@ -223,25 +223,27 @@ export default tseslint.config(
         id: 'rule-boundaries',
         heading: '为什么只关闭这 4 条规则',
         paragraphs: [
-          '框架的语法红线（如禁止 `reactive`、`onMounted`、Options API 和 `v-on:`）已经由编译器在构建和开发期强制拦截，ESLint 只负责常规 JS、TS 和 Vue 基础错误检查。',
-          '针对静态出包场景，只需放开以下 4 条规则：',
+          '框架的语法红线已经由编译器在构建和开发期强制拦截，ESLint 只负责常规 JS、TS 和 Vue 基础错误检查。针对静态出包场景只需放开 4 条规则：',
         ],
         table: {
           headers: ['关闭的规则', '原因'],
           rows: [
             [
-              'vue/multi-word-component-names',
-              '约定路由里的 index.vue、layout.vue 和 404.vue 本身是单词文件名',
+              '`vue/multi-word-component-names`',
+              '约定路由里的 `index.vue`、`layout.vue` 和 `404.vue` 本身是单词文件名',
             ],
             [
-              'vue/require-v-for-key',
-              '静态 v-for 在构建期直接展开为真实 HTML，运行时不存在列表 Diff',
+              '`vue/require-v-for-key`',
+              '静态 `v-for` 在构建期直接展开为真实 HTML，运行时不存在列表 Diff',
             ],
             [
-              'vue/no-v-html',
-              '编译期 Shiki 代码高亮或 Markdown 渲染结果需要通过 v-html 注入可信静态 HTML',
+              '`vue/no-v-html`',
+              '编译期 Shiki 代码高亮或 Markdown 渲染结果需要通过 `v-html` 注入可信静态 HTML',
             ],
-            ['vue/no-textarea-mustache', '静态模板可在 <textarea> 内直接输出编译期静态文本内容'],
+            [
+              '`vue/no-textarea-mustache`',
+              '静态模板可在 `<textarea>` 内直接输出编译期静态文本内容',
+            ],
           ],
         },
       },
@@ -260,9 +262,28 @@ export default tseslint.config(
         id: 'source-formatting',
         heading: '源码格式化（Prettier 和提交钩子）',
         paragraphs: [
-          '开发阶段对 `.vue`、`.ts`、`.css` 和 `.json` 源码的格式化，直接使用 Prettier 即可，无需额外配置 Vue 专属插件。',
-          '配合 `simple-git-hooks` 和 `lint-staged`，可以在每次 `git commit` 前自动格式化本次改动的源码文件。',
+          '开发阶段对 `.vue`、`.ts`、`.css` 和 `.json` 源码的格式化，直接使用 Prettier 即可；配合 `simple-git-hooks` 和 `lint-staged` 可在提交前自动整理本次改动的源码。',
         ],
+        compare: {
+          left: {
+            title: '源码格式化（开发与提交期）',
+            badge: 'Prettier',
+            tone: 'positive',
+            items: [
+              '作用对象：`src/` 下的 `.vue`、`.ts`、`.css` 和 `.json` 源码。',
+              '运行方式：编辑器保存自动格式化 + `prettier --check .` 提交前校验。',
+            ],
+          },
+          right: {
+            title: '构建产物排版（构建期输出）',
+            badge: 'format 选项',
+            tone: 'positive',
+            items: [
+              '作用对象：`dist/` 中的 HTML 和业务 JS（默认内置零依赖轻量排版器）。',
+              '定制方式：设为 `false` 关闭，或传入回调接入 Prettier / Oxfmt。',
+            ],
+          },
+        },
         codes: [
           {
             lang: 'bash',

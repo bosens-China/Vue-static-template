@@ -3,10 +3,12 @@ const {
   variant = 'default',
   title,
   description = '',
+  descriptionHtml = '',
 } = defineProps<{
   variant?: 'default' | 'destructive' | 'accent'
   title: string
   description?: string
+  descriptionHtml?: string
 }>()
 
 const variantClassMap: Record<string, string> = {
@@ -26,7 +28,12 @@ const iconClass =
       <span class="ui-alert-icon mt-0.5 shrink-0" :class="iconClass" aria-hidden="true"></span>
       <div class="space-y-1 min-w-0">
         <p class="ui-alert-title text-xs font-bold uppercase tracking-wider m-0">{{ title }}</p>
-        <p v-if="description" class="text-sm leading-6 opacity-90 m-0">{{ description }}</p>
+        <p
+          v-if="descriptionHtml"
+          class="text-sm leading-6 opacity-90 m-0"
+          v-html="descriptionHtml"
+        ></p>
+        <p v-else-if="description" class="text-sm leading-6 opacity-90 m-0">{{ description }}</p>
       </div>
     </div>
   </div>

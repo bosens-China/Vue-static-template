@@ -119,15 +119,45 @@ compiler.clearCache()`,
         id: 'bare-esm-and-unocss',
         heading: '裸 ESM 依赖、外部 UnoCSS 和下游打包',
         paragraphs: [
-          '`@vue-static-template/node` 不内置打包器。组件交互脚本如果引用了第三方 npm 包（如 `lodash-es`），编译出的 JS 会默认保留标准裸 ESM 导入，并把包名汇总在 `result.npmImports` 中。',
-          '你可以根据部署方式自由衔接后续工具：',
+          '`@vue-static-template/node` 不内置打包器。组件交互脚本引用第三方 npm 包时，编译出的 JS 默认保留标准裸 ESM 导入并汇总在 `result.npmImports` 中，按部署方式自由衔接后续工具：',
         ],
-        bullets: [
-          '**浏览器 Import Map**：通过 `head.scripts` 注入 `<script type="importmap">`，浏览器直接按映射拉取依赖。',
-          "**CDN 重写**：传入 `resolveImport`（例如 `(pkg) => 'https://esm.sh/' + pkg`），在输出 JS 时直接改写模块路径。",
-          '**下游打包器**：把纯内存 `files` 写盘或直接交给 `tsdown`、`Rolldown`、`esbuild` 或 `Vite` 做二次打包和压缩。',
-          '**外部组合 UnoCSS**：把 `body` 交给 `@unocss/core` 的 `createGenerator()` 生成原子样式，再经 `injectHtmlShell()` 或 `head.styles` 注入页面。',
-        ],
+        cards: {
+          columns: 2,
+          items: [
+            {
+              icon: 'i-lucide-link',
+              title: '浏览器 Import Map',
+              badge: '零打包',
+              tone: 'primary',
+              description:
+                '通过 `head.scripts` 注入 `<script type="importmap">`，浏览器直接按映射拉取依赖。',
+            },
+            {
+              icon: 'i-lucide-cloud',
+              title: 'CDN 路径重写',
+              badge: 'resolveImport',
+              tone: 'info',
+              description:
+                "传入 `(pkg) => 'https://esm.sh/' + pkg`，在输出 JS 时直接改写模块路径。",
+            },
+            {
+              icon: 'i-lucide-box',
+              title: '下游打包器二次打包',
+              badge: 'Rolldown / esbuild',
+              tone: 'neutral',
+              description:
+                '把纯内存 `files` 写盘或交给 `tsdown`、`Rolldown`、`esbuild`、`Vite` 打包压缩。',
+            },
+            {
+              icon: 'i-lucide-palette',
+              title: '外部组合 UnoCSS',
+              badge: '@unocss/core',
+              tone: 'neutral',
+              description:
+                '把 `body` 交给 `createGenerator()` 生成原子样式，再经 `injectHtmlShell()` 注入页面。',
+            },
+          ],
+        },
         code: {
           lang: 'ts',
           title: '配合 resolveImport 或 Import Map 和外部 UnoCSS 组合',
@@ -235,10 +265,9 @@ export async function compileInPlayground(source: string) {
         id: 'compiler-runtime',
         heading: 'CompilerRuntime 适配层和内置轻量排版',
         paragraphs: [
-          '`@vue-static-template/core` 之所以能同时运行在 Node.js 和浏览器，是因为底层适配全部收敛在 `CompilerRuntime` 接口之后。它隔离了 AST 解析、TypeScript 类型擦除和代码排版三项能力。',
-          '默认入口自动注入 `nodeRuntime`（基于原生 `oxc-parser` 和 `oxc-transform`），`./browser` 入口自动注入 `browserRuntime`（基于 `@vue/compiler-sfc` `babelParse` 和 `sucrase`）。如果你需要适配 Edge Runtime、自定义沙箱或测试环境，也可以给 `compileSfc()` 和 `compilePage()` 传入自定义 `runtime`。',
-          '两个运行时共用同一套零依赖的内置轻量排版器（`format: true`），因此 Node.js 和浏览器端格式化出的 HTML、CSS 和 JS 保持一致。需要接入 Prettier 或其他格式化器时，传入 `format` 回调函数即可。',
+          '`@vue-static-template/core` 之所以能同时运行在 Node.js 和浏览器，是因为底层适配全部收敛在 `CompilerRuntime` 接口之后，隔离了 AST 解析、TypeScript 类型擦除与代码排版。',
         ],
+        diagram: 'runtime-adapters',
         code: {
           lang: 'ts',
           title: 'CompilerRuntime 接口和自定义 format 回调',

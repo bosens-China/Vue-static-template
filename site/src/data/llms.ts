@@ -3,7 +3,38 @@ import path from 'node:path'
 import type { StaticFilesMap } from 'vite-plugin-vue-static'
 import { apiEntries } from './api/index'
 import { docArticles } from './docs/index'
-import type { DocCodeBlock, DocEntry, DocSection } from './doc-types'
+import type { DocCodeBlock, DocDiagramId, DocEntry, DocSection } from './doc-types'
+
+const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
+  'package-layers': [
+    '- **上层封装**：`vite-plugin-vue-static`（Vite 8 站点构建首选：`src/pages/`、`layout.vue`、UnoCSS、HMR）与 `@vue-static-template/node`（零 Vite 依赖，纯内存 `compileFile()`、`inlineCss`、`template` 壳）。',
+    '- **底层内核**：共同调用 `@vue-static-template/core`（零 `fs` / 零 HTML 壳，提供 `compileSfc()`、`compilePage()`、双端 `nodeRuntime` / `browserRuntime` 适配层与按需 `./reactivity` 轻信号内核）。',
+  ].join('\n'),
+  'compile-pipeline':
+    '- **构建期静态编译管线**：Vue 3 SFC 源码（`<script setup lang="ts">` + `<template>` + `<style scoped>`） → 构建期静态分析（静态求值与分支剪枝、追踪 `ref` 依赖生成精准更新，不执行浏览器脚本） → 原生静态产物（语义化缩进可读 HTML、Lightning CSS 压缩 CSS、纯展示 `0 B` 或局部原生 ESM JS）。',
+  'layout-a-tree':
+    '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（`uno-[hash].css`、`transitions-[hash].css`、`css/{shared,components,pages}/*`、`js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
+  'reactivity-modes': [
+    '- **模式 A（0 B 擦除模式）**：仅使用本地 `ref()` 与 `computed()` 时，剥壳为普通 `let`、getter 与精准 DOM 更新函数，0 B 运行时且不生成 vendor 内核。',
+    '- **模式 B（轻信号内核模式）**：调用外部 `use*`、`watch()` 或 `watchEffect()` 时，模板绑定编译为精准 DOM `effect()` 并保留 `.value`，跨页共用单份约 1.5 KB `reactivity-[hash].js` 与 `assets/js/composables/`。',
+  ].join('\n'),
+  'css-cascade': [
+    '1. **全局样式**：`index.html` 的 `<link rel="stylesheet">`（公共变量、重置与全局样式）。',
+    '2. **UnoCSS 原子样式**：`assets/css/uno-[hash].css`（`unocss/vite` 自动扫描源码与展开 HTML）。',
+    '3. **页面过渡样式**：`assets/css/transitions-[hash].css`（多页站点自动生成）。',
+    '4. **共享外部 CSS**：`assets/css/shared/*.css`（`<script setup>` 副作用导入，外层布局优先）。',
+    '5. **组件与页面样式**：`assets/css/{components,pages}/*`（`<style>` 与 `<style scoped>` 按需去重）。',
+  ].join('\n'),
+  'nested-layouts':
+    '- **嵌套布局包裹关系**：`src/pages/layout.vue`（全站顶栏、搜索与页脚） → `src/pages/docs/layout.vue`（文档侧边栏与移动端目录） → `src/pages/docs/[slug].vue`（经 `.paths.ts` 批量展开的文档页）；每层自动注入静态 props：`currentPath`、`pageTitle` 和 `rootPrefix`。',
+  'islands-architecture':
+    '- **静态外壳 + 轻量交互孤岛**：Header 导航骨架、文章正文、产品方案卡片与 Footer（含原生 `popover` 和 `<details>`）在构建期展开为 `0 B JS`；仅 `ThemeToggle`、`BillingToggle` 等叶子组件产出独立轻量 ESM。',
+  'runtime-adapters': [
+    '- **`nodeRuntime`（默认）**：基于原生 `oxc-parser` 与 `oxc-transform`，面向构建机与 CLI 极致速度。',
+    '- **`browserRuntime`（`./browser`）**：基于 `@vue/compiler-sfc` 的 `babelParse` 与 `sucrase`，可在浏览器主线程或 Worker 直接编译。',
+    '- **自定义 Runtime**：实现 `CompilerRuntime` 的 4 个适配方法，可对接 Edge Runtime、自定义沙箱或单测环境；双端共用零依赖内置轻量排版器，支持传入 Prettier 或 Oxfmt 回调。',
+  ].join('\n'),
+}
 
 export interface SearchIndexItem {
   kind: 'doc' | 'api' | 'page'
@@ -28,6 +59,23 @@ function buildSectionSearchText(entry: DocEntry, section: DocSection, isFirst: b
   const parts: string[] = []
   if (isFirst) parts.push(entry.summary)
   for (const p of section.paragraphs) parts.push(p)
+  if (section.diagram) parts.push(DIAGRAM_MARKDOWN_SUMMARIES[section.diagram])
+  if (section.cards) {
+    for (const card of section.cards.items) parts.push(`${card.title} ${card.description}`)
+  }
+  if (section.steps) {
+    for (const step of section.steps) {
+      parts.push(`${step.title} ${step.badge ?? ''} ${step.description}`)
+    }
+  }
+  if (section.compare) {
+    parts.push(
+      section.compare.left.title,
+      ...section.compare.left.items,
+      section.compare.right.title,
+      ...section.compare.right.items,
+    )
+  }
   if (section.bullets) parts.push(...section.bullets)
   if (section.tip) parts.push(`${section.tip.title} ${section.tip.body}`)
   const codeBlocks = section.codes ?? (section.code ? [section.code] : [])
@@ -116,6 +164,41 @@ function renderSectionMarkdown(section: DocSection, isApi: boolean): string {
 
   for (const paragraph of section.paragraphs) {
     blocks.push(paragraph)
+  }
+
+  if (section.diagram) {
+    blocks.push(DIAGRAM_MARKDOWN_SUMMARIES[section.diagram])
+  }
+
+  if (section.cards && section.cards.items.length > 0) {
+    blocks.push(
+      section.cards.items
+        .map((item) => {
+          const suffix = item.badge ? `（${item.badge}）` : ''
+          const link = item.href ? `（[${item.hrefLabel ?? '查看详情'}](${item.href})）` : ''
+          return `- **${item.title}**${suffix}：${item.description}${link}`
+        })
+        .join('\n'),
+    )
+  }
+
+  if (section.steps && section.steps.length > 0) {
+    blocks.push(
+      section.steps
+        .map((step, idx) => {
+          const badgeSuffix = step.badge ? `（${step.badge}）` : ''
+          return `${idx + 1}. **${step.title}**${badgeSuffix}：${step.description}`
+        })
+        .join('\n'),
+    )
+  }
+
+  if (section.compare) {
+    const leftLines = section.compare.left.items.map((item) => `- ${item}`).join('\n')
+    const rightLines = section.compare.right.items.map((item) => `- ${item}`).join('\n')
+    blocks.push(
+      `### ${section.compare.left.title}\n\n${leftLines}\n\n### ${section.compare.right.title}\n\n${rightLines}`,
+    )
   }
 
   if (section.bullets && section.bullets.length > 0) {
