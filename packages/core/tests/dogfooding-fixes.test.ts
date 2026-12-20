@@ -115,7 +115,7 @@ import Showcase from '../components/Showcase.vue'
     const compScripts = res.scripts.filter((s) => s.fileName.startsWith('assets/js/components/'))
     expect(compScripts).toHaveLength(2)
     expect(compScripts[0]!.fileName).toBe('assets/js/components/showcase.js')
-    expect(compScripts[1]!.fileName).toMatch(/^assets\/js\/components\/showcase-[0-9a-f]{8}\.js$/)
+    expect(compScripts[1]!.fileName).toBe('assets/js/components/showcase-2.js')
 
     const pageJs = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
     expect(pageJs).toContain('initShowcase(')

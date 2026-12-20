@@ -107,16 +107,16 @@ import BasicB from '../components/b/Basic.vue'
       ).toHaveLength(1)
     }
 
-    // LuDrawer has exactly 2 distinct variants (showFooter=false & showFooter=true),
+    // LuDrawer has exactly 2 distinct sequential variants (showFooter=false & showFooter=true),
     // and ThemeCustomizerDrawer MUST NOT cascade-split into two copies!
-    const drawerFiles = jsFiles.filter((f) => f.startsWith('lu-drawer'))
+    const drawerFiles = jsFiles.filter((f) => f.startsWith('lu-drawer')).sort()
     const themeDrawerFiles = jsFiles.filter((f) => f.startsWith('theme-customizer-drawer'))
-    expect(drawerFiles).toHaveLength(2)
+    expect(drawerFiles).toEqual(['lu-drawer-2.js', 'lu-drawer.js'])
     expect(themeDrawerFiles).toEqual(['theme-customizer-drawer.js'])
 
-    // Cross-directory same-basename components (V041-02) keep distinct path-hashed identities
-    const basicFiles = jsFiles.filter((f) => f.startsWith('basic-'))
-    expect(basicFiles).toHaveLength(2)
+    // Cross-directory same-basename components (V041-02) keep distinct readable path-derived identities
+    expect(jsFiles).toContain('a-basic.js')
+    expect(jsFiles).toContain('b-basic.js')
   })
 
   it('SiteCompileSession caches resolver and clears compileCache + resolver on resetForBuild and invalidateDev', () => {

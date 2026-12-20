@@ -1,9 +1,9 @@
 import MagicString from 'magic-string'
 import type { BlockStatement, MemberExpression, Node, Statement } from 'oxc-parser'
-import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { isAstNode, parseScriptAst } from '../utils/ast.js'
+import { stripTypeScriptCached } from '../utils/eval/ast-cache.js'
 import { computedGetterName } from '../utils/expr.js'
 import { rewriteBrowserImportStatement, rewriteEmitCall } from './helpers/shared-transform.js'
 
@@ -64,7 +64,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
 
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
-  const program = parseScriptAst(source, false).program
+  const program = sfc.scriptAst ?? parseScriptAst(source, false).program
   const ms = new MagicString(source)
   const rwCtx: RewriteCtx = {
     source,
@@ -149,7 +149,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
   const editedTs = ms.toString().trim()
   if (!editedTs) return ''
 
-  return getCompilerRuntime().stripTypeScript(editedTs, 'component.ts')
+  return stripTypeScriptCached(editedTs, 'component.ts')
 }
 
 function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {

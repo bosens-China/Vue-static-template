@@ -8,6 +8,7 @@ import {
 import type { ResolvedConfig } from 'vite'
 import { createFallbackHtmlShell, injectIntoHtmlShell } from '../html.js'
 import { resolveAssetHref, scanPages } from '../pages.js'
+import type { ModuleLoader } from '../resolver.js'
 import type {
   AssetHashStrategy,
   CachedPageCompilation,
@@ -43,6 +44,11 @@ export interface OutputBundleItem {
   source?: string | Uint8Array
   code?: string
   facadeModuleId?: string | null
+  imports?: string[]
+  viteMetadata?: {
+    importedCss?: Set<string>
+    importedAssets?: Set<string>
+  }
 }
 
 export interface PreparedBuildState {
@@ -70,6 +76,8 @@ export interface EmitSiteBundleParams {
   buildState: PreparedBuildState
   emittedStaticAssets?: ReadonlyMap<string, EmittedStaticAsset>
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  loadModule?: ModuleLoader
+  closeModuleRunner?: () => Promise<void>
 }
 
 export function getPageEntryScripts(scripts: CompiledAsset[], pagePrefix: string): string[] {
@@ -95,12 +103,14 @@ export async function prepareBuildState(params: {
   aliases: ResolvedConfig['resolve']['alias']
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
   identityRegistry?: ComponentIdentityRegistry
+  loadModule?: ModuleLoader
 }): Promise<PreparedBuildState> {
   const routes = await scanPages(
     params.root,
     params.pagesDirOption,
     params.cleanUrls,
     params.aliases,
+    params.loadModule,
   )
   const compiledList: CachedPageCompilation[] = []
   for (const route of routes) {
@@ -163,156 +173,197 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     buildState,
   } = params
 
-  const htmlAsset = bundle['index.html']
-  const viteProcessedHtml =
-    htmlAsset && htmlAsset.type === 'asset' && typeof htmlAsset.source === 'string'
-      ? htmlAsset.source
-      : null
-  const sourceHtml = viteProcessedHtml ?? createFallbackHtmlShell()
+  try {
+    const htmlAsset = bundle['index.html']
+    const viteProcessedHtml =
+      htmlAsset && htmlAsset.type === 'asset' && typeof htmlAsset.source === 'string'
+        ? htmlAsset.source
+        : null
+    const sourceHtml = viteProcessedHtml ?? createFallbackHtmlShell()
 
-  const { routes, compiledList, sharedBatchScripts } = buildState
-  const enableTransitions = shouldEnableTransitions(routes, navigation)
+    const { routes, compiledList, sharedBatchScripts } = buildState
+    const enableTransitions = shouldEnableTransitions(routes, navigation)
 
-  const actualScriptByLogical = new Map<string, string>()
-  const emittedScriptMap = new Map<string, string>()
-  const emittedVendorFiles = new Set<string>()
-  const businessScriptsForUno: Array<{ fileName: string; code: string }> = []
+    const actualScriptByLogical = new Map<string, string>()
+    const emittedScriptMap = new Map<string, string>()
+    const chunkImportsByFile = new Map<string, readonly string[]>()
+    const chunkImportedCssByFile = new Map<string, readonly string[]>()
+    const emittedVendorFiles = new Set<string>()
+    const businessScriptsForUno: Array<{ fileName: string; code: string }> = []
 
-  const chunkTasks: Array<Promise<void>> = []
-  for (const [key, item] of Object.entries(bundle)) {
-    if (key === 'index.html' || item.type !== 'chunk') continue
-    const facade = item.facadeModuleId ?? ''
-    const isBusinessChunk =
-      facade.startsWith(virtualPrefix) ||
-      key.startsWith('assets/js/pages/') ||
-      key.startsWith('assets/js/components/') ||
-      key.startsWith('assets/js/composables/') ||
-      key.startsWith('assets/js/utils/')
-
-    if (isBusinessChunk) {
-      if (facade.startsWith(virtualPrefix)) {
-        actualScriptByLogical.set(facade.slice(virtualPrefix.length), key)
+    const recordChunkImportedCss = (key: string, item: OutputBundleItem): void => {
+      const importedCss = item.viteMetadata?.importedCss
+      if (importedCss && importedCss.size > 0) {
+        chunkImportedCssByFile.set(key, Array.from(importedCss))
       }
+    }
+
+    const chunkTasks: Array<Promise<void>> = []
+    for (const [key, item] of Object.entries(bundle)) {
+      if (key === 'index.html' || item.type !== 'chunk') continue
+      const facade = item.facadeModuleId ?? ''
+      const isBusinessChunk =
+        facade.startsWith(virtualPrefix) ||
+        key.startsWith('assets/js/pages/') ||
+        key.startsWith('assets/js/components/') ||
+        key.startsWith('assets/js/composables/') ||
+        key.startsWith('assets/js/utils/')
+
+      if (isBusinessChunk) {
+        chunkImportsByFile.set(key, item.imports ?? [])
+        recordChunkImportedCss(key, item)
+        if (facade.startsWith(virtualPrefix)) {
+          actualScriptByLogical.set(facade.slice(virtualPrefix.length), key)
+        }
+        chunkTasks.push(
+          (async () => {
+            const cleaned = stripRolldownVirtualComments(item.code ?? '')
+            const formatted = await formatCode(cleaned, 'js', formatOption)
+            item.code = formatted
+            emittedScriptMap.set(key, formatted)
+            businessScriptsForUno.push({ fileName: key, code: formatted })
+          })(),
+        )
+        continue
+      }
+
+      const isHtmlProxy = facade.endsWith('index.html')
+      if (isHtmlProxy || (item.code ?? '').trim().length === 0) {
+        delete bundle[key]
+        continue
+      }
+
+      chunkImportsByFile.set(key, item.imports ?? [])
+      recordChunkImportedCss(key, item)
+      emittedVendorFiles.add(key)
       chunkTasks.push(
         (async () => {
-          const cleaned = stripRolldownVirtualComments(item.code ?? '')
-          const formatted = await formatCode(cleaned, 'js', formatOption)
-          item.code = formatted
-          emittedScriptMap.set(key, formatted)
-          businessScriptsForUno.push({ fileName: key, code: formatted })
+          let code = item.code ?? ''
+          if (resolvedConfig.build.minify === false && key.startsWith(`${VENDOR_JS_DIR}/`)) {
+            code = await minifyVendorChunk(key, code)
+            item.code = code
+          }
+          emittedScriptMap.set(key, code)
         })(),
       )
-      continue
+    }
+    await Promise.all(chunkTasks)
+
+    const pageCssFiles = await emitBundledSiteCss({
+      emitter,
+      bundle,
+      resolvedConfig,
+      compiledList,
+      businessScriptsForUno,
+      enableTransitions,
+      unoFileName: UNO_CSS_FILE,
+      transitionsFileName: TRANSITIONS_CSS_FILE,
+      formatOption,
+      hashStrategy,
+      resolveAssetUrl: params.resolveAssetUrl,
+    })
+
+    const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
+    const normalizeShellAsset = (href: string): string => {
+      const stripped = href.replace(/^\.?\//, '')
+      return basePrefix && stripped.startsWith(basePrefix)
+        ? stripped.slice(basePrefix.length)
+        : stripped
+    }
+    const shellStylesheetFiles = new Set<string>()
+    for (const match of sourceHtml.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)) {
+      if (/\brel=["']stylesheet["']/i.test(match[0]) && match[1]) {
+        shellStylesheetFiles.add(normalizeShellAsset(match[1]))
+      }
     }
 
-    const isHtmlProxy = facade.endsWith('index.html')
-    if (isHtmlProxy || (item.code ?? '').trim().length === 0) {
-      delete bundle[key]
-      continue
-    }
-
-    emittedVendorFiles.add(key)
-    chunkTasks.push(
-      (async () => {
-        let code = item.code ?? ''
-        if (resolvedConfig.build.minify === false && key.startsWith(`${VENDOR_JS_DIR}/`)) {
-          code = await minifyVendorChunk(key, code)
-          item.code = code
+    let emittedRootIndex = false
+    const renderedHtmlPages = await Promise.all(
+      compiledList.map(async ({ route, result }) => {
+        const sharedLogical = sharedBatchScripts.get(route.htmlFileName)
+        const logicalEntries = sharedLogical
+          ? [sharedLogical]
+          : getPageEntryScripts(result.scripts, route.pagePrefix)
+        const entryScripts = logicalEntries.map((f) => actualScriptByLogical.get(f) ?? f)
+        const preloadFiles = collectTransitiveJsPreloads(
+          entryScripts,
+          emittedScriptMap,
+          emittedVendorFiles,
+          chunkImportsByFile,
+        )
+        const pageStyleFiles = [...(pageCssFiles.get(route.htmlFileName) ?? [])]
+        if (chunkImportedCssByFile.size > 0) {
+          const seenStyleFiles = new Set<string>([...shellStylesheetFiles, ...pageStyleFiles])
+          for (const chunkFile of [...entryScripts, ...preloadFiles]) {
+            for (const cssFile of chunkImportedCssByFile.get(chunkFile) ?? []) {
+              if (bundle[cssFile]?.type === 'asset' && !seenStyleFiles.has(cssFile)) {
+                seenStyleFiles.add(cssFile)
+                pageStyleFiles.push(cssFile)
+              }
+            }
+          }
         }
-        emittedScriptMap.set(key, code)
-      })(),
+        const styleHrefs = pageStyleFiles.map((cssFile) =>
+          resolveAssetHref(cssFile, route.htmlFileName, explicitBase),
+        )
+        const modulePreloadHrefs = preloadFiles.map((fileName) =>
+          resolveAssetHref(fileName, route.htmlFileName, explicitBase),
+        )
+        const scriptSrcs = entryScripts.map((fileName) =>
+          resolveAssetHref(fileName, route.htmlFileName, explicitBase),
+        )
+
+        const injected = injectIntoHtmlShell(sourceHtml, {
+          bodyHtml: result.html,
+          styleHrefs,
+          modulePreloadHrefs,
+          scriptSrcs,
+          speculationRules: enableTransitions,
+          meta: result.meta,
+          resolveHeadHref: (assetPath) =>
+            resolveAssetHref(normalizeShellAsset(assetPath), route.htmlFileName, explicitBase),
+        })
+        const finalHtml = await formatCode(injected, 'html', formatOption)
+        return { htmlFileName: route.htmlFileName, finalHtml }
+      }),
     )
-  }
-  await Promise.all(chunkTasks)
 
-  const pageCssFiles = await emitBundledSiteCss({
-    emitter,
-    bundle,
-    resolvedConfig,
-    compiledList,
-    businessScriptsForUno,
-    enableTransitions,
-    unoFileName: UNO_CSS_FILE,
-    transitionsFileName: TRANSITIONS_CSS_FILE,
-    formatOption,
-    hashStrategy,
-    resolveAssetUrl: params.resolveAssetUrl,
-  })
-
-  const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
-  const normalizeShellAsset = (href: string): string => {
-    const stripped = href.replace(/^\.?\//, '')
-    return basePrefix && stripped.startsWith(basePrefix)
-      ? stripped.slice(basePrefix.length)
-      : stripped
-  }
-
-  let emittedRootIndex = false
-  const renderedHtmlPages = await Promise.all(
-    compiledList.map(async ({ route, result }) => {
-      const styleHrefs = (pageCssFiles.get(route.htmlFileName) ?? []).map((cssFile) =>
-        resolveAssetHref(cssFile, route.htmlFileName, explicitBase),
-      )
-
-      const sharedLogical = sharedBatchScripts.get(route.htmlFileName)
-      const logicalEntries = sharedLogical
-        ? [sharedLogical]
-        : getPageEntryScripts(result.scripts, route.pagePrefix)
-      const entryScripts = logicalEntries.map((f) => actualScriptByLogical.get(f) ?? f)
-      const modulePreloadHrefs = collectTransitiveJsPreloads(
-        entryScripts,
-        emittedScriptMap,
-        emittedVendorFiles,
-      ).map((fileName) => resolveAssetHref(fileName, route.htmlFileName, explicitBase))
-      const scriptSrcs = entryScripts.map((fileName) =>
-        resolveAssetHref(fileName, route.htmlFileName, explicitBase),
-      )
-
-      const injected = injectIntoHtmlShell(sourceHtml, {
-        bodyHtml: result.html,
-        styleHrefs,
-        modulePreloadHrefs,
-        scriptSrcs,
-        speculationRules: enableTransitions,
-        meta: result.meta,
-        resolveHeadHref: (assetPath) =>
-          resolveAssetHref(normalizeShellAsset(assetPath), route.htmlFileName, explicitBase),
-      })
-      const finalHtml = await formatCode(injected, 'html', formatOption)
-      return { htmlFileName: route.htmlFileName, finalHtml }
-    }),
-  )
-
-  for (const { htmlFileName, finalHtml } of renderedHtmlPages) {
-    if (htmlFileName === 'index.html' && htmlAsset && htmlAsset.type === 'asset') {
-      htmlAsset.source = finalHtml
-      emittedRootIndex = true
-    } else {
-      emitter.emitFile({ type: 'asset', fileName: htmlFileName, source: finalHtml })
+    for (const { htmlFileName, finalHtml } of renderedHtmlPages) {
+      if (htmlFileName === 'index.html' && htmlAsset && htmlAsset.type === 'asset') {
+        htmlAsset.source = finalHtml
+        emittedRootIndex = true
+      } else {
+        emitter.emitFile({ type: 'asset', fileName: htmlFileName, source: finalHtml })
+      }
     }
-  }
 
-  const extraStaticFiles = await loadStaticFileEntries({
-    root: resolvedConfig.root,
-    pagesDirOption,
-    aliases: resolvedConfig.resolve.alias,
-    files,
-  })
-  for (const entry of extraStaticFiles.values()) {
-    emitter.emitFile({ type: 'asset', fileName: entry.fileName, source: entry.content })
-  }
-  for (const asset of params.emittedStaticAssets?.values() ?? []) {
-    emitter.emitFile({ type: 'asset', fileName: asset.fileName, source: asset.source })
-  }
+    const extraStaticFiles = await loadStaticFileEntries({
+      root: resolvedConfig.root,
+      pagesDirOption,
+      aliases: resolvedConfig.resolve.alias,
+      files,
+      loadModule: params.loadModule,
+    })
+    for (const entry of extraStaticFiles.values()) {
+      emitter.emitFile({ type: 'asset', fileName: entry.fileName, source: entry.content })
+    }
+    for (const asset of params.emittedStaticAssets?.values() ?? []) {
+      emitter.emitFile({ type: 'asset', fileName: asset.fileName, source: asset.source })
+    }
 
-  if (!emittedRootIndex && htmlAsset) {
-    delete bundle['index.html']
-  }
+    if (!emittedRootIndex && htmlAsset) {
+      delete bundle['index.html']
+    }
 
-  reportBuildInlineDataWarnings({
-    emittedScriptMap,
-    actualScriptByLogical,
-    compiledList,
-    resolvedConfig,
-  })
+    reportBuildInlineDataWarnings({
+      emittedScriptMap,
+      actualScriptByLogical,
+      compiledList,
+      resolvedConfig,
+      chunkImportsByFile,
+      localModuleByFile: buildState.localModuleByFile,
+    })
+  } finally {
+    await params.closeModuleRunner?.()
+  }
 }

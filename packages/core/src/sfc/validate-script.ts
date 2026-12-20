@@ -8,6 +8,31 @@ import { VueStaticCompileError } from '../types.js'
 import { offsetToLineCol, walkAst } from '../utils/ast.js'
 import type { ParsedSfc } from './parse.js'
 
+const SINGLE_DECLARATOR_MACROS = new Set([
+  'ref',
+  'computed',
+  'useId',
+  'useTemplateRef',
+  'defineProps',
+  'defineEmits',
+  'defineSlots',
+  'definePageMeta',
+])
+
+function unwrapTsExpr(node: Node | null | undefined): Node | null {
+  let cur: Node | null | undefined = node
+  while (
+    cur &&
+    (cur.type === 'TSAsExpression' ||
+      cur.type === 'TSSatisfiesExpression' ||
+      cur.type === 'TSNonNullExpression' ||
+      cur.type === 'TSTypeAssertion')
+  ) {
+    cur = cur.expression
+  }
+  return cur ?? null
+}
+
 const BANNED_LIFECYCLES = new Set([
   'onMounted',
   'onBeforeMount',
@@ -68,6 +93,23 @@ export function validateScript(sfc: ParsedSfc): void {
   }
 
   for (const stmt of sfc.scriptAst.body) {
+    if (stmt.type === 'VariableDeclaration' && stmt.declarations.length > 1) {
+      for (const decl of stmt.declarations) {
+        const init = unwrapTsExpr(decl.init)
+        if (
+          init?.type === 'CallExpression' &&
+          init.callee.type === 'Identifier' &&
+          SINGLE_DECLARATOR_MACROS.has(init.callee.name)
+        ) {
+          raise(
+            'NO_MULTI_DECLARATOR_MACRO',
+            `Cannot combine \`${init.callee.name}()\` with multiple declarators in a single \`${stmt.kind}\` statement. Split each declaration into its own statement (e.g. \`const a = ref(0); const b = ref(1);\`).`,
+            decl,
+          )
+        }
+      }
+    }
+
     if (stmt.type === 'ExportDefaultDeclaration') {
       raise(
         'NO_OPTIONS_API',

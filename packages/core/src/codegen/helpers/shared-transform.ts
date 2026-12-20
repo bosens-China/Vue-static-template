@@ -1,14 +1,9 @@
 import MagicString from 'magic-string'
 import type { ImportDeclaration, Node } from 'oxc-parser'
 import { rewriteFrameworkMacroImport } from '../../macros.js'
-import { getCompilerRuntime } from '../../runtime/adapter.js'
 import { VueStaticCompileError } from '../../types.js'
-import {
-  getStringLiteralValue,
-  offsetToLineCol,
-  parseScriptAst,
-  walkRuntimeAst,
-} from '../../utils/ast.js'
+import { getStringLiteralValue, offsetToLineCol, walkRuntimeAst } from '../../utils/ast.js'
+import { checkScriptSyntaxCached, stripTypeScriptCached } from '../../utils/eval/ast-cache.js'
 import { toEmitCallbackName } from '../../utils/html.js'
 
 export interface RewriteImportStatementParams {
@@ -42,7 +37,7 @@ export function rewriteLocalImport(
   const escaped = mappedSpec.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
   const impMs = new MagicString(source.slice(stmt.start, stmt.end))
   impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, `'${escaped}'`)
-  const stripped = getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts').trim()
+  const stripped = stripTypeScriptCached(impMs.toString(), 'import.ts').trim()
   return stripped || null
 }
 
@@ -65,8 +60,7 @@ export function rewriteExternalImport(
   } else {
     const impMs = new MagicString(source.slice(stmt.start, stmt.end))
     impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetSource)
-    strippedImport =
-      getCompilerRuntime().stripTypeScript(impMs.toString(), 'import.ts').trim() || null
+    strippedImport = stripTypeScriptCached(impMs.toString(), 'import.ts').trim() || null
   }
 
   return strippedImport
@@ -151,7 +145,7 @@ export function rewriteAllEmitCalls(root: Node, ms: MagicString, emitVarName: st
  */
 export function assertValidGeneratedJs(code: string, filePath: string): void {
   if (!code.trim()) return
-  const { error } = parseScriptAst(code, false)
+  const error = checkScriptSyntaxCached(code, false)
   if (!error) return
   const { line, column } = offsetToLineCol(code, error.offset)
   throw new VueStaticCompileError({

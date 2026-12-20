@@ -1,4 +1,8 @@
-import type { AnalyzedScript, StaticConstInfo } from '../../sfc/analyze-script.js'
+import {
+  isComposableName,
+  type AnalyzedScript,
+  type StaticConstInfo,
+} from '../../sfc/analyze-script.js'
 import { collectPageMetaIdentifiers } from '../../sfc/page-meta/index.js'
 import {
   NODE_TYPES,
@@ -8,6 +12,7 @@ import {
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers } from '../../utils/ast.js'
+import { containsRefValue } from '../../utils/eval/serialize.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
 import type { CompilePageContext } from '../context.js'
 import { resolveStaticAssetValue } from '../assets/index.js'
@@ -158,6 +163,9 @@ export async function loadNeededStaticData(
   return baseScope
 }
 
+const COMPOSABLE_NAMING_HINT =
+  'Browser composables returning `ref`/`computed` must follow the `useXxx` (`/^use[A-Z]/`) naming convention so the compiler treats them as browser runtime imports instead of compile-time static data.'
+
 /**
  * Evaluate `analyzed.staticConsts` into `scope`.
  * If a `staticConst` calls an external helper that touches browser globals (e.g. `localStorage`)
@@ -170,6 +178,14 @@ export function evaluateStaticConstsWithDemotion(
   filePath: string,
 ): AnalyzedScript {
   if (analyzed.staticConsts.length === 0) return analyzed
+
+  const nonComposableLocalImports = new Set<string>()
+  for (const imp of analyzed.staticDataImports) {
+    if (imp.assetMode || imp.specifier.endsWith('.json')) continue
+    for (const b of imp.bindings) {
+      if (!isComposableName(b.localName)) nonComposableLocalImports.add(b.localName)
+    }
+  }
 
   const remaining: StaticConstInfo[] = []
   const demotedIndices: number[] = []
@@ -190,14 +206,41 @@ export function evaluateStaticConstsWithDemotion(
       continue
     }
     try {
-      scope[sc.name] = evaluateStaticExpression(sc.initExpr, scope, filePath)
+      const value = evaluateStaticExpression(sc.initExpr, scope, filePath)
+      if (containsRefValue(value)) {
+        const offendingCall = [...refs].find(
+          (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
+        )
+        const subject = offendingCall ? `\`${offendingCall}()\`` : `\`${sc.name}\``
+        throw new VueStaticCompileError({
+          code: 'NON_SERIALIZABLE_STATIC_VALUE',
+          message: `Compile-time evaluation of ${subject} returned a reactive \`Ref\`/\`ComputedRef\`. ${COMPOSABLE_NAMING_HINT}`,
+          file: filePath,
+        })
+      }
+      scope[sc.name] = value
       remaining.push(sc)
     } catch (err) {
+      if (
+        err instanceof VueStaticCompileError &&
+        err.diagnostic.code === 'NON_SERIALIZABLE_STATIC_VALUE'
+      ) {
+        throw err
+      }
       const msg = err instanceof Error ? err.message : String(err)
       if (BROWSER_GLOBAL_REF_ERROR_RE.test(msg)) {
         demotedIndices.push(sc.statementIndex)
         demotedNames.add(sc.name)
       } else {
+        const offendingCall = [...refs].find(
+          (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
+        )
+        if (offendingCall && err instanceof VueStaticCompileError) {
+          throw new VueStaticCompileError({
+            ...err.diagnostic,
+            message: `${err.diagnostic.message} If \`${offendingCall}\` is a browser composable, rename it to match \`useXxx\` (\`/^use[A-Z]/\`).`,
+          })
+        }
         throw err
       }
     }

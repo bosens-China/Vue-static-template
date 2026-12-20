@@ -97,11 +97,9 @@ describe('cross-directory same-basename component CSS & scope deduplication (V04
     expect(read(outDir, commonFile!)).toContain('.shared-badge[data-v-shared-badge]')
     expect(files.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
 
-    // Colliding basic.vue files in card/ and select/ each get their own hashed JS & distinct page CSS
-    const basicJsFiles = files.filter((f) =>
-      /^assets\/js\/components\/basic-[0-9a-f]{8}\.js$/.test(f),
-    )
-    expect(basicJsFiles).toHaveLength(2)
+    // Colliding basic.vue files in card/demos/ and select/demos/ get readable path-derived JS & distinct page CSS
+    expect(files).toContain('assets/js/components/card-demos-basic.js')
+    expect(files).toContain('assets/js/components/select-demos-basic.js')
     expect(files).not.toContain('assets/js/components/basic.js')
     expect(files).toContain('assets/css/pages/card.css')
     expect(files).toContain('assets/css/pages/select.css')
@@ -126,11 +124,10 @@ describe('cross-directory same-basename component CSS & scope deduplication (V04
     expect(selectCss).toContain('rgb(37, 99, 235)')
     expect(selectCss).not.toContain('rgb(220, 38, 38)')
 
-    const cardScope = cardCss.match(/\[(data-v-basic-[0-9a-f]{8})\]/)?.[1]
-    const selectScope = selectCss.match(/\[(data-v-basic-[0-9a-f]{8})\]/)?.[1]
-    expect(cardScope).toBeTruthy()
-    expect(selectScope).toBeTruthy()
-    expect(cardScope).not.toBe(selectScope)
+    const cardScope = cardCss.match(/\[(data-v-card-demos-basic)\]/)?.[1]
+    const selectScope = selectCss.match(/\[(data-v-select-demos-basic)\]/)?.[1]
+    expect(cardScope).toBe('data-v-card-demos-basic')
+    expect(selectScope).toBe('data-v-select-demos-basic')
     expect(cardHtml).toContain(cardScope!)
     expect(selectHtml).toContain(selectScope!)
   })
@@ -170,10 +167,10 @@ import AlphaBasic from '../components/alpha/basic.vue'
     const indexHtml = read(outDir, 'index.html')
     const reversedHtml = read(outDir, 'reversed.html')
 
-    const alphaScopeIndex = indexHtml.match(/<div class="a" (data-v-basic-[0-9a-f]{8})>/)?.[1]
-    const betaScopeIndex = indexHtml.match(/<div class="b" (data-v-basic-[0-9a-f]{8})>/)?.[1]
-    const alphaScopeReversed = reversedHtml.match(/<div class="a" (data-v-basic-[0-9a-f]{8})>/)?.[1]
-    const betaScopeReversed = reversedHtml.match(/<div class="b" (data-v-basic-[0-9a-f]{8})>/)?.[1]
+    const alphaScopeIndex = indexHtml.match(/<div class="a" (data-v-alpha-basic)>/)?.[1]
+    const betaScopeIndex = indexHtml.match(/<div class="b" (data-v-beta-basic)>/)?.[1]
+    const alphaScopeReversed = reversedHtml.match(/<div class="a" (data-v-alpha-basic)>/)?.[1]
+    const betaScopeReversed = reversedHtml.match(/<div class="b" (data-v-beta-basic)>/)?.[1]
 
     expect(alphaScopeIndex).toBeTruthy()
     expect(betaScopeIndex).toBeTruthy()
@@ -209,7 +206,9 @@ import AlphaBasic from '../components/alpha/basic.vue'
         for (const route of [firstRoute, secondRoute]) {
           const html = await (await fetch(`${baseUrl}${route}`)).text()
           htmlByRoute[route] = html
-          const href = extractCssHrefs(html).find((h) => h.includes('/components/basic'))
+          const href = extractCssHrefs(html).find(
+            (h) => h.includes('/components/') && h.includes('basic'),
+          )
           expect(href, `Missing basic component CSS link on ${route}`).toBeTruthy()
           cssHrefByRoute[route] = href!
         }
@@ -225,8 +224,8 @@ import AlphaBasic from '../components/alpha/basic.vue'
         expect(selectCss).toContain('rgb(37, 99, 235)')
         expect(selectCss).not.toContain('rgb(220, 38, 38)')
 
-        const cardScope = cardCss.match(/\[(data-v-basic(?:-[0-9a-f]{8})?)\]/)?.[1]
-        const selectScope = selectCss.match(/\[(data-v-basic(?:-[0-9a-f]{8})?)\]/)?.[1]
+        const cardScope = cardCss.match(/\[(data-v-[a-z0-9-]*basic)\]/)?.[1]
+        const selectScope = selectCss.match(/\[(data-v-[a-z0-9-]*basic)\]/)?.[1]
         expect(cardScope).toBeTruthy()
         expect(selectScope).toBeTruthy()
         expect(cardScope).not.toBe(selectScope)
@@ -279,19 +278,14 @@ import AlphaBasic from '../components/alpha/basic.vue'
     })
     expect(plan.buckets).toHaveLength(2)
     expect(plan.buckets.map((b) => b.logicalFileName)).toContain('assets/css/pages/a.css')
-    const sharedBucket = plan.buckets.find((b) =>
-      /^assets\/css\/pages\/shared-[0-9a-f]{8}\.css$/.test(b.logicalFileName),
-    )
-    expect(sharedBucket).toBeDefined()
+    expect(plan.buckets.map((b) => b.logicalFileName)).toContain('assets/css/pages/shared.css')
     expect(plan.pageBucketIndices.get('b.html')).toEqual(plan.pageBucketIndices.get('c.html'))
 
     // Dev variant helper disambiguates incrementally as well
     const devA = makePage('a', '.y { color: green; }')
     const devB = makePage('b', '.y { color: purple; }')
     resolveDevComponentStyleVariants(devB, [devA])
-    expect(devB.result.styles[0]!.fileName).toMatch(
-      /^assets\/css\/components\/shared-[0-9a-f]{8}\.css$/,
-    )
+    expect(devB.result.styles[0]!.fileName).toBe('assets/css/components/shared-2.css')
     expect(devB.result.styles[0]!.fileName).not.toBe(devA.result.styles[0]!.fileName)
   })
 })

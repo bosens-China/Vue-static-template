@@ -1,5 +1,4 @@
-import { nodeRuntime } from '@vue-static-template/core'
-import type { ResolvedConfig } from 'vite'
+import { parseSync, type ResolvedConfig } from 'vite'
 import type { CachedPageCompilation } from '../../types.js'
 import { reportSideEffectVendorWarnings } from './side-effect-vendor.js'
 
@@ -198,8 +197,12 @@ export function analyzeBuildInlineData(params: {
     const totalBytes = Buffer.byteLength(code, 'utf-8')
     if (totalBytes < thresholdBytes) continue
 
-    const parsed = nodeRuntime.parseScriptAst(code)
-    if (parsed.error) continue
+    const parsed = parseSync(fileName, code, {
+      lang: 'ts',
+      sourceType: 'module',
+      preserveParens: false,
+    })
+    if (parsed.errors.length > 0) continue
 
     const sources: InlineDataSourceHit[] = []
     scanStatements(parsed.program.body as unknown as AstLikeNode[], code, thresholdBytes, sources)
@@ -279,6 +282,8 @@ export function reportBuildInlineDataWarnings(params: {
   compiledList: readonly CachedPageCompilation[]
   resolvedConfig: ResolvedConfig
   thresholdBytes?: number
+  chunkImportsByFile?: ReadonlyMap<string, readonly string[]>
+  localModuleByFile?: ReadonlyMap<string, string>
 }): void {
   const analysis = analyzeBuildInlineData(params)
   const message = formatInlineDataWarningMessage(analysis)
@@ -288,5 +293,8 @@ export function reportBuildInlineDataWarnings(params: {
   reportSideEffectVendorWarnings({
     emittedScriptMap: params.emittedScriptMap,
     resolvedConfig: params.resolvedConfig,
+    chunkImportsByFile: params.chunkImportsByFile,
+    localModuleByFile: params.localModuleByFile,
+    actualScriptByLogical: params.actualScriptByLogical,
   })
 }

@@ -51,8 +51,14 @@ export {
   type FormatOption,
   type FormatParser,
   type JsExpressionParseResult,
+  type ModuleMetadataResult,
+  type ScannedStaticImport,
   type ScriptParseResult,
+  type ScriptSyntaxError,
+  type StaticModuleSource,
 } from './runtime/adapter.js'
+
+export { scanModuleMetadata } from './utils/eval/ast-cache.js'
 
 export {
   computed,

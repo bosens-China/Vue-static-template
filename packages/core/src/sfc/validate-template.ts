@@ -211,7 +211,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (parsed.program.body.length !== 1) {
       raise(
         'NO_INLINE_EVENT_ASSIGNMENT',
-        `Multi-statement inline expressions are not supported in \`@${eventName}\`. Extract a named handler (e.g. \`@${eventName}="handleAction"\`).`,
+        `Multi-statement inline expressions are not supported in \`@${eventName}\`. Extract a named handler or parameterized call (e.g. \`@${eventName}="handleAction"\` or \`@${eventName}="selectTab(item.id)"\`).`,
         loc,
       )
       return
@@ -231,7 +231,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (expr.type === 'ArrowFunctionExpression' || expr.type === 'FunctionExpression') {
       raise(
         'NO_ANONYMOUS_EVENT_HANDLER',
-        `Inline arrow or function expressions are not supported in \`@${eventName}\`. Use a named handler (e.g. \`@${eventName}="handleClick"\`).`,
+        `Inline arrow or function expressions are not supported in \`@${eventName}\`. Use a named handler or parameterized call (e.g. \`@${eventName}="handleClick"\` or \`@${eventName}="selectTab(item.id)"\`).`,
         loc,
       )
     }
@@ -239,7 +239,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
     if (expr.type === 'AssignmentExpression' || expr.type === 'UpdateExpression') {
       raise(
         'NO_INLINE_EVENT_ASSIGNMENT',
-        `Inline assignment or update in \`@${eventName}="${expText}"\` is not supported. Extract a named handler (e.g. \`@${eventName}="handleAdd"\`).`,
+        `Inline assignment or update in \`@${eventName}="${expText}"\` is not supported. Extract a named handler or parameterized call (e.g. \`@${eventName}="handleAdd"\` or \`@${eventName}="selectTab(item.id)"\`).`,
         loc,
       )
     }

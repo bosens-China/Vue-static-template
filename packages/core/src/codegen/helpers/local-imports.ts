@@ -1,6 +1,10 @@
-import type { AnalyzedScript, StaticDataImportInfo } from '../../sfc/analyze-script.js'
+import {
+  isComposableName,
+  type AnalyzedScript,
+  type StaticDataImportInfo,
+} from '../../sfc/analyze-script.js'
 import { VueStaticCompileError } from '../../types.js'
-import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
+import { containsRefValue, trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
 
 export interface LocalRuntimeImportPlan {
   /** Specifiers (e.g. `../utils/range`) that need to be bundled as browser utils modules */
@@ -128,23 +132,45 @@ export function resolveRuntimeLocalUtilImports(params: {
   return { utilImportLines, importedBindingNames }
 }
 
+function hasFunctionValue(val: unknown, seen: Set<unknown> = new Set()): boolean {
+  if (typeof val === 'function') return true
+  if (typeof val !== 'object' || val === null || seen.has(val)) return false
+  seen.add(val)
+  try {
+    if (Array.isArray(val)) return val.some((item) => hasFunctionValue(item, seen))
+    const proto = Object.getPrototypeOf(val)
+    if (proto !== Object.prototype && proto !== null) return false
+    return Object.values(val as Record<string, unknown>).some((item) =>
+      hasFunctionValue(item, seen),
+    )
+  } finally {
+    seen.delete(val)
+  }
+}
+
+const COMPOSABLE_NAMING_HINT =
+  ' Browser composables returning `ref`/`computed` or reactive handlers must follow the `useXxx` (`/^use[A-Z]/`) naming convention so they run in the browser instead of compile-time static evaluation.'
+
 /**
  * Safely serialize a static variable for browser codegen, refusing to silently emit
  * `undefined` for functions or non-serializable runtime objects.
  */
 export function serializeStaticVarOrThrow(name: string, value: unknown, filePath: string): string {
+  const hint = !isComposableName(name) ? COMPOSABLE_NAMING_HINT : ''
   if (typeof value === 'function') {
     throw new VueStaticCompileError({
       code: 'NON_SERIALIZABLE_STATIC_VALUE',
-      message: `Cannot serialize function \`${name}\` into browser JS. Import runtime functions directly from a local \`.ts\`/\`.js\` module or define them in \`<script setup lang="ts">\`.`,
+      message: `Cannot serialize function \`${name}\` into browser JS. Import runtime functions directly from a local \`.ts\`/\`.js\` module or define them in \`<script setup lang="ts">\`.${hint}`,
       file: filePath,
     })
   }
   const serialized = trySerializeStaticJsValue(value)
   if (serialized === null) {
+    const needsHint =
+      !isComposableName(name) && (containsRefValue(value) || hasFunctionValue(value))
     throw new VueStaticCompileError({
       code: 'NON_SERIALIZABLE_STATIC_VALUE',
-      message: `Static binding \`${name}\` cannot be serialized for browser runtime use.`,
+      message: `Static binding \`${name}\` cannot be serialized for browser runtime use.${needsHint ? COMPOSABLE_NAMING_HINT : ''}`,
       file: filePath,
     })
   }

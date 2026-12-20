@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import type { PageMeta } from '@vue-static-template/core'
 import type { Alias } from 'vite'
-import { withEsmModule } from '../resolver.js'
+import { withEsmModule, type ModuleLoader } from '../resolver.js'
 import type { DynamicPagePathEntry } from '../types.js'
 
 const DYNAMIC_PARAM_TEST_RE = /\[[A-Za-z0-9_-]+\]/
@@ -79,11 +79,16 @@ export async function loadPathsEntries(
   pathsFile: string,
   root?: string,
   aliases?: readonly Alias[],
+  loadModule?: ModuleLoader,
 ): Promise<DynamicPagePathEntry[]> {
   let rawValue: unknown
 
   if (pathsFile.endsWith('.json')) {
     rawValue = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
+  } else if (loadModule) {
+    const mod = await loadModule(pathsFile)
+    const exported = mod.default ?? mod.paths
+    rawValue = typeof exported === 'function' ? await (exported as () => unknown)() : exported
   } else {
     rawValue = await withEsmModule(pathsFile, root, aliases, async (mod) => {
       const exported = mod.default ?? mod.paths

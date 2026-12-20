@@ -1,11 +1,20 @@
 import {
   createCompilePageCache,
   createComponentIdentityRegistry,
+  nodeRuntime,
   type CompilePageCache,
+  type CompilerRuntime,
   type ComponentIdentityRegistry,
+  type JsExpressionParseResult,
+  type ModuleMetadataResult,
+  type ScannedStaticImport,
+  type ScriptParseResult,
+  type ScriptSyntaxError,
   type StaticDataResolver,
+  type StaticModuleSource,
 } from '@vue-static-template/core'
-import type { ResolvedConfig, ViteDevServer } from 'vite'
+import { isRunnableDevEnvironment, parseSync, type ResolvedConfig, type ViteDevServer } from 'vite'
+import { createSharedModuleRunner, type SharedModuleRunner } from '../../resolver.js'
 import type { CachedPageCompilation, PageRoute, StaticFileEntry } from '../../types.js'
 import type { PreparedBuildState } from '../build-bundle.js'
 import { invalidateDevVendorModules, loadDevVendorModule } from '../vendor.js'
@@ -28,6 +37,7 @@ export interface RecordCompiledPageParams {
 
 export interface DevModuleGraphLike {
   moduleGraph: Pick<ViteDevServer['moduleGraph'], 'idToModuleMap' | 'invalidateModule'>
+  environments?: ViteDevServer['environments']
 }
 
 /**
@@ -55,6 +65,7 @@ export class SiteCompileSession {
   private cachedRoutes: PageRoute[] | null = null
   private cachedStaticFiles: Map<string, StaticFileEntry> | null = null
   private cachedResolver: StaticDataResolver | null = null
+  private cachedModuleRunner: SharedModuleRunner | null = null
 
   constructor(options: SiteCompileSessionOptions) {
     this.virtualPrefix = options.virtualPrefix
@@ -74,6 +85,31 @@ export class SiteCompileSession {
   getResolver(factory: () => StaticDataResolver): StaticDataResolver {
     this.cachedResolver ??= factory()
     return this.cachedResolver
+  }
+
+  resetResolver(): void {
+    this.cachedResolver = null
+  }
+
+  loadModule(
+    filePath: string,
+    resolvedConfig: ResolvedConfig,
+    getServer: () => ViteDevServer | undefined,
+  ): Promise<Record<string, unknown>> {
+    this.cachedModuleRunner ??= createSharedModuleRunner({
+      root: resolvedConfig.root,
+      aliases: resolvedConfig.resolve.alias,
+      getServer,
+    })
+    return this.cachedModuleRunner.loadModule(filePath)
+  }
+
+  async closeModuleRunner(): Promise<void> {
+    const runner = this.cachedModuleRunner
+    this.cachedModuleRunner = null
+    if (runner) {
+      await runner.close()
+    }
   }
 
   async getStaticFiles(
@@ -120,15 +156,36 @@ export class SiteCompileSession {
     this.knownVendorByPath.clear()
     this.localModuleNameByPath.clear()
     this.buildState = null
+    void this.closeModuleRunner()
   }
 
-  invalidateDev(server?: DevModuleGraphLike): void {
-    this.resetSharedCaches()
+  private invalidateVirtualModules(server?: DevModuleGraphLike): void {
     if (!server) return
     for (const [id, mod] of server.moduleGraph.idToModuleMap.entries()) {
       if (id.startsWith(this.virtualPrefix) || id.startsWith(this.devPrefix)) {
         server.moduleGraph.invalidateModule(mod)
       }
+    }
+  }
+
+  invalidatePagesOnly(server?: DevModuleGraphLike): void {
+    this.resetResolver()
+    this.cachedPages.clear()
+    this.emittedWarnings.clear()
+    this.emittedStaticAssets.clear()
+    this.devCssDeps.clear()
+    this.compileCache.clear()
+    this.identityRegistry?.clear()
+    this.invalidateVirtualModules(server)
+  }
+
+  invalidateDev(server?: DevModuleGraphLike): void {
+    this.resetSharedCaches()
+    this.invalidateVirtualModules(server)
+    const ssrEnv = server?.environments?.ssr
+    if (ssrEnv && isRunnableDevEnvironment(ssrEnv)) {
+      ssrEnv.runner.evaluatedModules.clear()
+      ssrEnv.moduleGraph.invalidateAll()
     }
   }
 
@@ -156,4 +213,157 @@ export class SiteCompileSession {
 
 export function createSiteCompileSession(options: SiteCompileSessionOptions): SiteCompileSession {
   return new SiteCompileSession(options)
+}
+
+const IMPORT_TYPE_PREFIX_RE = /^import\s+type\b/
+
+function parseScriptAstVite(code: string, enableJsx = false): ScriptParseResult {
+  const filename = enableJsx ? 'script.tsx' : 'script.ts'
+  const res = parseSync(filename, code, {
+    lang: enableJsx ? 'tsx' : 'ts',
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  const program = res.program as unknown as ScriptParseResult['program']
+  if (res.errors.length > 0) {
+    const first = res.errors[0]!
+    return { program, error: { message: first.message, offset: first.labels[0]?.start ?? 0 } }
+  }
+  return { program, error: null }
+}
+
+function checkScriptSyntaxVite(code: string, enableJsx = false): ScriptSyntaxError | null {
+  const filename = enableJsx ? 'script.tsx' : 'script.ts'
+  const res = parseSync(filename, code, {
+    lang: enableJsx ? 'tsx' : 'ts',
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  if (res.errors.length > 0) {
+    const first = res.errors[0]!
+    return { message: first.message, offset: first.labels[0]?.start ?? 0 }
+  }
+  return null
+}
+
+function scanModuleMetadataVite(code: string): ModuleMetadataResult {
+  const res = parseSync('module.ts', code, {
+    lang: 'ts',
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  if (res.errors.length > 0) {
+    const first = res.errors[0]!
+    return {
+      hasError: true,
+      error: { message: first.message, offset: first.labels[0]?.start ?? 0 },
+      hasImportMeta: false,
+      sources: [],
+      imports: [],
+    }
+  }
+
+  const mod = res.module
+  const sourceByStart = new Map<number, StaticModuleSource>()
+  const imports: ScannedStaticImport[] = []
+
+  for (const imp of mod.staticImports) {
+    const req = imp.moduleRequest
+    if (!sourceByStart.has(req.start)) {
+      sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
+    }
+
+    if (imp.entries.length === 0) {
+      const hasTypePrefix = IMPORT_TYPE_PREFIX_RE.test(code.slice(imp.start, imp.end).trimStart())
+      imports.push({
+        source: req.value,
+        start: imp.start,
+        end: imp.end,
+        sourceStart: req.start,
+        sourceEnd: req.end,
+        isTypeOnly: hasTypePrefix,
+        isSideEffectOnly: !hasTypePrefix,
+        hasDefault: false,
+        hasNamespace: false,
+        named: [],
+      })
+      continue
+    }
+
+    let hasDefault = false
+    let hasNamespace = false
+    let hasRuntimeEntry = false
+    const named: string[] = []
+    for (const entry of imp.entries) {
+      if (entry.isType) continue
+      hasRuntimeEntry = true
+      if (entry.importName.kind === 'Default') {
+        hasDefault = true
+      } else if (entry.importName.kind === 'NamespaceObject') {
+        hasNamespace = true
+      } else if (entry.importName.kind === 'Name') {
+        named.push(entry.importName.name ?? entry.localName.value)
+      }
+    }
+
+    imports.push({
+      source: req.value,
+      start: imp.start,
+      end: imp.end,
+      sourceStart: req.start,
+      sourceEnd: req.end,
+      isTypeOnly: !hasRuntimeEntry,
+      isSideEffectOnly: false,
+      hasDefault,
+      hasNamespace,
+      named,
+    })
+  }
+
+  for (const exp of mod.staticExports) {
+    for (const entry of exp.entries) {
+      if (entry.isType) continue
+      const req = entry.moduleRequest
+      if (req && !sourceByStart.has(req.start)) {
+        sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
+      }
+    }
+  }
+
+  const sources = [...sourceByStart.values()].sort((a, b) => a.start - b.start)
+  return {
+    hasError: false,
+    error: null,
+    hasImportMeta: mod.importMetas.length > 0,
+    sources,
+    imports,
+  }
+}
+
+function parseJsExpressionVite(code: string): JsExpressionParseResult {
+  const res = parseSync('expr.ts', `(${code})`, {
+    lang: 'ts',
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  if (res.errors.length > 0) {
+    throw new Error(res.errors[0]!.message)
+  }
+  const first = res.program.body[0]
+  if (!first || first.type !== 'ExpressionStatement') {
+    throw new Error(`Invalid expression: ${code}`)
+  }
+  return {
+    expr: first.expression as unknown as JsExpressionParseResult['expr'],
+    offsetShift: 1,
+  }
+}
+
+/** Singleton Vite 8 native Oxc parser runtime shared across pages for core's runtime-keyed caches. */
+export const viteCompilerRuntime: CompilerRuntime = {
+  ...nodeRuntime,
+  parseScriptAst: parseScriptAstVite,
+  parseJsExpression: parseJsExpressionVite,
+  checkScriptSyntax: checkScriptSyntaxVite,
+  scanModuleMetadata: scanModuleMetadataVite,
 }

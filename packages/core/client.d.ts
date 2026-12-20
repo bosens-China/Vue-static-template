@@ -28,7 +28,8 @@ export type VueStaticPageMeta = PageMeta
 
 declare global {
   function defineProps<T extends object>(): T
-  function defineEmits<T extends Record<string, unknown[]>>(): <K extends keyof T>(
+  function defineEmits<T extends (...args: never[]) => void>(): T
+  function defineEmits<T extends { [K in keyof T]: readonly unknown[] }>(): <K extends keyof T>(
     event: K,
     ...args: T[K]
   ) => void

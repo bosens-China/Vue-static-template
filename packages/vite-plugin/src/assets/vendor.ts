@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { nodeRuntime, type CompiledAsset } from '@vue-static-template/core'
-import type { UserConfig, ViteDevServer } from 'vite'
+import type { CompiledAsset } from '@vue-static-template/core'
+import { parseSync, type UserConfig, type ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
@@ -95,6 +95,12 @@ export async function resolvePluginModuleId(params: {
     knownVendorByPath.set(normalizeModulePath(reactivityTarget), 'reactivity')
     return reactivityTarget
   }
+  if (params.isSsr && id.startsWith('@/') && importer) {
+    const resolved = await params.resolveExternal(id, importer)
+    if (resolved) return resolved.id
+    const fallback = await params.resolveExternal(path.resolve(root, 'src', id.slice(2)), importer)
+    return fallback?.id ?? null
+  }
   if (importer?.startsWith(virtualPrefix)) {
     if (id.startsWith('./') || id.startsWith('../')) {
       const virtualId = resolveRelativeVirtualId(id, importer, virtualPrefix)
@@ -174,22 +180,28 @@ export function collectVendorBindings(
   for (const pkg of npmImports) getOrCreate(pkg, `${pkg}.js`)
 
   for (const script of scripts) {
-    const { program, error } = nodeRuntime.parseScriptAst(script.code)
-    if (error) continue
-    for (const stmt of program.body) {
-      if (stmt.type !== 'ImportDeclaration') continue
-      const match = VENDOR_PATH_RE.exec(stmt.source.value)
+    const res = parseSync(script.fileName || 'script.js', script.code, {
+      lang: 'ts',
+      sourceType: 'module',
+      preserveParens: false,
+    })
+    if (res.errors.length > 0) continue
+    for (const imp of res.module.staticImports) {
+      const isTypeOnly =
+        (imp.entries.length > 0 && imp.entries.every((e) => e.isType)) ||
+        /^import\s+type\b/.test(script.code.slice(imp.start, imp.end).trimStart())
+      if (isTypeOnly) continue
+      const match = VENDOR_PATH_RE.exec(imp.moduleRequest.value)
       const vendorSlug = match?.[1]
       if (!vendorSlug) continue
 
       const target = getOrCreate(resolveVendorPkg(vendorSlug, npmImports), `${vendorSlug}.js`)
-      for (const spec of stmt.specifiers) {
-        if (spec.type === 'ImportDefaultSpecifier') target.hasDefault = true
-        else if (spec.type === 'ImportNamespaceSpecifier') target.hasNamespace = true
-        else if (spec.type === 'ImportSpecifier') {
-          const imp = spec.imported
-          const name =
-            imp.type === 'Identifier' ? imp.name : typeof imp.value === 'string' ? imp.value : ''
+      for (const entry of imp.entries) {
+        if (entry.isType) continue
+        if (entry.importName.kind === 'Default') target.hasDefault = true
+        else if (entry.importName.kind === 'NamespaceObject') target.hasNamespace = true
+        else if (entry.importName.kind === 'Name') {
+          const name = entry.importName.name ?? entry.localName.value
           if (name.length > 0) target.named.add(name)
         }
       }

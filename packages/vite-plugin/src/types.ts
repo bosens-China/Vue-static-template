@@ -26,7 +26,7 @@ export interface StaticFileEntry {
 export interface VueStaticPluginOptions {
   /** Directory containing page .vue files and optional .ts static endpoints. Defaults to 'src/pages'. */
   pagesDir?: string
-  /** Format emitted HTML, CSS, and business JS with the built-in lightweight formatter (`true`), disable (`false`), or pass a custom formatter callback. Defaults to `true`. */
+  /** Format emitted HTML and business JS with the built-in lightweight formatter (`true`), disable (`false`), or pass a custom formatter callback. Defaults to `true`. Note: production CSS is minified by Vite 8 Lightning CSS by default (`build.cssMinify: true`); set `build: { cssMinify: false }` to format emitted CSS with `format`. */
   format?: FormatOption
   /** Asset filename hashing strategy: `'external'` (default: hash shared `common`/`style` CSS, global CSS, vendor JS, and media while keeping page CSS and business JS clean), `'all'` (also hash page CSS and business JS), or `'none'`. */
   hash?: AssetHashStrategy

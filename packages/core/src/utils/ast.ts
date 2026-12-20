@@ -2,6 +2,11 @@ import { walk, type Node as EstreeNode } from 'estree-walker'
 import type { Expression, Node, Program, Statement } from 'oxc-parser'
 import { Scope, analyze, extract_names } from 'periscopic'
 import { getCompilerRuntime } from '../runtime/adapter.js'
+import {
+  getOrComputeFreeIdentifiersCached,
+  parseJsExpressionCached,
+  stripTypeScriptCached,
+} from './eval/ast-cache.js'
 
 export type AstNode = Node
 export type AstProgram = Program
@@ -62,7 +67,7 @@ export function parseScriptAst(
 }
 
 export function parseJsExpression(code: string): { expr: Expression; offsetShift: number } {
-  return getCompilerRuntime().parseJsExpression(code)
+  return parseJsExpressionCached(code)
 }
 
 export function isAstNode(value: unknown): value is Node {
@@ -186,8 +191,13 @@ function projectToEstree(
   if (node.type === 'TSEnumDeclaration') {
     const id = projectChild(node.id, cloneToOrig)
     if (!id) return null
+    const bodyMembers =
+      isAstNode(node.body) && Array.isArray((node.body as unknown as RawAstRecord).members)
+        ? ((node.body as unknown as RawAstRecord).members as unknown[])
+        : null
+    const members = bodyMembers ?? (Array.isArray(node.members) ? node.members : [])
     const initExprs: EstreeNode[] = []
-    for (const m of Array.isArray(node.members) ? node.members : []) {
+    for (const m of members) {
       const init = isAstNode(m)
         ? projectChild((m as unknown as RawAstRecord).initializer, cloneToOrig)
         : null
@@ -236,12 +246,23 @@ export interface AstScopeAnalysis {
   scopeMap: WeakMap<Node, Scope>
 }
 
+const astScopeCache = new WeakMap<Node, AstScopeAnalysis>()
+
 /** Perform TS-safe lexical scope analysis on an `oxc-parser` or Babel AST via `periscopic`. */
 export function analyzeAstScope(node: Node): AstScopeAnalysis {
+  const cached = astScopeCache.get(node)
+  if (cached) return cached
+
   const cloneToOrig = new Map<EstreeNode, Node>()
   const projected = projectToEstree(node as unknown as RawAstRecord, cloneToOrig)
   if (!projected) {
-    return { globals: new Set(), rootScope: new Scope(null, false), scopeMap: new WeakMap() }
+    const empty: AstScopeAnalysis = {
+      globals: new Set(),
+      rootScope: new Scope(null, false),
+      scopeMap: new WeakMap(),
+    }
+    astScopeCache.set(node, empty)
+    return empty
   }
 
   const root: EstreeNode =
@@ -257,7 +278,9 @@ export function analyzeAstScope(node: Node): AstScopeAnalysis {
     const nodeScope = map.get(cloned)
     if (nodeScope) scopeMap.set(orig, nodeScope)
   }
-  return { globals: new Set(globals.keys()), rootScope: scope, scopeMap }
+  const result: AstScopeAnalysis = { globals: new Set(globals.keys()), rootScope: scope, scopeMap }
+  astScopeCache.set(node, result)
+  return result
 }
 
 export type ScopedAstVisitor = (
@@ -305,11 +328,7 @@ export function collectFreeIdentifiersFromNode(
 }
 
 export function extractFreeIdentifiers(exprCode: string): Set<string> {
-  try {
-    return collectFreeIdentifiersFromNode(parseJsExpression(exprCode).expr)
-  } catch {
-    return new Set()
-  }
+  return getOrComputeFreeIdentifiersCached(exprCode, (expr) => analyzeAstScope(expr).globals)
 }
 
 export function sliceNodeSource(source: string, node: { start: number; end: number }): string {
@@ -337,5 +356,5 @@ export function stripTsExpressionForEval(expr: string, astExpr: Expression): str
     return undefined
   })
   if (!hasTs) return expr
-  return getCompilerRuntime().stripTypeScript(`(${expr})`, 'expr.ts').trim().replace(/;\s*$/, '')
+  return stripTypeScriptCached(`(${expr})`, 'expr.ts').trim().replace(/;\s*$/, '')
 }

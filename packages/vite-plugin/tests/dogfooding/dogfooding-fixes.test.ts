@@ -65,11 +65,21 @@ const { slug } = defineProps<{ slug: string }>()
     const utilJs = read(dist, 'assets/js/utils/range.js')
     expect(utilJs).toContain('clampRangeValue')
 
-    // DF-02: alpha & beta pages get distinct DemoShowcase AND DemoWrapper variants (multi-level propagation)
-    const showcaseFiles = files.filter((f) => f.startsWith('assets/js/components/demo-showcase'))
-    const wrapperFiles = files.filter((f) => f.startsWith('assets/js/components/demo-wrapper'))
-    expect(showcaseFiles.length).toBe(2)
-    expect(wrapperFiles.length).toBe(2)
+    // DF-02: alpha & beta pages get distinct DemoShowcase AND DemoWrapper sequential variants (zero hex hashes)
+    const showcaseFiles = files
+      .filter((f) => f.startsWith('assets/js/components/demo-showcase'))
+      .sort()
+    const wrapperFiles = files
+      .filter((f) => f.startsWith('assets/js/components/demo-wrapper'))
+      .sort()
+    expect(showcaseFiles).toEqual([
+      'assets/js/components/demo-showcase-2.js',
+      'assets/js/components/demo-showcase.js',
+    ])
+    expect(wrapperFiles).toEqual([
+      'assets/js/components/demo-wrapper-2.js',
+      'assets/js/components/demo-wrapper.js',
+    ])
     for (const sf of showcaseFiles) {
       const code = read(dist, sf)
       expect(code).not.toContain('const clampRangeValue = void 0')
@@ -111,7 +121,7 @@ const { slug } = defineProps<{ slug: string }>()
       const alphaMod = await server.transformRequest(alphaScriptMatch![1]!)
       const betaMod = await server.transformRequest(betaScriptMatch![1]!)
       expect(alphaMod?.code).toContain('demo-wrapper.js')
-      expect(betaMod?.code).toMatch(/demo-wrapper-[0-9a-f]{8}\.js/)
+      expect(betaMod?.code).toContain('demo-wrapper-2.js')
 
       // Verify dev server HTTP response resolves relative @import in virtual CSS
       const cssHrefMatch =

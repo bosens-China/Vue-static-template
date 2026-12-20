@@ -12,7 +12,7 @@ import {
   mountPlaygroundWorkspace,
   renderDistTree,
   type DistOutputFile,
-} from 'site/playground/editor'
+} from '@/playground/editor'
 import {
   DEFAULT_PRESET_ID,
   DEFAULT_PRESET_SUMMARY,

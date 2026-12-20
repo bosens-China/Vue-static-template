@@ -1,5 +1,5 @@
 import type { CachedPageCompilation } from '../../types.js'
-import { sha256Hex, type CssLayerKind, type CssSegment } from './segments.js'
+import type { CssLayerKind, CssSegment } from './segments.js'
 
 export interface CssBundleBucket {
   logicalFileName: string
@@ -22,15 +22,22 @@ interface RemainderGroup {
 
 const LAYER_ORDER: readonly CssLayerKind[] = ['uno', 'transitions', 'shared', 'component', 'page']
 
-function allocateHashedBucketName(
+function allocateSequentialBucketName(
   stemPrefix: string,
-  shortHash: string,
   allocatedNames: Set<string>,
+  allowBare = false,
 ): string {
-  let candidate = `${stemPrefix}-${shortHash}.css`
+  if (allowBare) {
+    const bare = `${stemPrefix}.css`
+    if (!allocatedNames.has(bare)) {
+      allocatedNames.add(bare)
+      return bare
+    }
+  }
   let suffix = 2
+  let candidate = `${stemPrefix}-${suffix}.css`
   while (allocatedNames.has(candidate)) {
-    candidate = `${stemPrefix}-${shortHash}-${suffix++}.css`
+    candidate = `${stemPrefix}-${++suffix}.css`
   }
   allocatedNames.add(candidate)
   return candidate
@@ -183,9 +190,8 @@ export function planSiteCssBuckets(params: {
         group.members,
       )
     } else {
-      const logicalFileName = allocateHashedBucketName(
+      const logicalFileName = allocateSequentialBucketName(
         `assets/css/pages/${route.pagePrefix}`,
-        sha256Hex(group.key).slice(0, 8),
         allocatedNames,
       )
       registerBucket(
@@ -215,9 +221,8 @@ export function planSiteCssBuckets(params: {
         )
         return
       }
-      const logicalFileName = allocateHashedBucketName(
+      const logicalFileName = allocateSequentialBucketName(
         `assets/css/pages/${batchSlug}`,
-        sha256Hex(group.key).slice(0, 8),
         allocatedNames,
       )
       registerBucket(
@@ -232,11 +237,14 @@ export function planSiteCssBuckets(params: {
     })
   }
 
+  crossEntryGroups.sort(
+    (a, b) => b.members.length - a.members.length || a.firstRouteKey.localeCompare(b.firstRouteKey),
+  )
   for (const group of crossEntryGroups) {
-    const logicalFileName = allocateHashedBucketName(
+    const logicalFileName = allocateSequentialBucketName(
       'assets/css/pages/shared',
-      sha256Hex(group.key).slice(0, 8),
       allocatedNames,
+      true,
     )
     registerBucket(
       {

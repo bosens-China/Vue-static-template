@@ -5,6 +5,29 @@
  * arrays, and plain objects. Returns `null` for non-serializable values
  * (functions, symbols, bigints, circular references, or arbitrary class instances).
  */
+export function isRefLikeValue(val: unknown): boolean {
+  return (
+    typeof val === 'object' && val !== null && (val as { __v_isRef?: unknown }).__v_isRef === true
+  )
+}
+
+export function containsRefValue(val: unknown, seen: Set<unknown> = new Set()): boolean {
+  if (typeof val !== 'object' || val === null) return false
+  if (isRefLikeValue(val)) return true
+  if (seen.has(val)) return false
+  seen.add(val)
+  try {
+    if (Array.isArray(val)) return val.some((item) => containsRefValue(item, seen))
+    const proto = Object.getPrototypeOf(val)
+    if (proto !== Object.prototype && proto !== null) return false
+    return Object.values(val as Record<string, unknown>).some((item) =>
+      containsRefValue(item, seen),
+    )
+  } finally {
+    seen.delete(val)
+  }
+}
+
 export function trySerializeStaticJsValue(
   val: unknown,
   seen: Set<unknown> = new Set(),
@@ -23,6 +46,7 @@ export function trySerializeStaticJsValue(
   if (typeof val !== 'object') {
     return null
   }
+  if (isRefLikeValue(val)) return null
   if (seen.has(val)) return null
 
   if (val instanceof RegExp) {

@@ -3,8 +3,9 @@ import type {
   ComponentIdentityRegistry,
   ComponentIdentityRegistryOptions,
 } from '../../types.js'
-import { componentBaseNameFromPath, toPascalCase } from '../../utils/html.js'
-import { hashCodeShort } from './component-variants.js'
+import { componentBaseNameFromPath, toKebabCase, toPascalCase } from '../../utils/html.js'
+
+const GENERIC_CONTAINER_DIRS = new Set(['src', 'components', 'pages', 'layouts', 'node_modules'])
 
 export function normalizeIdentityPath(filePath: string): string {
   const posix = filePath.replace(/\\/g, '/')
@@ -19,6 +20,39 @@ function relativeIdentityPath(normalizedFile: string, normalizedRoot?: string): 
     }
   }
   return normalizedFile
+}
+
+function extractMeaningfulAncestors(normalizedFile: string, normalizedRoot?: string): string[] {
+  const rel = relativeIdentityPath(normalizedFile, normalizedRoot)
+  const parts = rel.split('/').filter(Boolean)
+  parts.pop()
+  const ancestors: string[] = []
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const stripped = parts[i]!.replace(/^\((.+)\)$/, '$1')
+    if (!stripped || GENERIC_CONTAINER_DIRS.has(stripped.toLowerCase())) continue
+    const kebab = toKebabCase(stripped)
+    if (kebab) ancestors.push(kebab)
+  }
+  return ancestors
+}
+
+function buildAncestorCandidate(
+  base: string,
+  ancestors: readonly string[],
+  depth: number,
+): string | null {
+  if (depth <= 0 || depth > ancestors.length) return null
+  const segs: string[] = []
+  for (let i = depth - 1; i >= 0; i--) {
+    segs.push(ancestors[i]!)
+  }
+  while (
+    segs.length > 0 &&
+    (base === segs[segs.length - 1] || base.startsWith(`${segs[segs.length - 1]}-`))
+  ) {
+    segs.pop()
+  }
+  return segs.length > 0 ? `${segs.join('-')}-${base}` : null
 }
 
 function buildIdentity(filePath: string, kebabName: string): ComponentIdentity {
@@ -58,20 +92,35 @@ export function createComponentIdentityRegistry(
     return normalizedOwner !== normalizedFile ? normalizedOwner : null
   }
 
-  const allocateHashedKebab = (
+  const allocateReadableKebab = (
     base: string,
     normalizedFile: string,
-    key: string,
-    pageLocalUsed?: ReadonlyMap<string, string>,
+    conflicts: (candidate: string) => boolean,
+    peerAncestorsList: readonly (readonly string[])[] = [],
   ): string => {
-    const hash = hashCodeShort(relativeIdentityPath(normalizedFile, normalizedRoot))
-    let candidate = `${base}-${hash}`
+    const ancestors = extractMeaningfulAncestors(normalizedFile, normalizedRoot)
+    let deepestCandidate: string | null = null
+    for (let depth = 1; depth <= ancestors.length; depth++) {
+      const candidate = buildAncestorCandidate(base, ancestors, depth)
+      if (!candidate) continue
+      deepestCandidate = candidate
+      const sharedWithPeer = peerAncestorsList.some(
+        (peerAnc) => buildAncestorCandidate(base, peerAnc, depth) === candidate,
+      )
+      if (!sharedWithPeer && !conflicts(candidate)) {
+        return candidate
+      }
+    }
+
+    const fallbackBase = deepestCandidate ?? base
+    if (fallbackBase !== base && !conflicts(fallbackBase)) {
+      return fallbackBase
+    }
     let suffix = 2
-    while (
-      isTakenByOtherComponent(candidate, key) ||
-      getPageLocalOwner(candidate, normalizedFile, pageLocalUsed) !== null
-    ) {
-      candidate = `${base}-${hash}-${suffix++}`
+    let candidate = `${fallbackBase}-${suffix}`
+    while (conflicts(candidate)) {
+      suffix++
+      candidate = `${fallbackBase}-${suffix}`
     }
     return candidate
   }
@@ -107,7 +156,13 @@ export function createComponentIdentityRegistry(
 
       const kebabName =
         componentCollision || displacingRoot !== null
-          ? allocateHashedKebab(base, normalizedFile, key, pageLocalUsed)
+          ? allocateReadableKebab(
+              base,
+              normalizedFile,
+              (candidate) =>
+                isTakenByOtherComponent(candidate, key) ||
+                getPageLocalOwner(candidate, normalizedFile, pageLocalUsed) !== null,
+            )
           : base
 
       usedKebab.set(kebabName, key)
@@ -139,12 +194,7 @@ export function createComponentIdentityRegistry(
           }
           roots.add(normalizedFile)
         }
-        const hash = hashCodeShort(relativeIdentityPath(normalizedFile, normalizedRoot))
-        kebabName = `${base}-${hash}`
-        let suffix = 2
-        while (conflicts(kebabName)) {
-          kebabName = `${base}-${hash}-${suffix++}`
-        }
+        kebabName = allocateReadableKebab(base, normalizedFile, conflicts)
       }
       return buildIdentity(filePath, kebabName)
     },
@@ -152,48 +202,76 @@ export function createComponentIdentityRegistry(
     canonicalizeCollisions() {
       const changed = new Set<string>()
 
-      // Restore non-colliding child components that were temporarily hashed solely because
-      // a same-basename root page compiled earlier; affected root pages recompile and yield.
-      for (const [key, displacingRoots] of displacedByPageRoot.entries()) {
-        const meta = keyToMeta.get(key)
-        const existing = identities.get(key)
-        if (!meta || !existing) continue
-        const baseKeys = filesByBase.get(meta.base)
-        if (!baseKeys || baseKeys.size !== 1) continue
-        if (existing.kebabName !== meta.base && !isTakenByOtherComponent(meta.base, key)) {
-          usedKebab.delete(existing.kebabName)
-          usedKebab.set(meta.base, key)
-          identities.set(key, buildIdentity(meta.rawFile, meta.base))
-          changed.add(meta.normalizedFile)
-          for (const rootFile of displacingRoots) changed.add(rootFile)
-        }
-      }
-      displacedByPageRoot.clear()
-
       const collidingBases: string[] = []
+      const singleBases: string[] = []
       for (const [base, keys] of filesByBase.entries()) {
         if (keys.size > 1) collidingBases.push(base)
+        else if (keys.size === 1) singleBases.push(base)
       }
       collidingBases.sort()
+      singleBases.sort()
 
+      // Release all colliding allocations upfront so single-file components temporarily
+      // displaced by a colliding component's prefix can reclaim their natural `meta.base`.
+      const prevKebabByKey = new Map<string, string>()
       for (const base of collidingBases) {
-        const keys = [...(filesByBase.get(base) ?? [])].sort((a, b) => {
-          const fa = keyToMeta.get(a)?.normalizedFile ?? a
-          const fb = keyToMeta.get(b)?.normalizedFile ?? b
-          return fa.localeCompare(fb)
-        })
-        const prevKebabByKey = new Map<string, string>()
-        for (const key of keys) {
+        for (const key of filesByBase.get(base) ?? []) {
           const existing = identities.get(key)
           if (existing) {
             prevKebabByKey.set(key, existing.kebabName)
             usedKebab.delete(existing.kebabName)
           }
         }
+      }
+
+      // Restore all single-file components back to `meta.base` when free (whether displaced
+      // by a same-basename root page or by an earlier colliding component).
+      for (const base of singleBases) {
+        const key = [...(filesByBase.get(base) ?? [])][0]!
+        const meta = keyToMeta.get(key)
+        const existing = identities.get(key)
+        if (!meta || !existing) continue
+        if (existing.kebabName !== meta.base && !isTakenByOtherComponent(meta.base, key)) {
+          usedKebab.delete(existing.kebabName)
+          usedKebab.set(meta.base, key)
+          identities.set(key, buildIdentity(meta.rawFile, meta.base))
+          changed.add(meta.normalizedFile)
+          const displacingRoots = displacedByPageRoot.get(key)
+          if (displacingRoots) {
+            for (const rootFile of displacingRoots) changed.add(rootFile)
+          }
+        }
+      }
+      displacedByPageRoot.clear()
+
+      for (const base of collidingBases) {
+        const keys = [...(filesByBase.get(base) ?? [])].sort((a, b) => {
+          const fa = relativeIdentityPath(keyToMeta.get(a)?.normalizedFile ?? a, normalizedRoot)
+          const fb = relativeIdentityPath(keyToMeta.get(b)?.normalizedFile ?? b, normalizedRoot)
+          return fa.localeCompare(fb)
+        })
+        const ancestorsByKey = new Map<string, string[]>()
+        for (const key of keys) {
+          const meta = keyToMeta.get(key)
+          if (meta) {
+            ancestorsByKey.set(key, extractMeaningfulAncestors(meta.normalizedFile, normalizedRoot))
+          }
+        }
         for (const key of keys) {
           const meta = keyToMeta.get(key)
           if (!meta) continue
-          const candidate = allocateHashedKebab(base, meta.normalizedFile, key)
+          const peerAncestors: string[][] = []
+          for (const otherKey of keys) {
+            if (otherKey === key) continue
+            const otherAnc = ancestorsByKey.get(otherKey)
+            if (otherAnc) peerAncestors.push(otherAnc)
+          }
+          const candidate = allocateReadableKebab(
+            base,
+            meta.normalizedFile,
+            (name) => isTakenByOtherComponent(name, key),
+            peerAncestors,
+          )
           usedKebab.set(candidate, key)
           identities.set(key, buildIdentity(meta.rawFile, candidate))
           if (prevKebabByKey.get(key) !== candidate) {

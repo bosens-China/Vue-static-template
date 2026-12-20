@@ -7,7 +7,7 @@ import {
   searchIndexedEntries,
   syncActiveResultItem,
   type IndexedEntry,
-} from 'site/search/engine'
+} from '@/search/engine'
 
 const { rootPrefix = './' } = defineProps<{
   rootPrefix?: string

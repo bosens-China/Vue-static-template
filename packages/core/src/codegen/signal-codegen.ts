@@ -1,10 +1,10 @@
 import MagicString from 'magic-string'
 import type { Expression, Node } from 'oxc-parser'
 import { REACTIVITY_RUNTIME_PACKAGE } from '../macros.js'
-import { getCompilerRuntime } from '../runtime/adapter.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { collectBindingNames, isAstNode, parseJsExpression, parseScriptAst } from '../utils/ast.js'
+import { stripTypeScriptCached } from '../utils/eval/ast-cache.js'
 import { applyPatches, rewriteExpressionForRuntime } from '../utils/expr.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
 import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
@@ -276,7 +276,7 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
 
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
-  const program = parseScriptAst(source, false).program
+  const program = sfc.scriptAst ?? parseScriptAst(source, false).program
   const ms = new MagicString(source)
   const localBrowserIndices = new Set(analyzed.localBrowserImports.map((i) => i.statementIndex))
 
@@ -341,7 +341,7 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
 
   const editedTs = ms.toString().trim()
   if (!editedTs) return ''
-  return getCompilerRuntime().stripTypeScript(editedTs, 'component.ts')
+  return stripTypeScriptCached(editedTs, 'component.ts')
 }
 
 export function buildSignalEffectLines(entries: TrackedUpdateEntry[]): string[] {

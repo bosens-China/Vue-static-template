@@ -2,8 +2,20 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { isStaticAssetPath, type StaticDataResolver } from '@vue-static-template/core'
 import { ResolverFactory } from 'oxc-resolver'
-import { createServer, createServerModuleRunner, runnerImport } from 'vite'
+import {
+  createServer,
+  createServerModuleRunner,
+  isRunnableDevEnvironment,
+  runnerImport,
+} from 'vite'
 import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
+
+export type ModuleLoader = (filePath: string) => Promise<Record<string, unknown>>
+
+export interface SharedModuleRunner {
+  loadModule: ModuleLoader
+  close: () => Promise<void>
+}
 
 const RESOLVE_EXTENSIONS = ['.vue', '.ts', '.mts', '.js', '.mjs', '.cjs', '.json']
 const EXTENSION_ALIAS: Record<string, string[]> = {
@@ -120,6 +132,79 @@ function buildRunnerAliases(root: string, aliases?: readonly Alias[]): Alias[] {
   return out
 }
 
+async function loadViaDevServer(
+  server: ViteDevServer,
+  absPath: string,
+): Promise<Record<string, unknown>> {
+  const ssrEnv = server.environments?.ssr
+  const raw: unknown =
+    ssrEnv && isRunnableDevEnvironment(ssrEnv)
+      ? await ssrEnv.runner.import(absPath)
+      : await server.ssrLoadModule(absPath)
+  return normalizeExports(raw)
+}
+
+export function createSharedModuleRunner(options: {
+  root: string
+  aliases?: readonly Alias[]
+  getServer?: () => ViteDevServer | undefined
+}): SharedModuleRunner {
+  type RunnerHandle = {
+    server: ViteDevServer
+    importModule: (absPath: string) => Promise<unknown>
+  }
+  let headlessPromise: Promise<RunnerHandle> | null = null
+
+  const getHeadlessRunner = (): Promise<RunnerHandle> => {
+    if (!headlessPromise) {
+      headlessPromise = (async () => {
+        const effectiveRoot = path.resolve(options.root)
+        const runnerAliases = buildRunnerAliases(effectiveRoot, options.aliases)
+        const server = await createServer({
+          root: effectiveRoot,
+          configFile: false,
+          logLevel: 'silent',
+          server: { middlewareMode: true, ws: false, hmr: false },
+          optimizeDeps: { noDiscovery: true },
+          resolve: { alias: runnerAliases },
+        })
+        const ssrEnv = server.environments.ssr
+        if (ssrEnv && isRunnableDevEnvironment(ssrEnv)) {
+          return { server, importModule: (id: string) => ssrEnv.runner.import(id) }
+        }
+        const runner = createServerModuleRunner(ssrEnv as RunnableDevEnvironment)
+        return { server, importModule: (id: string) => runner.import(id) }
+      })().catch((err) => {
+        headlessPromise = null
+        throw err
+      })
+    }
+    return headlessPromise
+  }
+
+  return {
+    async loadModule(filePath: string): Promise<Record<string, unknown>> {
+      const absPath = path.resolve(filePath)
+      const activeServer = options.getServer?.()
+      if (activeServer) {
+        return loadViaDevServer(activeServer, absPath)
+      }
+      const handle = await getHeadlessRunner()
+      return normalizeExports(await handle.importModule(absPath))
+    },
+
+    async close(): Promise<void> {
+      const pending = headlessPromise
+      headlessPromise = null
+      if (!pending) return
+      const handle = await pending.catch(() => null)
+      if (handle) {
+        await handle.server.close()
+      }
+    },
+  }
+}
+
 export async function withEsmModule<T>(
   filePath: string,
   root: string | undefined,
@@ -179,12 +264,14 @@ export interface ResolverOptions {
   aliases?: readonly Alias[]
   getServer?: () => ViteDevServer | undefined
   moduleCache?: Map<string, Record<string, unknown>>
+  loadModule?: ModuleLoader
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
   const rootDir = path.resolve(options.root)
   const { stringAliases, regexAliases } = partitionViteAliases(rootDir, options.aliases)
+  const resolveImportCache = new Map<string, string | null>()
   const oxcResolver = new ResolverFactory({
     symlinks: false,
     extensions: RESOLVE_EXTENSIONS,
@@ -197,45 +284,54 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
     alias: stringAliases,
   })
 
+  const resolveImportUncached = (specifier: string, importerDir: string): string | null => {
+    for (const { find, replacement } of regexAliases) {
+      find.lastIndex = 0
+      if (!find.test(specifier)) continue
+      find.lastIndex = 0
+      const replaced = specifier.replace(find, replacement)
+      const candidate = path.isAbsolute(replaced)
+        ? path.resolve(replaced)
+        : path.resolve(rootDir, replaced)
+      const matched = oxcResolver.sync(importerDir, candidate).path ?? null
+      if (matched && !DECL_EXT_RE.test(matched)) {
+        if (!NODE_MODULES_RE.test(matched)) return matched
+        const ext = path.extname(matched).toLowerCase()
+        if (ext === '.vue' || ext === '.css' || isStaticAssetPath(matched)) {
+          return tryRealpath(matched)
+        }
+      }
+    }
+
+    if (isRelativeSpecifier(specifier)) {
+      const resolved = oxcResolver.sync(importerDir, specifier).path ?? null
+      return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
+    }
+
+    const first = oxcResolver.sync(importerDir, specifier)
+    const resolved =
+      first.path ??
+      (importerDir !== rootDir ? oxcResolver.sync(rootDir, specifier).path : undefined)
+    if (!resolved || DECL_EXT_RE.test(resolved)) return null
+    if (NODE_MODULES_RE.test(resolved)) {
+      const ext = path.extname(resolved).toLowerCase()
+      return ext === '.vue' || ext === '.css' || isStaticAssetPath(resolved)
+        ? tryRealpath(resolved)
+        : null
+    }
+    return resolved
+  }
+
   return {
     resolveImport(specifier: string, importer: string): string | null {
       if (!specifier) return null
       const importerDir = path.dirname(path.resolve(importer))
-
-      for (const { find, replacement } of regexAliases) {
-        find.lastIndex = 0
-        if (!find.test(specifier)) continue
-        find.lastIndex = 0
-        const replaced = specifier.replace(find, replacement)
-        const candidate = path.isAbsolute(replaced)
-          ? path.resolve(replaced)
-          : path.resolve(rootDir, replaced)
-        const matched = oxcResolver.sync(importerDir, candidate).path ?? null
-        if (matched && !DECL_EXT_RE.test(matched)) {
-          if (!NODE_MODULES_RE.test(matched)) return matched
-          const ext = path.extname(matched).toLowerCase()
-          if (ext === '.vue' || ext === '.css' || isStaticAssetPath(matched)) {
-            return tryRealpath(matched)
-          }
-        }
+      const cacheKey = `${importerDir}\0${specifier}`
+      if (resolveImportCache.has(cacheKey)) {
+        return resolveImportCache.get(cacheKey) ?? null
       }
-
-      if (isRelativeSpecifier(specifier)) {
-        const resolved = oxcResolver.sync(importerDir, specifier).path ?? null
-        return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
-      }
-
-      const first = oxcResolver.sync(importerDir, specifier)
-      const resolved =
-        first.path ??
-        (importerDir !== rootDir ? oxcResolver.sync(rootDir, specifier).path : undefined)
-      if (!resolved || DECL_EXT_RE.test(resolved)) return null
-      if (NODE_MODULES_RE.test(resolved)) {
-        const ext = path.extname(resolved).toLowerCase()
-        return ext === '.vue' || ext === '.css' || isStaticAssetPath(resolved)
-          ? tryRealpath(resolved)
-          : null
-      }
+      const resolved = resolveImportUncached(specifier, importerDir)
+      resolveImportCache.set(cacheKey, resolved)
       return resolved
     },
 
@@ -266,10 +362,18 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         return { default: parsed }
       }
 
+      if (options.loadModule) {
+        const absPath = path.resolve(filePath)
+        const cached = options.moduleCache?.get(absPath)
+        if (cached) return cached
+        const loaded = await options.loadModule(absPath)
+        options.moduleCache?.set(absPath, loaded)
+        return loaded
+      }
+
       const server = options.getServer?.()
       if (server) {
-        const loaded: unknown = await server.ssrLoadModule(filePath)
-        return normalizeExports(loaded)
+        return loadViaDevServer(server, path.resolve(filePath))
       }
 
       return importEsmModule(filePath, options.root, options.aliases, options.moduleCache)

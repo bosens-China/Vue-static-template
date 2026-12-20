@@ -7,6 +7,7 @@ import {
   loadPathsEntries,
   substituteRouteParams,
 } from './assets/paths-loader.js'
+import type { ModuleLoader } from './resolver.js'
 import type { PageRoute } from './types.js'
 
 const ROUTE_GROUP_RE = /^\(.+\)$/
@@ -64,6 +65,7 @@ async function walkPagesDir(
   routes: PageRoute[],
   cleanUrls: boolean,
   aliases?: readonly Alias[],
+  loadModule?: ModuleLoader,
 ): Promise<void> {
   const entries = fs
     .readdirSync(dir, { withFileTypes: true })
@@ -98,7 +100,7 @@ async function walkPagesDir(
 
     const batchSlug = deriveBatchSlug(rawSegments)
     const sharedStyleFileName = `assets/css/components/${batchSlug}.css`
-    const pathEntries = await loadPathsEntries(pathsFile, root, aliases)
+    const pathEntries = await loadPathsEntries(pathsFile, root, aliases, loadModule)
     for (const item of pathEntries) {
       const resolvedSegments = substituteRouteParams(rawSegments, item.params, entryFile)
       routes.push(
@@ -122,7 +124,16 @@ async function walkPagesDir(
     const nextSegments = ROUTE_GROUP_RE.test(entry.name)
       ? urlSegments
       : [...urlSegments, entry.name]
-    await walkPagesDir(nextDir, root, nextLayouts, nextSegments, routes, cleanUrls, aliases)
+    await walkPagesDir(
+      nextDir,
+      root,
+      nextLayouts,
+      nextSegments,
+      routes,
+      cleanUrls,
+      aliases,
+      loadModule,
+    )
   }
 }
 
@@ -131,6 +142,7 @@ export async function scanPages(
   pagesDirOption = 'src/pages',
   cleanUrls = false,
   aliases?: readonly Alias[],
+  loadModule?: ModuleLoader,
 ): Promise<PageRoute[]> {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
@@ -143,7 +155,7 @@ export async function scanPages(
   }
 
   const routes: PageRoute[] = []
-  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls, aliases)
+  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls, aliases, loadModule)
 
   if (routes.length === 0) {
     throw new Error(

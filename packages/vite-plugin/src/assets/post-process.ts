@@ -1,7 +1,6 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
-import { nodeRuntime } from '@vue-static-template/core'
-import { minify } from 'vite'
+import { minify, parseSync } from 'vite'
 import type { AssetHashStrategy, CachedPageCompilation } from '../types.js'
 export { processCssWithPostcss } from './helpers/css-urls.js'
 
@@ -118,25 +117,34 @@ function formatModuleSpecifier(specifier: string, originalRaw: string): string {
 }
 
 export function collectStaticModuleSources(code: string): StaticModuleSource[] {
-  const { program, error } = nodeRuntime.parseScriptAst(code)
-  if (error) {
+  const res = parseSync('module.ts', code, {
+    lang: 'ts',
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  if (res.errors.length > 0) {
     return []
   }
   const sources: StaticModuleSource[] = []
-  for (const stmt of program.body) {
-    if (
-      (stmt.type === 'ImportDeclaration' ||
-        stmt.type === 'ExportNamedDeclaration' ||
-        stmt.type === 'ExportAllDeclaration') &&
-      stmt.source &&
-      typeof stmt.source.value === 'string'
-    ) {
-      sources.push({
-        specifier: stmt.source.value,
-        start: stmt.source.start,
-        end: stmt.source.end,
-      })
+  const seenStarts = new Set<number>()
+  for (const imp of res.module.staticImports) {
+    const req = imp.moduleRequest
+    if (!seenStarts.has(req.start)) {
+      seenStarts.add(req.start)
+      sources.push({ specifier: req.value, start: req.start, end: req.end })
     }
+  }
+  for (const exp of res.module.staticExports) {
+    for (const entry of exp.entries) {
+      const req = entry.moduleRequest
+      if (req && !seenStarts.has(req.start)) {
+        seenStarts.add(req.start)
+        sources.push({ specifier: req.value, start: req.start, end: req.end })
+      }
+    }
+  }
+  if (sources.length > 1) {
+    sources.sort((a, b) => a.start - b.start)
   }
   return sources
 }
@@ -190,6 +198,7 @@ export function collectTransitiveJsPreloads(
   entryFiles: string[],
   scriptCodeByFile: ReadonlyMap<string, string>,
   vendorFiles: ReadonlySet<string> = new Set(),
+  chunkImportsByFile?: ReadonlyMap<string, readonly string[]>,
 ): string[] {
   const entrySet = new Set(entryFiles)
   const visited = new Set<string>(entryFiles)
@@ -199,6 +208,21 @@ export function collectTransitiveJsPreloads(
   while (queue.length > 0) {
     const current = queue.shift()
     if (!current) continue
+
+    const directImports = chunkImportsByFile?.get(current)
+    if (directImports) {
+      for (const dep of directImports) {
+        if ((scriptCodeByFile.has(dep) || vendorFiles.has(dep)) && !visited.has(dep)) {
+          visited.add(dep)
+          if (!entrySet.has(dep)) {
+            preloads.push(dep)
+          }
+          queue.push(dep)
+        }
+      }
+      continue
+    }
+
     const code = scriptCodeByFile.get(current)
     if (!code) continue
 
@@ -269,4 +293,55 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
   }
 
   return { rawScripts, localModuleByFile, localModuleNameByPath }
+}
+
+const COMPILE_ONLY_MACROS = new Set(['useId', 'useTemplateRef', 'definePageMeta'])
+const FRAMEWORK_MACRO_SOURCES = new Set([
+  'vite-plugin-vue-static',
+  'vite-plugin-vue-static/reactivity',
+  '@vue-static-template/core',
+  '@vue-static-template/core/reactivity',
+  '@vue-static-template/node',
+  '@vue-static-template/node/reactivity',
+])
+
+/** Reject runtime imports of `.vue`-only compile-time macros in external `.ts`/`.js` browser modules. */
+export function assertNoExternalCompileOnlyMacroImports(
+  code: string,
+  id: string,
+  root?: string,
+): void {
+  const cleanId = id.split('?')[0] ?? id
+  const ext = path.extname(cleanId).toLowerCase()
+  const lang = ext === '.tsx' ? 'tsx' : ext === '.jsx' ? 'jsx' : ext.includes('ts') ? 'ts' : 'js'
+  const res = parseSync(cleanId || 'module.ts', code, {
+    lang,
+    sourceType: 'module',
+    preserveParens: false,
+  })
+  if (res.errors.length > 0) return
+
+  const forbidden = new Set<string>()
+  for (const imp of res.module.staticImports) {
+    if (!FRAMEWORK_MACRO_SOURCES.has(imp.moduleRequest.value)) continue
+    for (const entry of imp.entries) {
+      if (entry.isType || entry.importName.kind !== 'Name') continue
+      const importedName = entry.importName.name ?? entry.localName.value
+      if (COMPILE_ONLY_MACROS.has(importedName)) {
+        forbidden.add(importedName)
+      }
+    }
+  }
+  if (forbidden.size === 0) return
+
+  const displayPath = root
+    ? path.relative(root, cleanId).split(path.sep).join('/')
+    : cleanId.replace(/\\/g, '/')
+  const names = Array.from(forbidden)
+    .map((n) => `\`${n}\``)
+    .join(', ')
+  throw new Error(
+    `[vite-plugin-vue-static] Compile-time macro ${names} cannot be imported in non-.vue module "${displayPath}". ` +
+      `\`useId\`, \`useTemplateRef\`, and \`definePageMeta\` only work inside .vue <script setup> blocks; pass resolved IDs or element refs into external composables instead.`,
+  )
 }

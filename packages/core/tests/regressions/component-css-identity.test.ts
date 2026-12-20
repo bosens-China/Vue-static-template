@@ -70,8 +70,8 @@ describe('ComponentIdentityRegistry & cross-page component identity deduplicatio
 
     const cardCssName = cardFwd.styles[0]!.fileName
     const selectCssName = selectFwd.styles[0]!.fileName
-    expect(cardCssName).toMatch(/^assets\/css\/components\/basic-[0-9a-f]{8}\.css$/)
-    expect(selectCssName).toMatch(/^assets\/css\/components\/basic-[0-9a-f]{8}\.css$/)
+    expect(cardCssName).toBe('assets/css/components/card-demos-basic.css')
+    expect(selectCssName).toBe('assets/css/components/select-demos-basic.css')
     expect(cardCssName).not.toBe(selectCssName)
 
     expect(cardRev.styles[0]!.fileName).toBe(cardCssName)
@@ -80,20 +80,24 @@ describe('ComponentIdentityRegistry & cross-page component identity deduplicatio
     expect(selectRev.html).toBe(selectFwd.html)
   })
 
-  it('produces identical hashes across Windows and POSIX paths relative to rootDir', () => {
+  it('produces identical readable directory-prefixed identities across Windows and POSIX paths relative to rootDir', () => {
     const winReg = createComponentIdentityRegistry({ rootDir: 'C:\\Users\\dev\\my-app' })
     const posixReg = createComponentIdentityRegistry({ rootDir: '/home/ci/my-app' })
 
     winReg.resolve('C:\\Users\\dev\\my-app\\src\\card\\basic.vue')
-    const winSelect = winReg.resolve('C:\\Users\\dev\\my-app\\src\\select\\basic.vue')
+    winReg.resolve('C:\\Users\\dev\\my-app\\src\\select\\basic.vue')
     winReg.canonicalizeCollisions()
     const winCard = winReg.resolve('C:\\Users\\dev\\my-app\\src\\card\\basic.vue')
+    const winSelect = winReg.resolve('C:\\Users\\dev\\my-app\\src\\select\\basic.vue')
 
     posixReg.resolve('/home/ci/my-app/src/card/basic.vue')
-    const posixSelect = posixReg.resolve('/home/ci/my-app/src/select/basic.vue')
+    posixReg.resolve('/home/ci/my-app/src/select/basic.vue')
     posixReg.canonicalizeCollisions()
     const posixCard = posixReg.resolve('/home/ci/my-app/src/card/basic.vue')
+    const posixSelect = posixReg.resolve('/home/ci/my-app/src/select/basic.vue')
 
+    expect(winCard.kebabName).toBe('card-basic')
+    expect(winSelect.kebabName).toBe('select-basic')
     expect(winCard.kebabName).toBe(posixCard.kebabName)
     expect(winSelect.kebabName).toBe(posixSelect.kebabName)
     expect(winCard.scopeAttr).not.toBe(winSelect.scopeAttr)
@@ -192,17 +196,75 @@ describe('ComponentIdentityRegistry & cross-page component identity deduplicatio
       'assets/css/components/card.css',
     ])
 
-    // Root card.vue yields to a deterministic, machine-independent relative-path hash in BOTH orders
+    // Root card.vue yields to a deterministic, readable sequential scope in BOTH orders
     expect(cardFirst.get('card')!.html).toBe(otherFirst.get('card')!.html)
     expect(cardFirst.get('other')!.html).toBe(otherFirst.get('other')!.html)
 
     const posixRootScope = cardFirst
       .get('card')!
-      .html.match(/<section class="p" (data-v-card-[0-9a-f]{8})>/)?.[1]
+      .html.match(/<section class="p" (data-v-[a-z0-9-]+)>/)?.[1]
     const winRootScope = winOtherFirst
       .get('card')!
-      .html.match(/<section class="p" (data-v-card-[0-9a-f]{8})>/)?.[1]
-    expect(posixRootScope).toBeTruthy()
+      .html.match(/<section class="p" (data-v-[a-z0-9-]+)>/)?.[1]
+    expect(posixRootScope).toBe('data-v-card-2')
     expect(winRootScope).toBe(posixRootScope)
+  })
+
+  it('uses readable directory prefixes, strips route-group parens, avoids duplicate prefixes, and falls back to -2', () => {
+    const reg = createComponentIdentityRegistry({ rootDir: '/proj' })
+    reg.resolve('/proj/src/components/order/Card.vue')
+    reg.resolve('/proj/src/components/user/Card.vue')
+    reg.resolve('/proj/src/components/(marketing)/Banner.vue')
+    reg.resolve('/proj/src/components/(billing)/Banner.vue')
+    reg.resolve('/proj/src/components/order/OrderPanel.vue')
+    reg.resolve('/proj/src/components/admin/order/OrderPanel.vue')
+    reg.canonicalizeCollisions()
+
+    expect(reg.resolve('/proj/src/components/order/Card.vue').kebabName).toBe('order-card')
+    expect(reg.resolve('/proj/src/components/user/Card.vue').kebabName).toBe('user-card')
+    expect(reg.resolve('/proj/src/components/(marketing)/Banner.vue').kebabName).toBe(
+      'marketing-banner',
+    )
+    expect(reg.resolve('/proj/src/components/(billing)/Banner.vue').kebabName).toBe(
+      'billing-banner',
+    )
+    expect(reg.resolve('/proj/src/components/order/OrderPanel.vue').kebabName).toBe('order-panel-2')
+    expect(reg.resolve('/proj/src/components/admin/order/OrderPanel.vue').kebabName).toBe(
+      'admin-order-panel',
+    )
+  })
+
+  it('produces identical kebabs regardless of compile order when a colliding prefix matches a single-file base', () => {
+    const orderCard = '/proj/src/components/order/Card.vue'
+    const userCard = '/proj/src/components/user/Card.vue'
+    const singleOrderCard = '/proj/src/components/OrderCard.vue'
+
+    const orders: Array<[string, string, string]> = [
+      [orderCard, userCard, singleOrderCard],
+      [userCard, orderCard, singleOrderCard],
+      [singleOrderCard, orderCard, userCard],
+      [singleOrderCard, userCard, orderCard],
+    ]
+
+    for (const order of orders) {
+      const reg = createComponentIdentityRegistry({ rootDir: '/proj' })
+      const initial = new Map(order.map((f) => [f, reg.resolve(f).kebabName]))
+      const changed = reg.canonicalizeCollisions()
+
+      const finalOrderCard = reg.resolve(orderCard).kebabName
+      const finalUserCard = reg.resolve(userCard).kebabName
+      const finalSingle = reg.resolve(singleOrderCard).kebabName
+
+      expect(finalSingle).toBe('order-card')
+      expect(finalOrderCard).toBe('order-card-2')
+      expect(finalUserCard).toBe('user-card')
+
+      for (const f of order) {
+        const finalName = reg.resolve(f).kebabName
+        if (initial.get(f) !== finalName) {
+          expect(changed.has(f)).toBe(true)
+        }
+      }
+    }
   })
 })

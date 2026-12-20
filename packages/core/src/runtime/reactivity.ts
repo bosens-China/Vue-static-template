@@ -90,6 +90,7 @@ function trigger(subs: Set<Subscriber>): void {
   }
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function isRef<T = unknown>(value: unknown): value is Ref<T> {
   return (
     typeof value === 'object' &&
@@ -98,16 +99,19 @@ export function isRef<T = unknown>(value: unknown): value is Ref<T> {
   )
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function unref<T>(value: MaybeRef<T>): T {
   return isRef(value) ? (value.value as T) : (value as T)
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function toValue<T>(source: MaybeRefOrGetter<T>): T {
   return typeof source === 'function' ? (source as () => T)() : unref(source)
 }
 
 export function ref<T>(value: T): Ref<T>
 export function ref<T = undefined>(): Ref<T | undefined>
+/* @__NO_SIDE_EFFECTS__ */
 export function ref<T>(initialValue?: T): Ref<T | undefined> {
   let current = initialValue
   const subs = new Set<Subscriber>()
@@ -126,6 +130,7 @@ export function ref<T>(initialValue?: T): Ref<T | undefined> {
   } as Ref<T | undefined>
 }
 
+/* @__NO_SIDE_EFFECTS__ */
 export function computed<T>(getter: () => T): ComputedRef<T> {
   const subs = new Set<Subscriber>()
   let dirty = true

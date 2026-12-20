@@ -15,7 +15,7 @@ const runBuild = (config: Parameters<typeof build>[0]) =>
 afterEach(cleanup)
 
 describe('production CSS deduplication, cross-depth url() rewriting, batch variants, and single-hash invariant', () => {
-  it('deduplicates identical remainders across different directory depths into neutral shared-<hash>.css with valid url() paths and avoids double hashing under hash: all', async () => {
+  it('deduplicates identical remainders across different directory depths into readable shared.css with valid url() paths and avoids double hashing under hash: all', async () => {
     const pngBytes = new Uint8Array(5000)
     pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -44,12 +44,15 @@ import Banner from '../../../components/Banner.vue'
     })
 
     const extFiles = listFilesRecursive(extOut)
-    const sharedCss = extFiles.find((f) => /^assets\/css\/pages\/shared-[a-f0-9]{8}\.css$/.test(f))
-    expect(sharedCss).toBeDefined()
+    const sharedCss = 'assets/css/pages/shared.css'
+    expect(extFiles).toContain(sharedCss)
+    expect(extFiles.some((f) => /^assets\/css\/pages\/shared-[a-f0-9]{8}\.css$/.test(f))).toBe(
+      false,
+    )
     expect(extFiles).not.toContain('assets/css/pages/about.css')
     expect(extFiles).not.toContain('assets/css/pages/docs/nested/guide.css')
 
-    const cssText = read(extOut, sharedCss!)
+    const cssText = read(extOut, sharedCss)
     expect(cssText).toMatch(/url\(\.\.\/\.\.\/images\/pattern-[a-f0-9]{8}\.png\)/)
 
     const aboutHtml = read(extOut, 'about.html')
@@ -72,7 +75,7 @@ import Banner from '../../../components/Banner.vue'
     assertValidStaticLinks(allFiles, (rel) => read(allOut, rel))
   })
 
-  it('names batch route CSS buckets by size (largest -> batchSlug.css, multi-page variant -> batchSlug-<hash>.css, single-page variant -> pagePrefix.css) and guards against static-page collisions and double hashes', async () => {
+  it('names batch route CSS buckets by size (largest -> batchSlug.css, multi-page variant -> batchSlug-2.css, single-page variant -> pagePrefix.css) and guards against static-page collisions and double hashes', async () => {
     const root = createTempProject({
       'index.html': `<!doctype html><html><head><title>Batch Variants</title></head><body></body></html>`,
       'src/components/AlphaDemo.vue': `<template><div class="alpha">A</div></template>
@@ -112,10 +115,11 @@ const { kind } = defineProps<{ kind: string }>()
     const extFiles = listFilesRecursive(extOut)
     expect(extFiles).toContain('assets/css/pages/docs-slug.css')
     expect(extFiles).toContain('assets/css/pages/docs/solo.css')
-    const variantFile = extFiles.find((f) =>
-      /^assets\/css\/pages\/docs-slug-[a-f0-9]{8}\.css$/.test(f),
+    const variantFile = 'assets/css/pages/docs-slug-2.css'
+    expect(extFiles).toContain(variantFile)
+    expect(extFiles.some((f) => /^assets\/css\/pages\/docs-slug-[a-f0-9]{8}\.css$/.test(f))).toBe(
+      false,
     )
-    expect(variantFile).toBeDefined()
     expect(extFiles).not.toContain('assets/css/pages/docs/p1.css')
     expect(extFiles).not.toContain('assets/css/pages/docs/a1.css')
 
@@ -124,7 +128,7 @@ const { kind } = defineProps<{ kind: string }>()
     expect(read(extOut, 'docs/a1.html')).toContain(`../${variantFile}`)
     expect(read(extOut, 'docs/a2.html')).toContain(`../${variantFile}`)
     expect(read(extOut, 'docs/solo.html')).toContain('../assets/css/pages/docs/solo.css')
-    expect(read(extOut, variantFile!)).toContain('.alpha[data-v-alpha-demo]')
+    expect(read(extOut, variantFile)).toContain('.alpha[data-v-alpha-demo]')
     expect(read(extOut, 'assets/css/pages/docs/solo.css')).toContain('.solo[data-v-solo-demo]')
     assertValidStaticLinks(extFiles, (rel) => read(extOut, rel))
 
@@ -168,12 +172,10 @@ const { title } = defineProps<{ title: string }>()
 
     const files = listFilesRecursive(outDir)
     expect(files).toContain('assets/css/pages/docs-slug.css')
-    const disambiguatedBatch = files.find((f) =>
-      /^assets\/css\/pages\/docs-slug-[a-f0-9]{8}\.css$/.test(f),
-    )
-    expect(disambiguatedBatch).toBeDefined()
+    const disambiguatedBatch = 'assets/css/pages/docs-slug-2.css'
+    expect(files).toContain(disambiguatedBatch)
     expect(read(outDir, 'assets/css/pages/docs-slug.css')).toContain('.static-hit')
-    expect(read(outDir, disambiguatedBatch!)).toContain('.batch-hit')
+    expect(read(outDir, disambiguatedBatch)).toContain('.batch-hit')
     expect(read(outDir, 'docs-slug.html')).toContain('./assets/css/pages/docs-slug.css')
     expect(read(outDir, 'docs/x.html')).toContain(`../${disambiguatedBatch}`)
     expect(read(outDir, 'docs/y.html')).toContain(`../${disambiguatedBatch}`)

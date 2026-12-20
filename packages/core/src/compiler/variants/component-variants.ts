@@ -179,26 +179,6 @@ export function nextChildInstanceId(
 }
 
 /**
- * Pure-JS 8-char FNV-1a hash (browser-safe, zero node:crypto dependency).
- * Used to disambiguate component script variants when static `v-if` pruning produces
- * different runtime JS for the same `.vue` component file (DF-02).
- */
-export function hashCodeShort(input: string): string {
-  let h1 = 0x811c9dc5
-  let h2 = 0x01000193
-  for (let i = 0; i < input.length; i++) {
-    const ch = input.charCodeAt(i)
-    h1 ^= ch
-    h1 = Math.imul(h1, 0x01000193)
-    h2 ^= ch + i
-    h2 = Math.imul(h2, 0x85ebca6b)
-  }
-  const part1 = (h1 >>> 0).toString(16).padStart(8, '0').slice(0, 4)
-  const part2 = (h2 >>> 0).toString(16).padStart(8, '0').slice(0, 4)
-  return `${part1}${part2}`
-}
-
-/**
  * Recursively check whether a component or any of its imported child components
  * contains static interactive indicators (refs, events, composables, etc.).
  * Prevents inverted `data-c` wrapper nesting when a wrapper component has no direct
@@ -232,9 +212,9 @@ export function isComponentInteractiveRecursive(
 
 /**
  * Register a component script under `assets/js/components/<kebab>.js`.
- * If the exact same code is already registered under `<kebab>`, reuse `<kebab>` (no hash).
- * If different code was already registered for `<kebab>` (e.g. different static `v-if` branch),
- * allocate a deterministic content-hashed variant `<kebab>-<hash>` so variants never collide (DF-02).
+ * If the exact same code is already registered under `<kebab>` or an existing variant,
+ * reuse it. If different code was already registered for `<kebab>` (e.g. different static
+ * `v-if` branch), allocate a readable sequential variant `<kebab>-2`, `<kebab>-3`, ... (DF-02).
  */
 export function registerComponentScriptVariant(
   ctx: CompilePageContext,
@@ -252,17 +232,23 @@ export function registerComponentScriptVariant(
     return { scriptKebab: baseKebab, fileName: existing.fileName }
   }
 
-  const variantKebab = `${baseKebab}-${hashCodeShort(code)}`
-  const existingVariant = ctx.componentScripts.get(variantKebab)
-  if (existingVariant) {
-    return { scriptKebab: variantKebab, fileName: existingVariant.fileName }
+  let suffix = 2
+  while (true) {
+    const variantKebab = `${baseKebab}-${suffix}`
+    const existingVariant = ctx.componentScripts.get(variantKebab)
+    if (!existingVariant) {
+      const fileName = `assets/js/components/${variantKebab}.js`
+      ctx.componentScripts.set(variantKebab, {
+        fileName,
+        code,
+        baseFileName: `assets/js/components/${baseKebab}.js`,
+        ...(sourceFile ? { sourceFile } : {}),
+      })
+      return { scriptKebab: variantKebab, fileName }
+    }
+    if (existingVariant.code === code) {
+      return { scriptKebab: variantKebab, fileName: existingVariant.fileName }
+    }
+    suffix++
   }
-  const fileName = `assets/js/components/${variantKebab}.js`
-  ctx.componentScripts.set(variantKebab, {
-    fileName,
-    code,
-    baseFileName: `assets/js/components/${baseKebab}.js`,
-    ...(sourceFile ? { sourceFile } : {}),
-  })
-  return { scriptKebab: variantKebab, fileName }
 }

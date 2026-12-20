@@ -4,6 +4,7 @@ import {
   type FormatOption,
   type FormatParser,
 } from './runtime/adapter.js'
+import { formatCodeCached } from './utils/eval/ast-cache.js'
 
 export type { CodeFormatter, FormatOption, FormatParser } from './runtime/adapter.js'
 
@@ -12,7 +13,7 @@ export async function formatCode(
   parser: FormatParser,
   runtime?: CompilerRuntime,
 ): Promise<string> {
-  return (runtime ?? getCompilerRuntime()).formatCode(code, parser)
+  return formatCodeCached(code, parser, runtime ?? getCompilerRuntime())
 }
 
 export async function applyFormatOption(

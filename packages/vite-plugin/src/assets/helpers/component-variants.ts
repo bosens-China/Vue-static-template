@@ -1,13 +1,8 @@
-import crypto from 'node:crypto'
 import path from 'node:path'
 import type { CachedPageCompilation } from '../../types.js'
 import { collectStaticModuleSources, rewriteStaticModuleSources } from '../post-process.js'
 
 const COMP_JS_PREFIX = 'assets/js/components/'
-
-function shortContentHash(code: string): string {
-  return crypto.createHash('sha256').update(code).digest('hex').slice(0, 8)
-}
 
 function rewriteCodeWithRemaps(
   code: string,
@@ -112,11 +107,10 @@ function allocateVariantFileName(
   const matched = variants.get(code)
   if (matched) return matched
 
-  const hash = shortContentHash(code)
-  let candidate = baseFileName.replace(/\.js$/, `-${hash}.js`)
   let suffix = 2
+  let candidate = baseFileName.replace(/\.js$/, `-${suffix}.js`)
   while (codeByFileName.has(candidate) && codeByFileName.get(candidate) !== code) {
-    candidate = baseFileName.replace(/\.js$/, `-${hash}-${suffix++}.js`)
+    candidate = baseFileName.replace(/\.js$/, `-${++suffix}.js`)
   }
   codeByFileName.set(candidate, code)
   variants.set(code, candidate)
@@ -165,7 +159,7 @@ function resolvePageComponentVariants(
 /**
  * Disambiguate component scripts across pages when static `v-if` pruning causes the same
  * component file (or its parent wrappers) to compile into different JS variants on different pages (DF-02).
- * Identical variants share the clean base name; conflicting variants get deterministic hashes.
+ * Identical variants share the clean base name; conflicting variants get deterministic sequential suffixes (`-2.js`, `-3.js`).
  */
 export function deduplicateComponentScriptVariants(
   compiledList: readonly CachedPageCompilation[],

@@ -226,12 +226,14 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
     scriptContent = scriptBlock.content
     scriptLineOffset = scriptBlock.loc.start.line - 1
 
-    // Parse with tsx first so JSX syntax is cleanly detected and reported as NO_JSX
-    const parsed = parseScriptAst(scriptContent, true)
-    if (parsed.error) {
-      // Fallback to strict ts parse in case `<T>` generic arrow collided with tsx
-      const tsParsed = parseScriptAst(scriptContent, false)
-      if (tsParsed.error) {
+    // Parse with strict `ts` first so valid TS (including `<T>(x: T) => x`) succeeds in one pass.
+    // Only probe `tsx` on error so embedded JSX is still cleanly reported as `NO_JSX`.
+    const tsParsed = parseScriptAst(scriptContent, false)
+    if (tsParsed.error) {
+      const tsxParsed = parseScriptAst(scriptContent, true)
+      if (!tsxParsed.error) {
+        scriptAst = tsxParsed.program
+      } else {
         const pos = offsetToLineCol(scriptContent, tsParsed.error.offset)
         throw new VueStaticCompileError({
           code: 'SCRIPT_PARSE_ERROR',
@@ -241,9 +243,8 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
           column: pos.column,
         })
       }
-      scriptAst = tsParsed.program
     } else {
-      scriptAst = parsed.program
+      scriptAst = tsParsed.program
     }
   }
 

@@ -1,13 +1,8 @@
-import crypto from 'node:crypto'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
 
 export interface StyleAssetEntry {
   code: string
   sourceFile?: string
-}
-
-function shortCssHash(code: string): string {
-  return crypto.createHash('sha256').update(code).digest('hex').slice(0, 8)
 }
 
 function normalizeComponentFilePath(filePath: string): string {
@@ -95,15 +90,15 @@ function allocateStyleFileName(
     }
   }
 
-  const hash = shortCssHash(
-    entry.sourceFile && entry.code.includes('@import')
-      ? `${normalizeComponentFilePath(entry.sourceFile)}\0${entry.code}`
-      : entry.code,
-  )
-  let candidate = baseFileName.replace(/\.css$/, `-${hash}.css`)
   let suffix = 2
-  while (stylesByFile.has(candidate) && stylesByFile.get(candidate)?.code !== entry.code) {
-    candidate = baseFileName.replace(/\.css$/, `-${hash}-${suffix++}.css`)
+  let candidate = baseFileName.replace(/\.css$/, `-${suffix}.css`)
+  while (stylesByFile.has(candidate)) {
+    const claimed = stylesByFile.get(candidate)
+    if (claimed && canReuseByRawCode(claimed, entry)) {
+      variants.set(entry.code, candidate)
+      return candidate
+    }
+    candidate = baseFileName.replace(/\.css$/, `-${++suffix}.css`)
   }
   stylesByFile.set(candidate, entry)
   variants.set(entry.code, candidate)
@@ -134,7 +129,7 @@ export async function recompileCollidingRoutes(
 /**
  * Defensive dev-mode CSS deduplication: if two distinct cached pages ever emit different
  * component CSS under the same logical `fileName`, disambiguate the newly compiled page's
- * CSS filename with a content hash so virtual dev CSS serving never returns stale styles.
+ * CSS filename with a sequential suffix so virtual dev CSS serving never returns stale styles.
  */
 export function resolveDevComponentStyleVariants(
   compiled: CachedPageCompilation,
@@ -156,7 +151,7 @@ export function resolveDevComponentStyleVariants(
         sharedBySource.set(normalizeComponentFilePath(style.sourceFile), style.fileName)
         continue
       }
-      const baseName = style.fileName.replace(/-[0-9a-f]{8}(?:-\d+)?\.css$/, '.css')
+      const baseName = style.fileName.replace(/-\d+\.css$/, '.css')
       let variants = variantByBaseAndCode.get(baseName)
       if (!variants) {
         variants = new Map()

@@ -10,9 +10,16 @@ import {
   UNO_CSS_FILE,
   VENDOR_JS_DIR,
 } from './assets/build-bundle.js'
-import { renderDevRouteShell, tryServeDevCss, warmDevVueGraph } from './assets/helpers/dev-css.js'
-import { createSiteCompileSession } from './assets/helpers/site-session.js'
+import {
+  handleDevHotUpdate,
+  injectDevCssHmrClient,
+  renderDevRouteShell,
+  tryServeDevCss,
+  warmDevVueGraph,
+} from './assets/helpers/dev-css.js'
+import { createSiteCompileSession, viteCompilerRuntime } from './assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
+import { assertNoExternalCompileOnlyMacroImports } from './assets/post-process.js'
 import { loadStaticFileEntries, tryServeStaticFile } from './assets/static-files.js'
 import { findUnoContext } from './assets/unocss.js'
 import {
@@ -24,7 +31,6 @@ import { injectIntoHtmlShell, stripVueStaticScript } from './html.js'
 import {
   computeRootPrefix,
   isPageStructureFile,
-  isTrackedDevFile,
   matchDevRoute,
   normalizeExplicitBase,
   scanPages,
@@ -55,6 +61,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     vendorPrefix: VENDOR_PREFIX,
   })
 
+  const loadModule = (filePath: string) =>
+    session.loadModule(filePath, resolvedConfig, () => devServer)
+
   const getResolver = () =>
     session.getResolver(() =>
       createStaticDataResolver({
@@ -62,6 +71,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         aliases: resolvedConfig.resolve.alias,
         getServer: () => devServer,
         moduleCache: session.moduleCache,
+        loadModule,
         resolveAssetUrl: createViteAssetUrlResolver({
           resolvedConfig,
           hashStrategy,
@@ -74,7 +84,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
   const getRoutes = () =>
     session.getRoutes(() =>
-      scanPages(resolvedConfig.root, pagesDirOption, cleanUrls, resolvedConfig.resolve.alias),
+      scanPages(
+        resolvedConfig.root,
+        pagesDirOption,
+        cleanUrls,
+        resolvedConfig.resolve.alias,
+        loadModule,
+      ),
     )
 
   const getStaticFiles = () =>
@@ -84,6 +100,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         pagesDirOption,
         aliases: resolvedConfig.resolve.alias,
         files: options.files,
+        loadModule,
       }),
     )
 
@@ -102,6 +119,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       styleFileName: route.styleFileName,
       identityRegistry: session.identityRegistry ?? undefined,
       compileCache: session.compileCache,
+      runtime: viteCompilerRuntime,
     })
     return session.recordCompiledPage({ compiled: { route, result }, resolvedConfig, devServer })
   }
@@ -134,26 +152,37 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     },
 
     async buildStart() {
+      await session.closeModuleRunner()
       session.resetForBuild()
       if (resolvedConfig.command !== 'build') return
 
-      const state = await prepareBuildState({
-        root: resolvedConfig.root,
-        pagesDirOption,
-        cleanUrls,
-        aliases: resolvedConfig.resolve.alias,
-        compileRoute,
-        identityRegistry: session.identityRegistry ?? undefined,
-      })
-      session.applyBuildState(state)
-
-      for (const fileName of state.entryScripts) {
-        this.emitFile({
-          type: 'chunk',
-          id: `${VIRTUAL_PREFIX}${fileName}`,
-          name: fileName.replace(/\.js$/, ''),
+      try {
+        const state = await prepareBuildState({
+          root: resolvedConfig.root,
+          pagesDirOption,
+          cleanUrls,
+          aliases: resolvedConfig.resolve.alias,
+          compileRoute,
+          identityRegistry: session.identityRegistry ?? undefined,
+          loadModule,
         })
+        session.applyBuildState(state)
+
+        for (const fileName of state.entryScripts) {
+          this.emitFile({
+            type: 'chunk',
+            id: `${VIRTUAL_PREFIX}${fileName}`,
+            name: fileName.replace(/\.js$/, ''),
+          })
+        }
+      } catch (err) {
+        await session.closeModuleRunner()
+        throw err
       }
+    },
+
+    async buildEnd(error) {
+      if (error) await session.closeModuleRunner()
     },
 
     configureServer(server) {
@@ -162,6 +191,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         if (isPageStructureFile(path.resolve(changedFile), getPagesRoot())) {
           session.invalidateDev(server)
           server.ws.send({ type: 'full-reload' })
+        } else {
+          session.resetResolver()
         }
       }
       server.watcher.on('add', onPageStructureChange)
@@ -236,36 +267,38 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       },
     },
 
-    load(id) {
-      if (!id.startsWith(VIRTUAL_PREFIX)) return null
-      return session.loadVirtualScript(id.slice(VIRTUAL_PREFIX.length), resolvedConfig.command)
+    load: {
+      filter: { id: /^(?:\0vue-static:|.*\.vue(?:\?.*)?$)/ },
+      handler(id) {
+        if (id.startsWith(VIRTUAL_PREFIX))
+          return session.loadVirtualScript(id.slice(VIRTUAL_PREFIX.length), resolvedConfig.command)
+        return resolvedConfig.command === 'serve' && /\.vue(?:\?.*)?$/.test(id)
+          ? { code: 'export default {}', map: null, moduleType: 'js' }
+          : null
+      },
     },
 
     transform: {
-      order: 'post',
-      filter: { id: /\.vue(?:\?.*)?$/ },
-      handler: () =>
-        resolvedConfig.command === 'serve'
-          ? { code: 'export default {}', map: null, moduleType: 'js' }
-          : null,
+      order: 'pre',
+      filter: {
+        id: { include: /\.[cm]?[jt]sx?(?:\?.*)?$/, exclude: [/node_modules/, /^\0/] },
+        code: /(?:useId|useTemplateRef|definePageMeta)/,
+      },
+      handler(code, id, opts) {
+        if (!opts?.ssr) assertNoExternalCompileOnlyMacroImports(code, id, resolvedConfig.root)
+        return null
+      },
     },
 
-    async handleHotUpdate(ctx) {
-      const normalizedFile = path.resolve(ctx.file)
-      if (
-        isTrackedDevFile(
-          normalizedFile,
-          resolvedConfig.root,
-          getPagesRoot(),
-          session.cachedPages.values(),
-          session.devCssDeps,
-        )
-      ) {
-        session.invalidateDev(ctx.server)
-        ctx.server.ws.send({ type: 'full-reload' })
-        return []
-      }
-      return undefined
+    handleHotUpdate(ctx) {
+      return handleDevHotUpdate({
+        ctx,
+        resolvedConfig,
+        pagesRoot: getPagesRoot(),
+        devPrefix: DEV_PREFIX,
+        session,
+        compileRoute,
+      })
     },
 
     transformIndexHtml: {
@@ -296,7 +329,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         const scriptSrcs = getPageEntryScripts(compiled.result.scripts, route.pagePrefix).map(
           (fileName) => `${devPrefixHref}${fileName}`,
         )
-        return injectIntoHtmlShell(html, {
+        const htmlWithAssets = injectIntoHtmlShell(html, {
           bodyHtml: compiled.result.html,
           styleHrefs,
           scriptSrcs,
@@ -306,6 +339,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
               ? `/${assetPath}`
               : `${devBase}${assetPath}`,
         })
+        return injectDevCssHmrClient(htmlWithAssets, devBase)
       },
     },
 
@@ -327,8 +361,14 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           buildState: session.buildState,
           emittedStaticAssets: session.emittedStaticAssets,
           resolveAssetUrl: getResolver().resolveAssetUrl,
+          loadModule,
+          closeModuleRunner: () => session.closeModuleRunner(),
         })
       },
+    },
+
+    async closeBundle() {
+      await session.closeModuleRunner()
     },
   }
 }

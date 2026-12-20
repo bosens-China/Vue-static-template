@@ -1,11 +1,17 @@
 import path from 'node:path'
-import { nodeRuntime } from '@vue-static-template/core'
-import type { ResolvedConfig } from 'vite'
+import { parseSync, type ResolvedConfig } from 'vite'
 
 export interface SideEffectVendorImportHit {
   importerFileName: string
+  sourcePath?: string
   vendorFileName: string
   vendorBytes: number
+}
+
+export interface SideEffectVendorSourceLookup {
+  localModuleByFile?: ReadonlyMap<string, string>
+  actualScriptByLogical?: ReadonlyMap<string, string>
+  root?: string
 }
 
 const BUSINESS_SCRIPT_PREFIXES = [
@@ -38,22 +44,53 @@ function formatKb(bytes: number): string {
 
 export function analyzeSideEffectVendorImports(
   emittedScriptMap: ReadonlyMap<string, string>,
+  chunkImportsByFile?: ReadonlyMap<string, readonly string[]>,
+  sourceLookup?: SideEffectVendorSourceLookup,
 ): SideEffectVendorImportHit[] {
   const hits: SideEffectVendorImportHit[] = []
+  const logicalByActual = new Map<string, string>()
+  if (sourceLookup?.actualScriptByLogical) {
+    for (const [logical, actual] of sourceLookup.actualScriptByLogical) {
+      logicalByActual.set(actual, logical)
+    }
+  }
+  const resolveSourcePath = (importerFileName: string): string | undefined => {
+    const localMap = sourceLookup?.localModuleByFile
+    if (!localMap) return undefined
+    const absSource =
+      localMap.get(importerFileName) ?? localMap.get(logicalByActual.get(importerFileName) ?? '')
+    if (!absSource) return undefined
+    const rel = sourceLookup?.root
+      ? path.relative(sourceLookup.root, absSource).split(path.sep).join('/')
+      : absSource.replace(/\\/g, '/')
+    return rel.length > 0 ? rel : undefined
+  }
 
   for (const [importerFileName, code] of emittedScriptMap) {
     if (!isBusinessScriptChunk(importerFileName)) continue
+    if (
+      chunkImportsByFile &&
+      !(chunkImportsByFile.get(importerFileName) ?? []).some((dep) =>
+        dep.startsWith(VENDOR_SCRIPT_PREFIX),
+      )
+    ) {
+      continue
+    }
 
-    const parsed = nodeRuntime.parseScriptAst(code)
-    if (parsed.error) continue
+    const parsed = parseSync(importerFileName, code, {
+      lang: 'ts',
+      sourceType: 'module',
+      preserveParens: false,
+    })
+    if (parsed.errors.length > 0) continue
 
+    const sourcePath = resolveSourcePath(importerFileName)
     const seenVendors = new Set<string>()
-    for (const stmt of parsed.program.body) {
-      if (stmt.type !== 'ImportDeclaration') continue
-      if (stmt.importKind === 'type') continue
-      if (stmt.specifiers.length > 0) continue
+    for (const imp of parsed.module.staticImports) {
+      if (imp.entries.length > 0) continue
+      if (/^import\s+type\b/.test(code.slice(imp.start, imp.end).trimStart())) continue
 
-      const vendorFileName = resolveVendorImportTarget(importerFileName, stmt.source.value)
+      const vendorFileName = resolveVendorImportTarget(importerFileName, imp.moduleRequest.value)
       if (!vendorFileName || seenVendors.has(vendorFileName)) continue
       seenVendors.add(vendorFileName)
 
@@ -61,6 +98,7 @@ export function analyzeSideEffectVendorImports(
       const vendorBytes = vendorCode !== undefined ? Buffer.byteLength(vendorCode, 'utf-8') : 0
       hits.push({
         importerFileName,
+        ...(sourcePath ? { sourcePath } : {}),
         vendorFileName,
         vendorBytes,
       })
@@ -88,8 +126,9 @@ export function formatSideEffectVendorWarningMessage(
     '[vite-plugin-vue-static] Side-effect-only vendor import detected in client build output:',
   ]
   for (const hit of hits) {
+    const sourceLabel = hit.sourcePath ? ` (from ${hit.sourcePath})` : ''
     const sizeLabel = hit.vendorBytes > 0 ? ` (${formatKb(hit.vendorBytes)})` : ''
-    lines.push(`  - ${hit.importerFileName} -> ${hit.vendorFileName}${sizeLabel}`)
+    lines.push(`  - ${hit.importerFileName}${sourceLabel} -> ${hit.vendorFileName}${sizeLabel}`)
   }
   lines.push(
     '  Tip: If this third-party package is only used at build time, split browser-side utility functions into a separate `.ts` module so Rolldown can eliminate the vendor dependency completely.',
@@ -100,8 +139,15 @@ export function formatSideEffectVendorWarningMessage(
 export function reportSideEffectVendorWarnings(params: {
   emittedScriptMap: ReadonlyMap<string, string>
   resolvedConfig: ResolvedConfig
+  chunkImportsByFile?: ReadonlyMap<string, readonly string[]>
+  localModuleByFile?: ReadonlyMap<string, string>
+  actualScriptByLogical?: ReadonlyMap<string, string>
 }): void {
-  const hits = analyzeSideEffectVendorImports(params.emittedScriptMap)
+  const hits = analyzeSideEffectVendorImports(params.emittedScriptMap, params.chunkImportsByFile, {
+    localModuleByFile: params.localModuleByFile,
+    actualScriptByLogical: params.actualScriptByLogical,
+    root: params.resolvedConfig.root,
+  })
   const message = formatSideEffectVendorWarningMessage(hits)
   if (message) {
     params.resolvedConfig.logger.warn(message)

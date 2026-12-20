@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import '@/styles/theme.css'
 import { computed, ref } from 'vite-plugin-vue-static'
-import { initCodeBlockCopy } from 'site/code/copy'
+import { initCodeBlockCopy } from '@/components/code/copy'
 import SiteSearch from '@/components/SiteSearch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Alias } from 'vite'
-import { withEsmModule } from '../resolver.js'
+import { withEsmModule, type ModuleLoader } from '../resolver.js'
 import type { StaticFileEntry, StaticFileValue, StaticFilesMap } from '../types.js'
 
 const ROUTE_GROUP_RE = /^\([^/\\]+\)$/
@@ -31,6 +31,10 @@ function isStaticFileObject(
     (typeof value.content === 'string' || value.content instanceof Uint8Array) &&
     (value.contentType === undefined || typeof value.contentType === 'string')
   )
+}
+
+function isStaticFileValue(value: unknown): value is StaticFileValue {
+  return typeof value === 'string' || value instanceof Uint8Array || isStaticFileObject(value)
 }
 
 function toStaticFileEntry(rawFileName: string, value: StaticFileValue): StaticFileEntry {
@@ -110,6 +114,7 @@ export async function loadStaticFileEntries(params: {
   pagesDirOption: string
   aliases?: readonly Alias[]
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  loadModule?: ModuleLoader
 }): Promise<Map<string, StaticFileEntry>> {
   const map = new Map<string, StaticFileEntry>()
   const pagesRoot = path.isAbsolute(params.pagesDirOption)
@@ -120,18 +125,16 @@ export async function loadStaticFileEntries(params: {
     const endpoints: Array<{ filePath: string; relOutput: string }> = []
     walkPageEndpoints(pagesRoot, [], endpoints)
     for (const ep of endpoints) {
-      const produced = await withEsmModule(
-        ep.filePath,
-        params.root,
-        params.aliases,
-        async (mod) => {
-          const exported = mod.default
-          if (exported === undefined) {
-            return undefined
-          }
-          return typeof exported === 'function' ? await (exported as () => unknown)() : exported
-        },
-      )
+      const evaluateEndpoint = async (mod: Record<string, unknown>): Promise<unknown> => {
+        const exported = mod.default
+        if (exported === undefined) {
+          return undefined
+        }
+        return typeof exported === 'function' ? await (exported as () => unknown)() : exported
+      }
+      const produced = params.loadModule
+        ? await evaluateEndpoint(await params.loadModule(ep.filePath))
+        : await withEsmModule(ep.filePath, params.root, params.aliases, evaluateEndpoint)
       if (produced === undefined) {
         if (path.posix.extname(ep.relOutput) === '') {
           // Co-located helper .ts module (e.g. helper.ts imported by .paths.ts) without a default export.
@@ -141,23 +144,29 @@ export async function loadStaticFileEntries(params: {
           `Static endpoint "${ep.filePath}" must default-export a string, Uint8Array, { content, contentType? }, file map object, or a function returning one.`,
         )
       }
-      if (
-        typeof produced === 'string' ||
-        produced instanceof Uint8Array ||
-        isStaticFileObject(produced)
-      ) {
+      if (isStaticFileValue(produced)) {
         const entry = toStaticFileEntry(ep.relOutput, produced)
         map.set(entry.fileName, entry)
       } else if (isRecord(produced)) {
-        for (const [key, val] of Object.entries(produced)) {
-          if (typeof val === 'string' || val instanceof Uint8Array || isStaticFileObject(val)) {
+        const entries = Object.entries(produced)
+        const invalidEntry = entries.find(([, val]) => !isStaticFileValue(val))
+        if (entries.length === 0 || invalidEntry) {
+          const detail = invalidEntry
+            ? `returned a non-file value for key "${invalidEntry[0]}"`
+            : 'returned an empty object'
+          throw new Error(
+            `Static endpoint "${ep.filePath}" ${detail}. A multi-file map must have non-empty string, Uint8Array, or { content, contentType? } values. For JSON endpoints (such as *.json.ts), return JSON.stringify(data) instead of a raw object.`,
+          )
+        }
+        for (const [key, val] of entries) {
+          if (isStaticFileValue(val)) {
             const entry = toStaticFileEntry(key, val)
             map.set(entry.fileName, entry)
           }
         }
       } else {
         throw new Error(
-          `Static endpoint "${ep.filePath}" must default-export a string, Uint8Array, { content, contentType? }, file map object, or a function returning one.`,
+          `Static endpoint "${ep.filePath}" must default-export a string, Uint8Array, { content, contentType? }, file map object, or a function returning one. For JSON endpoints (such as *.json.ts), return JSON.stringify(data) instead of a raw object.`,
         )
       }
     }

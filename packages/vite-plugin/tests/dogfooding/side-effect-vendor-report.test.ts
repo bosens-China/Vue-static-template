@@ -108,6 +108,35 @@ describe('side-effect-only vendor import build report', () => {
     expect(formatSideEffectVendorWarningMessage([])).toBeNull()
   })
 
+  it('pre-filters business chunks using chunkImportsByFile and skips chunks without vendor imports', () => {
+    const vendorCode = `globalThis.__vendor = true;\n`
+    const emittedScriptMap = new Map<string, string>([
+      // Even though code contains a bare vendor import, chunkImportsByFile says it has no vendor deps,
+      // proving pre-filtering skips parsing completely when Rolldown reports no vendor imports.
+      ['assets/js/pages/no-vendor.js', `import '../vendor/marked-abcd1234.js'\n`],
+      ['assets/js/pages/has-vendor.js', `import '../vendor/marked-abcd1234.js'\n`],
+      [
+        'assets/js/pages/type-only.js',
+        `import type {} from '../vendor/marked-abcd1234.js'\nimport { ok } from '../vendor/marked-abcd1234.js'\nexport { ok }\n`,
+      ],
+      ['assets/js/vendor/marked-abcd1234.js', vendorCode],
+    ])
+    const chunkImportsByFile = new Map<string, readonly string[]>([
+      ['assets/js/pages/no-vendor.js', ['assets/js/components/card.js']],
+      ['assets/js/pages/has-vendor.js', ['assets/js/vendor/marked-abcd1234.js']],
+      ['assets/js/pages/type-only.js', ['assets/js/vendor/marked-abcd1234.js']],
+    ])
+
+    const hits = analyzeSideEffectVendorImports(emittedScriptMap, chunkImportsByFile)
+    expect(hits).toEqual([
+      {
+        importerFileName: 'assets/js/pages/has-vendor.js',
+        vendorFileName: 'assets/js/vendor/marked-abcd1234.js',
+        vendorBytes: Buffer.byteLength(vendorCode, 'utf-8'),
+      },
+    ])
+  })
+
   it('warns on vite build when a mixed .ts util retains a bare side-effect vendor import', async () => {
     const padding = 'm'.repeat(3072)
     const root = makeTempProject({
@@ -167,7 +196,7 @@ function onClick() {
       w.includes('Side-effect-only vendor import detected in client build output'),
     )
     expect(sideEffectWarning).toBeDefined()
-    expect(sideEffectWarning).toContain('assets/js/utils/markdown.js')
+    expect(sideEffectWarning).toContain('assets/js/utils/markdown.js (from src/utils/markdown.ts)')
     expect(sideEffectWarning).toContain(`assets/js/vendor/${markedVendor}`)
     expect(sideEffectWarning).toContain('KB')
     expect(sideEffectWarning).toContain('separate `.ts` module')
