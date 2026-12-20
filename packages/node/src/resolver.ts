@@ -1,13 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import {
-  classifyViteImportQuery,
-  encodeDataUri,
   isStaticAssetPath,
-  nodeRuntime,
-  parseImportSpecifier,
-  scanModuleMetadata,
   type CompilePageCache,
   type StaticDataResolver,
 } from '@vue-static-template/core'
@@ -15,15 +10,18 @@ import { ResolverFactory } from 'oxc-resolver'
 import type { LocalModuleCompileCache } from './rewrite-imports.js'
 import type { NodeResolverOptions } from './types.js'
 import {
-  applyTextEdits,
-  collectImportMetaEdits,
-  compileJsonToDataUrl,
+  allocateCacheEpoch,
+  clearCjsRequireCache,
+  compileTsToDataUrl,
   isRecord,
-  toJsDataUrl,
-  type TextEdit,
+  loadCjsModuleWithTracking,
+  toEsmImportHref,
+  type CompiledTsUrlEntry,
 } from './utils/ts-data.js'
 
-const LOCAL_EXTENSIONS = ['.vue', '.ts', '.mts', '.json', '.mjs', '.js', '.cjs']
+export { allocateCacheEpoch, clearCjsRequireCache }
+
+const LOCAL_EXTENSIONS = ['.vue', '.ts', '.mts', '.mjs', '.js', '.cjs', '.json']
 const NODE_PKG_EXTENSIONS = ['.mjs', '.js', '.cjs', '.json', '.node']
 const EXTENSION_ALIAS: Record<string, string[]> = {
   '.js': ['.js', '.ts', '.mts'],
@@ -44,22 +42,53 @@ const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 const DECL_EXT_RE = /\.d\.[cm]?ts$/i
 const RELATIVE_SPEC_RE = /^\.\.?(?:\/|$)/
 
+export interface ActiveCompileContext {
+  rootPrefix: string
+  epoch: number
+  usedFiles: Set<string>
+  cjsFiles?: Set<string>
+}
+
+export const compileContextStorage = new AsyncLocalStorage<ActiveCompileContext>()
+
 export interface NodeResolverCaches {
   files: Map<string, string>
-  compileCache?: CompilePageCache
+  compileCaches?: WeakMap<StaticDataResolver, CompilePageCache>
   resolvers?: Map<string, StaticDataResolver>
   localModules?: LocalModuleCompileCache
+  cjsFiles?: Set<string>
+  epoch?: number
 }
 
-interface CompiledTsUrlEntry {
-  dataUrl: string
-  usedLocalRewrite: boolean
+interface CachedStaticDataEntry {
+  exports: Record<string, unknown>
+  deps: Set<string>
 }
 
-function buildResolverCacheKey(rootDir: string, alias?: Record<string, string>): string {
-  if (!alias) return rootDir
-  const sorted = Object.entries(alias).sort(([a], [b]) => a.localeCompare(b))
-  return `${rootDir}\0${JSON.stringify(sorted)}`
+type ResolveAssetUrlFn = NonNullable<NodeResolverOptions['resolveAssetUrl']>
+const resolveAssetUrlIds = new WeakMap<ResolveAssetUrlFn, number>()
+let nextResolveAssetUrlId = 0
+
+function getResolveAssetUrlId(fn?: ResolveAssetUrlFn): number {
+  if (!fn) return 0
+  let id = resolveAssetUrlIds.get(fn)
+  if (id === undefined) {
+    id = ++nextResolveAssetUrlId
+    resolveAssetUrlIds.set(fn, id)
+  }
+  return id
+}
+
+function buildResolverCacheKey(
+  rootDir: string,
+  alias?: Record<string, string>,
+  resolveAssetUrl?: ResolveAssetUrlFn,
+): string {
+  const hookId = getResolveAssetUrlId(resolveAssetUrl)
+  const sorted = alias
+    ? JSON.stringify(Object.entries(alias).sort(([a], [b]) => a.localeCompare(b)))
+    : ''
+  return `${rootDir}\0${sorted}\0${hookId}`
 }
 
 function getFileMtimeToken(filePath: string): string {
@@ -136,133 +165,21 @@ function resolveFromDirs(
   return null
 }
 
-function toImportHref(filePath: string, ext: string): string {
-  const base = pathToFileURL(filePath).href
-  return ext === '.cjs' ? base : `${base}?t=${getFileMtimeToken(filePath)}`
-}
-
-function compileTsToDataUrl(
-  filePath: string,
-  resolveImport: (specifier: string, importer: string) => string | null,
-  resolveBarePackage: (specifier: string, importer: string) => string | null,
-  readFile: (fp: string) => string,
-  readBinaryFile: (fp: string) => Uint8Array,
-  resolveAssetUrl: StaticDataResolver['resolveAssetUrl'] | undefined,
-  compiledUrls: Map<string, CompiledTsUrlEntry>,
-  inProgress: Set<string>,
-): CompiledTsUrlEntry {
-  const cached = compiledUrls.get(filePath)
-  if (cached) return cached
-  if (inProgress.has(filePath)) {
-    throw new Error(`Circular static TypeScript data import detected involving "${filePath}".`)
-  }
-  inProgress.add(filePath)
-
-  try {
-    const stripped = nodeRuntime.stripTypeScript(readFile(filePath), filePath)
-    const meta = scanModuleMetadata(stripped, nodeRuntime)
-    if (meta.hasError) {
-      throw new Error(
-        `Failed to parse static data module "${filePath}": ${meta.error?.message ?? 'Syntax error'}`,
-      )
-    }
-
-    const edits: TextEdit[] = []
-    let usedLocalRewrite = false
-
-    for (const sourceNode of meta.sources) {
-      const spec = sourceNode.value
-      const { cleanSpec, query } = parseImportSpecifier(spec)
-      const queryClass = classifyViteImportQuery(query)
-      const pushEdit = (val: string) =>
-        edits.push({
-          start: sourceNode.start,
-          end: sourceNode.end,
-          replacement: JSON.stringify(val),
-        })
-      const resolved = resolveImport(cleanSpec, filePath)
-      if (resolved) {
-        const assetMode =
-          queryClass && 'mode' in queryClass
-            ? queryClass.mode
-            : isStaticAssetPath(resolved)
-              ? 'asset'
-              : undefined
-        if (assetMode) {
-          usedLocalRewrite = true
-          const assetVal =
-            assetMode === 'raw'
-              ? readFile(resolved)
-              : resolveAssetUrl
-                ? resolveAssetUrl(resolved, { rootPrefix: './', mode: assetMode })
-                : encodeDataUri(readBinaryFile(resolved), resolved)
-          pushEdit(toJsDataUrl(`export default ${JSON.stringify(assetVal)};`))
-          continue
-        }
-        const depExt = path.extname(resolved).toLowerCase()
-        if (depExt === '.vue') {
-          throw new Error(
-            `Static data module "${filePath}" cannot import .vue component "${resolved}".`,
-          )
-        }
-        if (depExt === '.ts' || depExt === '.mts') {
-          usedLocalRewrite = true
-          pushEdit(
-            compileTsToDataUrl(
-              resolved,
-              resolveImport,
-              resolveBarePackage,
-              readFile,
-              readBinaryFile,
-              resolveAssetUrl,
-              compiledUrls,
-              inProgress,
-            ).dataUrl,
-          )
-          continue
-        }
-        if (depExt === '.json') {
-          usedLocalRewrite = true
-          pushEdit(compileJsonToDataUrl(resolved, readFile))
-          continue
-        }
-        if (depExt === '.js' || depExt === '.mjs' || depExt === '.cjs') {
-          usedLocalRewrite = true
-          pushEdit(toImportHref(resolved, depExt))
-          continue
-        }
-      }
-
-      const bareResolved = resolveBarePackage(spec, filePath)
-      if (bareResolved) pushEdit(pathToFileURL(bareResolved).href)
-    }
-
-    if (meta.hasImportMeta ?? stripped.includes('import.meta')) {
-      const parsed = nodeRuntime.parseScriptAst(stripped, false)
-      collectImportMetaEdits(parsed.program, filePath, edits)
-    }
-    const dataUrl = toJsDataUrl(applyTextEdits(stripped, edits))
-    const entry: CompiledTsUrlEntry = { dataUrl, usedLocalRewrite }
-    compiledUrls.set(filePath, entry)
-    return entry
-  } finally {
-    inProgress.delete(filePath)
-  }
-}
-
 export function createNodeResolverWithCaches(
   options: NodeResolverOptions = {},
   caches?: NodeResolverCaches,
 ): StaticDataResolver {
   const rootDir = path.resolve(options.rootDir ?? process.cwd())
-  const resolverKey =
-    caches?.resolvers && !options.resolveAssetUrl
-      ? buildResolverCacheKey(rootDir, options.alias)
-      : null
+  const defaultRootPrefix = options.rootPrefix ?? './'
+  const defaultEpoch = allocateCacheEpoch()
+  const resolverKey = caches?.resolvers
+    ? buildResolverCacheKey(rootDir, options.alias, options.resolveAssetUrl)
+    : null
   if (resolverKey) {
     const cached = caches!.resolvers!.get(resolverKey)
     if (cached) return cached
   }
+
   const localResolver = new ResolverFactory({
     symlinks: false,
     extensions: LOCAL_EXTENSIONS,
@@ -281,15 +198,27 @@ export function createNodeResolverWithCaches(
     builtinModules: true,
   })
   const resolveImportCache = new Map<string, string | null>()
-  const dataCache = new Map<string, Promise<Record<string, unknown>>>()
+  const dataCache = new Map<string, Promise<CachedStaticDataEntry>>()
   const compiledUrls = new Map<string, CompiledTsUrlEntry>()
 
   const readFile = (filePath: string): string => {
     const absPath = path.resolve(filePath)
-    if (caches?.files.has(absPath)) return caches.files.get(absPath)!
-    const content = fs.readFileSync(absPath, 'utf-8')
-    caches?.files.set(absPath, content)
+    let content: string
+    if (caches?.files.has(absPath)) {
+      content = caches.files.get(absPath)!
+    } else {
+      content = fs.readFileSync(absPath, 'utf-8')
+      caches?.files.set(absPath, content)
+    }
+    compileContextStorage.getStore()?.usedFiles.add(absPath)
     return content
+  }
+
+  const readBinaryFile = (filePath: string): Uint8Array => {
+    const absPath = path.resolve(filePath)
+    const buf = fs.readFileSync(absPath)
+    compileContextStorage.getStore()?.usedFiles.add(absPath)
+    return buf
   }
 
   const resolveImportUncached = (specifier: string, importerDir: string): string | null => {
@@ -329,9 +258,19 @@ export function createNodeResolverWithCaches(
     return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
   }
 
-  const readBinaryFile = (filePath: string): Uint8Array => fs.readFileSync(path.resolve(filePath))
+  const loadCjs = (absPath: string, deps: Set<string>): unknown =>
+    loadCjsModuleWithTracking(
+      absPath,
+      tryRealpath,
+      caches?.cjsFiles ?? compileContextStorage.getStore()?.cjsFiles,
+      deps,
+    )
 
-  const loadModuleUncached = async (absPath: string): Promise<Record<string, unknown>> => {
+  const loadModuleUncached = async (
+    absPath: string,
+    rootPrefix: string,
+    epoch: number,
+  ): Promise<CachedStaticDataEntry> => {
     const ext = path.extname(absPath).toLowerCase()
     if (ext === '.vue') {
       throw new Error(
@@ -340,45 +279,70 @@ export function createNodeResolverWithCaches(
     }
     if (ext === '.json') {
       const parsed: unknown = JSON.parse(readFile(absPath))
-      return isRecord(parsed) ? { ...parsed, default: parsed } : { default: parsed }
+      const exports = isRecord(parsed) ? { ...parsed, default: parsed } : { default: parsed }
+      return { exports, deps: new Set([absPath]) }
+    }
+    if (ext === '.cjs') {
+      const deps = new Set<string>()
+      const loaded = loadCjs(absPath, deps)
+      const exports = isRecord(loaded) ? { ...loaded, default: loaded } : { default: loaded }
+      return { exports, deps }
     }
     if (ext === '.ts' || ext === '.mts') {
-      const { dataUrl, usedLocalRewrite } = compileTsToDataUrl(
-        absPath,
+      const { dataUrl, usedLocalRewrite, deps } = compileTsToDataUrl(absPath, {
         resolveImport,
         resolveBarePackage,
         readFile,
         readBinaryFile,
-        options.resolveAssetUrl,
-        caches ? compiledUrls : new Map(),
-        new Set(),
-      )
+        loadCjs,
+        resolveAssetUrl: options.resolveAssetUrl,
+        rootPrefix,
+        epoch,
+        mtimeToken: getFileMtimeToken,
+        compiledUrls: caches ? compiledUrls : new Map(),
+        inProgress: new Set(),
+      })
       try {
-        return toModuleExports(await import(dataUrl))
+        return { exports: toModuleExports(await import(dataUrl)), deps }
       } catch (err) {
-        if (!usedLocalRewrite) return toModuleExports(await import(toImportHref(absPath, ext)))
+        if (!usedLocalRewrite) {
+          const href = toEsmImportHref(absPath, getFileMtimeToken(absPath), epoch)
+          return { exports: toModuleExports(await import(href)), deps }
+        }
         throw err
       }
     }
-    if (ext === '.js' || ext === '.mjs' || ext === '.cjs') {
-      return toModuleExports(await import(toImportHref(absPath, ext)))
+    if (ext === '.js' || ext === '.mjs') {
+      const href = toEsmImportHref(absPath, getFileMtimeToken(absPath), epoch)
+      return { exports: toModuleExports(await import(href)), deps: new Set([absPath]) }
     }
     throw new Error(
       `The Node.js resolver cannot load "${absPath}" directly (supported static data formats: .json, .ts, .mts, .js, .mjs, .cjs).`,
     )
   }
 
-  const loadStaticData = (filePath: string): Promise<Record<string, unknown>> => {
+  const loadStaticData = async (filePath: string): Promise<Record<string, unknown>> => {
     const absPath = path.resolve(filePath)
-    if (caches && dataCache.has(absPath)) return dataCache.get(absPath)!
-    const promise = loadModuleUncached(absPath)
-    if (caches) {
-      dataCache.set(absPath, promise)
-      promise.catch(() => {
-        if (dataCache.get(absPath) === promise) dataCache.delete(absPath)
-      })
+    const store = compileContextStorage.getStore()
+    const rootPrefix = store?.rootPrefix ?? defaultRootPrefix
+    const epoch = caches?.epoch ?? store?.epoch ?? defaultEpoch
+    const cacheKey = options.resolveAssetUrl ? `${absPath}\0${rootPrefix}` : absPath
+
+    let promise = caches ? dataCache.get(cacheKey) : undefined
+    if (!promise) {
+      promise = loadModuleUncached(absPath, rootPrefix, epoch)
+      if (caches) {
+        dataCache.set(cacheKey, promise)
+        promise.catch(() => {
+          if (dataCache.get(cacheKey) === promise) dataCache.delete(cacheKey)
+        })
+      }
     }
-    return promise
+    const entry = await promise
+    if (store) {
+      for (const dep of entry.deps) store.usedFiles.add(dep)
+    }
+    return { ...entry.exports }
   }
 
   const resolver: StaticDataResolver = {

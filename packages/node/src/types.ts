@@ -39,6 +39,8 @@ export interface NodeResolverOptions {
   rootDir?: string
   /** Custom path alias map (e.g. `{ '@': './src', '#ui': './components' }`). */
   alias?: Record<string, string>
+  /** Default `rootPrefix` forwarded to `resolveAssetUrl` when `loadStaticData` is called outside `compileFile`. Defaults to `'./'`. */
+  rootPrefix?: string
   /** Optional hook to resolve static assets (`import img from './logo.png'`, `?url`, `?inline`) to external URLs or custom data URIs. */
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }

@@ -204,4 +204,90 @@ definePageMeta({
     expect(out).not.toContain('old > desc')
     expect(out).not.toContain('desc" />')
   })
+
+  it('ignores HTML comments, <svg><title>, hyphenated data-* attributes, and fake closing tags in rawtext', () => {
+    const shell = `<!doctype html>
+<html data-lang="zh">
+  <head>
+    <!-- <title>Commented Title</title> -->
+    <!-- </head> -->
+    <svg viewBox="0 0 16 16"><title>Logo Icon</title></svg>
+    <meta data-name="description" content="keep-hyphenated" />
+    <meta name="description" content="a > b" />
+    <script>const fakeClose = "</head></body>";</script>
+    <script data-type="vue-static">window.__KEEP_DATA_TYPE__ = true;</script>
+    <script type="vue-static" src="./entry.vue"></script>
+  </head>
+  <body>
+    <!-- </body> -->
+    <!-- <div id="app"></div> -->
+    <svg><title>Body SVG Title</title></svg>
+    <div data-id="app">Keep sibling</div>
+    <div data-cmp='x > y' id="app"><script type="vue-static"></script></div>
+  </body>
+</html>`
+
+    const out = injectHtmlShell(shell, {
+      bodyHtml: '<main>Mounted App</main>',
+      lang: 'en',
+      title: 'Real Document Title',
+      styleHrefs: ['./assets/css/pages/index.css'],
+      scriptSrcs: ['./assets/js/pages/index.js'],
+      meta: {
+        description: 'c > d',
+      },
+    })
+
+    expect(out).toContain('<html data-lang="zh" lang="en">')
+    expect(out).toContain('<!-- <title>Commented Title</title> -->')
+    expect(out).toContain('<svg viewBox="0 0 16 16"><title>Logo Icon</title></svg>')
+    expect(out).toContain('<svg><title>Body SVG Title</title></svg>')
+    expect(out).toContain('<title>Real Document Title</title>')
+    expect(out).toContain('<meta data-name="description" content="keep-hyphenated" />')
+    expect(out).toContain('<meta name="description" content="c > d" />')
+    expect(out).not.toContain('content="a > b"')
+    expect(out).toContain(
+      '<script data-type="vue-static">window.__KEEP_DATA_TYPE__ = true;</script>',
+    )
+    expect(out).not.toContain('src="./entry.vue"')
+    expect(out).toContain('<div data-id="app">Keep sibling</div>')
+    expect(out).toContain(`<div data-cmp='x > y' id="app">\n<main>Mounted App</main>\n</div>`)
+
+    const realHeadClose = out.lastIndexOf('</head>')
+    const styleLinkIdx = out.indexOf(
+      '<link rel="stylesheet" href="./assets/css/pages/index.css" />',
+    )
+    const fakeScriptIdx = out.indexOf('const fakeClose = "</head></body>"')
+    expect(styleLinkIdx).toBeGreaterThan(fakeScriptIdx)
+    expect(styleLinkIdx).toBeLessThan(realHeadClose)
+
+    const realBodyClose = out.lastIndexOf('</body>')
+    const modScriptIdx = out.indexOf(
+      '<script type="module" src="./assets/js/pages/index.js"></script>',
+    )
+    expect(modScriptIdx).toBeGreaterThan(out.indexOf('<main>Mounted App</main>'))
+    expect(modScriptIdx).toBeLessThan(realBodyClose)
+  })
+
+  it('preserves prepend-before-append order on zero-whitespace <head></head><body></body> shells', () => {
+    const out = injectHtmlShell('<!doctype html><html><head></head><body></body></html>', {
+      bodyHtml: '<main>Content</main>',
+      title: 'Compact',
+      head: {
+        tags: [{ tag: 'meta', attrs: { name: 'first', content: '1' }, position: 'prepend' }],
+      },
+      body: {
+        tags: [
+          { tag: 'header', children: 'Top', position: 'prepend' },
+          { tag: 'footer', children: 'Bottom', position: 'append' },
+        ],
+      },
+    })
+
+    expect(out.indexOf('<meta name="first" content="1" />')).toBeLessThan(
+      out.indexOf('<title>Compact</title>'),
+    )
+    expect(out.indexOf('<header>Top</header>')).toBeLessThan(out.indexOf('<main>Content</main>'))
+    expect(out.indexOf('<main>Content</main>')).toBeLessThan(out.indexOf('<footer>Bottom</footer>'))
+  })
 })

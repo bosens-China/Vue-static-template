@@ -4,17 +4,25 @@ import {
   compilePage,
   createCompilePageCache,
   formatCode,
+  type CompilePageCache,
   type CompiledAsset,
   type PageMeta,
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import { createDefaultHtmlShell, injectHtmlShell } from './html-shell.js'
-import { createNodeResolverWithCaches, type NodeResolverCaches } from './resolver.js'
+import {
+  allocateCacheEpoch,
+  clearCjsRequireCache,
+  compileContextStorage,
+  createNodeResolverWithCaches,
+  type NodeResolverCaches,
+} from './resolver.js'
 import {
   collectModulePreloads,
   compileLocalModulesForNode,
   createLocalModuleCompileCache,
   rewriteScriptAssets,
+  type NodeLocalModule,
 } from './rewrite-imports.js'
 import type {
   CreateCompilerOptions,
@@ -32,9 +40,7 @@ function normalizeOutputPath(filePath: string): string {
 
 function joinAssetUrl(rootPrefix: string, fileName: string): string {
   const cleanFile = normalizeOutputPath(fileName)
-  if (!rootPrefix) {
-    return cleanFile
-  }
+  if (!rootPrefix) return cleanFile
   const normalizedPrefix = rootPrefix.endsWith('/') ? rootPrefix : `${rootPrefix}/`
   return `${normalizedPrefix}${cleanFile}`
 }
@@ -44,15 +50,9 @@ function resolveTemplate(
   rootDir: string,
   caches?: NodeResolverCaches,
 ): { shellHtml: string; templateFile?: string } | null {
-  if (!template) {
-    return null
-  }
-  if (template === true) {
-    return { shellHtml: createDefaultHtmlShell() }
-  }
-  if (RAW_HTML_TEMPLATE_RE.test(template)) {
-    return { shellHtml: template }
-  }
+  if (!template) return null
+  if (template === true) return { shellHtml: createDefaultHtmlShell() }
+  if (RAW_HTML_TEMPLATE_RE.test(template)) return { shellHtml: template }
   const absPath = path.isAbsolute(template) ? template : path.resolve(rootDir, template)
   if (caches?.files.has(absPath)) {
     return { shellHtml: caches.files.get(absPath)!, templateFile: absPath }
@@ -75,43 +75,44 @@ function mergeCompileOptions<T extends NodeCompileOptions>(
   base: NodeCompileOptions,
   overrides?: T,
 ): T {
-  if (!overrides) {
-    return { ...base } as T
-  }
+  if (!overrides) return { ...base } as T
   const merged: NodeCompileOptions = { ...base, ...overrides }
-  if (base.props || overrides.props) {
-    merged.props = { ...base.props, ...overrides.props }
-  }
-  if (base.alias || overrides.alias) {
-    merged.alias = { ...base.alias, ...overrides.alias }
-  }
+  if (base.props || overrides.props) merged.props = { ...base.props, ...overrides.props }
+  if (base.alias || overrides.alias) merged.alias = { ...base.alias, ...overrides.alias }
   if (base.htmlAttrs || overrides.htmlAttrs) {
     merged.htmlAttrs = { ...base.htmlAttrs, ...overrides.htmlAttrs }
   }
   const metaOverride = mergeMetaOverrides(base.metaOverride, overrides.metaOverride)
-  if (metaOverride) {
-    merged.metaOverride = metaOverride
-  }
+  if (metaOverride) merged.metaOverride = metaOverride
   return merged as T
 }
 
-function wrapResolverWithSource(
+function wrapResolverForCompile(
   baseResolver: StaticDataResolver,
-  virtualEntryPath: string,
-  source: string,
+  trackedUsedFiles: Set<string>,
+  virtualEntry?: { filePath: string; source: string },
 ): StaticDataResolver {
-  const normalizedVirtual = path.resolve(virtualEntryPath)
+  const normalizedVirtual = virtualEntry ? path.resolve(virtualEntry.filePath) : null
   return {
     resolveImport: (specifier, importer) => baseResolver.resolveImport(specifier, importer),
     readFile: (filePath) => {
-      if (path.resolve(filePath) === normalizedVirtual) {
-        return source
+      const resolved = path.resolve(filePath)
+      if (normalizedVirtual && resolved === normalizedVirtual) {
+        return virtualEntry!.source
       }
-      return baseResolver.readFile(filePath)
+      const content = baseResolver.readFile(filePath)
+      trackedUsedFiles.add(resolved)
+      return content
     },
     loadStaticData: (filePath) => baseResolver.loadStaticData(filePath),
     ...(baseResolver.readBinaryFile
-      ? { readBinaryFile: (filePath: string) => baseResolver.readBinaryFile!(filePath) }
+      ? {
+          readBinaryFile: (filePath: string) => {
+            const buf = baseResolver.readBinaryFile!(filePath)
+            trackedUsedFiles.add(path.resolve(filePath))
+            return buf
+          },
+        }
       : {}),
     ...(baseResolver.resolveAssetUrl
       ? {
@@ -122,6 +123,19 @@ function wrapResolverWithSource(
         }
       : {}),
   }
+}
+
+function getCompileCacheForResolver(
+  caches: NodeResolverCaches | undefined,
+  baseResolver: StaticDataResolver,
+): CompilePageCache | undefined {
+  if (!caches?.compileCaches) return undefined
+  let compileCache = caches.compileCaches.get(baseResolver)
+  if (!compileCache) {
+    compileCache = createCompilePageCache()
+    caches.compileCaches.set(baseResolver, compileCache)
+  }
+  return compileCache
 }
 
 function resolvePageEntryScripts(
@@ -143,10 +157,7 @@ function resolvePageEntryScripts(
           !fileName.startsWith('assets/js/composables/') &&
           !fileName.startsWith('assets/js/utils/')),
     )
-  if (matched.length > 0) {
-    return matched
-  }
-  return [normalizeOutputPath(scripts[0]!.fileName)]
+  return matched.length > 0 ? matched : [normalizeOutputPath(scripts[0]!.fileName)]
 }
 
 async function compileInternal(
@@ -162,137 +173,158 @@ async function compileInternal(
   )
   const formatOption = options.format ?? true
   const rootPrefix = options.rootPrefix ?? './'
+  const epoch = caches?.epoch ?? allocateCacheEpoch()
+  const trackedUsedFiles = new Set<string>()
 
-  const baseResolver =
-    options.resolver ??
-    createNodeResolverWithCaches(
-      { rootDir, alias: options.alias, resolveAssetUrl: options.resolveAssetUrl },
-      caches,
-    )
-  const resolver =
-    inlineSource !== undefined
-      ? wrapResolverWithSource(baseResolver, absEntry, inlineSource)
-      : baseResolver
+  return compileContextStorage.run(
+    { rootPrefix, epoch, usedFiles: trackedUsedFiles, cjsFiles: caches?.cjsFiles },
+    async () => {
+      const baseResolver =
+        options.resolver ??
+        createNodeResolverWithCaches(
+          { rootDir, alias: options.alias, rootPrefix, resolveAssetUrl: options.resolveAssetUrl },
+          caches,
+        )
+      const resolver = wrapResolverForCompile(
+        baseResolver,
+        trackedUsedFiles,
+        inlineSource !== undefined ? { filePath: absEntry, source: inlineSource } : undefined,
+      )
 
-  const compiled = await compilePage({
-    entryFile: absEntry,
-    props: options.props,
-    layouts,
-    resolver,
-    format: false,
-    pagePrefix: options.pagePrefix,
-    routePath: options.routePath,
-    metaOverride: options.metaOverride,
-    styleFileName: options.styleFileName,
-    scriptFileName: options.scriptFileName,
-    rootPrefix,
-    compileCache: inlineSource === undefined ? caches?.compileCache : undefined,
-  })
+      const compiled = await compilePage({
+        entryFile: absEntry,
+        props: options.props,
+        layouts,
+        resolver,
+        format: false,
+        pagePrefix: options.pagePrefix,
+        routePath: options.routePath,
+        metaOverride: options.metaOverride,
+        styleFileName: options.styleFileName,
+        scriptFileName: options.scriptFileName,
+        rootPrefix,
+        compileCache:
+          inlineSource === undefined ? getCompileCacheForResolver(caches, baseResolver) : undefined,
+      })
 
-  const npmImports = [...compiled.npmImports]
-  const usedFiles =
-    inlineSource !== undefined
-      ? compiled.usedFiles.filter((fp) => path.resolve(fp) !== absEntry || fs.existsSync(fp))
-      : [...compiled.usedFiles]
-  const localModuleScripts = compileLocalModulesForNode(
-    compiled.localModules,
-    resolver,
-    npmImports,
-    usedFiles,
-    options.resolveImport,
-    caches?.localModules,
-  )
-  const { scripts: rewrittenScripts, localDeps } = rewriteScriptAssets(
-    [...compiled.scripts, ...localModuleScripts],
-    npmImports,
-    options.resolveImport,
-  )
+      const npmImports = [...compiled.npmImports]
+      const shouldKeepUsedFile = (fp: string): boolean =>
+        inlineSource === undefined || path.resolve(fp) !== absEntry || fs.existsSync(fp)
 
-  const styles: CompiledAsset[] = await Promise.all(
-    compiled.styles.map(async (style) => ({
-      fileName: normalizeOutputPath(style.fileName),
-      code: await formatCode(style.code, 'css', formatOption),
-    })),
-  )
-
-  const scripts: CompiledAsset[] = await Promise.all(
-    rewrittenScripts.map(async (script) => ({
-      fileName: normalizeOutputPath(script.fileName),
-      code: await formatCode(script.code, 'js', formatOption),
-    })),
-  )
-
-  const css = styles
-    .map((style) => style.code.trim())
-    .filter(Boolean)
-    .join('\n\n')
-
-  const body = await formatCode(compiled.html, 'html', formatOption)
-  const templateInfo = resolveTemplate(options.template, rootDir, caches)
-  const files: Record<string, string> = {}
-
-  let html: string
-  if (templateInfo) {
-    if (templateInfo.templateFile && !usedFiles.includes(templateInfo.templateFile)) {
-      usedFiles.push(templateInfo.templateFile)
-    }
-
-    const inlineCss = options.inlineCss ?? false
-    const entryScripts = resolvePageEntryScripts(
-      scripts,
-      options.scriptFileName,
-      options.pagePrefix,
-    )
-    const preloadFiles = collectModulePreloads(entryScripts, scripts, localDeps)
-
-    const assembled = injectHtmlShell(templateInfo.shellHtml, {
-      bodyHtml: compiled.html,
-      styleHrefs: inlineCss ? [] : styles.map((s) => joinAssetUrl(rootPrefix, s.fileName)),
-      inlineStyles: inlineCss && css ? [css] : [],
-      modulePreloadHrefs: preloadFiles.map((fileName) => joinAssetUrl(rootPrefix, fileName)),
-      scriptSrcs: entryScripts.map((fileName) => joinAssetUrl(rootPrefix, fileName)),
-      meta: compiled.meta,
-      lang: options.lang,
-      title: options.title,
-      htmlAttrs: options.htmlAttrs,
-      head: options.head,
-      body: options.body,
-    })
-
-    html = await formatCode(assembled, 'html', formatOption)
-    const htmlFileName = normalizeOutputPath(options.htmlFileName ?? 'index.html')
-    files[htmlFileName] = html
-
-    if (!inlineCss) {
-      for (const style of styles) {
-        files[style.fileName] = style.code
+      const usedFiles: string[] = []
+      const addUsedFile = (fp: string): void => {
+        if (shouldKeepUsedFile(fp) && !usedFiles.includes(fp)) usedFiles.push(fp)
       }
-    }
-    for (const script of scripts) {
-      files[script.fileName] = script.code
-    }
-  } else {
-    html = body
-    for (const style of styles) {
-      files[style.fileName] = style.code
-    }
-    for (const script of scripts) {
-      files[script.fileName] = script.code
-    }
-  }
+      for (const fp of compiled.usedFiles) addUsedFile(fp)
+      for (const fp of trackedUsedFiles) addUsedFile(fp)
 
-  return {
-    html,
-    body,
-    css,
-    styles,
-    scripts,
-    files,
-    npmImports,
-    usedFiles,
-    ...(compiled.warnings ? { warnings: compiled.warnings } : {}),
-    ...(compiled.meta ? { meta: compiled.meta } : {}),
-  }
+      const existingFileNames = new Set<string>([
+        ...compiled.scripts.map((s) => normalizeOutputPath(s.fileName)),
+        ...(compiled.localModules ?? []).map((m) => normalizeOutputPath(m.fileName)),
+      ])
+      const extraLocalModules: NodeLocalModule[] = []
+      const pageRewritten = rewriteScriptAssets(
+        compiled.scripts,
+        npmImports,
+        options.resolveImport,
+        {
+          entryFile: absEntry,
+          resolver,
+          initialLocalModules: compiled.localModules,
+          existingFileNames,
+          extraLocalModules,
+        },
+      )
+      const allLocalModules = [...(compiled.localModules ?? []), ...extraLocalModules]
+      const localCompiled = compileLocalModulesForNode({
+        localModules: allLocalModules,
+        resolver,
+        cacheKeyResolver: baseResolver,
+        rootPrefix,
+        npmImports,
+        usedFiles,
+        resolveImport: options.resolveImport,
+        cache: caches?.localModules,
+      })
+      for (const fp of trackedUsedFiles) addUsedFile(fp)
+
+      const rewrittenScripts = [...pageRewritten.scripts, ...localCompiled.scripts]
+      const localDeps = new Map([...pageRewritten.localDeps, ...localCompiled.localDeps])
+
+      const styles: CompiledAsset[] = await Promise.all(
+        compiled.styles.map(async (style) => ({
+          fileName: normalizeOutputPath(style.fileName),
+          code: await formatCode(style.code, 'css', formatOption),
+        })),
+      )
+
+      const scripts: CompiledAsset[] = await Promise.all(
+        rewrittenScripts.map(async (script) => ({
+          fileName: normalizeOutputPath(script.fileName),
+          code: await formatCode(script.code, 'js', formatOption),
+        })),
+      )
+
+      const css = styles
+        .map((style) => style.code.trim())
+        .filter(Boolean)
+        .join('\n\n')
+
+      const body = await formatCode(compiled.html, 'html', formatOption)
+      const templateInfo = resolveTemplate(options.template, rootDir, caches)
+      const files: Record<string, string> = {}
+
+      let html: string
+      if (templateInfo) {
+        if (templateInfo.templateFile) addUsedFile(templateInfo.templateFile)
+        const inlineCss = options.inlineCss ?? false
+        const entryScripts = resolvePageEntryScripts(
+          scripts,
+          options.scriptFileName,
+          options.pagePrefix,
+        )
+        const preloadFiles = collectModulePreloads(entryScripts, scripts, localDeps)
+
+        const assembled = injectHtmlShell(templateInfo.shellHtml, {
+          bodyHtml: compiled.html,
+          styleHrefs: inlineCss ? [] : styles.map((s) => joinAssetUrl(rootPrefix, s.fileName)),
+          inlineStyles: inlineCss && css ? [css] : [],
+          modulePreloadHrefs: preloadFiles.map((fileName) => joinAssetUrl(rootPrefix, fileName)),
+          scriptSrcs: entryScripts.map((fileName) => joinAssetUrl(rootPrefix, fileName)),
+          meta: compiled.meta,
+          lang: options.lang,
+          title: options.title,
+          htmlAttrs: options.htmlAttrs,
+          head: options.head,
+          body: options.body,
+        })
+
+        html = await formatCode(assembled, 'html', formatOption)
+        files[normalizeOutputPath(options.htmlFileName ?? 'index.html')] = html
+        if (!inlineCss) {
+          for (const style of styles) files[style.fileName] = style.code
+        }
+        for (const script of scripts) files[script.fileName] = script.code
+      } else {
+        html = body
+        for (const style of styles) files[style.fileName] = style.code
+        for (const script of scripts) files[script.fileName] = script.code
+      }
+
+      return {
+        html,
+        body,
+        css,
+        styles,
+        scripts,
+        files,
+        npmImports,
+        usedFiles,
+        ...(compiled.warnings ? { warnings: compiled.warnings } : {}),
+        ...(compiled.meta ? { meta: compiled.meta } : {}),
+      }
+    },
+  )
 }
 
 export function compileFile(
@@ -314,9 +346,11 @@ export function compileSource(
 export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCompiler {
   const caches: NodeResolverCaches = {
     files: new Map(),
-    compileCache: createCompilePageCache(),
+    compileCaches: new WeakMap(),
     resolvers: new Map(),
     localModules: createLocalModuleCompileCache(),
+    cjsFiles: new Set(),
+    epoch: allocateCacheEpoch(),
   }
 
   return {
@@ -337,9 +371,11 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
 
     clearCache(): void {
       caches.files.clear()
-      caches.compileCache?.clear()
+      caches.compileCaches = new WeakMap()
       caches.resolvers?.clear()
       caches.localModules?.clear()
+      clearCjsRequireCache(caches.cjsFiles)
+      caches.epoch = allocateCacheEpoch()
     },
   }
 }

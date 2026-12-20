@@ -1,16 +1,50 @@
-export type AttrRecord = Record<string, string | boolean | undefined>
+import { Parser } from 'htmlparser2'
 
-export interface OpeningTagMatch {
-  start: number
-  end: number
-  rawTagName: string
-  rawAttrs: string
-}
+export type AttrRecord = Record<string, string | boolean | undefined>
 
 export interface ScannedAttr {
   rawName: string
+  lowerName: string
   value: string | true
   quote: '"' | "'" | null
+}
+
+export interface ScannedSpan {
+  start: number
+  end: number
+}
+
+export interface ScannedElementTag {
+  rawTagName: string
+  openStart: number
+  openEnd: number
+  selfClosing: boolean
+  attrs: ScannedAttr[]
+  closeStart?: number
+  closeEnd?: number
+}
+
+export interface HtmlShellScanResult {
+  htmlTag: ScannedElementTag | null
+  headTag: ScannedElementTag | null
+  bodyTag: ScannedElementTag | null
+  titleTag: ScannedSpan | null
+  metaTags: ScannedElementTag[]
+  vueStaticScripts: ScannedSpan[]
+  outletComment: ScannedSpan | null
+  emptyAppDiv: { openStart: number; openEnd: number; closeStart: number; closeEnd: number } | null
+}
+
+interface OpenElementFrame {
+  lowerName: string
+  isImplied: boolean
+  tag: ScannedElementTag | null
+  inForeign: boolean
+  inHead: boolean
+  inBody: boolean
+  inTemplate: boolean
+  isVueStaticScript: boolean
+  hasChildContent: boolean
 }
 
 interface ParsedAttrEntry {
@@ -22,196 +56,6 @@ interface ParsedAttrEntry {
 
 export function escapeAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-}
-
-function isHtmlWhitespace(ch: string): boolean {
-  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f'
-}
-
-function isTagNameBoundary(ch: string | undefined): boolean {
-  return ch === undefined || isHtmlWhitespace(ch) || ch === '/' || ch === '>'
-}
-
-function scanTagEnd(html: string, startAfterName: number): number {
-  let quote: '"' | "'" | null = null
-  for (let i = startAfterName; i < html.length; i++) {
-    const ch = html[i]!
-    if (quote !== null) {
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch === '>') {
-      return i
-    }
-  }
-  return -1
-}
-
-function matchAsciiTagAt(html: string, ltIndex: number, lowerTag: string): boolean {
-  const nameStart = ltIndex + 1
-  const nameEnd = nameStart + lowerTag.length
-  if (nameEnd > html.length) return false
-  if (html.slice(nameStart, nameEnd).toLowerCase() !== lowerTag) return false
-  return isTagNameBoundary(html[nameEnd])
-}
-
-function findRawBlockEnd(html: string, fromIndex: number, lowerTag: string): number {
-  const closePrefix = `</${lowerTag}`
-  let cursor = fromIndex
-  while (cursor < html.length) {
-    const idx = html.indexOf('<', cursor)
-    if (idx === -1) return html.length
-    if (html.slice(idx, idx + closePrefix.length).toLowerCase() === closePrefix) {
-      let j = idx + closePrefix.length
-      while (j < html.length && isHtmlWhitespace(html[j]!)) j++
-      if (html[j] === '>') {
-        return j + 1
-      }
-    }
-    cursor = idx + 1
-  }
-  return html.length
-}
-
-export function findOpeningTag(
-  html: string,
-  tagName: string,
-  fromIndex = 0,
-): OpeningTagMatch | null {
-  const lowerTarget = tagName.toLowerCase()
-  const skipRawBlocks = lowerTarget !== 'script' && lowerTarget !== 'style'
-  let i = fromIndex
-
-  while (i < html.length) {
-    const lt = html.indexOf('<', i)
-    if (lt === -1) return null
-
-    if (html.startsWith('<!--', lt)) {
-      const endComment = html.indexOf('-->', lt + 4)
-      i = endComment === -1 ? html.length : endComment + 3
-      continue
-    }
-
-    const next = html[lt + 1]
-    if (next === '!' || next === '?') {
-      const endDecl = scanTagEnd(html, lt + 2)
-      i = endDecl === -1 ? html.length : endDecl + 1
-      continue
-    }
-
-    if (skipRawBlocks) {
-      const rawTag = matchAsciiTagAt(html, lt, 'script')
-        ? 'script'
-        : matchAsciiTagAt(html, lt, 'style')
-          ? 'style'
-          : null
-      if (rawTag) {
-        const openEnd = scanTagEnd(html, lt + 1 + rawTag.length)
-        if (openEnd === -1) return null
-        const rawAttrs = html.slice(lt + 1 + rawTag.length, openEnd)
-        const { selfClosing } = scanTagAttributes(rawAttrs)
-        i = selfClosing ? openEnd + 1 : findRawBlockEnd(html, openEnd + 1, rawTag)
-        continue
-      }
-    }
-
-    if (matchAsciiTagAt(html, lt, lowerTarget)) {
-      const nameEnd = lt + 1 + lowerTarget.length
-      const gt = scanTagEnd(html, nameEnd)
-      if (gt === -1) return null
-      return {
-        start: lt,
-        end: gt + 1,
-        rawTagName: html.slice(lt + 1, nameEnd),
-        rawAttrs: html.slice(nameEnd, gt),
-      }
-    }
-
-    i = lt + 1
-  }
-
-  return null
-}
-
-export function scanTagAttributes(rawAttrs: string): {
-  attrs: ScannedAttr[]
-  selfClosing: boolean
-} {
-  const attrs: ScannedAttr[] = []
-  let selfClosing = false
-  const len = rawAttrs.length
-  let i = 0
-
-  while (i < len) {
-    while (i < len && isHtmlWhitespace(rawAttrs[i]!)) i++
-    if (i >= len) break
-
-    if (rawAttrs[i] === '/') {
-      let rest = i + 1
-      while (rest < len && isHtmlWhitespace(rawAttrs[rest]!)) rest++
-      if (rest >= len) {
-        selfClosing = true
-        break
-      }
-      i++
-      continue
-    }
-
-    const nameStart = i
-    while (
-      i < len &&
-      !isHtmlWhitespace(rawAttrs[i]!) &&
-      rawAttrs[i] !== '=' &&
-      rawAttrs[i] !== '/' &&
-      rawAttrs[i] !== '>'
-    ) {
-      i++
-    }
-    const rawName = rawAttrs.slice(nameStart, i)
-    if (!rawName) {
-      i++
-      continue
-    }
-
-    let j = i
-    while (j < len && isHtmlWhitespace(rawAttrs[j]!)) j++
-
-    if (j >= len || rawAttrs[j] !== '=') {
-      attrs.push({ rawName, value: true, quote: null })
-      i = j
-      continue
-    }
-
-    i = j + 1
-    while (i < len && isHtmlWhitespace(rawAttrs[i]!)) i++
-    if (i >= len) {
-      attrs.push({ rawName, value: '', quote: '"' })
-      break
-    }
-
-    const quoteChar = rawAttrs[i]
-    if (quoteChar === '"' || quoteChar === "'") {
-      i++
-      const valStart = i
-      while (i < len && rawAttrs[i] !== quoteChar) i++
-      const value = rawAttrs.slice(valStart, i)
-      if (i < len && rawAttrs[i] === quoteChar) i++
-      attrs.push({ rawName, value, quote: quoteChar })
-    } else {
-      const valStart = i
-      while (i < len && !isHtmlWhitespace(rawAttrs[i]!) && rawAttrs[i] !== '>') i++
-      let value = rawAttrs.slice(valStart, i)
-      if (i === len && value.endsWith('/')) {
-        value = value.slice(0, -1)
-        selfClosing = true
-      }
-      attrs.push({ rawName, value, quote: null })
-    }
-  }
-
-  return { attrs, selfClosing }
 }
 
 function mergeClassLists(existing: string, incoming: string): string {
@@ -227,19 +71,13 @@ function mergeClassLists(existing: string, incoming: string): string {
   return tokens.join(' ')
 }
 
-export function mergeTagAttrs(html: string, tagName: string, attrs?: AttrRecord): string {
-  if (!attrs || Object.keys(attrs).length === 0) {
-    return html
-  }
-  const tag = findOpeningTag(html, tagName)
-  if (!tag) {
-    return html
-  }
-
-  const { attrs: existingAttrs, selfClosing } = scanTagAttributes(tag.rawAttrs)
+export function rebuildOpenTagWithAttrs(
+  tag: ScannedElementTag,
+  attrLayers: ReadonlyArray<AttrRecord | undefined>,
+): string {
   const parsed = new Map<string, ParsedAttrEntry>()
-  for (const attr of existingAttrs) {
-    parsed.set(attr.rawName.toLowerCase(), {
+  for (const attr of tag.attrs) {
+    parsed.set(attr.lowerName, {
       rawName: attr.rawName,
       value: attr.value,
       raw: true,
@@ -247,43 +85,46 @@ export function mergeTagAttrs(html: string, tagName: string, attrs?: AttrRecord)
     })
   }
 
-  for (const [key, val] of Object.entries(attrs)) {
-    if (val === undefined) continue
-    const lower = key.toLowerCase()
-    if (val === false) {
-      parsed.delete(lower)
-      continue
-    }
-    if (lower === 'class' && typeof val === 'string') {
-      const existing = parsed.get('class')
-      const prevClass =
-        existing && typeof existing.value === 'string'
-          ? existing.raw
-            ? existing.value.replace(/"/g, '&quot;')
-            : escapeAttr(existing.value)
-          : ''
-      const incomingClass = val
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((token) => escapeAttr(token))
-        .join(' ')
-      const merged = mergeClassLists(prevClass, incomingClass)
-      if (merged) {
-        parsed.set('class', {
-          rawName: existing?.rawName ?? key,
-          value: merged,
-          raw: true,
-          quote: '"',
-        })
+  for (const attrs of attrLayers) {
+    if (!attrs) continue
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val === undefined) continue
+      const lower = key.toLowerCase()
+      if (val === false) {
+        parsed.delete(lower)
+        continue
       }
-      continue
+      if (lower === 'class' && typeof val === 'string') {
+        const existing = parsed.get('class')
+        const prevClass =
+          existing && typeof existing.value === 'string'
+            ? existing.raw
+              ? existing.value.replace(/"/g, '&quot;')
+              : escapeAttr(existing.value)
+            : ''
+        const incomingClass = val
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((token) => escapeAttr(token))
+          .join(' ')
+        const merged = mergeClassLists(prevClass, incomingClass)
+        if (merged) {
+          parsed.set('class', {
+            rawName: existing?.rawName ?? key,
+            value: merged,
+            raw: true,
+            quote: '"',
+          })
+        }
+        continue
+      }
+      parsed.set(lower, {
+        rawName: parsed.get(lower)?.rawName ?? key,
+        value: val,
+        raw: false,
+        quote: '"',
+      })
     }
-    parsed.set(lower, {
-      rawName: parsed.get(lower)?.rawName ?? key,
-      value: val,
-      raw: false,
-      quote: '"',
-    })
   }
 
   const parts: string[] = []
@@ -303,6 +144,206 @@ export function mergeTagAttrs(html: string, tagName: string, attrs?: AttrRecord)
     }
   }
   const serialized = parts.length > 0 ? ` ${parts.join(' ')}` : ''
-  const rebuilt = `<${tag.rawTagName}${serialized}${selfClosing ? '/' : ''}>`
-  return `${html.slice(0, tag.start)}${rebuilt}${html.slice(tag.end)}`
+  return `<${tag.rawTagName}${serialized}${tag.selfClosing ? '/' : ''}>`
+}
+
+export function scanHtmlShell(shellHtml: string): HtmlShellScanResult {
+  const result: HtmlShellScanResult = {
+    htmlTag: null,
+    headTag: null,
+    bodyTag: null,
+    titleTag: null,
+    metaTags: [],
+    vueStaticScripts: [],
+    outletComment: null,
+    emptyAppDiv: null,
+  }
+
+  const stack: OpenElementFrame[] = []
+  let pendingRawTagName = ''
+  let pendingLastTokenEnd = 0
+  let pendingAttrs: ScannedAttr[] = []
+  let headFrame: OpenElementFrame | null = null
+  let bodyFrame: OpenElementFrame | null = null
+
+  const parser = new Parser(
+    {
+      onopentagname() {
+        pendingRawTagName = shellHtml.slice(parser.startIndex + 1, parser.endIndex)
+        pendingLastTokenEnd = parser.endIndex
+        pendingAttrs = []
+      },
+      onattribute(name, value, quote) {
+        pendingLastTokenEnd = parser.endIndex
+        if (quote === undefined) {
+          pendingAttrs.push({
+            rawName: name,
+            lowerName: name.toLowerCase(),
+            value: true,
+            quote: null,
+          })
+        } else {
+          pendingAttrs.push({
+            rawName: name,
+            lowerName: name.toLowerCase(),
+            value,
+            quote: quote === '"' || quote === "'" ? quote : null,
+          })
+        }
+      },
+      onopentag(lowerName, _attribs, isImplied) {
+        if (isImplied) {
+          stack.push({
+            lowerName,
+            isImplied: true,
+            tag: null,
+            inForeign: false,
+            inHead: false,
+            inBody: false,
+            inTemplate: false,
+            isVueStaticScript: false,
+            hasChildContent: false,
+          })
+          return
+        }
+
+        const inForeign = stack.some((f) => f.lowerName === 'svg' || f.lowerName === 'math')
+        const inHead = stack.some((f) => f.lowerName === 'head')
+        const inBody = stack.some((f) => f.lowerName === 'body')
+        const inTemplate = stack.some((f) => f.lowerName === 'template')
+        const selfClosing = shellHtml.slice(pendingLastTokenEnd, parser.endIndex).trim() === '/'
+
+        const tag: ScannedElementTag = {
+          rawTagName: pendingRawTagName || lowerName,
+          openStart: parser.startIndex,
+          openEnd: parser.endIndex + 1,
+          selfClosing,
+          attrs: pendingAttrs,
+        }
+        pendingAttrs = []
+
+        const isVueStaticScript =
+          !inForeign &&
+          lowerName === 'script' &&
+          tag.attrs.some(
+            (a) =>
+              a.lowerName === 'type' &&
+              typeof a.value === 'string' &&
+              a.value.trim().toLowerCase() === 'vue-static',
+          )
+
+        if (!isVueStaticScript && stack.length > 0) {
+          stack[stack.length - 1]!.hasChildContent = true
+        }
+
+        if (!result.htmlTag && !inForeign && lowerName === 'html') {
+          result.htmlTag = tag
+        } else if (!result.headTag && !inForeign && lowerName === 'head') {
+          result.headTag = tag
+        } else if (!result.bodyTag && !inForeign && lowerName === 'body') {
+          result.bodyTag = tag
+        } else if (!inForeign && !inBody && !inTemplate && lowerName === 'meta') {
+          result.metaTags.push(tag)
+        }
+
+        const frame: OpenElementFrame = {
+          lowerName,
+          isImplied: false,
+          tag,
+          inForeign,
+          inHead,
+          inBody,
+          inTemplate,
+          isVueStaticScript,
+          hasChildContent: false,
+        }
+        if (tag === result.headTag) headFrame = frame
+        if (tag === result.bodyTag) bodyFrame = frame
+        stack.push(frame)
+      },
+      ontext(data) {
+        if (stack.length > 0 && data.trim().length > 0) {
+          stack[stack.length - 1]!.hasChildContent = true
+        }
+      },
+      oncomment(data) {
+        const inForeign = stack.some((f) => f.lowerName === 'svg' || f.lowerName === 'math')
+        const inHead = stack.some((f) => f.lowerName === 'head')
+        const inTemplate = stack.some((f) => f.lowerName === 'template')
+        if (
+          !result.outletComment &&
+          !inForeign &&
+          !inHead &&
+          !inTemplate &&
+          /^\s*(?:vue-static-outlet|app-html)\s*$/i.test(data)
+        ) {
+          result.outletComment = { start: parser.startIndex, end: parser.endIndex + 1 }
+        } else if (stack.length > 0) {
+          stack[stack.length - 1]!.hasChildContent = true
+        }
+      },
+      onclosetag(_lowerName, isImplied) {
+        const frame = stack.pop()
+        if (!frame || frame.isImplied || !frame.tag) return
+
+        const hasExplicitClose = !isImplied && shellHtml.startsWith('</', parser.startIndex)
+        const closeStart = hasExplicitClose ? parser.startIndex : undefined
+        let closeEnd: number | undefined
+        if (hasExplicitClose) {
+          const gt = shellHtml.indexOf('>', parser.endIndex)
+          closeEnd = gt === -1 ? shellHtml.length : gt + 1
+        }
+
+        if (frame.isVueStaticScript) {
+          let removeEnd = closeEnd ?? frame.tag.openEnd
+          while (removeEnd < shellHtml.length && /\s/.test(shellHtml[removeEnd]!)) {
+            removeEnd++
+          }
+          result.vueStaticScripts.push({ start: frame.tag.openStart, end: removeEnd })
+          return
+        }
+
+        if (frame === headFrame && closeStart !== undefined && closeEnd !== undefined) {
+          frame.tag.closeStart = closeStart
+          frame.tag.closeEnd = closeEnd
+        } else if (frame === bodyFrame && closeStart !== undefined && closeEnd !== undefined) {
+          frame.tag.closeStart = closeStart
+          frame.tag.closeEnd = closeEnd
+        } else if (
+          !result.titleTag &&
+          frame.lowerName === 'title' &&
+          !frame.inForeign &&
+          !frame.inBody &&
+          !frame.inTemplate &&
+          closeEnd !== undefined
+        ) {
+          result.titleTag = { start: frame.tag.openStart, end: closeEnd }
+        } else if (
+          !result.emptyAppDiv &&
+          frame.lowerName === 'div' &&
+          !frame.inForeign &&
+          !frame.inHead &&
+          !frame.inTemplate &&
+          !frame.hasChildContent &&
+          closeStart !== undefined &&
+          closeEnd !== undefined &&
+          frame.tag.attrs.some((a) => a.lowerName === 'id' && a.value === 'app')
+        ) {
+          result.emptyAppDiv = {
+            openStart: frame.tag.openStart,
+            openEnd: frame.tag.openEnd,
+            closeStart,
+            closeEnd,
+          }
+        }
+      },
+    },
+    {
+      decodeEntities: false,
+      lowerCaseAttributeNames: false,
+    },
+  )
+
+  parser.end(shellHtml)
+  return result
 }
