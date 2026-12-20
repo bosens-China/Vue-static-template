@@ -262,6 +262,7 @@ import '@/styles/prose.css'
     const fontBytes = new Uint8Array(5000)
     fontBytes.set([0x77, 0x4f, 0x46, 0x32])
     const monorepoRoot = createTempProject({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
       'postcss.config.mjs': `export default {
   plugins: [
     {
@@ -274,6 +275,7 @@ import '@/styles/prose.css'
     },
   ],
 }\n`,
+      'packages/app/package.json': '{"name":"mono-app","private":true}\n',
       'packages/app/index.html': `<!doctype html><html><head><title>Mono</title></head><body></body></html>`,
       'packages/app/src/styles/main.css': `@import './sub/fonts.css';\n.mono-box { color: #111; }\n`,
       'packages/app/src/styles/sub/fonts.css': `@font-face { font-family: 'MonoFont'; src: url('./demo.woff2') format('woff2'); }\n`,

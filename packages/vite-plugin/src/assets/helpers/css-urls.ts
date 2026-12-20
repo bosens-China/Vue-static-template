@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticAssetResolveMode, StaticDataResolver } from '@vue-static-template/core'
 import postcss, { type ChildNode, type Root as PostcssRoot } from 'postcss'
-import { preprocessCSS, type ResolvedConfig } from 'vite'
+import { preprocessCSS, type ResolvedConfig, searchForWorkspaceRoot } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
 import {
   parseCssImportParams,
@@ -197,6 +197,7 @@ function expandCssAstWithUrlRewrite(
 
 function hasExternalPostcssConfig(startDir: string): boolean {
   let dir = path.resolve(startDir)
+  const stopDir = path.resolve(searchForWorkspaceRoot(dir))
   while (true) {
     if (POSTCSS_CONFIG_FILES.some((name) => fs.existsSync(path.join(dir, name)))) return true
     const pkgPath = path.join(dir, 'package.json')
@@ -209,7 +210,7 @@ function hasExternalPostcssConfig(startDir: string): boolean {
       }
     }
     const parent = path.dirname(dir)
-    if (parent === dir) return false
+    if (dir === stopDir || parent === dir) return false
     dir = parent
   }
 }
