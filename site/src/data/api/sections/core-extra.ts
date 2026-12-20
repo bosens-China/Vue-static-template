@@ -99,10 +99,13 @@ export interface CompilerRuntime {
   parseJsExpression(code: string): JsExpressionParseResult
   stripTypeScript(code: string, filename?: string): string
   formatCode(code: string, parser: FormatParser): Promise<string>
+  checkScriptSyntax?(code: string, enableJsx?: boolean): ScriptSyntaxError | null
+  scanModuleMetadata?(code: string): ModuleMetadataResult
 }`,
     },
     paragraphs: [
       '`CompilerRuntime` 将 AST 解析、TypeScript 类型擦除和代码格式化抽象为可注入接口，使核心编译逻辑独立于宿主环境。',
+      '可选方法 `checkScriptSyntax` 和 `scanModuleMetadata` 允许宿主直接复用原生扫描器（如 Vite 顶层 Oxc `parseSync`）完成语法探测与模块导入元数据提取，跳过多余 AST 构造。',
       '你可以通过 `CompileSfcOptions.runtime` 或 `CompilePageOptions.runtime` 替换默认实现，例如接入自定义格式化器或边缘运行时。',
     ],
     table: {

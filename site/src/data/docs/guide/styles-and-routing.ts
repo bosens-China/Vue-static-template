@@ -84,8 +84,8 @@ export default defineConfig({
         id: 'postcss-and-lightningcss',
         heading: '生产 CSS 合并策略、PostCSS 与 Lightning CSS',
         paragraphs: [
-          '生产构建直接复用 Vite 原生 `build.cssCodeSplit` 控制 CSS 输出粒度。默认 `build.cssCodeSplit: true` 下：单页站点合并为 1 份 `assets/css/pages/<page>.css`（每页 1 个 `<link>`，零 CSS 不输出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由 `[slug].vue` 共享 `assets/css/pages/<batchSlug>.css`，跨页相同样式自动去重，单页/多页变体自动消歧），每页最多 1～2 个 `<link>`。',
-          '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写 Vite 原生全局 CSS，会自动隔离为 `assets/css/global-[hash].css` 避免撞车（注意此模式下非 scoped 页面样式会全站共享）。`vite dev` 开发期仍保持单文件虚拟 CSS 以便局部 HMR，`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
+          '生产构建直接复用 Vite 原生 `build.cssCodeSplit` 控制 CSS 输出粒度。默认 `build.cssCodeSplit: true` 下：单页站点合并为 1 份 `assets/css/pages/<page>.css`（每页 1 个 `<link>`，零 CSS 不输出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由 `[slug].vue` 共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式与多变体统一采用 `shared.css`、`shared-2.css` 和 `<page>-2.css` 确定性可读命名，零十六进制哈希），每页最多 1～2 个 `<link>`。',
+          '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写 Vite 原生全局 CSS，会自动隔离为 `assets/css/global-[hash].css` 避免撞车（注意此模式下非 scoped 页面样式会全站共享）。`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）与纯 CSS 原地热更新（无 `full-reload`，生产构建 0 B 注入），`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
           '合并前每个样式片段都会经 Vite 原生 `preprocessCSS` 走 PostCSS 插件（如 Autoprefixer），并按最终输出 CSS 的目录深度重写相对 `url(...)` 资源（超限图片与字体按哈希拷贝至 `assets/images/` 或 `assets/fonts/`）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`）；设为 `false` 时会保留来源分段注释并展开可读。',
         ],
         code: {

@@ -160,7 +160,7 @@ export interface NodeCompileResult {
           title: '示例 1：渲染自包含单文件 HTML（邮件、PDF 和报表）',
           content: `import { compileFile } from '@vue-static-template/node'
 
-const { html, usedFiles } = await compileFile('emails/welcome.vue', {
+const { html, usedFiles, warnings } = await compileFile('emails/welcome.vue', {
   rootDir: process.cwd(),
   alias: { '#ui': 'emails/components' },
   template: true,
@@ -175,6 +175,7 @@ const { html, usedFiles } = await compileFile('emails/welcome.vue', {
   props: { userName: '小明', verifyUrl: 'https://example.com/verify' },
 })
 
+if (warnings?.length) console.warn(warnings)
 console.log(html.length, usedFiles)`,
         },
         {

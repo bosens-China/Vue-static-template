@@ -194,7 +194,7 @@ function handleAdd() {
         },
         tip: {
           title: '按需 0 B 擦除与轻信号切换',
-          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（触发 UNSUPPORTED_VUE_IMPORT，纯 import type 允许）。仅使用本地 ref 和 computed 的组件保持 0 B 擦除；调用外部 use* 组合式函数、watch 或 watchEffect 时按需共享约 1.5 KB 轻信号内核。",
+          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（纯 import type 允许）。响应式原语和宏须单变量独立声明（禁止 const a = ref(0), b = ref(1) 合并声明）；useId、useTemplateRef 和 definePageMeta 仅限 .vue <script setup> 内使用，外部 .ts/.js 运行时导入会在编译与构建期报错。仅用本地 ref 和 computed 保持 0 B 擦除；调用外部 useXxx 组合式函数、watch 或 watchEffect 时共享约 1.5 KB 轻信号内核。",
         },
       },
       {
@@ -343,7 +343,7 @@ function openDrawer() {
         id: 'composables-and-watch',
         heading: '组合式函数（Composable）和 watch / watchEffect',
         paragraphs: [
-          '多个组件需要复用带状态的交互逻辑（如一键复制 `useClipboard`、主题切换 `useDark` 和原生弹窗 `useDialog`）时，可以直接抽成 `use*` 组合式函数放在 `.ts` 模块中，再通过相对路径或 `@/` 别名导入。',
+          '多个组件需要复用带状态的交互逻辑（如 `useClipboard`、`useDark` 和 `useDialog`）时，可抽成外部 `.ts` 组合式函数并导入。返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则编译器会将其按构建期静态数据求值并在序列化失败时报错提示。',
           '编译器采用**按需切换**策略：纯静态页和仅用本地 `ref`、`computed` 的组件继续保持 0 B 运行时；一旦组件调用外部 `use*` 组合式函数、`watch()` 或 `watchEffect()`，该组件会自动接入单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB、gzip 小于 0.8 KB），模板绑定编译为精准的 DOM `effect(() => ...)`，依然不含 VDOM。',
           "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
         ],

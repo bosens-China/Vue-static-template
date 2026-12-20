@@ -1,12 +1,14 @@
 # vite-plugin-vue-static
 
-Vue Static Template 官方 **Vite 8** 插件，基于 [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core) 和 Vite 8（Rolldown、Oxc 和 Lightning CSS）将精简 Vue 3 SFC 编译为原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
+Vue Static Template 官方 **Vite 8** 插件（仅维护 Vite 8 主线，要求 `vite >= 8.4.0`），基于 [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core) 和 Vite 8（Rolldown、Oxc 和 Lightning CSS）将精简 Vue 3 SFC 编译为原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
 
 HTML 和业务 JS 默认轻量排版可读、纯静态页面输出 0 B JS；全部 CSS 默认经 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。如需脱离 Vite 在 Node.js 中编程式编译邮件或报表，请使用 [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)。
 
 快速上手：[文档指南](https://bosens-china.github.io/Vue-static-template/docs/quick-start.html) · API 参考：[`vite-plugin-vue-static`](https://bosens-china.github.io/Vue-static-template/api/vite-plugin.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/playground/index.html)
 
 ## 安装
+
+要求 `vite >= 8.4.0`（支持 `8.4+`、`8.5+` 等 Vite 8.x 版本）：
 
 ```bash
 pnpm add -D vite vite-plugin-vue-static unocss
@@ -45,7 +47,43 @@ export default defineConfig({
 - `src/pages/` 约定式多页路由、多层嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 加 `.paths.{ts,js,json}` 批量渲染，以及 `src/pages/*.ts` 文件端点和 `files` 虚拟文件。
 - 全面接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）管线：直接遵循 `build.target`、`build.cssMinify`、PostCSS、`index.html` 全局样式、`unocss/vite` 和任意用户 Vite 插件；自动重写 CSS 中的相对 `url(...)` 资源，并支持 `<script setup>` 共享 CSS 导入（`assets/css/shared/`）以及 `?raw`、`?url`、`?inline` 和图片、字体导入。
 - 自动遵循 Vite `resolve.alias`，支持引入 `node_modules` 中符合规范的 `.vue` 源码组件包和 `.css` 样式包。
-- 分层哈希（默认 `hash: 'external'`）：第三方依赖由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`，HTML 和业务 JS（`assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`）默认保持轻量排版可读，文件名清晰无哈希。
+- 分层哈希与可读业务命名（默认 `hash: 'external'`）：第三方依赖由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`；HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）默认保持轻量排版可读且零十六进制哈希，同名组件、共享样式和静态变体采用确定性目录前缀或顺序编号（`shared.css`、`shared-2.css`、`<dir>-<comp>.js` 和 `<comp>-2.js`），便于后端和 JSP 模板直接接入。
+- `vite dev` 分级缓存失效与纯 CSS 热更新：修改 `.vue` 或 `.css` 时不重跑 `.paths.ts`，仅样式内容变化时原地刷新 `<link rel="stylesheet">` 且不触发 `full-reload`（生产构建 0 B 注入）。
+
+## Vite 8 版本策略与原生能力
+
+本插件仅维护 **Vite 8** 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等后续 8.x 版本），不保留面向旧版 Vite 的兜底分支，直接复用 6 项 Vite 8 原生能力：
+
+1. **Rolldown `output.codeSplitting.groups` 和 `OutputChunk.imports`**：`generateBundle` 零二次解析生成 `<link rel="modulepreload">` 与裸副作用 `vendor` 预筛选。
+2. **Vite 顶层原生 Oxc `parseSync` 和 `minify`**：无 reviver 快速获取 AST 与 `res.module` / `res.errors` 元数据，并压缩第三方 `vendor` 产物。
+3. **Rolldown 原生 Hook Filters**：`load` 和 `transform` 通过 `filter: { id }` 在 Rust 侧短路过滤无关模块。
+4. **`OutputChunk.viteMetadata.importedCss`**：自动收集外部 `.ts` 模块和第三方 `vendor` 导入的 CSS。
+5. **Vite Environment API 单实例 `ModuleRunner`**：开发和构建期复用 `RunnableDevEnvironment.runner.import`，统一加载 `.paths.ts`、`.ts` 静态端点和静态数据模块。
+6. **`preprocessCSS` 和 Lightning CSS**：原生遵循 `build.cssMinify`、`build.cssTarget` 和 `css.lightningcss`。
+
+## 产物格式化（可选接入 Oxfmt）
+
+HTML 和业务 JS 默认由零依赖内置轻量排版器整理（`format: true`）。如需 Prettier 兼容风格且接近 30 倍提速的产物格式化，可按需安装 `oxfmt` 并传入 `format` 回调：
+
+```ts
+import { format as oxfmt } from 'oxfmt'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      format: async (code, parser) => {
+        const { code: formatted } = await oxfmt(`output.${parser}`, code, {
+          semi: false,
+          singleQuote: true,
+        })
+        return formatted
+      },
+    }),
+  ],
+})
+```
 
 ## License
 

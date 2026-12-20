@@ -38,10 +38,10 @@ export interface VueStaticPluginOptions {
 }`,
       },
       paragraphs: [
-        '插件同时提供具名导出 `vueStatic` 和默认导出。构建期直接接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）主流程。',
+        '插件同时提供具名导出 `vueStatic` 和默认导出，仅维护 Vite 8 主线（`peerDependencies: { "vite": "^8.4.0" }`），构建期直接接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）主流程。',
         '业务 JS 和第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`build.minify`、`resolve.alias`、PostCSS 和任意用户插件。HTML 和业务 JS（含组件初始 props）默认保持轻量排版可读（`format: true`、`build.minify: false`），如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。',
-        '生产构建 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`，并在 PostCSS 阶段按最终输出深度自动重写 `<style>` 与外部 CSS 中的相对 `url(...)`。默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页相同样式自动去重，单页/多页变体自动消歧），每页最多 1～2 个 `<link>`。',
-        '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`（若 `index.html` 含手写 Vite 原生全局 CSS，自动隔离为 `assets/css/global-[hash].css` 避免撞车；此时非 scoped 页面样式会全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 可保留来源分段注释并展开可读。`vite dev` 保持单文件虚拟 CSS 以便局部 HMR，`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
+        '生产构建 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`，并在 PostCSS 阶段按最终输出深度自动重写 `<style>` 与外部 CSS 中的相对 `url(...)`。默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式与多变体统一采用 `shared.css`、`shared-2.css` 和 `<page>-2.css` 等确定性可读命名，零十六进制哈希），每页最多 1～2 个 `<link>`。',
+        '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`（若 `index.html` 含手写 Vite 原生全局 CSS，自动隔离为 `assets/css/global-[hash].css` 避免撞车；此时非 scoped 页面样式会全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 可保留来源分段注释并展开可读。`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）和纯 CSS 原地热更新（无 `full-reload`，生产构建 0 B 注入），`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
       ],
       table: {
         headers: ['配置项', '类型和默认值', '说明'],
@@ -136,7 +136,7 @@ export type StaticFilesMap = Record<string, StaticFileValue>`,
       paragraphs: [
         '当页面路径或文件名包含 `[param]`（如 `src/pages/docs/[slug].vue`）时，插件会在构建和开发期自动加载同目录的 `.paths.{ts,js,json}`。',
         '脚本模块需默认导出同步或异步函数，`.json` 文件直接导出数组，两者统一返回 `DynamicPagePathEntry[]`。',
-        '静态 `.ts` 数据模块、`.paths.ts` 和 `src/pages/` 下的 `.ts` 文件端点都通过 Vite 8 原生 `ModuleRunner` 在 Node.js 中执行。执行过程不落盘临时文件，支持链式本地 `.ts` 导入、自定义 `resolve.alias`，并保留准确的 `import.meta.dirname` 和 `import.meta.url`。你可以在其中自由调用 `shiki`、`marked` 等任意 Node.js 内容库，且不会泄漏至浏览器产物。',
+        '静态 `.ts` 数据模块、`.paths.ts` 和 `src/pages/` 下的 `.ts` 文件端点都通过 Vite 8 原生单实例 `ModuleRunner`（`RunnableDevEnvironment.runner.import`）在 Node.js 中执行。执行过程不落盘临时文件，支持链式本地 `.ts` 导入、自定义 `resolve.alias`，并保留准确的 `import.meta.dirname` 和 `import.meta.url`。你可以在其中自由调用 `shiki`、`marked` 等任意 Node.js 内容库，且不会泄漏至浏览器产物。',
       ],
       table: {
         headers: ['方式或字段', '所属场景', '说明'],
@@ -182,6 +182,48 @@ export default function loadDocPaths(): DynamicPagePathEntry[] {
     meta: { title: \`\${article.title} · 文档\`, description: article.summary },
   }))
 }`,
+      },
+    },
+    {
+      id: 'vite8-native-capabilities',
+      heading: 'Vite 8 版本策略与原生能力清单',
+      badge: 'vite >= 8.4.0',
+      paragraphs: [
+        '`vite-plugin-vue-static` 仅维护 **Vite 8** 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等后续 8.x 版本），不堆叠旧版兼容兜底逻辑。',
+        '插件直接复用以下 6 项 Vite 8（Rolldown、Oxc 和 Lightning CSS）原生能力，减少重复解析并保持构建管线简洁：',
+      ],
+      table: {
+        headers: ['Vite 8 原生能力', '插件内用途与收益'],
+        rows: [
+          [
+            'Rolldown `output.codeSplitting.groups` 和 `OutputChunk.imports`',
+            '拆分第三方 `vendor` 并在 `generateBundle` 零二次解析生成 `<link rel="modulepreload">` 与裸副作用 `vendor` 预筛选',
+          ],
+          [
+            'Vite 顶层原生 Oxc `parseSync` 和 `minify`',
+            '无 reviver 快速获取 AST 与 `res.module` / `res.errors` 元数据，并直接压缩第三方 `vendor` 产物',
+          ],
+          [
+            'Rolldown 原生 Hook Filters',
+            '在 `load` 和 `transform` 上通过 `filter: { id }` 于 Rust 侧短路过滤，跳过无关模块的 JS 回调开销',
+          ],
+          [
+            '`OutputChunk.viteMetadata.importedCss`',
+            '自动收集外部 `.ts` 模块和第三方 `vendor` 导入的 CSS，并按页面依赖补齐样式表',
+          ],
+          [
+            'Environment API 单实例 `ModuleRunner`',
+            '开发和构建期复用 `RunnableDevEnvironment.runner.import`，统一加载 `.paths.ts`、`.ts` 静态端点和静态数据模块',
+          ],
+          [
+            '`preprocessCSS` 和 Lightning CSS',
+            '原生复用 PostCSS 管线以及 `build.cssMinify`、`build.cssTarget` 和 `css.lightningcss` 配置',
+          ],
+        ],
+      },
+      tip: {
+        title: '产物格式化：默认轻量排版，可按需接入 Oxfmt',
+        body: 'HTML 和业务 JS 默认使用零依赖内置轻量排版器（format: true）。如需 Prettier 兼容风格且接近 30 倍提速的产物格式化，可在 format 回调中调用 oxfmt 的 format(`output.${parser}`, code, options)（详见文档指南“代码格式化”一章）。',
       },
     },
   ],

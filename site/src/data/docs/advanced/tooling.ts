@@ -73,6 +73,7 @@ export default defineConfig({
             'computed',
             'watch',
             'watchEffect',
+            'effect',
             'isRef',
             'unref',
             'toValue',
@@ -131,7 +132,7 @@ export default defineConfig({
         heading: '类型检查和 .paths.ts 类型标注',
         paragraphs: [
           '编写批量静态路由文件时，可以从 `vite-plugin-vue-static` 导入 `DynamicPagePathEntry` 类型，约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `tsc --noEmit`（或搭配 `vue-tsc --noEmit` 检查模板表达式）即可完成静态类型校验。',
+          '日常开发和 CI 中直接执行 `tsc --noEmit` 即可完成 `.ts`、`.paths.ts` 和 `.d.ts` 文件的类型校验（无需安装 `vue`）；如需额外校验 `.vue` 模板表达式，可在 `devDependencies` 中按需安装 `vue` 和 `vue-tsc` 并运行 `vue-tsc --noEmit`。',
         ],
         codes: [
           {
@@ -333,16 +334,37 @@ pnpm exec prettier --write .`,
       },
       {
         id: 'custom-formatter',
-        heading: '通过 format 回调接入 Prettier 或 Oxfmt',
+        heading: '通过 format 回调接入 Oxfmt 或 Prettier',
         paragraphs: [
-          '当交付规范要求 `dist/` 产物也严格遵循团队的 Prettier 或 Oxfmt 风格时，可以给 `vueStatic({ format })` 或 `@vue-static-template/node` 传入自定义回调函数。',
-          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 时可配置 Vite 原生 `build: { minify: true }`。全部 CSS 产物默认由 Vite 8 原生 Lightning CSS 压缩（`build.cssMinify: true`），只有设为 `false` 时才会保留来源分段注释并以展开可读形式输出。',
+          '产物默认由零依赖内置轻量排版器整理（`format: true`）。如果交付规范要求 `dist/` 产物与 Prettier 风格一致，推荐在 `format` 回调中接入 Rust 实现的 `oxfmt`（速度接近 Prettier 的 30 倍），也可以直接接入 `prettier`。',
+          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 时可配置 `build: { minify: true }`。全部 CSS 默认经 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 时才以展开形式输出。',
         ],
-        code: {
-          lang: 'ts',
-          title: 'vite.config.ts：用 Prettier 格式化构建产物',
-          content: `import prettier from 'prettier'
-import UnoCSS from 'unocss/vite'
+        codes: [
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：用 Oxfmt 高速格式化构建产物（Prettier 兼容）',
+            content: `import { format as oxfmt } from 'oxfmt'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      format: async (code, parser) => {
+        const { code: formatted } = await oxfmt(\`output.\${parser}\`, code, {
+          semi: false,
+          singleQuote: true,
+        })
+        return formatted
+      },
+    }),
+  ],
+})`,
+          },
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：用 Prettier 格式化构建产物',
+            content: `import prettier from 'prettier'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
@@ -350,18 +372,14 @@ const parserMap = { html: 'html', css: 'css', js: 'babel' } as const
 
 export default defineConfig({
   plugins: [
-    UnoCSS(),
     vueStatic({
       format: async (code, parser) =>
-        prettier.format(code, {
-          parser: parserMap[parser],
-          semi: false,
-          singleQuote: true,
-        }),
+        prettier.format(code, { parser: parserMap[parser], semi: false, singleQuote: true }),
     }),
   ],
 })`,
-        },
+          },
+        ],
       },
     ],
   },

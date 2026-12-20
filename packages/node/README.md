@@ -14,7 +14,7 @@ pnpm add @vue-static-template/node
 
 ## 核心能力
 
-- **`compileFile(entryFile, options?)`**：编译磁盘上的 `.vue` 文件（支持嵌套组件、布局、`.ts` 和 `.json` 静态数据、副作用 CSS、静态资源和 `?raw` / `?url` / `?inline` 导入，以及 `node_modules` 中的 `.vue` 和 `.css` 包），返回纯内存产物对象 `NodeCompileResult`。
+- **`compileFile(entryFile, options?)`**：编译磁盘上的 `.vue` 文件（支持嵌套组件、布局、`.ts` 和 `.json` 静态数据、副作用 CSS、静态资源、`resolveAssetUrl` 自定义资源 URL 映射和 `?raw` / `?url` / `?inline` 导入，以及 `node_modules` 中的 `.vue` 和 `.css` 包），返回纯内存产物对象 `NodeCompileResult`（含 `warnings` 编译期非致命告警）。
 - **`compileSource(source, options?)`**：直接编译内存中的 `.vue` 字符串，仍可相对于 `rootDir` 解析本地组件和静态数据导入。
 - **`createCompiler(options?)`**：创建可复用的编译器实例，内置磁盘文件、静态数据模块和 `CompilePageCache`（复用 SFC AST、脚本分析和作用域样式编译结果），提供 `compile()`、`compileSource()` 和 `clearCache()`，适合批量渲染邮件、报表和自定义静态生成脚本。
 - **`createNodeResolver(options?)`**：内置 Node.js 解析器，支持 `.vue`、`.css`、静态资源、`.ts`、`.mts`、`.json`、`.js`、`.mjs`、`.cjs`、自定义 `alias`、`resolveAssetUrl`、默认 `@/` 别名和 `node_modules` 包（含 `"style"` 导出条件）。
@@ -32,10 +32,15 @@ import { compileFile } from '@vue-static-template/node'
 const result = await compileFile('src/Card.vue', {
   rootDir: process.cwd(),
   props: { title: 'Hello' },
+  // 可选：将图片、字体和 ?url 资源映射为 CDN 或自定义路径（未传时默认内联为 Data URI）
+  // resolveAssetUrl: (filePath) => `/static/${path.basename(filePath)}`,
 })
 
 console.log(result.html) // 纯 HTML 片段（无 <!doctype html>）
 console.log(Object.keys(result.files)) // ['assets/css/pages/index.css', ...]
+if (result.warnings?.length) {
+  console.warn(result.warnings) // 编译期非致命告警
+}
 ```
 
 ### 2. 完整 HTML 文档和邮件内联样式

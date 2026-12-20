@@ -11,6 +11,43 @@ export const buildAndPerfDocs: DocEntry[] = [
       '掌握相对路径和 base、多页渐进过渡、分层内容哈希、vendor 拆包、静态资源导入（?raw、?url 和 ?inline），以及在 .paths.ts 中自由搭配 Node.js 内容库。',
     sections: [
       {
+        id: 'vite8-native-pipeline',
+        heading: 'Vite 8.4+ 版本策略与原生能力',
+        paragraphs: [
+          '`vite-plugin-vue-static` 仅维护 **Vite 8** 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等后续 8.x 版本），不保留面向旧版 Vite 的兼容兜底代码。',
+          '对齐 Vite 8.4+ 基线后，插件直接复用 6 项原生能力，避免在 JS 层重复解析模块图或重复启停编译服务：',
+        ],
+        table: {
+          headers: ['Vite 8 原生能力', '实际承担的构建环节'],
+          rows: [
+            [
+              'Rolldown `output.codeSplitting.groups` 和 `OutputChunk.imports`',
+              '拆分 `vendor` 并在 `generateBundle` 零二次解析生成 `<link rel="modulepreload">` 与裸副作用 `vendor` 预筛选',
+            ],
+            [
+              'Vite 顶层原生 Oxc `parseSync` 和 `minify`',
+              '无 reviver 快速解析 AST 与 `res.module` / `res.errors` 元数据，并压缩第三方 `vendor` 产物',
+            ],
+            [
+              'Rolldown 原生 Hook Filters',
+              '`load` 和 `transform` 通过 `filter: { id }` 在 Rust 侧短路过滤无关模块',
+            ],
+            [
+              '`OutputChunk.viteMetadata.importedCss`',
+              '收集外部 `.ts` 模块和第三方 `vendor` 导入的 CSS 并按需并入对应页面',
+            ],
+            [
+              'Environment API 单实例 `ModuleRunner`',
+              '开发和构建期复用 `RunnableDevEnvironment.runner.import`，共享加载 `.paths.ts`、`.ts` 静态端点和静态数据模块',
+            ],
+            [
+              '`preprocessCSS` 和 Lightning CSS',
+              '统一复用 `build.cssMinify`、`build.cssTarget` 和 `css.lightningcss`',
+            ],
+          ],
+        },
+      },
+      {
         id: 'paths-and-base',
         heading: '相对路径和 Vite base',
         paragraphs: [
@@ -31,8 +68,8 @@ export const buildAndPerfDocs: DocEntry[] = [
         heading: '分层哈希、vendor 拆包和 build.target',
         paragraphs: [
           '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
-          '业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。',
-          '关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
+          "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。",
+          '`vite dev` 开发服务器支持分级缓存失效与纯 CSS 热更新：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
         ],
         table: {
           headers: [
@@ -44,7 +81,7 @@ export const buildAndPerfDocs: DocEntry[] = [
             [
               "'external'（默认）",
               '带内容哈希，利于 CDN 强缓存',
-              '保持固定可读名，便于审查和二次交付（单页站点如需 CSS 强缓存可设 `all` 或 `build.cssCodeSplit: false`）',
+              '保持确定性可读名（`shared.css`、`shared-2.css`、`<dir>-<comp>.js`、`<comp>-2.js`，零十六进制哈希，便于 JSP/后端对接；单页如需 CSS 强缓存可设 `all` 或 `build.cssCodeSplit: false`）',
             ],
             [
               "'all'",
