@@ -10,7 +10,7 @@
   - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
   - 不在编译器或插件包内绑定 Markdown、代码高亮等文档内容库（如 `shiki`、`marked`），内容处理交由业务项目的 `.paths.ts` 或静态数据模块按需接入；
   - 不另造自定义 ESLint 插件（框架语法红线由编译器报错负责，不重复维护两套规则）。
-- **工程实现原则**：涉及语法解析、CSS 处理、模块解析与资源重写时，优先复用成熟库和 Vite / PostCSS / `@vue/compiler-sfc` 原生能力，避免手写脆弱的正则或字符串拼接方案。
+- **工程实现原则**：涉及语法解析、CSS 处理、模块解析与资源重写时，优先复用成熟库和 Vite / PostCSS / `@vue/compiler-sfc` 原生能力，避免手写脆弱的正则或字符串拼接方案；插件层保持「纯 TS 编排 + 宿主 Rust N-API 原生能力 + Rolldown Hook Filters（`filter: { id, code }`）」架构，不迁移为 `.wasm` 插件，也不在大版本内保留旧小版本特性嗅探双分支；调用 Oxc `parseSync` 仅做语法校验或提取 `import`/`export`/`import.meta` 元数据时，须只读 `res.errors` 或 `res.module` 而严禁访问 `res.program`（避免整棵 AST 跨界 JSON 反序列化）。
 
 ## 2. 单一规范 SFC 语法
 
@@ -26,6 +26,9 @@
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：仅维护 Vite 8 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等 8.x 版本，不保留旧版兼容兜底分支），直接复用 6 项原生能力：Rolldown `output.codeSplitting.groups` / `OutputChunk.imports`（零二次解析生成 `modulepreload` 与裸副作用 `vendor` 预筛选）、Vite 顶层 Oxc `parseSync` / `minify`、Rolldown 原生 Hook Filters（`filter: { id }`）、`OutputChunk.viteMetadata.importedCss`、Environment API 单实例 `ModuleRunner`（`RunnableDevEnvironment.runner.import` 统一加载 `.paths.ts`、`.ts` 静态端点和静态数据模块），以及 `preprocessCSS` 与 Lightning CSS（`build.cssMinify`、`build.cssTarget` 和 `css.lightningcss`）。严禁将 `'vue'` 加入 `BROWSER_FRAMEWORK_IDS` 或 `resolve.alias`（`.vue` 外交由 Vite 原生处理）；仅对自家框架包配置 `optimizeDeps.exclude` 并在非 SSR 场景放开外部包/monorepo 重定向（同时严守 `!isSsr` 保护 `.paths.ts` 与 `ModuleRunner`），确保 `.vue` 组件、`.ts`/`.js` 组合式函数及第三方源码组件库在开发和构建期共享单份响应式内核实例。
 - **缓存与路径边界**：
   - 共享 `CompilePageCache` 仅用于磁盘文件路径编译，内联源码编译（`compileSource`）不得复用或污染磁盘路径缓存；
+  - 绑定在 `CompilerRuntime` 上的 AST / 自由标识符 / TS 剥离 / 排版记忆化缓存须保持容量与单条体积有界，返回 `Set` 等可变集合时必须克隆副本防止调用方原地污染；
+  - `vite dev` 分级失效（`invalidatePagesOnly`）、HMR 重编译探测及非页面文件的 `watcher` `add`/`unlink` 须同步调用 `resetResolver()` 清空 `resolveImport` 负缓存（仅保留 `cachedRoutes` 与 SSR `evaluatedModules`）；`@vue-static-template/node` 的静态 `.ts` 数据缓存（`dataCache` 与保留 `usedLocalRewrite` 的 `compiledUrls`）须随按 `(rootDir, alias, resolveAssetUrl)` 隔离的 resolver 实例持有，严禁跨配置共用扁平路径缓存；
+  - `ComponentIdentityRegistry.canonicalizeCollisions()` 分配目录前缀可读消歧名前，须先统一释放全部冲突组旧占用并恢复所有单文件组件的自然基名，确保任意路由编译顺序下产出一致的组件名与 `data-v-*`；
   - 非根组件（含 `layout.vue`）向交互子组件传递依赖自身 props（如 `rootPrefix`）或可序列化派生常量的静态 prop 时，运行时须经 `prop-forward.ts` 保留符号表达式并擦除派生常量 TS 标注，防止跨目录层级重复打包组件变体（依赖 Node 函数或不可序列化值时安全回退序列化）；
   - Dev 模式 URL 基准统一以 `resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'` 为准（兼容 CDN 绝对 URL `base`），`transformIndexHtml` 在 `post` 阶段重写 `<head>` 链接时须按去前导斜杠前缀防重拼，并同步覆盖 `/favicon.svg` 与 CDN `base` 回归用例。
 - **产物分层策略**：
