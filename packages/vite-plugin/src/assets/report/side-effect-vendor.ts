@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { extractOxcModuleMetadata } from '@vue-static-template/core'
 import { parseSync, type ResolvedConfig } from 'vite'
 
 export interface SideEffectVendorImportHit {
@@ -86,11 +87,10 @@ export function analyzeSideEffectVendorImports(
 
     const sourcePath = resolveSourcePath(importerFileName)
     const seenVendors = new Set<string>()
-    for (const imp of parsed.module.staticImports) {
-      if (imp.entries.length > 0) continue
-      if (/^import\s+type\b/.test(code.slice(imp.start, imp.end).trimStart())) continue
+    for (const imp of extractOxcModuleMetadata(code, parsed.module).imports) {
+      if (!imp.isSideEffectOnly) continue
 
-      const vendorFileName = resolveVendorImportTarget(importerFileName, imp.moduleRequest.value)
+      const vendorFileName = resolveVendorImportTarget(importerFileName, imp.source)
       if (!vendorFileName || seenVendors.has(vendorFileName)) continue
       seenVendors.add(vendorFileName)
 

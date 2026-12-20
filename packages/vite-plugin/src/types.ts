@@ -60,9 +60,7 @@ export interface PageRoute {
 export interface VendorBindings {
   pkgName: string
   fileName: string
-  named: Set<string>
   hasDefault: boolean
-  hasNamespace: boolean
 }
 
 export interface UnoGenerateResult {

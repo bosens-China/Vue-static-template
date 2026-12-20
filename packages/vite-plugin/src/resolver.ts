@@ -164,7 +164,7 @@ export function createSharedModuleRunner(options: {
           root: effectiveRoot,
           configFile: false,
           logLevel: 'silent',
-          server: { middlewareMode: true, ws: false, hmr: false },
+          server: { middlewareMode: true, ws: false, hmr: false, watch: null },
           optimizeDeps: { noDiscovery: true },
           resolve: { alias: runnerAliases },
         })
@@ -211,27 +211,8 @@ export async function withEsmModule<T>(
   aliases: readonly Alias[] | undefined,
   run: (mod: Record<string, unknown>) => Promise<T> | T,
 ): Promise<T> {
-  const absPath = path.resolve(filePath)
-  const effectiveRoot = root ? path.resolve(root) : path.dirname(absPath)
-  const runnerAliases = buildRunnerAliases(effectiveRoot, aliases)
-
-  const server = await createServer({
-    root: effectiveRoot,
-    configFile: false,
-    logLevel: 'silent',
-    server: { middlewareMode: true, ws: false, hmr: false },
-    optimizeDeps: { noDiscovery: true },
-    resolve: { alias: runnerAliases },
-  })
-
-  try {
-    const ssrEnv = server.environments.ssr as RunnableDevEnvironment
-    const runner = createServerModuleRunner(ssrEnv)
-    const mod: unknown = await runner.import(absPath)
-    return await run(normalizeExports(mod))
-  } finally {
-    await server.close()
-  }
+  const mod = await importEsmModule(filePath, root, aliases)
+  return await run(mod)
 }
 
 export async function importEsmModule(

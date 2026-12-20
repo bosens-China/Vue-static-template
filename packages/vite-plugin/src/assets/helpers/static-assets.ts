@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { encodeDataUri, type StaticAssetResolveOptions } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
+import { normalizeFsPath } from '../../path-utils.js'
 import type { AssetHashStrategy } from '../../types.js'
 import { applyContentHash, resolveLayoutAssetFileName } from '../post-process.js'
 
@@ -14,11 +15,6 @@ export interface ViteAssetResolverOptions {
   resolvedConfig: ResolvedConfig
   hashStrategy: AssetHashStrategy
   emittedStaticAssets: Map<string, EmittedStaticAsset>
-}
-
-function normalizeAssetKey(filePath: string): string {
-  const posix = path.resolve(filePath).replace(/\\/g, '/')
-  return /^[A-Z]:\//.test(posix) ? `${posix[0]!.toLowerCase()}${posix.slice(1)}` : posix
 }
 
 function resolveInlineLimit(config: ResolvedConfig, filePath: string, bytes: Uint8Array): boolean {
@@ -74,6 +70,8 @@ function allocateBuildAssetFileName(
 }
 
 const LOCAL_SCRIPT_EXT_RE = /\.[cm]?[jt]s$/i
+const VITE_ASSET_QUERY_RE = /[?&](?:raw|url|inline)\b/
+const VITE_RAW_QUERY_RE = /[?&]raw\b/
 const NODE_MODULES_PKG_RE =
   /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
 
@@ -87,17 +85,20 @@ export function resolveVendorChunkName(
   if (moduleId.startsWith(virtualPrefix)) return null
   if (moduleId.includes('__vite-browser-external')) return 'browser-external'
   if (moduleId.startsWith('\0')) return null
-  const cleanId = (moduleId.split('?')[0] ?? moduleId).replace(/\\/g, '/')
+  const isAssetQuery = VITE_ASSET_QUERY_RE.test(moduleId)
+  if (isAssetQuery && !VITE_RAW_QUERY_RE.test(moduleId)) return null
+  const suffix = isAssetQuery ? '-raw' : ''
+  const cleanId = normalizeFsPath(moduleId.split('?')[0] ?? moduleId)
   if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) return null
-  if (isReactivity(cleanId, knownVendorByPath)) return 'reactivity'
+  if (isReactivity(cleanId, knownVendorByPath)) return `reactivity${suffix}`
   const known = knownVendorByPath.get(cleanId)
-  if (known) return known
+  if (known) return `${known}${suffix}`
   const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
-  if (nmMatch?.[1]) return nmMatch[1].replace(/\\/g, '/')
+  if (nmMatch?.[1]) return `${nmMatch[1].replace(/\\/g, '/')}${suffix}`
   for (const [entryPath, groupName] of knownVendorByPath.entries()) {
     if (groupName === 'reactivity' || groupName === reactivityPkg) continue
     const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
-    if (dir && cleanId.startsWith(dir)) return groupName
+    if (dir && cleanId.startsWith(dir)) return `${groupName}${suffix}`
   }
   return null
 }
@@ -107,10 +108,16 @@ export function resolveTransitiveLocalUtilChunk(
   virtualPrefix: string,
   localModuleNameByPath: Map<string, string>,
 ): string | null {
-  if (moduleId.startsWith(virtualPrefix) || moduleId.startsWith('\0')) return null
-  const cleanId = (moduleId.split('?')[0] ?? moduleId).replace(/\\/g, '/')
+  if (
+    moduleId.startsWith(virtualPrefix) ||
+    moduleId.startsWith('\0') ||
+    VITE_ASSET_QUERY_RE.test(moduleId)
+  ) {
+    return null
+  }
+  const cleanId = normalizeFsPath(moduleId.split('?')[0] ?? moduleId)
   if (cleanId.includes('/node_modules/') || !LOCAL_SCRIPT_EXT_RE.test(cleanId)) return null
-  const resolved = path.resolve(cleanId)
+  const resolved = normalizeFsPath(path.resolve(cleanId))
   const existing = localModuleNameByPath.get(cleanId) ?? localModuleNameByPath.get(resolved)
   if (existing) return existing
   const usedNames = new Set(localModuleNameByPath.values())
@@ -167,7 +174,7 @@ export function createViteAssetUrlResolver(
       return encodeDataUri(bytes, absPath)
     }
 
-    const key = normalizeAssetKey(absPath)
+    const key = normalizeFsPath(absPath)
     let entry = emittedStaticAssets.get(key)
     if (!entry) {
       const fileName = allocateBuildAssetFileName(absPath, bytes, hashStrategy, emittedStaticAssets)

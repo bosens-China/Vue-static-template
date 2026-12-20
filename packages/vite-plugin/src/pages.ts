@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Alias } from 'vite'
 import {
+  assertValidRouteSegmentBrackets,
   findCompanionPathsFile,
   hasDynamicParam,
   loadPathsEntries,
   substituteRouteParams,
 } from './assets/paths-loader.js'
+import { decodeDevPathname, normalizeFsPath } from './path-utils.js'
 import type { ModuleLoader } from './resolver.js'
 import type { PageRoute } from './types.js'
 
@@ -29,6 +31,13 @@ function buildRoute(
   cleanUrls: boolean,
   extra?: Pick<PageRoute, 'props' | 'meta' | 'pathsFile' | 'styleFileName' | 'batchSlug'>,
 ): PageRoute {
+  for (const seg of outputSegments) {
+    if (seg.includes('[') || seg.includes(']')) {
+      throw new Error(
+        `Unreplaced "[" or "]" bracket in route segment "${seg}" for page "${entryFile}".`,
+      )
+    }
+  }
   const stem = outputSegments[outputSegments.length - 1] ?? 'index'
   const dirSegments = outputSegments.slice(0, -1)
   const pagePrefix = outputSegments.join('/')
@@ -83,6 +92,9 @@ async function walkPagesDir(
     const entryFile = path.join(dir, entry.name)
     const stem = entry.name.slice(0, -4)
     const rawSegments = [...urlSegments, stem]
+    for (const seg of rawSegments) {
+      assertValidRouteSegmentBrackets(seg, entryFile)
+    }
     const isDynamic = rawSegments.some((segment) => hasDynamicParam(segment))
 
     if (!isDynamic) {
@@ -92,7 +104,7 @@ async function walkPagesDir(
 
     const pathsFile = findCompanionPathsFile(entryFile)
     if (!pathsFile) {
-      const relVue = path.relative(root, entryFile).split(path.sep).join('/')
+      const relVue = normalizeFsPath(path.relative(root, entryFile))
       throw new Error(
         `Dynamic page "${relVue}" is missing a companion paths file. Create "${stem}.paths.ts", "${stem}.paths.js", or "${stem}.paths.json" exporting an array (or function returning an array) of { params, props?, meta? } entries.`,
       )
@@ -212,11 +224,13 @@ export function resolveAssetHref(
 }
 
 export function stripDevBase(rawUrl: string, devBase: string): string {
-  const pathname = (rawUrl.split('?')[0] ?? '/').split('#')[0] ?? '/'
+  const pathname = decodeDevPathname(rawUrl)
+  if (!pathname) return ''
   if (devBase === '/' || !devBase.startsWith('/')) {
     return pathname
   }
-  const trimmedBase = devBase.endsWith('/') ? devBase.slice(0, -1) : devBase
+  const decodedBase = decodeDevPathname(devBase) ?? devBase
+  const trimmedBase = decodedBase.endsWith('/') ? decodedBase.slice(0, -1) : decodedBase
   if (pathname === trimmedBase) {
     return '/'
   }
@@ -227,7 +241,9 @@ export function stripDevBase(rawUrl: string, devBase: string): string {
 }
 
 export function matchDevRoute(rawUrl: string, routes: PageRoute[]): PageRoute | null {
-  const pathname = (rawUrl.split('?')[0] ?? '/').split('#')[0] ?? '/'
+  if (!rawUrl) return null
+  const pathname = decodeDevPathname(rawUrl)
+  if (!pathname) return null
   const normalized = pathname.startsWith('/') ? pathname : `/${pathname}`
 
   for (const route of routes) {
@@ -254,11 +270,13 @@ export function matchDevRoute(rawUrl: string, routes: PageRoute[]): PageRoute | 
 }
 
 export function isPageStructureFile(absFile: string, pagesRoot: string): boolean {
+  const normFile = normalizeFsPath(path.resolve(absFile))
+  const normRoot = normalizeFsPath(path.resolve(pagesRoot)).replace(/\/+$/, '')
   return (
-    absFile.startsWith(`${pagesRoot}${path.sep}`) &&
-    (absFile.endsWith('.vue') ||
-      /\.paths\.(?:ts|js|json)$/.test(absFile) ||
-      /\.mts$|\.ts$/.test(absFile))
+    normFile.startsWith(`${normRoot}/`) &&
+    (normFile.endsWith('.vue') ||
+      /\.paths\.(?:ts|js|json)$/.test(normFile) ||
+      /\.mts$|\.ts$/.test(normFile))
   )
 }
 
@@ -281,18 +299,24 @@ export function isTrackedDevFile(
   cachedPages: Iterable<{ route: PageRoute; result: { usedFiles: string[] } }>,
   extraTrackedFiles?: ReadonlySet<string>,
 ): boolean {
+  const normFile = normalizeFsPath(path.resolve(normalizedFile))
+  const normPagesRoot = normalizeFsPath(path.resolve(pagesRoot)).replace(/\/+$/, '')
   if (
-    normalizedFile.startsWith(`${pagesRoot}${path.sep}`) ||
-    normalizedFile === path.resolve(root, 'index.html') ||
-    extraTrackedFiles?.has(normalizedFile)
+    normFile.startsWith(`${normPagesRoot}/`) ||
+    normFile === normalizeFsPath(path.resolve(root, 'index.html'))
   ) {
     return true
+  }
+  if (extraTrackedFiles) {
+    for (const f of extraTrackedFiles) {
+      if (normalizeFsPath(path.resolve(f)) === normFile) return true
+    }
   }
   for (const entry of cachedPages) {
     if (
       (entry.route.pathsFile !== undefined &&
-        path.resolve(entry.route.pathsFile) === normalizedFile) ||
-      entry.result.usedFiles.some((f) => path.resolve(f) === normalizedFile)
+        normalizeFsPath(path.resolve(entry.route.pathsFile)) === normFile) ||
+      entry.result.usedFiles.some((f) => normalizeFsPath(path.resolve(f)) === normFile)
     ) {
       return true
     }

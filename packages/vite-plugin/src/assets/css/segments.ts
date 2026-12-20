@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
+import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
 
 export type CssLayerKind = 'uno' | 'transitions' | 'shared' | 'component' | 'page'
@@ -19,11 +20,6 @@ export function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex')
 }
 
-function normalizeSourcePath(filePath: string): string {
-  const posix = path.resolve(filePath).replace(/\\/g, '/')
-  return /^[A-Z]:\//.test(posix) ? `${posix[0]!.toLowerCase()}${posix.slice(1)}` : posix
-}
-
 function formatSegmentLabel(
   fileName: string,
   sourceFile: string | undefined,
@@ -32,11 +28,11 @@ function formatSegmentLabel(
   if (!sourceFile) return fileName
   const absRoot = path.resolve(rootDir)
   const absSource = path.resolve(sourceFile)
-  const rel = path.relative(absRoot, absSource).replace(/\\/g, '/')
+  const rel = normalizeFsPath(path.relative(absRoot, absSource))
   if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
     return rel
   }
-  const norm = absSource.replace(/\\/g, '/')
+  const norm = normalizeFsPath(absSource)
   const nmIdx = norm.lastIndexOf('/node_modules/')
   if (nmIdx !== -1) {
     return norm.slice(nmIdx + '/node_modules/'.length)
@@ -83,7 +79,9 @@ export function buildPageCssSegments(params: {
       const isPageOwn = style.fileName === pageOwnFile
       const isShared = !isPageOwn && style.fileName.startsWith(SHARED_CSS_PREFIX)
       const layer: CssLayerKind = isPageOwn ? 'page' : isShared ? 'shared' : 'component'
-      const normSource = style.sourceFile ? normalizeSourcePath(style.sourceFile) : style.fileName
+      const normSource = style.sourceFile
+        ? normalizeFsPath(path.resolve(style.sourceFile))
+        : style.fileName
       const id = isShared
         ? style.sourceFile
           ? `shared:${normSource}`

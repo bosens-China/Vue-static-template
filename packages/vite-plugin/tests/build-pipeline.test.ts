@@ -6,7 +6,7 @@ import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
 import { injectIntoHtmlShell } from '../src/html.js'
 import { substituteRouteParams } from '../src/assets/paths-loader.js'
-import { createVendorEntrySource } from '../src/assets/vendor.js'
+import { loadDevVendorModule } from '../src/assets/vendor.js'
 import { vueStatic } from '../src/index.js'
 import { createTempTracker, listFilesRecursive } from './helpers.js'
 
@@ -136,13 +136,22 @@ function handleClick() {
     expect(injected).toContain('<title>Price $$ &amp; $&amp; Title</title>')
     expect(injected).toContain(`content="Desc $' and $\`"`)
 
-    const vendorEntry = createVendorEntrySource({
-      pkgName: 'dayjs',
-      fileName: 'dayjs.js',
-      named: new Set(),
-      hasDefault: true,
-      hasNamespace: true,
-    })
+    const pageEntry = { fileName: 'p.js', code: `import d from '../vendor/dayjs.js'\nd()` }
+    const route = {
+      entryFile: 'i.vue',
+      htmlFileName: 'i.html',
+      pagePrefix: 'i',
+      routePath: '/',
+      layouts: [],
+    }
+    const result = {
+      html: '',
+      styles: [],
+      scripts: [pageEntry],
+      npmImports: ['dayjs'],
+      usedFiles: [],
+    }
+    const vendorEntry = loadDevVendorModule('dayjs.js', [{ route, result }])
     expect(vendorEntry).toContain(`export { default } from "dayjs"`)
     expect(vendorEntry).toContain(`export * from "dayjs"`)
 

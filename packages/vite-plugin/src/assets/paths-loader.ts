@@ -64,6 +64,16 @@ export function hasDynamicParam(segment: string): boolean {
   return DYNAMIC_PARAM_TEST_RE.test(segment)
 }
 
+export function assertValidRouteSegmentBrackets(segment: string, vueFilePath: string): void {
+  if (!segment.includes('[') && !segment.includes(']')) return
+  const stripped = segment.replace(DYNAMIC_PARAM_REPLACE_RE, '')
+  if (stripped.includes('[') || stripped.includes(']')) {
+    throw new Error(
+      `Unsupported route bracket syntax in segment "${segment}" for page "${vueFilePath}". Catch-all routes (such as "[...slug].vue") and unreplaced "[" or "]" segments are not supported; use explicit "[param]" segments with a companion .paths.ts file.`,
+    )
+  }
+}
+
 export function findCompanionPathsFile(vueFilePath: string): string | null {
   const basePath = vueFilePath.slice(0, -4)
   for (const suffix of COMPANION_SUFFIXES) {
@@ -127,25 +137,34 @@ export function substituteRouteParams(
   params: Record<string, string>,
   vueFilePath: string,
 ): string[] {
-  return segments.map((segment) =>
-    segment.replace(DYNAMIC_PARAM_REPLACE_RE, (_match, key: string) => {
+  return segments.map((segment) => {
+    assertValidRouteSegmentBrackets(segment, vueFilePath)
+    const resolved = segment.replace(DYNAMIC_PARAM_REPLACE_RE, (_match, key: string) => {
       const value = params[key]
       if (typeof value !== 'string' || value.trim().length === 0) {
         throw new Error(`Dynamic page "${vueFilePath}" is missing required route param "${key}".`)
       }
+      const hasInvalidSubSegment = value
+        .split('/')
+        .some((part) => part.trim().length === 0 || part === '.' || part === '..')
       if (
-        value === '.' ||
+        hasInvalidSubSegment ||
         value.includes('..') ||
         value.includes('\\') ||
         value.includes('\0') ||
-        value.startsWith('/') ||
-        value.endsWith('/')
+        /[?#[\]]/.test(value)
       ) {
         throw new Error(
-          `Invalid param "${key}" value "${value}" for dynamic page "${vueFilePath}" (".", "..", backslashes, null bytes, and leading/trailing slashes are not allowed).`,
+          `Invalid param "${key}" value "${value}" for dynamic page "${vueFilePath}" (empty, ".", "..", "?", "#", "[", "]", backslashes, null bytes, and leading/trailing/consecutive slashes are not allowed).`,
         )
       }
       return value
-    }),
-  )
+    })
+    if (resolved.includes('[') || resolved.includes(']')) {
+      throw new Error(
+        `Unreplaced "[" or "]" bracket in resolved route segment "${resolved}" for dynamic page "${vueFilePath}".`,
+      )
+    }
+    return resolved
+  })
 }

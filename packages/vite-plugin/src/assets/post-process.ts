@@ -1,8 +1,10 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
+import { extractOxcModuleMetadata, findCompileOnlyMacroImports } from '@vue-static-template/core'
 import { minify, parseSync } from 'vite'
+import { normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation } from '../types.js'
-export { processCssWithPostcss } from './helpers/css-urls.js'
+import { viteCompilerRuntime } from './helpers/site-session.js'
 
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|svg|webp|avif|ico)$/i
 const FONT_EXT_RE = /\.(?:woff2?|ttf|otf)$/i
@@ -25,6 +27,21 @@ export async function minifyVendorChunk(fileName: string, code: string): Promise
   return res.code
 }
 
+function allocateBatchScriptName(batchSlug: string, allocatedNames: Set<string>): string {
+  const base = `assets/js/pages/${batchSlug}.js`
+  if (!allocatedNames.has(base)) {
+    allocatedNames.add(base)
+    return base
+  }
+  let suffix = 2
+  let candidate = `assets/js/pages/${batchSlug}-${suffix}.js`
+  while (allocatedNames.has(candidate)) {
+    candidate = `assets/js/pages/${batchSlug}-${++suffix}.js`
+  }
+  allocatedNames.add(candidate)
+  return candidate
+}
+
 export function deduplicateBatchEntryScripts(
   compiledList: CachedPageCompilation[],
 ): Map<string, string> {
@@ -33,10 +50,28 @@ export function deduplicateBatchEntryScripts(
 
   for (const item of compiledList) {
     if (!item.route.batchSlug) continue
-    const key = `${item.route.entryFile}::${item.route.batchSlug}`
+    const key = `${normalizeFsPath(item.route.entryFile)}::${item.route.batchSlug}`
     const list = batches.get(key)
     if (list) list.push(item)
     else batches.set(key, [item])
+  }
+
+  const allocatedNames = new Set<string>()
+  const multiItemBatches: Array<{
+    batchSlug: string
+    sharedBuckets: Array<Array<{ item: CachedPageCompilation; origName: string; origCode: string }>>
+  }> = []
+
+  for (const item of compiledList) {
+    const key = item.route.batchSlug
+      ? `${normalizeFsPath(item.route.entryFile)}::${item.route.batchSlug}`
+      : null
+    const group = key ? batches.get(key) : undefined
+    if (!group || group.length <= 1) {
+      for (const script of item.result.scripts) {
+        if (script.code.trim().length > 0) allocatedNames.add(script.fileName)
+      }
+    }
   }
 
   for (const group of batches.values()) {
@@ -44,37 +79,62 @@ export function deduplicateBatchEntryScripts(
     const batchSlug = group[0]?.route.batchSlug
     if (!batchSlug) continue
 
-    const baseSharedName = `assets/js/pages/${batchSlug}.js`
-    const buckets = new Map<string, Array<{ item: CachedPageCompilation; origName: string }>>()
+    const canonicalTarget = `assets/js/pages/${batchSlug}.js`
+    const buckets = new Map<
+      string,
+      Array<{ item: CachedPageCompilation; origName: string; origCode: string }>
+    >()
 
     for (const item of group) {
       const origName = `assets/js/pages/${item.route.pagePrefix}.js`
-      const entryScript = item.result.scripts.find(
-        (s) => s.fileName === origName && s.code.trim().length > 0,
-      )
-      if (!entryScript) continue
-      const normalized = rebaseRelativeJsImports(entryScript.code, origName, baseSharedName)
-      const list = buckets.get(normalized)
-      if (list) list.push({ item, origName })
-      else buckets.set(normalized, [{ item, origName }])
+      let hasEntry = false
+      for (const script of item.result.scripts) {
+        if (script.code.trim().length === 0) continue
+        if (script.fileName === origName) {
+          hasEntry = true
+          const keyCode = rebaseRelativeJsImports(script.code, origName, canonicalTarget)
+          const list = buckets.get(keyCode)
+          const member = { item, origName, origCode: script.code }
+          if (list) list.push(member)
+          else buckets.set(keyCode, [member])
+        } else {
+          allocatedNames.add(script.fileName)
+        }
+      }
+      if (!hasEntry) {
+        for (const script of item.result.scripts) {
+          if (script.code.trim().length > 0) allocatedNames.add(script.fileName)
+        }
+      }
     }
 
-    const sharedBuckets = Array.from(buckets.entries())
-      .filter(([, members]) => members.length >= 2)
-      .sort((a, b) => b[1].length - a[1].length)
+    const sharedBuckets: Array<
+      Array<{ item: CachedPageCompilation; origName: string; origCode: string }>
+    > = []
+    for (const members of buckets.values()) {
+      if (members.length >= 2) {
+        sharedBuckets.push(members)
+      } else {
+        for (const m of members) allocatedNames.add(m.origName)
+      }
+    }
+    sharedBuckets.sort((a, b) => b.length - a.length)
+    if (sharedBuckets.length > 0) {
+      multiItemBatches.push({ batchSlug, sharedBuckets })
+    }
+  }
 
-    sharedBuckets.forEach(([normalizedCode, members], idx) => {
-      const sharedFileName =
-        idx === 0 ? baseSharedName : `assets/js/pages/${batchSlug}-${idx + 1}.js`
-      for (const { item, origName } of members) {
+  for (const { batchSlug, sharedBuckets } of multiItemBatches) {
+    for (const members of sharedBuckets) {
+      const sharedFileName = allocateBatchScriptName(batchSlug, allocatedNames)
+      for (const { item, origName, origCode } of members) {
+        const rebasedCode = rebaseRelativeJsImports(origCode, origName, sharedFileName)
         item.result.scripts = item.result.scripts.map((script) =>
-          script.fileName === origName
-            ? { fileName: sharedFileName, code: normalizedCode }
-            : script,
+          script.fileName === origName ? { fileName: sharedFileName, code: rebasedCode } : script,
         )
         sharedScriptByPage.set(item.route.htmlFileName, sharedFileName)
       }
-    })
+    }
   }
 
   return sharedScriptByPage
@@ -87,26 +147,16 @@ export function resolveLayoutAssetFileName(
 ): string {
   const firstName = assetInfo.names?.[0] ?? assetInfo.name ?? ''
   const suffix = hashStrategy === 'none' ? '[name][extname]' : '[name]-[hash][extname]'
-  if (IMAGE_EXT_RE.test(firstName)) {
-    return `assets/images/${suffix}`
-  }
-  if (FONT_EXT_RE.test(firstName)) {
-    return `assets/fonts/${suffix}`
-  }
+  if (IMAGE_EXT_RE.test(firstName)) return `assets/images/${suffix}`
+  if (FONT_EXT_RE.test(firstName)) return `assets/fonts/${suffix}`
   if (CSS_EXT_RE.test(firstName)) {
-    const posixBase = path.posix.basename(firstName.replace(/\\/g, '/')).toLowerCase()
+    const posixBase = path.posix.basename(normalizeFsPath(firstName)).toLowerCase()
     if (!cssCodeSplit && posixBase === 'style.css') {
       return hashStrategy === 'none' ? 'assets/css/global.css' : 'assets/css/global-[hash][extname]'
     }
     return `assets/css/${suffix}`
   }
   return `assets/${suffix}`
-}
-
-export interface StaticModuleSource {
-  specifier: string
-  start: number
-  end: number
 }
 
 function formatModuleSpecifier(specifier: string, originalRaw: string): string {
@@ -116,55 +166,19 @@ function formatModuleSpecifier(specifier: string, originalRaw: string): string {
   return JSON.stringify(specifier)
 }
 
-export function collectStaticModuleSources(code: string): StaticModuleSource[] {
-  const res = parseSync('module.ts', code, {
-    lang: 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    return []
-  }
-  const sources: StaticModuleSource[] = []
-  const seenStarts = new Set<number>()
-  for (const imp of res.module.staticImports) {
-    const req = imp.moduleRequest
-    if (!seenStarts.has(req.start)) {
-      seenStarts.add(req.start)
-      sources.push({ specifier: req.value, start: req.start, end: req.end })
-    }
-  }
-  for (const exp of res.module.staticExports) {
-    for (const entry of exp.entries) {
-      const req = entry.moduleRequest
-      if (req && !seenStarts.has(req.start)) {
-        seenStarts.add(req.start)
-        sources.push({ specifier: req.value, start: req.start, end: req.end })
-      }
-    }
-  }
-  if (sources.length > 1) {
-    sources.sort((a, b) => a.start - b.start)
-  }
-  return sources
-}
-
 export function rewriteStaticModuleSources(
   code: string,
   transform: (specifier: string) => string | null,
 ): string {
-  const sources = collectStaticModuleSources(code)
-  if (sources.length === 0) {
-    return code
-  }
+  const { sources } = viteCompilerRuntime.scanModuleMetadata!(code)
+  if (sources.length === 0) return code
+
   let out = ''
   let cursor = 0
   let changed = false
   for (const item of sources) {
-    const replacement = transform(item.specifier)
-    if (replacement === null || replacement === item.specifier) {
-      continue
-    }
+    const replacement = transform(item.value)
+    if (replacement === null || replacement === item.value) continue
     const raw = code.slice(item.start, item.end)
     out += code.slice(cursor, item.start) + formatModuleSpecifier(replacement, raw)
     cursor = item.end
@@ -180,14 +194,10 @@ export function rebaseRelativeJsImports(
 ): string {
   const fromDir = path.posix.dirname(fromFileName)
   const toDir = path.posix.dirname(toFileName)
-  if (fromDir === toDir) {
-    return code
-  }
+  if (fromDir === toDir) return code
 
   return rewriteStaticModuleSources(code, (specifier) => {
-    if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
-      return null
-    }
+    if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null
     const targetPosix = path.posix.normalize(path.posix.join(fromDir, specifier))
     const rebased = path.posix.relative(toDir, targetPosix)
     return rebased.startsWith('.') ? rebased : `./${rebased}`
@@ -214,9 +224,7 @@ export function collectTransitiveJsPreloads(
       for (const dep of directImports) {
         if ((scriptCodeByFile.has(dep) || vendorFiles.has(dep)) && !visited.has(dep)) {
           visited.add(dep)
-          if (!entrySet.has(dep)) {
-            preloads.push(dep)
-          }
+          if (!entrySet.has(dep)) preloads.push(dep)
           queue.push(dep)
         }
       }
@@ -227,16 +235,14 @@ export function collectTransitiveJsPreloads(
     if (!code) continue
 
     const currentDir = path.posix.dirname(current)
-    for (const { specifier } of collectStaticModuleSources(code)) {
+    for (const imp of viteCompilerRuntime.scanModuleMetadata!(code).imports) {
+      if (imp.isTypeOnly) continue
+      const specifier = imp.source
       if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue
       const resolved = path.posix.normalize(path.posix.join(currentDir, specifier))
-      const isKnownScript = scriptCodeByFile.has(resolved)
-      const isKnownVendor = vendorFiles.has(resolved)
-      if ((isKnownScript || isKnownVendor) && !visited.has(resolved)) {
+      if ((scriptCodeByFile.has(resolved) || vendorFiles.has(resolved)) && !visited.has(resolved)) {
         visited.add(resolved)
-        if (!entrySet.has(resolved)) {
-          preloads.push(resolved)
-        }
+        if (!entrySet.has(resolved)) preloads.push(resolved)
         queue.push(resolved)
       }
     }
@@ -255,17 +261,21 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
   const localModuleNameByPath = new Map<string, string>()
   const sourceToLogicalFile = new Map<string, string>()
 
-  const allocate = (preferred: string, sourcePath: string): string => {
-    const existing = sourceToLogicalFile.get(sourcePath)
+  const allocate = (preferred: string, rawSourcePath: string): string => {
+    const sourceKey = normalizeFsPath(rawSourcePath)
+    const existing = sourceToLogicalFile.get(sourceKey)
     if (existing) return existing
     let candidate = preferred
     let suffix = 2
-    while (localModuleByFile.has(candidate) && localModuleByFile.get(candidate) !== sourcePath) {
+    while (
+      localModuleByFile.has(candidate) &&
+      normalizeFsPath(localModuleByFile.get(candidate)!) !== sourceKey
+    ) {
       candidate = preferred.replace(/\.js$/, `-${suffix++}.js`)
     }
-    sourceToLogicalFile.set(sourcePath, candidate)
-    localModuleByFile.set(candidate, sourcePath)
-    localModuleNameByPath.set(sourcePath, candidate.replace(/\.js$/, ''))
+    sourceToLogicalFile.set(sourceKey, candidate)
+    localModuleByFile.set(candidate, rawSourcePath)
+    localModuleNameByPath.set(sourceKey, candidate.replace(/\.js$/, ''))
     return candidate
   }
 
@@ -295,16 +305,6 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
   return { rawScripts, localModuleByFile, localModuleNameByPath }
 }
 
-const COMPILE_ONLY_MACROS = new Set(['useId', 'useTemplateRef', 'definePageMeta'])
-const FRAMEWORK_MACRO_SOURCES = new Set([
-  'vite-plugin-vue-static',
-  'vite-plugin-vue-static/reactivity',
-  '@vue-static-template/core',
-  '@vue-static-template/core/reactivity',
-  '@vue-static-template/node',
-  '@vue-static-template/node/reactivity',
-])
-
 /** Reject runtime imports of `.vue`-only compile-time macros in external `.ts`/`.js` browser modules. */
 export function assertNoExternalCompileOnlyMacroImports(
   code: string,
@@ -321,25 +321,13 @@ export function assertNoExternalCompileOnlyMacroImports(
   })
   if (res.errors.length > 0) return
 
-  const forbidden = new Set<string>()
-  for (const imp of res.module.staticImports) {
-    if (!FRAMEWORK_MACRO_SOURCES.has(imp.moduleRequest.value)) continue
-    for (const entry of imp.entries) {
-      if (entry.isType || entry.importName.kind !== 'Name') continue
-      const importedName = entry.importName.name ?? entry.localName.value
-      if (COMPILE_ONLY_MACROS.has(importedName)) {
-        forbidden.add(importedName)
-      }
-    }
-  }
-  if (forbidden.size === 0) return
+  const forbidden = findCompileOnlyMacroImports(extractOxcModuleMetadata(code, res.module).imports)
+  if (forbidden.length === 0) return
 
   const displayPath = root
-    ? path.relative(root, cleanId).split(path.sep).join('/')
-    : cleanId.replace(/\\/g, '/')
-  const names = Array.from(forbidden)
-    .map((n) => `\`${n}\``)
-    .join(', ')
+    ? normalizeFsPath(path.relative(root, cleanId))
+    : normalizeFsPath(cleanId)
+  const names = forbidden.map((n) => `\`${n}\``).join(', ')
   throw new Error(
     `[vite-plugin-vue-static] Compile-time macro ${names} cannot be imported in non-.vue module "${displayPath}". ` +
       `\`useId\`, \`useTemplateRef\`, and \`definePageMeta\` only work inside .vue <script setup> blocks; pass resolved IDs or element refs into external composables instead.`,

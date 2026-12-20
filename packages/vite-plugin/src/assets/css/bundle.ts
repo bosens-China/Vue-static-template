@@ -4,7 +4,8 @@ import type { ResolvedConfig } from 'vite'
 import { TRANSITIONS_CSS } from '../../html.js'
 import type { AssetHashStrategy, CachedPageCompilation } from '../../types.js'
 import type { BundleEmitter, OutputBundleItem } from '../build-bundle.js'
-import { minifyCssWithLightning, preprocessCssWithUrlRewrite } from '../helpers/css-urls.js'
+import { preprocessCssWithUrlRewrite } from '../helpers/css-urls.js'
+import { minifyCssWithLightning } from './lightning.js'
 import { resolveCssPreprocessFile } from '../helpers/static-assets.js'
 import { applyContentHash } from '../post-process.js'
 import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
@@ -24,6 +25,7 @@ export interface EmitBundledSiteCssParams {
   formatOption: FormatOption
   hashStrategy: AssetHashStrategy
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImport?: StaticDataResolver['resolveImport']
 }
 
 function resolveBucketOutputFileName(
@@ -73,9 +75,11 @@ async function renderCssBucket(params: {
   resolvedConfig: ResolvedConfig
   formatOption: FormatOption
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImport?: StaticDataResolver['resolveImport']
   preprocessCache: Map<string, Promise<string>>
 }): Promise<string> {
-  const { bucket, resolvedConfig, formatOption, resolveAssetUrl, preprocessCache } = params
+  const { bucket, resolvedConfig, formatOption, resolveAssetUrl, resolveImport, preprocessCache } =
+    params
   const cssDir = path.posix.dirname(bucket.logicalFileName.replace(/\\/g, '/'))
 
   const preprocessSegment = (seg: CssSegment): Promise<string> => {
@@ -92,6 +96,7 @@ async function renderCssBucket(params: {
         fallbackSourceFile: absFile,
         isDev: false,
         resolveAssetUrl,
+        resolveImport,
       }).then((res) => res.code)
       preprocessCache.set(cacheKey, pending)
     }
@@ -154,6 +159,7 @@ export async function emitBundledSiteCss(
     formatOption,
     hashStrategy,
     resolveAssetUrl,
+    resolveImport,
   } = params
 
   let rawUnoCss: string | null = null
@@ -190,6 +196,7 @@ export async function emitBundledSiteCss(
         resolvedConfig,
         formatOption,
         resolveAssetUrl,
+        resolveImport,
         preprocessCache,
       }),
     ),

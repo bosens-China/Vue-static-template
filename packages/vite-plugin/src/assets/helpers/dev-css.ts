@@ -1,10 +1,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CompileDiagnostic, StaticDataResolver } from '@vue-static-template/core'
-import type { HmrContext, ResolvedConfig, ViteDevServer } from 'vite'
-import { createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
+import {
+  createComponentIdentityRegistry,
+  type CompileDiagnostic,
+  type ComponentIdentityRegistry,
+  type StaticDataResolver,
+} from '@vue-static-template/core'
+import postcss from 'postcss'
+import {
+  isRunnableDevEnvironment,
+  type HmrContext,
+  type ResolvedConfig,
+  type ViteDevServer,
+} from 'vite'
+import { appendBeforeBodyClose, createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
 import { isTrackedDevFile } from '../../pages.js'
+import { decodeDevPathname, normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import { UNO_CSS_FILE } from '../build-bundle.js'
+import { parseCssImportParams } from '../css/at-rules.js'
 import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
 import { preprocessCssWithUrlRewrite } from './css-urls.js'
 import type { SiteCompileSession } from './site-session.js'
@@ -24,7 +38,9 @@ export function injectDevCssHmrClient(html: string, devBase: string): string {
     `    for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {`,
     `      const raw = link.getAttribute('href') || '';`,
     `      const next = new URL(raw, location.href);`,
-    `      if (!set.has(next.pathname)) continue;`,
+    `      let decoded = next.pathname;`,
+    `      try { decoded = decodeURIComponent(decoded); } catch {}`,
+    `      if (!set.has(decoded) && !set.has(next.pathname)) continue;`,
     `      next.searchParams.set('t', String(t));`,
     `      link.setAttribute('href', next.pathname + next.search);`,
     `    }`,
@@ -32,9 +48,7 @@ export function injectDevCssHmrClient(html: string, devBase: string): string {
     `}`,
     `</script>`,
   ].join('\n')
-  return /<\/body>/i.test(html)
-    ? html.replace(/<\/body>/i, () => `  ${snippet}\n</body>`)
-    : `${html}\n${snippet}`
+  return appendBeforeBodyClose(html, snippet)
 }
 
 export async function warmDevVueGraph(
@@ -45,7 +59,7 @@ export async function warmDevVueGraph(
   const resolvedRoot = path.resolve(root)
   for (const file of usedFiles) {
     const absFile = path.resolve(file)
-    const rel = path.relative(resolvedRoot, absFile).split(path.sep).join('/')
+    const rel = normalizeFsPath(path.relative(resolvedRoot, absFile))
     if (rel.startsWith('..') || path.isAbsolute(rel)) {
       server.watcher.add(absFile)
     } else if (file.endsWith('.vue')) {
@@ -59,12 +73,13 @@ export async function renderDevRouteShell(
   matched: PageRoute,
   root: string,
   server: ViteDevServer,
+  originalUrl?: string,
 ): Promise<{ statusCode: number; html: string }> {
   const shellPath = path.resolve(root, 'index.html')
   const rawShell = fs.existsSync(shellPath)
     ? fs.readFileSync(shellPath, 'utf-8')
     : createFallbackHtmlShell()
-  const html = await server.transformIndexHtml(url, rawShell)
+  const html = await server.transformIndexHtml(url, rawShell, originalUrl)
   return { statusCode: matched.pagePrefix === '404' ? 404 : 200, html }
 }
 
@@ -75,6 +90,7 @@ export async function findAndProcessDevVirtualCss(
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl'],
   devCssDeps?: Set<string>,
   devServer?: ViteDevServer,
+  resolveImport?: StaticDataResolver['resolveImport'],
 ): Promise<string | null> {
   for (const entry of cachedPages) {
     const style = entry.result.styles.find((s) => s.fileName === relName)
@@ -87,6 +103,7 @@ export async function findAndProcessDevVirtualCss(
         resolveAssetUrl,
         devCssDeps,
         devServer,
+        resolveImport,
       )
     }
   }
@@ -101,34 +118,27 @@ export async function tryServeDevCss(params: {
   cachedPages: Map<string, CachedPageCompilation>
   resolvedConfig: ResolvedConfig
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImport?: StaticDataResolver['resolveImport']
   devCssDeps?: Set<string>
   devServer?: ViteDevServer
 }): Promise<string | null> {
-  const {
-    url,
-    devPrefix,
-    devUnoPath,
-    devTransitionsPath,
-    cachedPages,
-    resolvedConfig,
-    resolveAssetUrl,
-    devCssDeps,
-    devServer,
-  } = params
-  if (url === devTransitionsPath) return TRANSITIONS_CSS
-  if (url === devUnoPath) {
-    const unoCtx = findUnoContext(resolvedConfig)
-    if (!unoCtx || cachedPages.size === 0) return ''
-    return generateSiteUnoCss(unoCtx, cachedPages.values(), resolvedConfig.root)
+  const decodedUrl = decodeDevPathname(params.url)
+  if (!decodedUrl) return null
+  if (decodedUrl === params.devTransitionsPath) return TRANSITIONS_CSS
+  if (decodedUrl === params.devUnoPath) {
+    const unoCtx = findUnoContext(params.resolvedConfig)
+    if (!unoCtx || params.cachedPages.size === 0) return ''
+    return generateSiteUnoCss(unoCtx, params.cachedPages.values(), params.resolvedConfig.root)
   }
-  if (url.startsWith(devPrefix) && url.endsWith('.css')) {
+  if (decodedUrl.startsWith(params.devPrefix) && decodedUrl.endsWith('.css')) {
     return findAndProcessDevVirtualCss(
-      url.slice(devPrefix.length),
-      cachedPages.values(),
-      resolvedConfig,
-      resolveAssetUrl,
-      devCssDeps,
-      devServer,
+      decodedUrl.slice(params.devPrefix.length),
+      params.cachedPages.values(),
+      params.resolvedConfig,
+      params.resolveAssetUrl,
+      params.devCssDeps,
+      params.devServer,
+      params.resolveImport,
     )
   }
   return null
@@ -149,30 +159,26 @@ export function emitCompileWarnings(
   }
 }
 
-const RELATIVE_CSS_IMPORT_RE = /@import\s+(?:url\(\s*)?(['"])(\.\.?\/[^'"]+)\1\s*\)?([^;]*;)/g
-
-/**
- * Rewrite relative `@import` paths to Vite root-relative `/...` URLs as a fallback
- * when `preprocessCSS` cannot inline them directly.
- */
 function rewriteRelativeCssImports(code: string, sourceFile: string, root: string): string {
   const sourceDir = path.dirname(path.resolve(sourceFile))
   const resolvedRoot = path.resolve(root)
-  return code.replace(RELATIVE_CSS_IMPORT_RE, (full, quote: string, spec: string, tail: string) => {
-    const targetAbs = path.resolve(sourceDir, spec)
-    const relFromRoot = path.relative(resolvedRoot, targetAbs).split(path.sep).join('/')
-    if (!relFromRoot.startsWith('..')) {
-      return `@import ${quote}/${relFromRoot}${quote}${tail}`
-    }
-    return full
-  })
+  try {
+    const ast = postcss.parse(code, { from: sourceFile })
+    ast.walkAtRules('import', (atRule) => {
+      const parsed = parseCssImportParams(atRule.params)
+      if (!parsed || (!parsed.url.startsWith('./') && !parsed.url.startsWith('../'))) return
+      const rel = normalizeFsPath(path.relative(resolvedRoot, path.resolve(sourceDir, parsed.url)))
+      if (!rel.startsWith('..')) {
+        const cond = parsed.conditions ? ` ${parsed.conditions}` : ''
+        atRule.params = `${JSON.stringify(`/${rel}`)}${cond}`
+      }
+    })
+    return ast.toString()
+  } catch {
+    return code
+  }
 }
 
-/**
- * Process a virtual dev CSS asset against its real `.vue` source file path so
- * relative `@import` rules (e.g. `@import '../../../packages/ui/tokens.css'`) resolve
- * identically in `vite dev` and `vite build` (DF-11).
- */
 export async function processDevVirtualCss(
   code: string,
   fileName: string,
@@ -181,6 +187,7 @@ export async function processDevVirtualCss(
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl'],
   devCssDeps?: Set<string>,
   devServer?: ViteDevServer,
+  resolveImport?: StaticDataResolver['resolveImport'],
 ): Promise<string> {
   if (code.trim().length === 0) return ''
   const absFile = resolveCssPreprocessFile(resolvedConfig.root, fileName, sourceFile)
@@ -190,13 +197,14 @@ export async function processDevVirtualCss(
       fallbackSourceFile: absFile,
       isDev: true,
       resolveAssetUrl,
+      resolveImport,
     })
     if (devCssDeps) {
       const resolvedRoot = path.resolve(resolvedConfig.root)
       for (const dep of processed.deps) {
         const absDep = path.resolve(dep)
-        devCssDeps.add(absDep)
-        const rel = path.relative(resolvedRoot, absDep).split(path.sep).join('/')
+        devCssDeps.add(normalizeFsPath(absDep))
+        const rel = normalizeFsPath(path.relative(resolvedRoot, absDep))
         if (devServer && (rel.startsWith('..') || path.isAbsolute(rel))) {
           devServer.watcher.add(absDep)
         }
@@ -204,19 +212,35 @@ export async function processDevVirtualCss(
     }
     return processed.code
   } catch {
-    if (sourceFile) {
-      return rewriteRelativeCssImports(code, sourceFile, resolvedConfig.root)
-    }
-    return code
+    return sourceFile ? rewriteRelativeCssImports(code, sourceFile, resolvedConfig.root) : code
   }
 }
 
 function isPageAffectedByFile(page: CachedPageCompilation, normalizedFile: string): boolean {
+  const target = normalizeFsPath(path.resolve(normalizedFile))
   return (
-    path.resolve(page.route.entryFile) === normalizedFile ||
-    page.route.layouts.some((layout) => path.resolve(layout) === normalizedFile) ||
-    page.result.usedFiles.some((used) => path.resolve(used) === normalizedFile)
+    normalizeFsPath(path.resolve(page.route.entryFile)) === target ||
+    page.route.layouts.some((layout) => normalizeFsPath(path.resolve(layout)) === target) ||
+    page.result.usedFiles.some((used) => normalizeFsPath(path.resolve(used)) === target)
   )
+}
+
+function isTrackedInSsrEnvironment(server: ViteDevServer, rawFile: string): boolean {
+  const ssrEnv = server.environments?.ssr
+  if (!ssrEnv) return false
+  const resolved = path.resolve(rawFile)
+  const posix = resolved.replace(/\\/g, '/')
+  const upperPosix = /^[a-z]:\//.test(posix) ? `${posix[0]!.toUpperCase()}${posix.slice(1)}` : posix
+  const lowerPosix = normalizeFsPath(resolved)
+  for (const candidate of new Set([rawFile, posix, upperPosix, lowerPosix, resolved])) {
+    const graphMods = ssrEnv.moduleGraph.getModulesByFile(candidate)
+    if (graphMods && graphMods.size > 0) return true
+    if (isRunnableDevEnvironment(ssrEnv)) {
+      const evalMods = ssrEnv.runner.evaluatedModules.getModulesByFile(candidate)
+      if (evalMods && evalMods.size > 0) return true
+    }
+  }
+  return false
 }
 
 function nonEmptyStyleFileNames(page: CachedPageCompilation): string[] {
@@ -236,8 +260,12 @@ function isPureCssChange(prev: CachedPageCompilation, next: CachedPageCompilatio
   }
   const prevStyles = nonEmptyStyleFileNames(prev)
   const nextStyles = nonEmptyStyleFileNames(next)
-  if (prevStyles.length !== nextStyles.length) return false
-  return prevStyles.every((name, i) => name === nextStyles[i])
+  return prevStyles.length === nextStyles.length && prevStyles.every((n, i) => n === nextStyles[i])
+}
+
+export interface HmrStagingContext {
+  pages: Map<string, CachedPageCompilation>
+  identityRegistry?: ComponentIdentityRegistry
 }
 
 export async function handleDevHotUpdate(params: {
@@ -246,11 +274,13 @@ export async function handleDevHotUpdate(params: {
   pagesRoot: string
   devPrefix: string
   session: SiteCompileSession
-  compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
+  compileRoute: (route: PageRoute, staging?: HmrStagingContext) => Promise<CachedPageCompilation>
 }): Promise<[] | undefined> {
   const { ctx, resolvedConfig, pagesRoot, devPrefix, session, compileRoute } = params
-  const normalizedFile = path.resolve(ctx.file)
+  const normalizedFile = normalizeFsPath(path.resolve(ctx.file))
+  const isSsrTracked = isTrackedInSsrEnvironment(ctx.server, ctx.file)
   if (
+    !isSsrTracked &&
     !isTrackedDevFile(
       normalizedFile,
       resolvedConfig.root,
@@ -275,7 +305,9 @@ export async function handleDevHotUpdate(params: {
     return []
   }
 
-  const wasCssDep = session.devCssDeps.has(normalizedFile)
+  const wasCssDep = Array.from(session.devCssDeps).some(
+    (dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile,
+  )
   const previousPages = Array.from(session.cachedPages.values())
   const affectedRoutes = new Set(
     previousPages
@@ -283,6 +315,7 @@ export async function handleDevHotUpdate(params: {
       .map((page) => page.route.htmlFileName),
   )
   if (affectedRoutes.size === 0) {
+    session.resetResolver()
     session.compileCache.clear()
     return []
   }
@@ -290,16 +323,18 @@ export async function handleDevHotUpdate(params: {
   const prevCssDeps = Array.from(session.devCssDeps)
   session.resetResolver()
   session.compileCache.clear()
-  session.emittedWarnings.clear()
-  session.emittedStaticAssets.clear()
-  session.identityRegistry?.clear()
-  session.cachedPages.clear()
+  const stagedPages = new Map<string, CachedPageCompilation>()
+  const stagedRegistry = session.identityRegistry
+    ? createComponentIdentityRegistry({ rootDir: resolvedConfig.root })
+    : undefined
 
   let recompiled: CachedPageCompilation[]
   try {
     recompiled = []
     for (const prev of previousPages) {
-      recompiled.push(await compileRoute(prev.route))
+      recompiled.push(
+        await compileRoute(prev.route, { pages: stagedPages, identityRegistry: stagedRegistry }),
+      )
     }
   } catch {
     session.invalidatePagesOnly(ctx.server)
@@ -314,7 +349,13 @@ export async function handleDevHotUpdate(params: {
     return []
   }
 
+  session.cachedPages.clear()
+  for (const item of recompiled) {
+    session.cachedPages.set(item.route.htmlFileName, item)
+  }
+  if (stagedRegistry) session.identityRegistry = stagedRegistry
   for (const dep of prevCssDeps) session.devCssDeps.add(dep)
+
   const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
   const devPrefixHref = `${devBase}${devPrefix.slice(1)}`
   const changedPaths = new Set<string>()
@@ -337,6 +378,9 @@ export async function handleDevHotUpdate(params: {
         changedPaths.add(`${devPrefixHref}${fileName}`)
       }
     }
+  }
+  if (findUnoContext(resolvedConfig)) {
+    changedPaths.add(`${devPrefixHref}${UNO_CSS_FILE}`)
   }
 
   ctx.server.ws.send({

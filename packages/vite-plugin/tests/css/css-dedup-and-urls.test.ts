@@ -217,4 +217,31 @@ const { title } = defineProps<{ title: string }>()
       'assets/css/global-[hash][extname]',
     )
   })
+
+  it('rewrites relative CSS url(...) assets when css.transformer is lightningcss', async () => {
+    const root = createTempProject({
+      'index.html': '<!doctype html><html><head></head><body></body></html>',
+      'src/assets/dot.svg':
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">' +
+        '<!-- '.repeat(900) +
+        '--><circle cx="4" cy="4" r="3"/></svg>',
+      'src/pages/index.vue': `<template><div class="hero">ok</div></template>
+<style scoped>.hero { background-image: url('../assets/dot.svg'); }</style>`,
+    })
+
+    const outDir = createTempDir('vst-css-lightning-url-')
+    await runBuild({
+      root,
+      css: { transformer: 'lightningcss' },
+      build: { outDir, emptyOutDir: true, cssMinify: false },
+      plugins: [vueStatic({ navigation: false })],
+    })
+
+    const files = listFilesRecursive(outDir)
+    const emittedSvg = files.find((f) => f.startsWith('assets/images/dot-') && f.endsWith('.svg'))
+    expect(emittedSvg).toBeTruthy()
+    const css = read(outDir, 'assets/css/pages/index.css')
+    expect(css).toContain(`../../images/${emittedSvg!.slice('assets/images/'.length)}`)
+    expect(css).not.toContain('../assets/dot.svg')
+  })
 })

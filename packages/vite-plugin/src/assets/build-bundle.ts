@@ -6,7 +6,11 @@ import {
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
-import { createFallbackHtmlShell, injectIntoHtmlShell } from '../html.js'
+import {
+  collectShellStylesheetHrefs,
+  createFallbackHtmlShell,
+  injectIntoHtmlShell,
+} from '../html.js'
 import { resolveAssetHref, scanPages } from '../pages.js'
 import type { ModuleLoader } from '../resolver.js'
 import type {
@@ -26,7 +30,7 @@ import {
 import { recompileCollidingRoutes } from './helpers/component-styles.js'
 import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
-import { loadStaticFileEntries } from './static-files.js'
+import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-files.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
 
@@ -76,6 +80,7 @@ export interface EmitSiteBundleParams {
   buildState: PreparedBuildState
   emittedStaticAssets?: ReadonlyMap<string, EmittedStaticAsset>
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImport?: StaticDataResolver['resolveImport']
   loadModule?: ModuleLoader
   closeModuleRunner?: () => Promise<void>
 }
@@ -261,6 +266,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       formatOption,
       hashStrategy,
       resolveAssetUrl: params.resolveAssetUrl,
+      resolveImport: params.resolveImport,
     })
 
     const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
@@ -270,12 +276,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
         ? stripped.slice(basePrefix.length)
         : stripped
     }
-    const shellStylesheetFiles = new Set<string>()
-    for (const match of sourceHtml.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>/gi)) {
-      if (/\brel=["']stylesheet["']/i.test(match[0]) && match[1]) {
-        shellStylesheetFiles.add(normalizeShellAsset(match[1]))
-      }
-    }
+    const shellStylesheetFiles = new Set<string>(
+      collectShellStylesheetHrefs(sourceHtml).map(normalizeShellAsset),
+    )
 
     let emittedRootIndex = false
     const renderedHtmlPages = await Promise.all(
@@ -344,6 +347,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       files,
       loadModule: params.loadModule,
     })
+    assertNoRouteStaticCollisions(routes, extraStaticFiles)
     for (const entry of extraStaticFiles.values()) {
       emitter.emitFile({ type: 'asset', fileName: entry.fileName, source: entry.content })
     }

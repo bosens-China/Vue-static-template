@@ -1,13 +1,15 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { CompiledAsset } from '@vue-static-template/core'
-import { parseSync, type UserConfig, type ViteDevServer } from 'vite'
+import { extractOxcModuleMetadata, type CompiledAsset } from '@vue-static-template/core'
+import { normalizePath, parseSync, type UserConfig, type ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
+import { decodeDevPathname, normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
 import { resolveTransitiveLocalUtilChunk, resolveVendorChunkName } from './helpers/static-assets.js'
 
 const VENDOR_PATH_RE = /^(?:\.\.?\/)+(?:assets\/js\/)?vendor\/(.+?)\.js$/
+const VITE_ASSET_QUERY_RE = /[?&](?:raw|url|inline)\b/
 const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
 const DIRECT_REACTIVITY_IDS = new Set([
   REACTIVITY_PKG,
@@ -40,20 +42,23 @@ export function createOptimizeDepsConfig(
 
 let cachedReactivityPath: string | null = null
 
-function normalizeModulePath(id: string): string {
-  return (id.split('?')[0] ?? id).replace(/\\/g, '/')
+function cleanModuleId(id: string): string {
+  return normalizeFsPath(id.split('?')[0] ?? id)
 }
 
 export function getReactivityRuntimePath(): string {
-  return (cachedReactivityPath ??= fileURLToPath(import.meta.resolve(REACTIVITY_PKG)))
+  return (cachedReactivityPath ??= normalizePath(
+    fileURLToPath(import.meta.resolve(REACTIVITY_PKG)),
+  ))
 }
 
 export function isReactivityModuleId(
   moduleId: string,
   knownVendorByPath: ReadonlyMap<string, string>,
 ): boolean {
-  const cleanId = normalizeModulePath(moduleId)
-  if (cleanId === normalizeModulePath(getReactivityRuntimePath())) return true
+  if (VITE_ASSET_QUERY_RE.test(moduleId)) return false
+  const cleanId = cleanModuleId(moduleId)
+  if (cleanId === cleanModuleId(getReactivityRuntimePath())) return true
   const known = knownVendorByPath.get(cleanId)
   return known === 'reactivity' || known === REACTIVITY_PKG
 }
@@ -87,12 +92,13 @@ export async function resolvePluginModuleId(params: {
 }): Promise<string | null> {
   const { id, importer, command, root, devPrefix, virtualPrefix, knownVendorByPath } = params
   if (id.startsWith(virtualPrefix)) return id
-  if (id.startsWith(devPrefix) && id.endsWith('.js')) {
-    return `${virtualPrefix}${id.slice(devPrefix.length)}`
+  const cleanDevId = id.startsWith(devPrefix) ? decodeDevPathname(id) : null
+  if (cleanDevId && cleanDevId.startsWith(devPrefix) && cleanDevId.endsWith('.js')) {
+    return `${virtualPrefix}${cleanDevId.slice(devPrefix.length)}`
   }
   const reactivityTarget = resolveReactivityRedirect(id, importer, params.isSsr)
   if (reactivityTarget) {
-    knownVendorByPath.set(normalizeModulePath(reactivityTarget), 'reactivity')
+    knownVendorByPath.set(cleanModuleId(reactivityTarget), 'reactivity')
     return reactivityTarget
   }
   if (params.isSsr && id.startsWith('@/') && importer) {
@@ -111,7 +117,7 @@ export async function resolvePluginModuleId(params: {
         params.cachedPages,
         importer.slice(virtualPrefix.length),
       )
-      return localSource ?? virtualId
+      return localSource ? normalizePath(localSource) : virtualId
     }
     if (command === 'build') {
       const fakeImporter = path.join(root, 'index.html')
@@ -119,11 +125,11 @@ export async function resolvePluginModuleId(params: {
       const targetId =
         resolved?.id ??
         (id === '@vue-static-template/core/browser'
-          ? fileURLToPath(import.meta.resolve('@vue-static-template/core/browser'))
+          ? normalizePath(fileURLToPath(import.meta.resolve('@vue-static-template/core/browser')))
           : null)
       if (targetId) {
-        knownVendorByPath.set(normalizeModulePath(targetId), id)
-        return targetId
+        knownVendorByPath.set(cleanModuleId(targetId), id)
+        return normalizePath(targetId)
       }
     }
   }
@@ -166,13 +172,7 @@ export function collectVendorBindings(
   const getOrCreate = (pkgName: string, fileName = `${pkgName}.js`): VendorBindings => {
     const existing = map.get(fileName)
     if (existing) return existing
-    const created: VendorBindings = {
-      pkgName,
-      fileName,
-      named: new Set<string>(),
-      hasDefault: false,
-      hasNamespace: false,
-    }
+    const created: VendorBindings = { pkgName, fileName, hasDefault: false }
     map.set(fileName, created)
     return created
   }
@@ -186,44 +186,18 @@ export function collectVendorBindings(
       preserveParens: false,
     })
     if (res.errors.length > 0) continue
-    for (const imp of res.module.staticImports) {
-      const isTypeOnly =
-        (imp.entries.length > 0 && imp.entries.every((e) => e.isType)) ||
-        /^import\s+type\b/.test(script.code.slice(imp.start, imp.end).trimStart())
-      if (isTypeOnly) continue
-      const match = VENDOR_PATH_RE.exec(imp.moduleRequest.value)
+    for (const imp of extractOxcModuleMetadata(script.code, res.module).imports) {
+      if (imp.isTypeOnly) continue
+      const match = VENDOR_PATH_RE.exec(imp.source)
       const vendorSlug = match?.[1]
       if (!vendorSlug) continue
 
       const target = getOrCreate(resolveVendorPkg(vendorSlug, npmImports), `${vendorSlug}.js`)
-      for (const entry of imp.entries) {
-        if (entry.isType) continue
-        if (entry.importName.kind === 'Default') target.hasDefault = true
-        else if (entry.importName.kind === 'NamespaceObject') target.hasNamespace = true
-        else if (entry.importName.kind === 'Name') {
-          const name = entry.importName.name ?? entry.localName.value
-          if (name.length > 0) target.named.add(name)
-        }
-      }
+      if (imp.hasDefault) target.hasDefault = true
     }
   }
 
   return Array.from(map.values())
-}
-
-export function createVendorEntrySource(binding: VendorBindings): string {
-  const lines: string[] = []
-  const specifier = JSON.stringify(binding.pkgName)
-
-  if (binding.hasDefault) lines.push(`export { default } from ${specifier}`)
-  if (binding.hasNamespace || (binding.named.size === 0 && !binding.hasDefault)) {
-    lines.push(`export * from ${specifier}`)
-  } else if (binding.named.size > 0) {
-    const names = Array.from(binding.named).sort().join(', ')
-    lines.push(`export { ${names} } from ${specifier}`)
-  }
-
-  return `${lines.join('\n')}\n`
 }
 
 /** Rewrite compiled `../vendor/<pkg>.js` imports back to bare specifiers so Vite/Rolldown bundles them natively. */
@@ -346,10 +320,11 @@ export function createBuildRolldownConfig(params: {
           minSize: 0,
           includeDependenciesRecursively: false,
           name: (id) => {
-            const cleanId = id.split('?')[0] ?? id
+            if (VITE_ASSET_QUERY_RE.test(id)) return null
+            const cleanId = cleanModuleId(id)
             return (
               localModuleNameByPath.get(cleanId) ??
-              localModuleNameByPath.get(path.resolve(cleanId)) ??
+              localModuleNameByPath.get(normalizeFsPath(path.resolve(cleanId))) ??
               null
             )
           },

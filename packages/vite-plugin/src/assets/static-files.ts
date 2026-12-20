@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Alias } from 'vite'
+import { decodeDevPathname } from '../path-utils.js'
 import { withEsmModule, type ModuleLoader } from '../resolver.js'
-import type { StaticFileEntry, StaticFileValue, StaticFilesMap } from '../types.js'
+import type { PageRoute, StaticFileEntry, StaticFileValue, StaticFilesMap } from '../types.js'
 
 const ROUTE_GROUP_RE = /^\([^/\\]+\)$/
 const PATHS_COMPANION_RE = /\.paths\.(?:ts|js|json)$/i
@@ -183,13 +184,32 @@ export async function loadStaticFileEntries(params: {
   return map
 }
 
+export function assertNoRouteStaticCollisions(
+  routes: readonly PageRoute[],
+  staticFiles: ReadonlyMap<string, StaticFileEntry>,
+): void {
+  if (staticFiles.size === 0) return
+  const routeByHtml = new Map(routes.map((r) => [r.htmlFileName, r.entryFile]))
+  for (const entry of staticFiles.values()) {
+    const collidingVue = routeByHtml.get(entry.fileName)
+    if (collidingVue) {
+      throw new Error(
+        `Route output conflict: static file "${entry.fileName}" collides with page route "${collidingVue}" (both emit "${entry.fileName}").`,
+      )
+    }
+  }
+}
+
 export function tryServeStaticFile(
   url: string,
   method: string | undefined,
   entries: Map<string, StaticFileEntry>,
   res: DevStaticResponse,
 ): boolean {
-  const entry = entries.get(url.replace(/^\/+/, ''))
+  if (!url) return false
+  const decoded = decodeDevPathname(url)
+  if (!decoded) return false
+  const entry = entries.get(decoded.replace(/^\/+/, ''))
   if (!entry) {
     return false
   }

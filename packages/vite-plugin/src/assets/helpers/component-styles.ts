@@ -1,13 +1,9 @@
+import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
 
 export interface StyleAssetEntry {
   code: string
   sourceFile?: string
-}
-
-function normalizeComponentFilePath(filePath: string): string {
-  const posix = filePath.replace(/\\/g, '/')
-  return /^[A-Z]:\//.test(posix) ? `${posix[0]!.toLowerCase()}${posix.slice(1)}` : posix
 }
 
 const SHARED_CSS_PREFIX = 'assets/css/shared/'
@@ -17,8 +13,7 @@ function canReuseByRawCode(existing: StyleAssetEntry, incoming: StyleAssetEntry)
   if (
     existing.sourceFile &&
     incoming.sourceFile &&
-    normalizeComponentFilePath(existing.sourceFile) !==
-      normalizeComponentFilePath(incoming.sourceFile) &&
+    normalizeFsPath(existing.sourceFile) !== normalizeFsPath(incoming.sourceFile) &&
     incoming.code.includes('@import')
   ) {
     return false
@@ -32,7 +27,7 @@ function allocateSharedStyleBySource(
   stylesByFile: Map<string, StyleAssetEntry>,
   sharedBySource: Map<string, string>,
 ): string {
-  const sourceKey = normalizeComponentFilePath(entry.sourceFile!)
+  const sourceKey = normalizeFsPath(entry.sourceFile!)
   const existingName = sharedBySource.get(sourceKey)
   if (existingName) return existingName
 
@@ -41,7 +36,7 @@ function allocateSharedStyleBySource(
   let suffix = 2
   while (stylesByFile.has(candidate)) {
     const claimed = stylesByFile.get(candidate)
-    if (claimed?.sourceFile && normalizeComponentFilePath(claimed.sourceFile) === sourceKey) {
+    if (claimed?.sourceFile && normalizeFsPath(claimed.sourceFile) === sourceKey) {
       sharedBySource.set(sourceKey, candidate)
       return candidate
     }
@@ -117,9 +112,7 @@ export async function recompileCollidingRoutes(
   if (changedFiles.size === 0) return
   for (let i = 0; i < compiledList.length; i++) {
     const item = compiledList[i]!
-    const affected = item.result.usedFiles.some((f) =>
-      changedFiles.has(normalizeComponentFilePath(f)),
-    )
+    const affected = item.result.usedFiles.some((f) => changedFiles.has(normalizeFsPath(f)))
     if (affected) {
       compiledList[i] = await compileRoute(item.route)
     }
@@ -148,7 +141,7 @@ export function resolveDevComponentStyleVariants(
         stylesByFile.set(style.fileName, { code: style.code, sourceFile: style.sourceFile })
       }
       if (style.sourceFile && style.fileName.startsWith(SHARED_CSS_PREFIX)) {
-        sharedBySource.set(normalizeComponentFilePath(style.sourceFile), style.fileName)
+        sharedBySource.set(normalizeFsPath(style.sourceFile), style.fileName)
         continue
       }
       const baseName = style.fileName.replace(/-\d+\.css$/, '.css')

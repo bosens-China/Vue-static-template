@@ -76,9 +76,10 @@ import WatchedTable from '@/components/WatchedTable.vue'
   })
 }
 
-async function startDevServer(root: string) {
+async function startDevServer(root: string, base = '/') {
   const server = await createServer({
     root,
+    base,
     configFile: false,
     logLevel: 'silent',
     resolve: { alias: { '@': path.join(root, 'src') } },
@@ -239,6 +240,24 @@ function run() {
       const updatedVendorCode = await fetchText(vendorUrl)
       expect(updatedVendorCode).toMatch(/export\s*\{\s*default\s*\}\s*from/)
       expect(updatedVendorCode).toMatch(/export\s+\*\s+from/)
+    } finally {
+      await server.close()
+    }
+  }, 30000)
+
+  it('serves nested route sharing first segment with subpath base without double-stripping base', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>`,
+      'src/pages/index.vue': `<template><main>home-root</main></template>`,
+      'src/pages/404.vue': `<template><main>custom-404</main></template>`,
+      'src/pages/docs/intro.vue': `<template><main>nested-docs-intro</main></template>`,
+    })
+
+    const { server, origin } = await startDevServer(root, '/docs/')
+    try {
+      const html = await fetchText(`${origin}/docs/docs/intro.html`)
+      expect(html).toContain('nested-docs-intro')
+      expect(html).not.toContain('custom-404')
     } finally {
       await server.close()
     }

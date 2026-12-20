@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { CachedPageCompilation } from '../../types.js'
-import { collectStaticModuleSources, rewriteStaticModuleSources } from '../post-process.js'
+import { rewriteStaticModuleSources } from '../post-process.js'
+import { viteCompilerRuntime } from './site-session.js'
 
 const COMP_JS_PREFIX = 'assets/js/components/'
 
@@ -65,7 +66,8 @@ function orderComponentScriptsLeafFirst(compiled: CachedPageCompilation): number
     visited.add(idx)
     const script = compiled.result.scripts[idx]!
     const dir = path.posix.dirname(script.fileName)
-    for (const { specifier } of collectStaticModuleSources(script.code)) {
+    for (const { value: specifier } of viteCompilerRuntime.scanModuleMetadata!(script.code)
+      .sources) {
       if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue
       const depFile = path.posix.normalize(path.posix.join(dir, specifier))
       const depIdx = indexByFile.get(depFile)

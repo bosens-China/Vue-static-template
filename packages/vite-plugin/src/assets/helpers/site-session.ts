@@ -1,19 +1,12 @@
 import {
   createCompilePageCache,
   createComponentIdentityRegistry,
-  nodeRuntime,
   type CompilePageCache,
-  type CompilerRuntime,
   type ComponentIdentityRegistry,
-  type JsExpressionParseResult,
-  type ModuleMetadataResult,
-  type ScannedStaticImport,
-  type ScriptParseResult,
-  type ScriptSyntaxError,
   type StaticDataResolver,
-  type StaticModuleSource,
 } from '@vue-static-template/core'
-import { isRunnableDevEnvironment, parseSync, type ResolvedConfig, type ViteDevServer } from 'vite'
+import { isRunnableDevEnvironment, type ResolvedConfig, type ViteDevServer } from 'vite'
+import { normalizeFsPath } from '../../path-utils.js'
 import { createSharedModuleRunner, type SharedModuleRunner } from '../../resolver.js'
 import type { CachedPageCompilation, PageRoute, StaticFileEntry } from '../../types.js'
 import type { PreparedBuildState } from '../build-bundle.js'
@@ -22,6 +15,8 @@ import { resolveDevComponentStyleVariants } from './component-styles.js'
 import { resolveDevComponentScriptVariants } from './component-variants.js'
 import { emitCompileWarnings } from './dev-css.js'
 import type { EmittedStaticAsset } from './static-assets.js'
+
+export { viteCompilerRuntime } from '../../dev/runtime.js'
 
 export interface SiteCompileSessionOptions {
   virtualPrefix: string
@@ -33,6 +28,7 @@ export interface RecordCompiledPageParams {
   compiled: CachedPageCompilation
   resolvedConfig: ResolvedConfig
   devServer?: ViteDevServer
+  targetPages?: Map<string, CachedPageCompilation>
 }
 
 export interface DevModuleGraphLike {
@@ -40,11 +36,7 @@ export interface DevModuleGraphLike {
   environments?: ViteDevServer['environments']
 }
 
-/**
- * Shared compilation session state for `vite-plugin-vue-static`, unifying route/static
- * discovery caches, compiled page snapshots, cross-page component identity, vendor/local
- * module maps, and build/dev invalidation across both build and dev server lifecycles.
- */
+/** Shared compilation session state across build and dev server lifecycles. */
 export class SiteCompileSession {
   readonly virtualPrefix: string
   readonly devPrefix: string
@@ -63,7 +55,9 @@ export class SiteCompileSession {
   identityRegistry: ComponentIdentityRegistry | null = null
 
   private cachedRoutes: PageRoute[] | null = null
+  private routesPromise: Promise<PageRoute[]> | null = null
   private cachedStaticFiles: Map<string, StaticFileEntry> | null = null
+  private staticFilesPromise: Promise<Map<string, StaticFileEntry>> | null = null
   private cachedResolver: StaticDataResolver | null = null
   private cachedModuleRunner: SharedModuleRunner | null = null
 
@@ -77,9 +71,44 @@ export class SiteCompileSession {
     this.identityRegistry = createComponentIdentityRegistry({ rootDir })
   }
 
-  async getRoutes(loader: () => Promise<PageRoute[]>): Promise<PageRoute[]> {
-    this.cachedRoutes ??= await loader()
-    return this.cachedRoutes
+  private memoizeLoad<T>(
+    getCached: () => T | null,
+    setCached: (val: T) => void,
+    getPending: () => Promise<T> | null,
+    setPending: (p: Promise<T> | null) => void,
+    loader: () => Promise<T>,
+  ): Promise<T> {
+    const existing = getCached()
+    if (existing) return Promise.resolve(existing)
+    let pending = getPending()
+    if (!pending) {
+      const next = loader().then(
+        (res) => {
+          if (getPending() === next) {
+            setCached(res)
+            setPending(null)
+          }
+          return res
+        },
+        (err) => {
+          if (getPending() === next) setPending(null)
+          throw err
+        },
+      )
+      setPending(next)
+      pending = next
+    }
+    return pending
+  }
+
+  getRoutes(loader: () => Promise<PageRoute[]>): Promise<PageRoute[]> {
+    return this.memoizeLoad(
+      () => this.cachedRoutes,
+      (v) => (this.cachedRoutes = v),
+      () => this.routesPromise,
+      (p) => (this.routesPromise = p),
+      loader,
+    )
   }
 
   getResolver(factory: () => StaticDataResolver): StaticDataResolver {
@@ -107,40 +136,48 @@ export class SiteCompileSession {
   async closeModuleRunner(): Promise<void> {
     const runner = this.cachedModuleRunner
     this.cachedModuleRunner = null
-    if (runner) {
-      await runner.close()
-    }
+    if (runner) await runner.close()
   }
 
-  async getStaticFiles(
+  getStaticFiles(
     loader: () => Promise<Map<string, StaticFileEntry>>,
   ): Promise<Map<string, StaticFileEntry>> {
-    this.cachedStaticFiles ??= await loader()
-    return this.cachedStaticFiles
+    return this.memoizeLoad(
+      () => this.cachedStaticFiles,
+      (v) => (this.cachedStaticFiles = v),
+      () => this.staticFilesPromise,
+      (p) => (this.staticFilesPromise = p),
+      loader,
+    )
   }
 
   recordCompiledPage(params: RecordCompiledPageParams): CachedPageCompilation {
-    const { compiled, resolvedConfig, devServer } = params
+    const { compiled, resolvedConfig, devServer, targetPages } = params
+    const pagesMap = targetPages ?? this.cachedPages
     if (resolvedConfig.command === 'serve') {
-      resolveDevComponentStyleVariants(compiled, this.cachedPages.values())
-      resolveDevComponentScriptVariants(compiled, this.cachedPages.values())
-      invalidateDevVendorModules(compiled, this.cachedPages.values(), devServer, this.virtualPrefix)
+      resolveDevComponentStyleVariants(compiled, pagesMap.values())
+      resolveDevComponentScriptVariants(compiled, pagesMap.values())
+      if (!targetPages) {
+        invalidateDevVendorModules(compiled, pagesMap.values(), devServer, this.virtualPrefix)
+      }
     }
     emitCompileWarnings(compiled.result.warnings, this.emittedWarnings, resolvedConfig)
-    this.cachedPages.set(compiled.route.htmlFileName, compiled)
+    pagesMap.set(compiled.route.htmlFileName, compiled)
     return compiled
   }
 
   applyBuildState(state: PreparedBuildState): void {
     this.buildState = state
     for (const [srcPath, chunkName] of state.localModuleNameByPath) {
-      this.localModuleNameByPath.set(srcPath, chunkName)
+      this.localModuleNameByPath.set(normalizeFsPath(srcPath), chunkName)
     }
   }
 
   resetSharedCaches(): void {
     this.cachedRoutes = null
+    this.routesPromise = null
     this.cachedStaticFiles = null
+    this.staticFilesPromise = null
     this.cachedResolver = null
     this.cachedPages.clear()
     this.moduleCache.clear()
@@ -213,157 +250,4 @@ export class SiteCompileSession {
 
 export function createSiteCompileSession(options: SiteCompileSessionOptions): SiteCompileSession {
   return new SiteCompileSession(options)
-}
-
-const IMPORT_TYPE_PREFIX_RE = /^import\s+type\b/
-
-function parseScriptAstVite(code: string, enableJsx = false): ScriptParseResult {
-  const filename = enableJsx ? 'script.tsx' : 'script.ts'
-  const res = parseSync(filename, code, {
-    lang: enableJsx ? 'tsx' : 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  const program = res.program as unknown as ScriptParseResult['program']
-  if (res.errors.length > 0) {
-    const first = res.errors[0]!
-    return { program, error: { message: first.message, offset: first.labels[0]?.start ?? 0 } }
-  }
-  return { program, error: null }
-}
-
-function checkScriptSyntaxVite(code: string, enableJsx = false): ScriptSyntaxError | null {
-  const filename = enableJsx ? 'script.tsx' : 'script.ts'
-  const res = parseSync(filename, code, {
-    lang: enableJsx ? 'tsx' : 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    const first = res.errors[0]!
-    return { message: first.message, offset: first.labels[0]?.start ?? 0 }
-  }
-  return null
-}
-
-function scanModuleMetadataVite(code: string): ModuleMetadataResult {
-  const res = parseSync('module.ts', code, {
-    lang: 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    const first = res.errors[0]!
-    return {
-      hasError: true,
-      error: { message: first.message, offset: first.labels[0]?.start ?? 0 },
-      hasImportMeta: false,
-      sources: [],
-      imports: [],
-    }
-  }
-
-  const mod = res.module
-  const sourceByStart = new Map<number, StaticModuleSource>()
-  const imports: ScannedStaticImport[] = []
-
-  for (const imp of mod.staticImports) {
-    const req = imp.moduleRequest
-    if (!sourceByStart.has(req.start)) {
-      sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
-    }
-
-    if (imp.entries.length === 0) {
-      const hasTypePrefix = IMPORT_TYPE_PREFIX_RE.test(code.slice(imp.start, imp.end).trimStart())
-      imports.push({
-        source: req.value,
-        start: imp.start,
-        end: imp.end,
-        sourceStart: req.start,
-        sourceEnd: req.end,
-        isTypeOnly: hasTypePrefix,
-        isSideEffectOnly: !hasTypePrefix,
-        hasDefault: false,
-        hasNamespace: false,
-        named: [],
-      })
-      continue
-    }
-
-    let hasDefault = false
-    let hasNamespace = false
-    let hasRuntimeEntry = false
-    const named: string[] = []
-    for (const entry of imp.entries) {
-      if (entry.isType) continue
-      hasRuntimeEntry = true
-      if (entry.importName.kind === 'Default') {
-        hasDefault = true
-      } else if (entry.importName.kind === 'NamespaceObject') {
-        hasNamespace = true
-      } else if (entry.importName.kind === 'Name') {
-        named.push(entry.importName.name ?? entry.localName.value)
-      }
-    }
-
-    imports.push({
-      source: req.value,
-      start: imp.start,
-      end: imp.end,
-      sourceStart: req.start,
-      sourceEnd: req.end,
-      isTypeOnly: !hasRuntimeEntry,
-      isSideEffectOnly: false,
-      hasDefault,
-      hasNamespace,
-      named,
-    })
-  }
-
-  for (const exp of mod.staticExports) {
-    for (const entry of exp.entries) {
-      if (entry.isType) continue
-      const req = entry.moduleRequest
-      if (req && !sourceByStart.has(req.start)) {
-        sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
-      }
-    }
-  }
-
-  const sources = [...sourceByStart.values()].sort((a, b) => a.start - b.start)
-  return {
-    hasError: false,
-    error: null,
-    hasImportMeta: mod.importMetas.length > 0,
-    sources,
-    imports,
-  }
-}
-
-function parseJsExpressionVite(code: string): JsExpressionParseResult {
-  const res = parseSync('expr.ts', `(${code})`, {
-    lang: 'ts',
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) {
-    throw new Error(res.errors[0]!.message)
-  }
-  const first = res.program.body[0]
-  if (!first || first.type !== 'ExpressionStatement') {
-    throw new Error(`Invalid expression: ${code}`)
-  }
-  return {
-    expr: first.expression as unknown as JsExpressionParseResult['expr'],
-    offsetShift: 1,
-  }
-}
-
-/** Singleton Vite 8 native Oxc parser runtime shared across pages for core's runtime-keyed caches. */
-export const viteCompilerRuntime: CompilerRuntime = {
-  ...nodeRuntime,
-  parseScriptAst: parseScriptAstVite,
-  parseJsExpression: parseJsExpressionVite,
-  checkScriptSyntax: checkScriptSyntaxVite,
-  scanModuleMetadata: scanModuleMetadataVite,
 }

@@ -8,7 +8,6 @@ import { vueStatic } from '../../src/index.js'
 import { viteCompilerRuntime } from '../../src/assets/helpers/site-session.js'
 import {
   assertNoExternalCompileOnlyMacroImports,
-  collectStaticModuleSources,
   collectTransitiveJsPreloads,
   rewriteStaticModuleSources,
 } from '../../src/assets/post-process.js'
@@ -45,8 +44,8 @@ describe('post-process module metadata and zero-parse preloads', () => {
       `export const local = ref(1)`,
     ].join('\n')
 
-    const sources = collectStaticModuleSources(code)
-    expect(sources.map((s) => s.specifier)).toEqual([
+    const sources = viteCompilerRuntime.scanModuleMetadata!(code).sources
+    expect(sources.map((s) => s.value)).toEqual([
       '../vendor/reactivity.js',
       './side.js',
       './shared.js',
@@ -154,12 +153,8 @@ describe('post-process module metadata and zero-parse preloads', () => {
     const dayjs = bindings.find((b) => b.pkgName === 'dayjs')
     const lodash = bindings.find((b) => b.pkgName === 'lodash-es')
     expect(bindings.find((b) => b.pkgName === 'type-only')).toBeUndefined()
-    expect(dayjs?.hasDefault).toBe(true)
-    expect(dayjs?.hasNamespace).toBe(false)
-    expect(Array.from(dayjs?.named ?? [])).toEqual(['extend'])
-    expect(lodash?.hasDefault).toBe(false)
-    expect(lodash?.hasNamespace).toBe(true)
-    expect(Array.from(lodash?.named ?? [])).toEqual([])
+    expect(dayjs).toEqual({ pkgName: 'dayjs', fileName: 'dayjs.js', hasDefault: true })
+    expect(lodash).toEqual({ pkgName: 'lodash-es', fileName: 'lodash-es.js', hasDefault: false })
   })
 
   it('implements viteCompilerRuntime syntax checking, expression parsing, and module metadata scanning via Vite parseSync', () => {

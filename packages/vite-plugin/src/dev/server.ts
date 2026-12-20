@@ -1,0 +1,217 @@
+import type { ResolvedConfig, ViteDevServer } from 'vite'
+import {
+  getPageEntryScripts,
+  shouldEnableTransitions,
+  TRANSITIONS_CSS_FILE,
+  UNO_CSS_FILE,
+} from '../assets/build-bundle.js'
+import {
+  injectDevCssHmrClient,
+  renderDevRouteShell,
+  tryServeDevCss,
+  warmDevVueGraph,
+} from '../assets/helpers/dev-css.js'
+import type { SiteCompileSession } from '../assets/helpers/site-session.js'
+import { assertNoRouteStaticCollisions, tryServeStaticFile } from '../assets/static-files.js'
+import { findUnoContext } from '../assets/unocss.js'
+import { injectIntoHtmlShell, stripVueStaticScript } from '../html.js'
+import { matchDevRoute, stripDevBase } from '../pages.js'
+import { decodeDevPathname } from '../path-utils.js'
+import type {
+  CachedPageCompilation,
+  PageRoute,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from '../types.js'
+import type { StaticDataResolver } from '@vue-static-template/core'
+
+export interface DevServerHelperParams {
+  server: ViteDevServer
+  getResolvedConfig: () => ResolvedConfig
+  devPrefix: string
+  devUnoPath: string
+  devTransitionsPath: string
+  session: SiteCompileSession
+  getResolver: () => StaticDataResolver
+  getRoutes: () => Promise<PageRoute[]>
+  getStaticFiles: () => Promise<Map<string, StaticFileEntry>>
+}
+
+function isInternalDevUrl(url: string, devPrefix: string): boolean {
+  return (
+    url.startsWith('/@') ||
+    url.startsWith(devPrefix) ||
+    url.startsWith('/node_modules/') ||
+    url.startsWith('/src/')
+  )
+}
+
+function isWithinDevBase(decodedPath: string, base: string): boolean {
+  if (!base.startsWith('/') || base === '/') return true
+  const decodedBase = decodeDevPathname(base) ?? base
+  const trimmed = decodedBase.endsWith('/') ? decodedBase.slice(0, -1) : decodedBase
+  return decodedPath === trimmed || decodedPath.startsWith(`${trimmed}/`)
+}
+
+export function attachDevServerMiddlewares(params: DevServerHelperParams): () => void {
+  const {
+    server,
+    getResolvedConfig,
+    devPrefix,
+    devUnoPath,
+    devTransitionsPath,
+    session,
+    getResolver,
+    getRoutes,
+    getStaticFiles,
+  } = params
+
+  server.middlewares.use(async (req, res, next) => {
+    const resolvedConfig = getResolvedConfig()
+    const decodedReqPath = decodeDevPathname(req.url ?? '/')
+    if (decodedReqPath === null) {
+      res.statusCode = 400
+      res.end()
+      return
+    }
+    if (!isWithinDevBase(decodedReqPath, resolvedConfig.base)) return next()
+
+    const url = stripDevBase(req.url ?? '/', resolvedConfig.base)
+    const resolver = getResolver()
+    try {
+      const devCss = await tryServeDevCss({
+        url,
+        devPrefix,
+        devUnoPath,
+        devTransitionsPath,
+        cachedPages: session.cachedPages,
+        resolvedConfig,
+        resolveAssetUrl: resolver.resolveAssetUrl,
+        resolveImport: resolver.resolveImport,
+        devCssDeps: session.devCssDeps,
+        devServer: server,
+      })
+      if (devCss !== null) {
+        res.setHeader('Content-Type', 'text/css; charset=utf-8')
+        res.end(req.method === 'HEAD' ? undefined : devCss)
+        return
+      }
+      if (!isInternalDevUrl(url, devPrefix) && (req.method === 'GET' || req.method === 'HEAD')) {
+        const [staticFiles, routes] = await Promise.all([getStaticFiles(), getRoutes()])
+        assertNoRouteStaticCollisions(routes, staticFiles)
+        if (tryServeStaticFile(url, req.method, staticFiles, res)) return
+        const matched = matchDevRoute(url, routes)
+        if (matched) {
+          const { statusCode, html } = await renderDevRouteShell(
+            url,
+            matched,
+            resolvedConfig.root,
+            server,
+            req.originalUrl ?? req.url ?? url,
+          )
+          res.statusCode = statusCode
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(req.method === 'HEAD' ? undefined : html)
+          return
+        }
+      }
+    } catch (err) {
+      return next(err)
+    }
+    next()
+  })
+
+  return () => {
+    server.middlewares.use(async (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+      const resolvedConfig = getResolvedConfig()
+      const rawUrl = req.originalUrl ?? req.url ?? '/'
+      const decoded = decodeDevPathname(rawUrl)
+      if (!decoded || !isWithinDevBase(decoded, resolvedConfig.base)) return next()
+      const url = stripDevBase(rawUrl, resolvedConfig.base)
+      if (!url || isInternalDevUrl(url, devPrefix)) return next()
+      try {
+        const routes = await getRoutes()
+        if (!matchDevRoute(url, routes)) {
+          const notFound = routes.find((r) => r.pagePrefix === '404')
+          if (notFound) {
+            const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
+            const { html } = await renderDevRouteShell(
+              '/404.html',
+              notFound,
+              resolvedConfig.root,
+              server,
+              `${devBase}404.html`,
+            )
+            res.statusCode = 404
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.end(req.method === 'HEAD' ? undefined : html)
+            return
+          }
+        }
+      } catch (err) {
+        return next(err)
+      }
+      next()
+    })
+  }
+}
+
+export async function transformDevIndexHtml(params: {
+  html: string
+  originalUrl: string
+  server: ViteDevServer
+  resolvedConfig: ResolvedConfig
+  devPrefix: string
+  navigation: VueStaticPluginOptions['navigation']
+  getRoutes: () => Promise<PageRoute[]>
+  compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
+}): Promise<string> {
+  const {
+    html,
+    originalUrl,
+    server,
+    resolvedConfig,
+    devPrefix,
+    navigation,
+    getRoutes,
+    compileRoute,
+  } = params
+  const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
+  const devBasePrefix = devBase.slice(1)
+  const devPrefixHref = `${devBase}${devPrefix.slice(1)}`
+  const routes = await getRoutes()
+  const reqPath = stripDevBase(originalUrl, devBase)
+  const route =
+    matchDevRoute(reqPath, routes) ??
+    routes.find((r) => r.pagePrefix === '404') ??
+    routes.find((r) => r.routePath === '/') ??
+    routes[0]
+  if (!route) return stripVueStaticScript(html)
+
+  const compiled = await compileRoute(route)
+  await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, server)
+
+  const styleHrefs: string[] = []
+  if (findUnoContext(resolvedConfig)) styleHrefs.push(`${devPrefixHref}${UNO_CSS_FILE}`)
+  if (shouldEnableTransitions(routes, navigation)) {
+    styleHrefs.push(`${devPrefixHref}${TRANSITIONS_CSS_FILE}`)
+  }
+  for (const style of compiled.result.styles) {
+    if (style.code.trim().length > 0) styleHrefs.push(`${devPrefixHref}${style.fileName}`)
+  }
+  const scriptSrcs = getPageEntryScripts(compiled.result.scripts, route.pagePrefix).map(
+    (fileName) => `${devPrefixHref}${fileName}`,
+  )
+  const htmlWithAssets = injectIntoHtmlShell(html, {
+    bodyHtml: compiled.result.html,
+    styleHrefs,
+    scriptSrcs,
+    meta: compiled.result.meta,
+    resolveHeadHref: (assetPath) =>
+      devBasePrefix && assetPath.startsWith(devBasePrefix)
+        ? `/${assetPath}`
+        : `${devBase}${assetPath}`,
+  })
+  return injectDevCssHmrClient(htmlWithAssets, devBase)
+}
