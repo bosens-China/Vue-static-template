@@ -13,6 +13,7 @@ import { createNodeResolverWithCaches, type NodeResolverCaches } from './resolve
 import {
   collectModulePreloads,
   compileLocalModulesForNode,
+  createLocalModuleCompileCache,
   rewriteScriptAssets,
 } from './rewrite-imports.js'
 import type {
@@ -163,7 +164,11 @@ async function compileInternal(
   const rootPrefix = options.rootPrefix ?? './'
 
   const baseResolver =
-    options.resolver ?? createNodeResolverWithCaches({ rootDir, alias: options.alias }, caches)
+    options.resolver ??
+    createNodeResolverWithCaches(
+      { rootDir, alias: options.alias, resolveAssetUrl: options.resolveAssetUrl },
+      caches,
+    )
   const resolver =
     inlineSource !== undefined
       ? wrapResolverWithSource(baseResolver, absEntry, inlineSource)
@@ -195,6 +200,7 @@ async function compileInternal(
     npmImports,
     usedFiles,
     options.resolveImport,
+    caches?.localModules,
   )
   const { scripts: rewrittenScripts, localDeps } = rewriteScriptAssets(
     [...compiled.scripts, ...localModuleScripts],
@@ -308,8 +314,9 @@ export function compileSource(
 export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCompiler {
   const caches: NodeResolverCaches = {
     files: new Map(),
-    data: new Map(),
     compileCache: createCompilePageCache(),
+    resolvers: new Map(),
+    localModules: createLocalModuleCompileCache(),
   }
 
   return {
@@ -330,8 +337,9 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
 
     clearCache(): void {
       caches.files.clear()
-      caches.data.clear()
       caches.compileCache?.clear()
+      caches.resolvers?.clear()
+      caches.localModules?.clear()
     },
   }
 }

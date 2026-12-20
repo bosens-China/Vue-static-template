@@ -79,6 +79,8 @@ export interface NodeCompileOptions {
   resolver?: StaticDataResolver
   /** Custom path aliases passed to the default Node.js resolver. */
   alias?: Record<string, string>
+  /** Optional hook to resolve static assets (`import img from './logo.png'`, `?url`, `?inline`) to external URLs or custom data URIs when using the default resolver. */
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
   /** Output prefix for page CSS/JS asset file names (e.g. `'about'`). Defaults to `'index'`. */
   pagePrefix?: string
   /** Route path passed to layouts as `currentPath`. */

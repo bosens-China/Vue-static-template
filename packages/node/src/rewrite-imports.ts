@@ -1,13 +1,18 @@
 import path from 'node:path'
 import {
   nodeRuntime,
+  scanModuleMetadata,
+  VueStaticCompileError,
   type CompiledAsset,
   type CompiledLocalModule,
+  type ScannedStaticImport,
   type StaticDataResolver,
+  type StaticModuleSource,
 } from '@vue-static-template/core'
 
 const VENDOR_DIR_PREFIX = 'assets/js/vendor/'
 const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
+const COMPILE_TIME_ONLY_MACROS = new Set(['useId', 'useTemplateRef', 'definePageMeta'])
 const REACTIVITY_ALIAS_SOURCES = new Set([
   'vite-plugin-vue-static',
   'vite-plugin-vue-static/reactivity',
@@ -26,6 +31,59 @@ interface SpanReplacement {
 export interface RewrittenScriptsResult {
   scripts: CompiledAsset[]
   localDeps: Map<string, string[]>
+}
+
+interface StrippedLocalModuleEntry {
+  raw: string
+  js: string
+  hasError: boolean
+  sources: readonly StaticModuleSource[]
+  imports: readonly ScannedStaticImport[]
+}
+
+function assertNoCompileTimeOnlyMacroImports(
+  imports: readonly ScannedStaticImport[],
+  sourcePath: string,
+): void {
+  for (const imp of imports) {
+    if (imp.isTypeOnly || !REACTIVITY_ALIAS_SOURCES.has(imp.source)) continue
+    const banned = imp.named.filter((name) => COMPILE_TIME_ONLY_MACROS.has(name))
+    if (banned.length > 0) {
+      throw new VueStaticCompileError({
+        code: 'COMPILE_TIME_ONLY_MACRO_IMPORT',
+        file: sourcePath,
+        message: `Compile-time macro(s) ${banned.map((m) => `\`${m}\``).join(', ')} imported from \`${imp.source}\` can only be used inside \`.vue\` \`<script setup lang="ts">\` blocks, not in external \`.ts\`/\`.js\` modules.`,
+      })
+    }
+  }
+}
+
+interface CompiledLocalModuleBatch {
+  assets: CompiledAsset[]
+  addedNpmImports: string[]
+  addedUsedFiles: string[]
+  rawBySource: Array<[string, string]>
+}
+
+export interface LocalModuleCompileCache {
+  stripped: Map<string, StrippedLocalModuleEntry>
+  readonly batches: WeakMap<StaticDataResolver, Map<string, CompiledLocalModuleBatch>>
+  clear(): void
+}
+
+export function createLocalModuleCompileCache(): LocalModuleCompileCache {
+  const stripped = new Map<string, StrippedLocalModuleEntry>()
+  let batches = new WeakMap<StaticDataResolver, Map<string, CompiledLocalModuleBatch>>()
+  return {
+    stripped,
+    get batches() {
+      return batches
+    },
+    clear() {
+      stripped.clear()
+      batches = new WeakMap()
+    },
+  }
 }
 
 function formatSingleQuotedString(value: string): string {
@@ -101,13 +159,39 @@ export function compileLocalModulesForNode(
   npmImports: string[],
   usedFiles: string[],
   resolveImport?: (specifier: string) => string,
+  cache?: LocalModuleCompileCache,
 ): CompiledAsset[] {
   if (!localModules || localModules.length === 0) return []
+
+  const batchKey =
+    !resolveImport && cache
+      ? localModules.map((m) => `${normalizePosixPath(m.fileName)}\0${m.sourcePath}`).join('\0\0')
+      : null
+  if (batchKey && cache) {
+    const cached = cache.batches.get(resolver)?.get(batchKey)
+    if (cached && cached.rawBySource.every(([fp, raw]) => resolver.readFile(fp) === raw)) {
+      for (const pkg of cached.addedNpmImports) {
+        if (!npmImports.includes(pkg)) npmImports.push(pkg)
+      }
+      for (const fp of cached.addedUsedFiles) {
+        if (!usedFiles.includes(fp)) usedFiles.push(fp)
+      }
+      return cached.assets.map((asset) => ({ ...asset }))
+    }
+  }
 
   const queue: CompiledLocalModule[] = []
   const sourceToFile = new Map<string, string>()
   const usedFileNames = new Set<string>()
   const out: CompiledAsset[] = []
+  const addedNpmImports: string[] = []
+  const addedUsedFiles: string[] = []
+  const rawBySource: Array<[string, string]> = []
+
+  const trackNpm = (pkg: string): void => {
+    if (!addedNpmImports.includes(pkg)) addedNpmImports.push(pkg)
+    if (!npmImports.includes(pkg)) npmImports.push(pkg)
+  }
 
   for (const mod of localModules) {
     const fileName = normalizePosixPath(mod.fileName)
@@ -118,25 +202,30 @@ export function compileLocalModulesForNode(
 
   while (queue.length > 0) {
     const mod = queue.shift()!
+    if (!addedUsedFiles.includes(mod.sourcePath)) addedUsedFiles.push(mod.sourcePath)
     if (!usedFiles.includes(mod.sourcePath)) usedFiles.push(mod.sourcePath)
     const raw = resolver.readFile(mod.sourcePath)
-    const js = nodeRuntime.stripTypeScript(raw, mod.sourcePath)
-    const parsed = nodeRuntime.parseScriptAst(js, false)
-    const replacements: SpanReplacement[] = []
-    if (!parsed.error) {
-      const modDir = path.posix.dirname(mod.fileName)
-      for (const stmt of parsed.program.body) {
-        let sourceNode: { value: string; start: number; end: number } | null = null
-        if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') {
-          sourceNode = stmt.source
-        } else if (stmt.type === 'ExportNamedDeclaration' && stmt.source) {
-          sourceNode = stmt.source
-        }
-        if (!sourceNode) continue
+    rawBySource.push([mod.sourcePath, raw])
 
+    let entry = cache?.stripped.get(mod.sourcePath)
+    if (!entry || entry.raw !== raw) {
+      const js = nodeRuntime.stripTypeScript(raw, mod.sourcePath)
+      const meta = scanModuleMetadata(js, nodeRuntime)
+      entry = { raw, js, hasError: meta.hasError, sources: meta.sources, imports: meta.imports }
+      cache?.stripped.set(mod.sourcePath, entry)
+    }
+
+    if (!entry.hasError) {
+      assertNoCompileTimeOnlyMacroImports(entry.imports, mod.sourcePath)
+    }
+
+    const replacements: SpanReplacement[] = []
+    if (!entry.hasError) {
+      const modDir = path.posix.dirname(mod.fileName)
+      for (const sourceNode of entry.sources) {
         const spec = sourceNode.value
         if (REACTIVITY_ALIAS_SOURCES.has(spec)) {
-          if (!npmImports.includes(REACTIVITY_PKG)) npmImports.push(REACTIVITY_PKG)
+          trackNpm(REACTIVITY_PKG)
           const target = resolveImport ? resolveImport(REACTIVITY_PKG) : REACTIVITY_PKG
           replacements.push({
             start: sourceNode.start,
@@ -165,7 +254,7 @@ export function compileLocalModulesForNode(
         }
 
         if (!spec.startsWith('.') && !spec.startsWith('/') && !spec.startsWith('virtual:')) {
-          if (!npmImports.includes(spec)) npmImports.push(spec)
+          trackNpm(spec)
           if (resolveImport) {
             replacements.push({
               start: sourceNode.start,
@@ -178,7 +267,21 @@ export function compileLocalModulesForNode(
     }
     out.push({
       fileName: mod.fileName,
-      code: applyReplacements(js, replacements),
+      code: applyReplacements(entry.js, replacements),
+    })
+  }
+
+  if (batchKey && cache) {
+    let byBatch = cache.batches.get(resolver)
+    if (!byBatch) {
+      byBatch = new Map()
+      cache.batches.set(resolver, byBatch)
+    }
+    byBatch.set(batchKey, {
+      assets: out.map((asset) => ({ ...asset })),
+      addedNpmImports,
+      addedUsedFiles,
+      rawBySource,
     })
   }
   return out
@@ -197,18 +300,10 @@ export function rewriteScriptAssets(
     const fileName = normalizePosixPath(script.fileName)
     const deps: string[] = []
     const replacements: SpanReplacement[] = []
-    const parsed = nodeRuntime.parseScriptAst(script.code, false)
+    const meta = scanModuleMetadata(script.code, nodeRuntime)
 
-    if (!parsed.error) {
-      for (const stmt of parsed.program.body) {
-        let sourceNode: { value: string; start: number; end: number } | null = null
-        if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') {
-          sourceNode = stmt.source
-        } else if (stmt.type === 'ExportNamedDeclaration' && stmt.source) {
-          sourceNode = stmt.source
-        }
-        if (!sourceNode) continue
-
+    if (!meta.hasError) {
+      for (const sourceNode of meta.sources) {
         const spec = sourceNode.value
         const vendorPkg = extractVendorPackage(fileName, spec)
         if (vendorPkg && npmSet.has(vendorPkg)) {

@@ -7,10 +7,12 @@ import {
   isStaticAssetPath,
   nodeRuntime,
   parseImportSpecifier,
+  scanModuleMetadata,
   type CompilePageCache,
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import { ResolverFactory } from 'oxc-resolver'
+import type { LocalModuleCompileCache } from './rewrite-imports.js'
 import type { NodeResolverOptions } from './types.js'
 import {
   applyTextEdits,
@@ -44,8 +46,20 @@ const RELATIVE_SPEC_RE = /^\.\.?(?:\/|$)/
 
 export interface NodeResolverCaches {
   files: Map<string, string>
-  data: Map<string, Promise<Record<string, unknown>>>
   compileCache?: CompilePageCache
+  resolvers?: Map<string, StaticDataResolver>
+  localModules?: LocalModuleCompileCache
+}
+
+interface CompiledTsUrlEntry {
+  dataUrl: string
+  usedLocalRewrite: boolean
+}
+
+function buildResolverCacheKey(rootDir: string, alias?: Record<string, string>): string {
+  if (!alias) return rootDir
+  const sorted = Object.entries(alias).sort(([a], [b]) => a.localeCompare(b))
+  return `${rootDir}\0${JSON.stringify(sorted)}`
 }
 
 function getFileMtimeToken(filePath: string): string {
@@ -134,11 +148,11 @@ function compileTsToDataUrl(
   readFile: (fp: string) => string,
   readBinaryFile: (fp: string) => Uint8Array,
   resolveAssetUrl: StaticDataResolver['resolveAssetUrl'] | undefined,
-  compiledUrls: Map<string, string>,
+  compiledUrls: Map<string, CompiledTsUrlEntry>,
   inProgress: Set<string>,
-): { dataUrl: string; usedLocalRewrite: boolean } {
-  const cachedUrl = compiledUrls.get(filePath)
-  if (cachedUrl) return { dataUrl: cachedUrl, usedLocalRewrite: false }
+): CompiledTsUrlEntry {
+  const cached = compiledUrls.get(filePath)
+  if (cached) return cached
   if (inProgress.has(filePath)) {
     throw new Error(`Circular static TypeScript data import detected involving "${filePath}".`)
   }
@@ -146,23 +160,17 @@ function compileTsToDataUrl(
 
   try {
     const stripped = nodeRuntime.stripTypeScript(readFile(filePath), filePath)
-    const parsed = nodeRuntime.parseScriptAst(stripped, false)
-    if (parsed.error) {
-      throw new Error(`Failed to parse static data module "${filePath}": ${parsed.error.message}`)
+    const meta = scanModuleMetadata(stripped, nodeRuntime)
+    if (meta.hasError) {
+      throw new Error(
+        `Failed to parse static data module "${filePath}": ${meta.error?.message ?? 'Syntax error'}`,
+      )
     }
 
     const edits: TextEdit[] = []
     let usedLocalRewrite = false
 
-    for (const stmt of parsed.program.body) {
-      const sourceNode =
-        stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration'
-          ? stmt.source
-          : stmt.type === 'ExportNamedDeclaration' && stmt.source
-            ? stmt.source
-            : null
-      if (!sourceNode) continue
-
+    for (const sourceNode of meta.sources) {
       const spec = sourceNode.value
       const { cleanSpec, query } = parseImportSpecifier(spec)
       const queryClass = classifyViteImportQuery(query)
@@ -229,10 +237,14 @@ function compileTsToDataUrl(
       if (bareResolved) pushEdit(pathToFileURL(bareResolved).href)
     }
 
-    collectImportMetaEdits(parsed.program, filePath, edits)
+    if (meta.hasImportMeta ?? stripped.includes('import.meta')) {
+      const parsed = nodeRuntime.parseScriptAst(stripped, false)
+      collectImportMetaEdits(parsed.program, filePath, edits)
+    }
     const dataUrl = toJsDataUrl(applyTextEdits(stripped, edits))
-    compiledUrls.set(filePath, dataUrl)
-    return { dataUrl, usedLocalRewrite }
+    const entry: CompiledTsUrlEntry = { dataUrl, usedLocalRewrite }
+    compiledUrls.set(filePath, entry)
+    return entry
   } finally {
     inProgress.delete(filePath)
   }
@@ -243,6 +255,14 @@ export function createNodeResolverWithCaches(
   caches?: NodeResolverCaches,
 ): StaticDataResolver {
   const rootDir = path.resolve(options.rootDir ?? process.cwd())
+  const resolverKey =
+    caches?.resolvers && !options.resolveAssetUrl
+      ? buildResolverCacheKey(rootDir, options.alias)
+      : null
+  if (resolverKey) {
+    const cached = caches!.resolvers!.get(resolverKey)
+    if (cached) return cached
+  }
   const localResolver = new ResolverFactory({
     symlinks: false,
     extensions: LOCAL_EXTENSIONS,
@@ -260,6 +280,9 @@ export function createNodeResolverWithCaches(
     mainFields: ['module', 'main'],
     builtinModules: true,
   })
+  const resolveImportCache = new Map<string, string | null>()
+  const dataCache = new Map<string, Promise<Record<string, unknown>>>()
+  const compiledUrls = new Map<string, CompiledTsUrlEntry>()
 
   const readFile = (filePath: string): string => {
     const absPath = path.resolve(filePath)
@@ -269,9 +292,7 @@ export function createNodeResolverWithCaches(
     return content
   }
 
-  const resolveImport = (specifier: string, importer: string): string | null => {
-    if (!specifier) return null
-    const importerDir = path.dirname(path.resolve(importer))
+  const resolveImportUncached = (specifier: string, importerDir: string): string | null => {
     if (RELATIVE_SPEC_RE.test(specifier)) {
       const resolved = localResolver.sync(importerDir, specifier).path ?? null
       return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
@@ -285,6 +306,16 @@ export function createNodeResolverWithCaches(
         : null
     }
     return resolved
+  }
+
+  const resolveImport = (specifier: string, importer: string): string | null => {
+    if (!specifier) return null
+    const importerDir = path.dirname(path.resolve(importer))
+    const key = `${importerDir}\0${specifier}`
+    if (resolveImportCache.has(key)) return resolveImportCache.get(key)!
+    const result = resolveImportUncached(specifier, importerDir)
+    resolveImportCache.set(key, result)
+    return result
   }
 
   const resolveBarePackage = (specifier: string, importer: string): string | null => {
@@ -319,7 +350,7 @@ export function createNodeResolverWithCaches(
         readFile,
         readBinaryFile,
         options.resolveAssetUrl,
-        new Map(),
+        caches ? compiledUrls : new Map(),
         new Set(),
       )
       try {
@@ -339,24 +370,26 @@ export function createNodeResolverWithCaches(
 
   const loadStaticData = (filePath: string): Promise<Record<string, unknown>> => {
     const absPath = path.resolve(filePath)
-    if (caches?.data.has(absPath)) return caches.data.get(absPath)!
+    if (caches && dataCache.has(absPath)) return dataCache.get(absPath)!
     const promise = loadModuleUncached(absPath)
     if (caches) {
-      caches.data.set(absPath, promise)
+      dataCache.set(absPath, promise)
       promise.catch(() => {
-        if (caches.data.get(absPath) === promise) caches.data.delete(absPath)
+        if (dataCache.get(absPath) === promise) dataCache.delete(absPath)
       })
     }
     return promise
   }
 
-  return {
+  const resolver: StaticDataResolver = {
     resolveImport,
     readFile,
     readBinaryFile,
     loadStaticData,
     ...(options.resolveAssetUrl ? { resolveAssetUrl: options.resolveAssetUrl } : {}),
   }
+  if (resolverKey) caches!.resolvers!.set(resolverKey, resolver)
+  return resolver
 }
 
 export function createNodeResolver(options: NodeResolverOptions = {}): StaticDataResolver {
