@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/bosens-China/Vue-static-template/compare/v0.10.0...v0.11.0) (2026-12-20)
+
+
+### Features
+
+* **core,vite-plugin:** optimize Oxc 0.163 and Vite 8.4 builds, emit readable names, and add dev CSS HMR ([29cc24e](https://github.com/bosens-China/Vue-static-template/commit/29cc24e0b757b6642fa765a12924fbee8d156ccb))
+* **node:** cache batch compilation, forward resolveAssetUrl, and guard compile-time macro imports ([9e78e29](https://github.com/bosens-China/Vue-static-template/commit/9e78e290f066e66f0cf25d43f7f9bcba2f91d398))
+
 ## [0.10.0](https://github.com/bosens-China/Vue-static-template/compare/v0.9.0...v0.10.0) (2026-12-19)
 
 
