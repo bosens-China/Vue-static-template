@@ -1,6 +1,6 @@
 {
   "threshold": 400,
-  "paths": ["packages", "site", "docs"],
+  "paths": ["packages", "site", "docs", "skills", "tests"],
   "ext": ["ts", "tsx", "js", "mjs", "cjs", "vue", "css", "md"],
   "exclude": ["dist/", "coverage/", "node_modules/"]
 }
