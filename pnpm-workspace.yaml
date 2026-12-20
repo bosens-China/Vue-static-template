@@ -3,5 +3,4 @@ packages:
   - 'site'
 
 allowBuilds:
-  esbuild: true
   simple-git-hooks: true
