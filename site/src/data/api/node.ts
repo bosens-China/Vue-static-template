@@ -246,7 +246,7 @@ export function createCompiler(options?: CreateCompilerOptions): NodeCompiler`,
           [
             'clearCache',
             '() => void',
-            '清空内部文件缓存、静态模块缓存与 CompilePageCache，适合监听文件变更或长驻进程刷新',
+            '清空内部文件缓存、静态模块缓存与 CompilePageCache 并递增模块版本戳，适合构建监听或低频文件变更后刷新',
           ],
         ],
       },
@@ -281,6 +281,10 @@ const about = await compiler.compile('pages/about.vue', {
 
 // 源文件更新后可手动清理缓存
 compiler.clearCache()`,
+      },
+      tip: {
+        title: 'V8 ESM ModuleMap 与常驻进程边界',
+        body: '本包通过 Node.js 原生 ESM `import(data:...)` 执行 `.ts` 和 `.mts` 静态数据模块，并在调用 `clearCache()` 或单次无缓存 `compileFile()` 时递增版本戳。常规批处理复用 `createCompiler()`（不按次调用 `clearCache()`）共享同一模块条目，**内存零增长**；CLI 构建与低频开发、测试重载也不受影响。请勿在 7×24 常驻 HTTP 服务进程中按请求调用 `clearCache()`（或对含 `.ts` 静态数据模块的模板按请求调用无缓存 `compileFile()`），因为 V8 进程级 ESM `ModuleMap` 无法驱逐旧 URL，内存会随重载次数增长。若常驻服务确需周期性热重载 `.ts` 数据模块，请将编译放入可定期回收的 `node:worker_threads` 工作线程中执行。',
       },
     },
     ...nodeExtraSections,

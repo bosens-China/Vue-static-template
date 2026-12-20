@@ -21,9 +21,9 @@ export function createNodeResolver(options?: NodeResolverOptions): StaticDataRes
       '解析器按前缀长度降序匹配自定义 `alias`，默认支持相对路径、根路径以及 `@/`（映射到 `<rootDir>/src/`），并原生支持 `<script setup>` 副作用 CSS 导入、`?raw`、`?url`、`?inline` 以及图片和字体等静态资源。',
     ],
     bullets: [
-      '扩展名探测顺序为 `.vue`、`.ts`、`.mts`、`.json`、`.mjs`、`.js` 和 `.cjs`，同时支持目录 `index.*`、`.css` 与静态资源精确路径，以及 `.js` 回退 `.ts`、`.mjs` 回退 `.mts`。',
+      '扩展名探测顺序为 `.vue`、`.ts`、`.mts`、`.mjs`、`.js`、`.cjs` 和 `.json`，同时支持目录 `index.*`、`.css` 与静态资源精确路径，以及 `.js` 回退 `.ts`、`.mjs` 回退 `.mts`。',
       '支持解析 `node_modules` 中的 `.vue` 源码包、`.css` 样式包和纯 ESM 包，按 `package.json` 的 `exports` 条件（`style`、`import`、`node` 和 `default`）及 `*` 通配符匹配。',
-      '加载静态 `.ts` 和 `.mts` 模块时，自动擦除类型并处理 `.vue?raw`、`?raw`、`?inline` 和静态资源导入，执行期保留准确的 `import.meta.url`、`import.meta.dirname` 和 `import.meta.filename`。',
+      '加载静态 `.ts` 和 `.mts` 模块时，自动擦除类型、处理 `.vue?raw`、`?raw`、`?inline` 与静态资源导入，并通过原生 ESM `import(data:...)` 执行（执行期保留准确的 `import.meta.url`、`import.meta.dirname` 和 `import.meta.filename`，支持属性访问、解构与整对象读取 `import.meta`；高频重载的内存边界见上文 `createCompiler()` 说明）。',
       '未提供 `resolveAssetUrl` 时，图片和字体等二进制静态资源默认编码为 Data URI，便于单文件邮件或离线报表直接使用；传入 `resolveAssetUrl` 可映射为任意 CDN 或本地路径。',
     ],
     table: {

@@ -34,7 +34,7 @@ export const runtimeDocs: DocEntry[] = [
         paragraphs: [
           '根据输入来源，可以直接调用 `compileFile()` 编译磁盘上的 `.vue` 文件，或调用 `compileSource()` 编译内存里的 SFC 源码字符串。',
           '默认不传 `template` 时，返回干净的 HTML 片段和纯内存 `files` 映射（`Record<string, string>`，包含 `assets/css/*` 和 `assets/js/*`）。你可以按需写盘、上传对象存储，或继续送入下一步流水线。',
-          '内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs` 和 `.cjs`，以及 `node_modules` 中的 `.vue` 和 `.css` 包）。静态资源和 `?url` 默认编码为 Data URI，也可通过 `resolveAssetUrl` 自定义 CDN 或本地路径。在 `.vue` 模板中用到轻响应式原语或编译期宏时，直接从 `' +
+          '内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.css`、静态资源、`.ts`、`.mts`、`.mjs`、`.js`、`.cjs` 和 `.json`，以及 `node_modules` 中的 `.vue` 和 `.css` 包）。静态资源和 `?url` 默认编码为 Data URI，也可通过 `resolveAssetUrl` 自定义 CDN 或本地路径。在 `.vue` 模板中用到轻响应式原语或编译期宏时，直接从 `' +
             "'@vue-static-template/node'" +
             '` 显式导入即可。',
         ],
@@ -114,6 +114,10 @@ const second = await compiler.compile('reports/q2.vue', { htmlFileName: 'q2.html
 compiler.clearCache()`,
           },
         ],
+        tip: {
+          title: '常驻进程中的 clearCache() 边界',
+          body: '静态 `.ts` 和 `.mts` 数据模块经 Node.js 原生 ESM `import(data:...)` 执行，`clearCache()` 与无缓存 `compileFile()` 会递增版本戳。常规批处理复用 `createCompiler()`（不按次清理缓存）共享同一模块条目，**内存零增长**，CLI 构建与低频重载也不受影响；但请勿在 7×24 常驻 HTTP 服务中按请求调用 `clearCache()` 或对含 `.ts` 静态数据的模板按请求调用无缓存 `compileFile()`（V8 ESM `ModuleMap` 无法驱逐旧 URL）。常驻服务确需周期性热重载 `.ts` 数据模块时，请放入可定期回收的 `node:worker_threads` 工作线程中编译。',
+        },
       },
       {
         id: 'bare-esm-and-unocss',
