@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { compileSfc } from '../../src/index.js'
+import { compileSfc, ref } from '../../src/index.js'
 import { serializeStaticVarOrThrow } from '../../src/codegen/helpers/local-imports.js'
 import { analyzeScript } from '../../src/sfc/analyze-script.js'
 import { parseSfc } from '../../src/sfc/parse.js'
 import { parseJsExpression, parseScriptAst } from '../../src/utils/ast.js'
+import {
+  containsRefValue,
+  serializeStaticValue,
+  trySerializeStaticJsValue,
+} from '../../src/utils/eval/serialize.js'
 import { isPureStaticExpression } from '../../src/utils/expr.js'
 
 describe('V04-03: pure Set, Map, and RegExp constructors in static evaluation', () => {
@@ -235,5 +240,59 @@ function record(ok: boolean) {
     expect(() => serializeStaticVarOrThrow('cyclic', cyclic, '/src/Test.vue')).toThrow(
       /NON_SERIALIZABLE_STATIC_VALUE/,
     )
+  })
+
+  it('emits computed ["__proto__"] own property without mutating [[Prototype]]', () => {
+    const payload = JSON.parse('{"__proto__":{"polluted":true},"safe":"ok"}') as Record<
+      string,
+      unknown
+    >
+    const strictCode = trySerializeStaticJsValue(payload)
+    expect(strictCode).toContain('["__proto__"]:{"polluted":true}')
+
+    const revived = new Function(`return (${strictCode!})`)() as Record<string, unknown>
+    expect(Object.prototype.hasOwnProperty.call(revived, '__proto__')).toBe(true)
+    expect(Object.getPrototypeOf(revived)).toBe(Object.prototype)
+    expect((revived as { polluted?: unknown }).polluted).toBeUndefined()
+    expect(revived['__proto__']).toEqual({ polluted: true })
+    expect(revived.safe).toBe('ok')
+  })
+
+  it('detects nested Ref values inside Set and Map in containsRefValue', () => {
+    const count = ref(1)
+    expect(containsRefValue(new Set(['a', 'b']))).toBe(false)
+    expect(containsRefValue(new Set(['a', count]))).toBe(true)
+    expect(containsRefValue(new Set([{ nested: count }]))).toBe(true)
+    expect(containsRefValue(new Map<string, unknown>([['k', 'v']]))).toBe(false)
+    expect(containsRefValue(new Map<string, unknown>([['k', count]]))).toBe(true)
+    expect(containsRefValue(new Map<unknown, string>([[count, 'v']]))).toBe(true)
+  })
+
+  it('preserves Set, Map, RegExp, and ["__proto__"] inside partial objects in serializeStaticValue', () => {
+    const partial = JSON.parse('{"__proto__":{"own":1}}') as Record<string, unknown>
+    partial.tags = new Set(['vue', 'ssg'])
+    partial.map = new Map([['a', 1]])
+    partial.re = /^lu-/i
+    partial.helper = () => 'omitted'
+
+    const code = serializeStaticValue(partial)
+    expect(code).not.toContain('"tags":{}')
+    expect(code).not.toContain('"map":{}')
+    expect(code).not.toContain('"re":{}')
+
+    const revived = new Function(`return (${code})`)() as {
+      tags: Set<string>
+      map: Map<string, number>
+      re: RegExp
+      helper?: unknown
+    }
+    expect(revived.tags).toBeInstanceOf(Set)
+    expect([...revived.tags]).toEqual(['vue', 'ssg'])
+    expect(revived.map).toBeInstanceOf(Map)
+    expect(revived.map.get('a')).toBe(1)
+    expect(revived.re).toBeInstanceOf(RegExp)
+    expect(revived.re.test('LU-card')).toBe(true)
+    expect('helper' in revived).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(revived, '__proto__')).toBe(true)
   })
 })

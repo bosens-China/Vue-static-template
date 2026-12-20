@@ -3,14 +3,24 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  COMPILE_TIME_ONLY_SYMBOLS,
+  FRAMEWORK_MACRO_SOURCES,
   compileSfc,
+  createCompilePageCache,
+  extractOxcModuleMetadata,
+  findCompileOnlyMacroImports,
   nodeRuntime,
   scanModuleMetadata,
   VueStaticCompileError,
   type CompilerRuntime,
+  type OxcModuleRecord,
 } from '../../src/index.js'
+import { asInternalCompileCache } from '../../src/compiler/variants/compile-cache.js'
 import { applyFormatOption, formatCode } from '../../src/format.js'
 import { browserRuntime } from '../../src/runtime/browser.js'
+import { parseSfc } from '../../src/sfc/parse.js'
+import { resolveMacroTypes } from '../../src/sfc/type-resolve/index.js'
+import * as astUtils from '../../src/utils/ast.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -123,5 +133,111 @@ const el = <div>hi</div>
         new RegExp(`/\\* @__NO_SIDE_EFFECTS__ \\*/\\r?\\nexport function ${fn}\\b`),
       )
     }
+  })
+
+  it('extracts importMetas spans and string-literal dynamicImports via extractOxcModuleMetadata and scanModuleMetadata', () => {
+    const code = [
+      "import { ref, useId, type definePageMeta } from 'vite-plugin-vue-static';",
+      "const lazyA = await import('./lazy-a.js');",
+      'const lazyB = import("pkg/sub");',
+      "const escaped = import('./dir\\'s/mod.js');",
+      'const nonLiteral = import(dynamicName);',
+      'const concatExpr = import("./a" + "./b");',
+      'const tpl = import(`./tpl.js`);',
+      'const { dirname, url } = import.meta;',
+      "const commentIgnore = 'import.meta'; // import.meta",
+      'console.log(import.meta.filename);',
+    ].join('\n')
+
+    for (const runtime of [nodeRuntime, browserRuntime]) {
+      const meta = scanModuleMetadata(code, runtime)
+      expect(meta.hasError).toBe(false)
+      expect(meta.hasImportMeta).toBe(true)
+      expect(meta.importMetas).toHaveLength(2)
+      for (const span of meta.importMetas ?? []) {
+        expect(code.slice(span.start, span.end)).toBe('import.meta')
+      }
+      expect(meta.sources.map((s) => s.value)).toEqual([
+        'vite-plugin-vue-static',
+        './lazy-a.js',
+        'pkg/sub',
+        "./dir's/mod.js",
+      ])
+      expect(findCompileOnlyMacroImports(meta.imports)).toEqual(['useId'])
+    }
+
+    // Pure structural OxcModuleRecord test without oxc-parser
+    const raw = `const m = import('./chunk.js'); const u = import.meta.url;`
+    const structural: OxcModuleRecord = {
+      staticImports: [],
+      staticExports: [],
+      dynamicImports: [{ start: 10, end: 30, moduleRequest: { start: 17, end: 29 } }],
+      importMetas: [{ start: 42, end: 53 }],
+    }
+    const extracted = extractOxcModuleMetadata(raw, structural)
+    expect(extracted.sources).toEqual([{ value: './chunk.js', start: 17, end: 29 }])
+    expect(extracted.importMetas).toEqual([{ start: 42, end: 53 }])
+    expect(FRAMEWORK_MACRO_SOURCES.has('@vue-static-template/core/browser')).toBe(true)
+    expect(COMPILE_TIME_ONLY_SYMBOLS.has('useTemplateRef')).toBe(true)
+  })
+
+  it('bounds InternalCompilePageCache with LRU eviction, rejects Buffer/self in definePageMeta, drops unused Ast* types, and fast-paths inline defineProps', async () => {
+    // 1. Bounded LRU eviction on sfcByFile & styleByKey
+    const cache = asInternalCompileCache(createCompilePageCache(2))!
+    const dummySfc = parseSfc('<template><p>ok</p></template>', 'A.vue')
+    const dummyAnalyzed = {} as Parameters<typeof cache.setSfc>[3]
+    cache.setSfc('/a.vue', 'a', dummySfc, dummyAnalyzed)
+    cache.setSfc('/b.vue', 'b', dummySfc, dummyAnalyzed)
+    // Touch `/a.vue` so `/b.vue` becomes least-recently used
+    expect(cache.getSfc('/a.vue')?.source).toBe('a')
+    cache.setSfc('/c.vue', 'c', dummySfc, dummyAnalyzed)
+    expect(cache.getSfc('/a.vue')?.source).toBe('a')
+    expect(cache.getSfc('/b.vue')).toBeNull()
+    expect(cache.getSfc('/c.vue')?.source).toBe('c')
+
+    const dummyStyle = { css: '.a{}', scopedMatcher: null, slottedMatcher: null }
+    cache.setStyle('/a.vue', 'data-v-a', 's1', dummyStyle)
+    cache.setStyle('/b.vue', 'data-v-b', 's2', dummyStyle)
+    expect(cache.getStyle('/a.vue', 'data-v-a', 's1')).toBe(dummyStyle)
+    cache.setStyle('/c.vue', 'data-v-c', 's3', dummyStyle)
+    expect(cache.getStyle('/a.vue', 'data-v-a', 's1')).toBe(dummyStyle)
+    expect(cache.getStyle('/b.vue', 'data-v-b', 's2')).toBeNull()
+
+    // 2. Buffer and self rejected in definePageMeta
+    for (const expr of ['Buffer.from("hi").toString()', 'self.location.href']) {
+      await expect(
+        compileSfc(
+          `<script setup lang="ts">
+import { definePageMeta } from 'vite-plugin-vue-static'
+definePageMeta({ title: ${expr} })
+</script><template><div /></template>`,
+          'MetaBad.vue',
+        ),
+      ).rejects.toMatchObject({ diagnostic: { code: 'INVALID_PAGE_META' } })
+    }
+
+    // 3. Unused Ast* type re-exports absent at module level, while runtime helpers remain
+    expect('parseScriptAst' in astUtils).toBe(true)
+    const astSrc = fs.readFileSync(path.resolve(__dirname, '../../src/utils/ast.ts'), 'utf-8')
+    expect(astSrc).not.toMatch(/export type Ast(?:Node|Program|Statement|Expression)\b/)
+
+    // 4. Fast-path inline TSTypeLiteral defineProps from sfc.scriptAst without running babelParse on scriptContent
+    const parsedInline = parseSfc(
+      `<script setup lang="ts">
+const { title = 'Hi' } = defineProps<{
+  title?: string
+  'aria-label'?: string
+  count: number
+}>()
+</script><template><h1>{{ title }}</h1></template>`,
+      'FastProps.vue',
+    )
+    // Corrupting scriptContent proves resolveMacroTypes used parsedInline.scriptAst directly without calling babelParse(scriptContent)!
+    const fastOnlySfc = { ...parsedInline, scriptContent: '@@@ invalid for babelParse @@@' }
+    expect(resolveMacroTypes(fastOnlySfc)).toEqual({
+      propNames: ['title', 'aria-label', 'count'],
+      emitEvents: [],
+      typeDependencies: [],
+    })
   })
 })

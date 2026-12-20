@@ -90,4 +90,64 @@ describe('formatCodeLight HTML formatting (htmlparser2)', () => {
       ].join('\n'),
     )
   })
+
+  it('collapses whitespace only in text nodes and never collapses multi-space or newline attribute values on inline tags', async () => {
+    const input =
+      '<div><p>  Intro   \n   <span title="a   b" data-note="keep   spaces">hello   \n   world</span>   <img alt="x   y" src="/a.png" />  </p><p><a href="/x" title="line 1\nline 2">go   now</a></p></div>'
+
+    const out = await formatCodeLight(input, 'html')
+    expect(out).toContain('<span title="a   b" data-note="keep   spaces">hello world</span>')
+    expect(out).toContain('<img alt="x   y" src="/a.png" />')
+    expect(out).toContain('<a href="/x" title="line 1\nline 2">go now</a>')
+    expect(out).not.toContain('title="a b"')
+    expect(out).not.toContain('alt="x y"')
+  })
+})
+
+describe('formatCodeLight CSS formatting (postcss)', () => {
+  it('keeps inline comments inside compound selectors intact without turning .a/*c*/.b into descendant .a .b', async () => {
+    const input =
+      '.a/*comment*/.b{color:red;}.x/*multi\nline*/:hover,.c /* descendant */ .d{padding:4px   8px;}'
+
+    const out = await formatCodeLight(input, 'css')
+    expect(out).toBe(
+      [
+        '.a/*comment*/.b {',
+        '  color:red;',
+        '}',
+        '',
+        '.x/*multi line*/:hover,.c /* descendant */ .d {',
+        '  padding:4px 8px;',
+        '}',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it("handles unquoted url(foo'bar.png), quoted multi-space strings, and section comments cleanly", async () => {
+    const input = [
+      '/* --- hero.vue --- */',
+      '.hero{background:url(foo\'bar.png)   no-repeat;content:"a   b";--empty: ;}',
+      '/* --- next.vue --- */',
+      '.next{margin:0;}',
+    ].join('\n')
+
+    const out = await formatCodeLight(input, 'css')
+    expect(out).toBe(
+      [
+        '/* --- hero.vue --- */',
+        '.hero {',
+        "  background:url(foo'bar.png) no-repeat;",
+        '  content:"a   b";',
+        '  --empty: ;',
+        '}',
+        '',
+        '/* --- next.vue --- */',
+        '.next {',
+        '  margin:0;',
+        '}',
+        '',
+      ].join('\n'),
+    )
+  })
 })

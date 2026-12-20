@@ -1,23 +1,31 @@
 import MagicString from 'magic-string'
-import type { BlockStatement, MemberExpression, Node, Statement } from 'oxc-parser'
+import type { BlockStatement, Node, Statement } from 'oxc-parser'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { isAstNode, parseScriptAst } from '../utils/ast.js'
+import {
+  type AstScope,
+  type AstScopeAnalysis,
+  analyzeAstScope,
+  isAstNode,
+  parseScriptAst,
+} from '../utils/ast.js'
 import { stripTypeScriptCached } from '../utils/eval/ast-cache.js'
 import { computedGetterName } from '../utils/expr.js'
-import { rewriteBrowserImportStatement, rewriteEmitCall } from './helpers/shared-transform.js'
-
-const ARRAY_MUTATION_METHODS = new Set([
-  'push',
-  'pop',
-  'shift',
-  'unshift',
-  'splice',
-  'sort',
-  'reverse',
-  'fill',
-  'copyWithin',
-])
+import { formatAttrSelectorLiteral } from './dom-helpers.js'
+import {
+  REF_VALUE_READ_METHODS,
+  collectLhsRefWrites,
+  getRootRefValueName,
+  isDirectRefValue,
+  type ShadowCheck,
+} from './helpers/pruning/ast.js'
+import {
+  findArrowTokenAfter,
+  findOuterExprSpan,
+  formatUpdateCalls,
+  rewriteBrowserImportStatement,
+  rewriteEmitCall,
+} from './helpers/shared-transform.js'
 
 export interface ScriptTransformArgs {
   sfc: ParsedSfc
@@ -38,6 +46,7 @@ export interface ScriptTransformArgs {
 interface RewriteCtx {
   source: string
   ms: MagicString
+  scopeAnalysis: AstScopeAnalysis
   refNames: ReadonlySet<string>
   computedNames: ReadonlySet<string>
   templateRefNames: ReadonlySet<string>
@@ -65,10 +74,12 @@ export function transformUserScript(args: ScriptTransformArgs): string {
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
   const program = sfc.scriptAst ?? parseScriptAst(source, false).program
+  const scopeAnalysis = analyzeAstScope(program)
   const ms = new MagicString(source)
   const rwCtx: RewriteCtx = {
     source,
     ms,
+    scopeAnalysis,
     refNames,
     computedNames,
     templateRefNames,
@@ -107,7 +118,7 @@ export function transformUserScript(args: ScriptTransformArgs): string {
           } else if (arg) {
             ms.remove(decl.init.start, arg.start)
             ms.remove(arg.end, decl.init.end)
-            rewriteInnerExpressions(arg, rwCtx)
+            rewriteInnerExpressions(arg, rwCtx, scopeAnalysis.rootScope)
           } else {
             ms.overwrite(decl.init.start, decl.init.end, 'undefined')
           }
@@ -120,7 +131,11 @@ export function transformUserScript(args: ScriptTransformArgs): string {
           if (arg) {
             ms.remove(decl.init.start, arg.start)
             ms.remove(arg.end, decl.init.end)
-            rewriteInnerExpressions(arg, { ...rwCtx, refUpdateFnMap: new Map() })
+            rewriteInnerExpressions(
+              arg,
+              { ...rwCtx, refUpdateFnMap: new Map() },
+              scopeAnalysis.rootScope,
+            )
           }
           return
         }
@@ -129,70 +144,83 @@ export function transformUserScript(args: ScriptTransformArgs): string {
         if (tplRef && decl.init) {
           const isRootSelf =
             queryRoot === 'root' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
+          const selectorLit = formatAttrSelectorLiteral('data-ref', tplRef.refKey)
           ms.overwrite(
             decl.init.start,
             decl.init.end,
-            isRootSelf ? 'root' : `${queryRoot}.querySelector('[data-ref="${tplRef.refKey}"]')`,
+            isRootSelf ? 'root' : `${queryRoot}.querySelector(${selectorLit})`,
           )
           return
         }
       }
     }
 
-    const mutatedRefs = rewriteInnerExpressions(stmt, rwCtx)
-    const calls = formatUpdateCalls(mutatedRefs, refUpdateFnMap)
-    if (calls && isDirectMutationStmt(stmt)) {
-      appendUpdateCallsAfterStmt(stmt, calls, rwCtx)
-    }
+    rewriteSingleStatement(stmt, rwCtx, scopeAnalysis.rootScope)
   })
 
   const editedTs = ms.toString().trim()
-  if (!editedTs) return ''
-
-  return stripTypeScriptCached(editedTs, 'component.ts')
+  return editedTs ? stripTypeScriptCached(editedTs, 'component.ts') : ''
 }
 
-function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
-  const { ms, refNames, computedNames, templateRefNames, emitVarName, refUpdateFnMap } = ctx
+function makeShadowCheck(scope: AstScope, rootScope: AstScope): ShadowCheck {
+  return (name: string) => {
+    const owner = scope.find_owner(name)
+    return owner !== null && owner !== rootScope
+  }
+}
+
+function rewriteInnerExpressions(root: Node, ctx: RewriteCtx, parentScope: AstScope): Set<string> {
+  const {
+    source,
+    ms,
+    scopeAnalysis,
+    refNames,
+    computedNames,
+    templateRefNames,
+    emitVarName,
+    refUpdateFnMap,
+  } = ctx
+  const rootScope = scopeAnalysis.rootScope
   const mutatedRefs = new Set<string>()
 
-  const visit = (node: Node, isFunctionBoundary: boolean): void => {
+  const visit = (node: Node, activeScope: AstScope, isFunctionBoundary: boolean): void => {
+    const scope = scopeAnalysis.scopeMap.get(node) ?? activeScope
+    const isShadowed = makeShadowCheck(scope, rootScope)
+
     if (node.type === 'IfStatement') {
-      visit(node.test, false)
-      rewriteBranchStatement(node.consequent, ctx)
-      if (node.alternate) rewriteBranchStatement(node.alternate, ctx)
+      visit(node.test, scope, false)
+      rewriteBranchStatement(node.consequent, ctx, scope)
+      if (node.alternate) rewriteBranchStatement(node.alternate, ctx, scope)
       return
     }
-
     if (node.type === 'SwitchCase') {
-      if (node.test) visit(node.test, false)
-      rewriteStatementList(node.consequent, ctx)
+      if (node.test) visit(node.test, scope, false)
+      rewriteStatementList(node.consequent, ctx, scope)
       return
     }
-
     if (node.type === 'ForStatement') {
-      if (node.init) visit(node.init, false)
-      if (node.test) visit(node.test, false)
-      if (node.update) visit(node.update, false)
-      rewriteBranchStatement(node.body, ctx)
+      if (node.init) visit(node.init, scope, false)
+      if (node.test) visit(node.test, scope, false)
+      if (node.update) visit(node.update, scope, false)
+      rewriteBranchStatement(node.body, ctx, scope)
       return
     }
-
     if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
-      visit(node.left, false)
-      visit(node.right, false)
-      rewriteBranchStatement(node.body, ctx)
+      if (node.left.type !== 'VariableDeclaration') {
+        collectLhsRefWrites(node.left, refNames, isShadowed, mutatedRefs)
+      }
+      visit(node.left, scope, false)
+      visit(node.right, scope, false)
+      rewriteBranchStatement(node.body, ctx, scope)
       return
     }
-
     if (node.type === 'WhileStatement' || node.type === 'DoWhileStatement') {
-      visit(node.test, false)
-      rewriteBranchStatement(node.body, ctx)
+      visit(node.test, scope, false)
+      rewriteBranchStatement(node.body, ctx, scope)
       return
     }
-
     if (node.type === 'BlockStatement' && !isFunctionBoundary) {
-      rewriteBlockStatements(node, ctx)
+      rewriteBlockStatements(node, ctx, scope)
       return
     }
 
@@ -201,57 +229,73 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
       node.type === 'FunctionExpression' ||
       node.type === 'ArrowFunctionExpression'
     ) {
+      for (const p of node.params) visit(p, scope, false)
       if (node.type === 'ArrowFunctionExpression' && node.body.type !== 'BlockStatement') {
-        const bodyMutated = rewriteInnerExpressions(node.body, ctx)
+        const bodyMutated = rewriteInnerExpressions(node.body, ctx, scope)
         const calls = formatUpdateCalls(bodyMutated, refUpdateFnMap, ' ')
         if (calls) {
-          ms.prependLeft(node.body.start, '{ ')
-          ms.appendRight(node.body.end, `; ${calls} }`)
+          const arrowEnd = findArrowTokenAfter(source, node)
+          const { outerStart, outerEnd } = findOuterExprSpan(
+            source,
+            arrowEnd,
+            node.body.start,
+            node.body.end,
+          )
+          ms.prependLeft(outerStart, '{ const __r = ')
+          ms.appendRight(outerEnd, `; ${calls} return __r }`)
         }
       } else if (node.body?.type === 'BlockStatement') {
-        rewriteBlockStatements(node.body, ctx)
+        rewriteBlockStatements(node.body, ctx, scopeAnalysis.scopeMap.get(node.body) ?? scope)
       }
       return
     }
 
-    if (node.type === 'AssignmentExpression' && isRefValueMember(node.left, refNames)) {
-      mutatedRefs.add(node.left.object.name)
-      ms.remove(node.left.object.end, node.left.end)
-      visit(node.right, false)
-      return
-    }
-
-    if (node.type === 'UpdateExpression' && isRefValueMember(node.argument, refNames)) {
-      mutatedRefs.add(node.argument.object.name)
-      ms.remove(node.argument.object.end, node.argument.end)
+    if (node.type === 'AssignmentExpression') {
+      collectLhsRefWrites(node.left, refNames, isShadowed, mutatedRefs)
+      visit(node.left, scope, false)
+      visit(node.right, scope, false)
       return
     }
 
     if (
-      node.type === 'CallExpression' &&
-      node.callee.type === 'MemberExpression' &&
-      !node.callee.computed &&
-      node.callee.property.type === 'Identifier' &&
-      ARRAY_MUTATION_METHODS.has(node.callee.property.name) &&
-      isRefValueMember(node.callee.object, refNames)
+      node.type === 'UpdateExpression' ||
+      (node.type === 'UnaryExpression' && node.operator === 'delete')
     ) {
-      mutatedRefs.add(node.callee.object.object.name)
-      ms.remove(node.callee.object.object.end, node.callee.object.end)
-      for (const arg of node.arguments) visit(arg, false)
+      const rootRef = getRootRefValueName(node.argument, refNames, isShadowed)
+      if (rootRef) mutatedRefs.add(rootRef)
+      visit(node.argument, scope, false)
       return
     }
 
-    if (rewriteEmitCall(node, ms, emitVarName, (arg) => visit(arg, false))) {
+    if (node.type === 'CallExpression') {
+      if (node.callee.type === 'MemberExpression') {
+        const rootRef = getRootRefValueName(node.callee.object, refNames, isShadowed)
+        if (rootRef) {
+          const methodName =
+            !node.callee.computed && node.callee.property.type === 'Identifier'
+              ? node.callee.property.name
+              : null
+          if (!methodName || !REF_VALUE_READ_METHODS.has(methodName)) {
+            mutatedRefs.add(rootRef)
+          }
+        }
+      }
+      const effectiveEmit = emitVarName && !isShadowed(emitVarName) ? emitVarName : null
+      if (rewriteEmitCall(node, ms, effectiveEmit, (arg) => visit(arg, scope, false))) return
+    }
+
+    if (
+      isDirectRefValue(node, refNames, isShadowed) ||
+      isDirectRefValue(node, templateRefNames, isShadowed)
+    ) {
+      const member = node as { object: { end: number }; end: number }
+      ms.remove(member.object.end, member.end)
       return
     }
 
-    if (isRefValueMember(node, refNames) || isRefValueMember(node, templateRefNames)) {
-      ms.remove(node.object.end, node.end)
-      return
-    }
-
-    if (isRefValueMember(node, computedNames)) {
-      ms.overwrite(node.start, node.end, `${computedGetterName(node.object.name)}()`)
+    const computedName = isDirectRefValue(node, computedNames, isShadowed)
+    if (computedName) {
+      ms.overwrite(node.start, node.end, `${computedGetterName(computedName)}()`)
       return
     }
 
@@ -266,82 +310,87 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx): Set<string> {
         continue
       }
       if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isAstNode(item)) visit(item, false)
-        }
+        for (const item of v) if (isAstNode(item)) visit(item, scope, false)
       } else if (isAstNode(v)) {
-        visit(v, false)
+        visit(v, scope, false)
       }
     }
   }
 
-  visit(root, false)
+  visit(root, parentScope, false)
   return mutatedRefs
 }
 
-function rewriteBlockStatements(block: BlockStatement, ctx: RewriteCtx): void {
-  rewriteStatementList(block.body, ctx)
+function rewriteBlockStatements(block: BlockStatement, ctx: RewriteCtx, scope: AstScope): void {
+  rewriteStatementList(block.body, ctx, ctx.scopeAnalysis.scopeMap.get(block) ?? scope)
 }
 
-function rewriteStatementList(stmts: Statement[], ctx: RewriteCtx): void {
-  for (const stmt of stmts) {
-    const mutatedRefs = rewriteInnerExpressions(stmt, ctx)
-    const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap)
-    if (calls && isDirectMutationStmt(stmt)) {
-      appendUpdateCallsAfterStmt(stmt, calls, ctx)
+function rewriteStatementList(stmts: Statement[], ctx: RewriteCtx, scope: AstScope): void {
+  for (const stmt of stmts) rewriteSingleStatement(stmt, ctx, scope)
+}
+
+const CAN_EMIT_STMT_UPDATES = new Set([
+  'ExpressionStatement',
+  'VariableDeclaration',
+  'ForStatement',
+  'ForOfStatement',
+  'ForInStatement',
+  'WhileStatement',
+  'DoWhileStatement',
+  'IfStatement',
+  'SwitchStatement',
+  'LabeledStatement',
+])
+
+function hasTrailingStmtTerminator(source: string, stmt: Statement): boolean {
+  const trimmedEnd = source.slice(stmt.start, stmt.end).trimEnd()
+  return trimmedEnd.endsWith(';') || trimmedEnd.endsWith('}')
+}
+
+function rewriteSingleStatement(stmt: Statement, ctx: RewriteCtx, scope: AstScope): void {
+  if (stmt.type === 'ReturnStatement' && stmt.argument) {
+    const mutatedRefs = rewriteInnerExpressions(stmt.argument, ctx, scope)
+    const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap, ' ')
+    if (calls) {
+      const { outerStart, outerEnd } = findOuterExprSpan(
+        ctx.source,
+        stmt.start + 6,
+        stmt.argument.start,
+        stmt.argument.end,
+      )
+      ctx.ms.overwrite(stmt.start, outerStart, '{ const __r = ')
+      if (outerEnd < stmt.end) ctx.ms.overwrite(outerEnd, stmt.end, `; ${calls} return __r }`)
+      else ctx.ms.appendRight(outerEnd, `; ${calls} return __r }`)
     }
-  }
-}
-
-function appendUpdateCallsAfterStmt(stmt: Statement, calls: string, ctx: RewriteCtx): void {
-  const endsWithSemi = ctx.source.slice(stmt.start, stmt.end).trimEnd().endsWith(';')
-  ctx.ms.appendRight(stmt.end, endsWithSemi ? `\n${calls}` : `;\n${calls}`)
-}
-
-function rewriteBranchStatement(stmt: Statement, ctx: RewriteCtx): void {
-  if (stmt.type === 'BlockStatement') {
-    rewriteBlockStatements(stmt, ctx)
     return
   }
-  const mutatedRefs = rewriteInnerExpressions(stmt, ctx)
+
+  const mutatedRefs = rewriteInnerExpressions(stmt, ctx, scope)
+  const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap)
+  if (calls && CAN_EMIT_STMT_UPDATES.has(stmt.type)) {
+    ctx.ms.appendRight(
+      stmt.end,
+      hasTrailingStmtTerminator(ctx.source, stmt) ? `\n${calls}` : `;\n${calls}`,
+    )
+  }
+}
+
+function rewriteBranchStatement(stmt: Statement, ctx: RewriteCtx, scope: AstScope): void {
+  if (stmt.type === 'BlockStatement') {
+    rewriteBlockStatements(stmt, ctx, scope)
+    return
+  }
+  if (stmt.type === 'ReturnStatement') {
+    rewriteSingleStatement(stmt, ctx, scope)
+    return
+  }
+  const mutatedRefs = rewriteInnerExpressions(stmt, ctx, scope)
   const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap, ' ')
-  if (calls && isDirectMutationStmt(stmt)) {
+  if (calls && CAN_EMIT_STMT_UPDATES.has(stmt.type)) {
     ctx.ms.prependLeft(stmt.start, '{ ')
-    ctx.ms.appendRight(stmt.end, `; ${calls} }`)
+    ctx.ms.appendRight(
+      stmt.end,
+      hasTrailingStmtTerminator(ctx.source, stmt) ? ` ${calls} }` : `; ${calls} }`,
+    )
   }
-}
-
-function formatUpdateCalls(
-  mutatedRefs: ReadonlySet<string>,
-  refUpdateFnMap: ReadonlyMap<string, string>,
-  sep = '\n',
-): string {
-  const fns: string[] = []
-  for (const refName of mutatedRefs) {
-    const fnName = refUpdateFnMap.get(refName)
-    if (fnName && !fns.includes(fnName)) {
-      fns.push(fnName)
-    }
-  }
-  return fns.map((fn) => `${fn}();`).join(sep)
-}
-
-function isDirectMutationStmt(stmt: Statement): boolean {
-  return stmt.type === 'ExpressionStatement' || stmt.type === 'VariableDeclaration'
-}
-
-function isRefValueMember(
-  node: Node,
-  names: ReadonlySet<string>,
-): node is MemberExpression & {
-  object: { type: 'Identifier'; name: string; start: number; end: number }
-} {
-  return (
-    node.type === 'MemberExpression' &&
-    !node.computed &&
-    node.object.type === 'Identifier' &&
-    names.has(node.object.name) &&
-    node.property.type === 'Identifier' &&
-    node.property.name === 'value'
-  )
 }

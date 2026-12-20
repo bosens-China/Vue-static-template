@@ -179,10 +179,16 @@ export function mergeStyleStrings(a: string | undefined, b: string | undefined):
   return parts.join('; ')
 }
 
+const INVALID_HTML_ATTR_NAME_RE = /[\t\n\f\r />"'=\0]/
+
+export function isValidHtmlAttrName(name: string): boolean {
+  return name.length > 0 && !INVALID_HTML_ATTR_NAME_RE.test(name)
+}
+
 export function serializeAttributes(attrs: Map<string, string | boolean>): string {
   const parts: string[] = []
   for (const [name, value] of attrs.entries()) {
-    if (value === false) {
+    if (value === false || !isValidHtmlAttrName(name)) {
       continue
     }
     if (value === true) {

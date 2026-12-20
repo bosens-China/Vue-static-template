@@ -1,12 +1,21 @@
 import type { Expression, Node } from 'oxc-parser'
+import { isBindingIdentifierPosition } from '../codegen/helpers/pruning/ast.js'
+import {
+  DISALLOWED_STATIC_MEMBER_PROPS,
+  hasPureStaticAstOperations,
+} from '../codegen/helpers/pruning/watch.js'
+export { isBindingIdentifierPosition }
 import { VueStaticCompileError } from '../types.js'
 import {
+  type AstScope,
+  analyzeAstScope,
   collectBindingNames,
   extractFreeIdentifiers,
   isAstNode,
+  isNonReferenceKeyPosition,
   parseJsExpression,
   stripTsExpressionForEval,
-  walkAst,
+  walkScopedRuntimeAst,
 } from './ast.js'
 import { serializeStaticValue } from './eval/serialize.js'
 
@@ -16,7 +25,11 @@ const PURE_GLOBALS = new Set(
   ),
 )
 
-const PURE_CONSTRUCTORS = new Set(['Set', 'Map', 'RegExp'])
+const PURE_CALLABLE_GLOBALS = new Set(
+  'Array Boolean Number Object RegExp String encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt'.split(
+    ' ',
+  ),
+)
 
 export const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
   'window document navigator location history localStorage sessionStorage fetch setInterval setTimeout requestAnimationFrame console alert confirm prompt XMLHttpRequest WebSocket EventSource CustomEvent Event HTMLElement Element Node Date'.split(
@@ -29,36 +42,9 @@ export function isPureStaticExpression(
   knownStaticBindings: ReadonlySet<string>,
   reactiveBindings: ReadonlySet<string>,
 ): boolean {
-  let pure = true
-
-  walkAst(node, (cur) => {
-    if (!pure) return false
-    if (
-      cur.type === 'AssignmentExpression' ||
-      cur.type === 'UpdateExpression' ||
-      cur.type === 'AwaitExpression' ||
-      cur.type === 'YieldExpression' ||
-      cur.type === 'ThisExpression'
-    ) {
-      pure = false
-      return false
-    }
-    if (cur.type === 'NewExpression') {
-      if (cur.callee.type !== 'Identifier' || !PURE_CONSTRUCTORS.has(cur.callee.name)) {
-        pure = false
-        return false
-      }
-    }
-    if (cur.type === 'CallExpression' && cur.callee.type === 'Identifier') {
-      if (!PURE_GLOBALS.has(cur.callee.name) && !knownStaticBindings.has(cur.callee.name)) {
-        pure = false
-        return false
-      }
-    }
-    return undefined
-  })
-
-  if (!pure) return false
+  if (!hasPureStaticAstOperations(node, knownStaticBindings, PURE_GLOBALS, PURE_CALLABLE_GLOBALS)) {
+    return false
+  }
 
   const checkIds = (n: Node, locals: Set<string>): boolean => {
     if (n.type === 'Identifier') {
@@ -67,12 +53,10 @@ export function isPureStaticExpression(
       return knownStaticBindings.has(n.name)
     }
     if (n.type === 'MemberExpression') {
-      if (!checkIds(n.object, locals)) return false
-      return n.computed ? checkIds(n.property, locals) : true
+      return checkIds(n.object, locals) && (!n.computed || checkIds(n.property, locals))
     }
     if (n.type === 'Property') {
-      if (n.computed && !checkIds(n.key, locals)) return false
-      return checkIds(n.value, locals)
+      return (!n.computed || checkIds(n.key, locals)) && checkIds(n.value, locals)
     }
     if (n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression') {
       const inner = new Set(locals)
@@ -80,16 +64,10 @@ export function isPureStaticExpression(
       return n.body ? checkIds(n.body, inner) : true
     }
     for (const [k, v] of Object.entries(n)) {
-      if (k === 'start' || k === 'end' || k === 'typeAnnotation' || k === 'typeArguments') {
-        continue
-      }
+      if (k === 'start' || k === 'end' || k === 'typeAnnotation' || k === 'typeArguments') continue
       if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isAstNode(item) && !checkIds(item, locals)) return false
-        }
-      } else if (isAstNode(v) && !checkIds(v, locals)) {
-        return false
-      }
+        for (const item of v) if (isAstNode(item) && !checkIds(item, locals)) return false
+      } else if (isAstNode(v) && !checkIds(v, locals)) return false
     }
     return true
   }
@@ -145,10 +123,8 @@ export function isDynamicExpression(
   reactiveVars: ReadonlySet<string>,
   localStaticVars: ReadonlySet<string> = new Set(),
 ): boolean {
-  const ids = extractFreeIdentifiers(expr)
-  for (const id of ids) {
-    if (localStaticVars.has(id)) continue
-    if (reactiveVars.has(id)) return true
+  for (const id of extractFreeIdentifiers(expr)) {
+    if (!localStaticVars.has(id) && reactiveVars.has(id)) return true
   }
   return false
 }
@@ -167,9 +143,7 @@ export function bindDestructuredPattern(
     const { expr: fnAst } = parseJsExpression(`(${trimmed}) => {}`)
     if (fnAst.type === 'ArrowFunctionExpression' && fnAst.params.length > 0) {
       const collected = new Set<string>()
-      for (const param of fnAst.params) {
-        collectBindingNames(param, collected)
-      }
+      for (const param of fnAst.params) collectBindingNames(param, collected)
       names = [...collected]
     }
   } catch (err) {
@@ -182,28 +156,41 @@ export function bindDestructuredPattern(
   }
 
   if (names.length === 0) return {}
-
+  const extractorTs = `((${trimmed}) => ({ ${names.join(', ')} }))`
+  const extractorJs = stripTsExpressionForEval(extractorTs, parseJsExpression(extractorTs).expr)
   const safeExtractor = new Function(
     '__val__',
-    `"use strict"; return ((${trimmed}) => ({ ${names.join(', ')} }))(__val__);`,
+    `"use strict"; return ${extractorJs}(__val__);`,
   ) as (val: unknown) => Record<string, unknown>
-
   return safeExtractor(value)
+}
+
+function formatSubstitutedValue(val: unknown, wrapForMemberAccess: boolean): string {
+  const serialized = serializeStaticValue(val, wrapForMemberAccess)
+  if (serialized.startsWith('(')) return serialized
+  return serialized.startsWith('{') || serialized.startsWith('-') ? `(${serialized})` : serialized
+}
+
+function collectScopeDeclarations(scope: AstScope, base: ReadonlySet<string>): Set<string> {
+  const out = new Set(base)
+  for (let cur: AstScope | null = scope; cur; cur = cur.parent) {
+    for (const name of cur.declarations.keys()) out.add(name)
+  }
+  return out
 }
 
 function resolveStaticMemberChain(
   node: Node,
-  locals: ReadonlySet<string>,
+  isBoundLocally: (name: string) => boolean,
   staticSubstitutions: ReadonlyMap<string, unknown>,
 ): { resolved: true; value: unknown } | { resolved: false } {
   if (node.type === 'Identifier') {
-    if (!locals.has(node.name) && staticSubstitutions.has(node.name)) {
-      return { resolved: true, value: staticSubstitutions.get(node.name) }
-    }
-    return { resolved: false }
+    return !isBoundLocally(node.name) && staticSubstitutions.has(node.name)
+      ? { resolved: true, value: staticSubstitutions.get(node.name) }
+      : { resolved: false }
   }
   if (node.type === 'MemberExpression') {
-    const obj = resolveStaticMemberChain(node.object, locals, staticSubstitutions)
+    const obj = resolveStaticMemberChain(node.object, isBoundLocally, staticSubstitutions)
     if (!obj.resolved || obj.value === null || obj.value === undefined) return { resolved: false }
     const key =
       !node.computed && node.property.type === 'Identifier'
@@ -211,7 +198,7 @@ function resolveStaticMemberChain(
         : node.computed && node.property.type === 'Literal'
           ? String(node.property.value)
           : null
-    if (key !== null) {
+    if (key !== null && !DISALLOWED_STATIC_MEMBER_PROPS.has(key)) {
       const val = (obj.value as Record<string, unknown>)[key]
       return typeof val === 'function' ? { resolved: false } : { resolved: true, value: val }
     }
@@ -225,6 +212,7 @@ export function rewriteExpressionForRuntime(
   templateRefNames: ReadonlySet<string>,
   staticSubstitutions: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string> = new Set(),
+  identifierRenames?: ReadonlyMap<string, string>,
 ): string {
   let parsed: { expr: Expression; offsetShift: number }
   try {
@@ -234,127 +222,120 @@ export function rewriteExpressionForRuntime(
   }
 
   const shift = parsed.offsetShift
+  const analysis = analyzeAstScope(parsed.expr)
   const patches: Array<{ start: number; end: number; replacement: string }> = []
 
-  const visit = (node: Node, locals: Set<string>, wrapForMemberAccess = false): void => {
-    const start = ('start' in node && typeof node.start === 'number' ? node.start : shift) - shift
-    const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
+  walkScopedRuntimeAst(
+    parsed.expr,
+    (node, parent, key, scope) => {
+      const start = ('start' in node && typeof node.start === 'number' ? node.start : shift) - shift
+      const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
+      const isBoundLocally = (name: string): boolean =>
+        localVars.has(name) || scope.find_owner(name) !== null
+      const wrapForMember =
+        parent?.type === 'MemberExpression' && !parent.computed && key === 'object'
 
-    if (
-      node.type === 'TSAsExpression' ||
-      node.type === 'TSNonNullExpression' ||
-      node.type === 'TSSatisfiesExpression' ||
-      node.type === 'TSTypeAssertion'
-    ) {
-      const innerStart = node.expression.start - shift
-      const innerEnd = node.expression.end - shift
-      const inner = rewriteExpressionForRuntime(
-        expr.slice(innerStart, innerEnd),
-        computedNames,
-        templateRefNames,
-        staticSubstitutions,
-        locals,
-      )
-      const replacement =
-        wrapForMemberAccess && !inner.startsWith('(') && /^(?:-?\d|\{|new\b)/.test(inner)
-          ? `(${inner})`
-          : inner
-      patches.push({ start, end, replacement })
-      return
-    }
-
-    if (node.type === 'Identifier') {
-      if (locals.has(node.name)) return
-      if (computedNames.has(node.name)) {
-        patches.push({ start, end, replacement: `${computedGetterName(node.name)}()` })
-        return
-      }
-      if (staticSubstitutions.has(node.name)) {
-        patches.push({
-          start,
-          end,
-          replacement: serializeStaticValue(
-            staticSubstitutions.get(node.name),
-            wrapForMemberAccess,
-          ),
-        })
-        return
-      }
-      return
-    }
-
-    if (node.type === 'MemberExpression') {
       if (
-        !node.computed &&
-        node.object.type === 'Identifier' &&
-        !locals.has(node.object.name) &&
-        node.property.type === 'Identifier' &&
-        node.property.name === 'value' &&
-        templateRefNames.has(node.object.name)
+        node.type === 'TSAsExpression' ||
+        node.type === 'TSNonNullExpression' ||
+        node.type === 'TSSatisfiesExpression' ||
+        node.type === 'TSTypeAssertion' ||
+        node.type === 'TSInstantiationExpression'
       ) {
-        patches.push({ start, end, replacement: node.object.name })
-        return
+        const innerStart = node.expression.start - shift
+        const innerEnd = node.expression.end - shift
+        const inner = rewriteExpressionForRuntime(
+          expr.slice(innerStart, innerEnd),
+          computedNames,
+          templateRefNames,
+          staticSubstitutions,
+          collectScopeDeclarations(scope, localVars),
+          identifierRenames,
+        )
+        const hadExplicitParens =
+          node.type === 'TSTypeAssertion'
+            ? expr.slice(innerEnd, end).includes(')') ||
+              expr.slice(node.typeAnnotation.end - shift, innerStart).includes('(')
+            : expr.slice(start, innerStart).includes('(')
+        const needsParens =
+          hadExplicitParens ||
+          (wrapForMember && !inner.startsWith('(') && /^(?:-?\d|\{|new\b)/.test(inner))
+        patches.push({ start, end, replacement: needsParens ? `(${inner})` : inner })
+        return false
       }
-      const staticMember = resolveStaticMemberChain(node, locals, staticSubstitutions)
-      if (staticMember.resolved) {
-        patches.push({
-          start,
-          end,
-          replacement: serializeStaticValue(staticMember.value, wrapForMemberAccess),
-        })
-        return
-      }
-      visit(node.object, locals, !node.computed)
-      if (node.computed) visit(node.property, locals)
-      return
-    }
 
-    if (node.type === 'Property') {
-      if (node.shorthand && node.key.type === 'Identifier' && node.value.type === 'Identifier') {
+      if (
+        node.type === 'Property' &&
+        parent?.type === 'ObjectExpression' &&
+        node.shorthand &&
+        node.key.type === 'Identifier' &&
+        node.value.type === 'Identifier'
+      ) {
         const name = node.value.name
-        if (!locals.has(name)) {
-          if (computedNames.has(name)) {
+        if (!isBoundLocally(name)) {
+          if (identifierRenames?.has(name)) {
+            patches.push({ start, end, replacement: `${name}: ${identifierRenames.get(name)!}` })
+          } else if (computedNames.has(name)) {
             patches.push({ start, end, replacement: `${name}: ${computedGetterName(name)}()` })
-            return
-          }
-          if (staticSubstitutions.has(name)) {
+          } else if (staticSubstitutions.has(name)) {
             patches.push({
               start,
               end,
-              replacement: `${name}: ${serializeStaticValue(staticSubstitutions.get(name))}`,
+              replacement: `${name}: ${formatSubstitutedValue(staticSubstitutions.get(name), false)}`,
             })
-            return
           }
         }
-        return
+        return false
       }
-      if (node.computed) visit(node.key, locals)
-      visit(node.value, locals)
-      return
-    }
 
-    if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
-      const inner = new Set(locals)
-      for (const p of node.params) collectBindingNames(p, inner)
-      if (node.body) visit(node.body, inner)
-      return
-    }
-
-    for (const [k, v] of Object.entries(node)) {
-      if (k === 'start' || k === 'end' || k === 'typeAnnotation' || k === 'typeArguments') {
-        continue
-      }
-      if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isAstNode(item)) visit(item, locals)
+      if (node.type === 'MemberExpression') {
+        if (
+          !node.computed &&
+          node.object.type === 'Identifier' &&
+          !isBoundLocally(node.object.name) &&
+          node.property.type === 'Identifier' &&
+          node.property.name === 'value' &&
+          templateRefNames.has(node.object.name)
+        ) {
+          patches.push({ start, end, replacement: node.object.name })
+          return false
         }
-      } else if (isAstNode(v)) {
-        visit(v, locals)
+        const staticMember = resolveStaticMemberChain(node, isBoundLocally, staticSubstitutions)
+        if (staticMember.resolved) {
+          patches.push({
+            start,
+            end,
+            replacement: formatSubstitutedValue(staticMember.value, wrapForMember),
+          })
+          return false
+        }
+        return undefined
       }
-    }
-  }
 
-  visit(parsed.expr, new Set(localVars))
+      if (node.type === 'Identifier') {
+        if (isNonReferenceKeyPosition(parent, key) || isBindingIdentifierPosition(parent, key)) {
+          return false
+        }
+        if (isBoundLocally(node.name)) return false
+        if (identifierRenames?.has(node.name)) {
+          patches.push({ start, end, replacement: identifierRenames.get(node.name)! })
+        } else if (computedNames.has(node.name)) {
+          patches.push({ start, end, replacement: `${computedGetterName(node.name)}()` })
+        } else if (staticSubstitutions.has(node.name)) {
+          patches.push({
+            start,
+            end,
+            replacement: formatSubstitutedValue(staticSubstitutions.get(node.name), wrapForMember),
+          })
+        }
+        return false
+      }
+
+      return undefined
+    },
+    analysis,
+  )
+
   return applyPatches(expr, patches)
 }
 

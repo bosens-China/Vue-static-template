@@ -1,17 +1,25 @@
-import { parseSync } from 'oxc-parser'
+import { parseSync, type Program } from 'oxc-parser'
 import { transformSync as oxcTransformSync } from 'oxc-transform'
-import type {
-  CompilerRuntime,
-  JsExpressionParseResult,
-  ModuleMetadataResult,
-  ScannedStaticImport,
-  ScriptParseResult,
-  ScriptSyntaxError,
-  StaticModuleSource,
+import {
+  extractOxcModuleMetadata,
+  type CompilerRuntime,
+  type JsExpressionParseResult,
+  type ModuleMetadataResult,
+  type ScriptParseResult,
+  type ScriptSyntaxError,
 } from './adapter.js'
 import { formatCodeLight } from './light-format.js'
 
-const IMPORT_TYPE_PREFIX_RE = /^import\s+type\b/
+function createEmptyProgram(): Program {
+  return {
+    type: 'Program',
+    start: 0,
+    end: 0,
+    body: [],
+    sourceType: 'module',
+    hashbang: null,
+  } as unknown as Program
+}
 
 function parseScriptAstNode(code: string, enableJsx = false): ScriptParseResult {
   const filename = enableJsx ? 'script.tsx' : 'script.ts'
@@ -24,7 +32,7 @@ function parseScriptAstNode(code: string, enableJsx = false): ScriptParseResult 
     const first = res.errors[0]!
     const offset = first.labels[0]?.start ?? 0
     return {
-      program: res.program,
+      program: createEmptyProgram(),
       error: { message: first.message, offset },
     }
   }
@@ -57,86 +65,12 @@ function scanModuleMetadataNode(code: string): ModuleMetadataResult {
       hasError: true,
       error: { message: first.message, offset: first.labels[0]?.start ?? 0 },
       hasImportMeta: false,
+      importMetas: [],
       sources: [],
       imports: [],
     }
   }
-
-  const mod = res.module
-  const sourceByStart = new Map<number, StaticModuleSource>()
-  const imports: ScannedStaticImport[] = []
-
-  for (const imp of mod.staticImports) {
-    const req = imp.moduleRequest
-    if (!sourceByStart.has(req.start)) {
-      sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
-    }
-
-    if (imp.entries.length === 0) {
-      const hasTypePrefix = IMPORT_TYPE_PREFIX_RE.test(code.slice(imp.start, imp.end).trimStart())
-      imports.push({
-        source: req.value,
-        start: imp.start,
-        end: imp.end,
-        sourceStart: req.start,
-        sourceEnd: req.end,
-        isTypeOnly: hasTypePrefix,
-        isSideEffectOnly: !hasTypePrefix,
-        hasDefault: false,
-        hasNamespace: false,
-        named: [],
-      })
-      continue
-    }
-
-    let hasDefault = false
-    let hasNamespace = false
-    let hasRuntimeEntry = false
-    const named: string[] = []
-    for (const entry of imp.entries) {
-      if (entry.isType) continue
-      hasRuntimeEntry = true
-      if (entry.importName.kind === 'Default') {
-        hasDefault = true
-      } else if (entry.importName.kind === 'NamespaceObject') {
-        hasNamespace = true
-      } else if (entry.importName.kind === 'Name') {
-        named.push(entry.importName.name ?? entry.localName.value)
-      }
-    }
-
-    imports.push({
-      source: req.value,
-      start: imp.start,
-      end: imp.end,
-      sourceStart: req.start,
-      sourceEnd: req.end,
-      isTypeOnly: !hasRuntimeEntry,
-      isSideEffectOnly: false,
-      hasDefault,
-      hasNamespace,
-      named,
-    })
-  }
-
-  for (const exp of mod.staticExports) {
-    for (const entry of exp.entries) {
-      if (entry.isType) continue
-      const req = entry.moduleRequest
-      if (req && !sourceByStart.has(req.start)) {
-        sourceByStart.set(req.start, { value: req.value, start: req.start, end: req.end })
-      }
-    }
-  }
-
-  const sources = [...sourceByStart.values()].sort((a, b) => a.start - b.start)
-  return {
-    hasError: false,
-    error: null,
-    hasImportMeta: mod.importMetas.length > 0,
-    sources,
-    imports,
-  }
+  return extractOxcModuleMetadata(code, res.module)
 }
 
 function parseJsExpressionNode(code: string): JsExpressionParseResult {

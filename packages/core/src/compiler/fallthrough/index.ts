@@ -16,6 +16,7 @@ import {
   toCamelCase,
 } from '../../utils/html.js'
 import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
+import { applyInitialDynamicAttr } from '../../utils/initial-eval.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { nextScopedCounter, registerElementRef, type ComponentRenderBindings } from '../context.js'
 import {
@@ -26,7 +27,7 @@ import {
 
 export interface FallthroughLayer {
   props: TemplatePropNode[]
-  extraStaticAttrs: Array<[string, unknown]>
+  declaredPropKeys?: ReadonlySet<string>
   scope: Record<string, unknown>
   localStaticVars: ReadonlySet<string>
   sfc: ParsedSfc
@@ -43,20 +44,25 @@ export interface ElementAttrState {
   attrs: Map<string, string | boolean>
   staticClass: string
   staticStyle: string
+  initialHiddenByShow: boolean
   hasDynamicClass: boolean
   hasDynamicId: boolean
   hasDynamicAttr: boolean
 }
 
-function applyStaticEntry(state: ElementAttrState, name: string, value: unknown): void {
+export function applyStaticEntry(state: ElementAttrState, name: string, value: unknown): void {
+  if (name === 'key') return
   if (name === 'class') {
     state.staticClass = mergeClassStrings(state.staticClass, normalizeClass(value))
   } else if (name === 'style') {
     state.staticStyle = mergeStyleStrings(state.staticStyle, normalizeStyle(value))
   } else if (BOOLEAN_HTML_ATTRS.has(name)) {
     if (value) state.attrs.set(name, true)
+    else state.attrs.delete(name)
   } else if (value !== null && value !== undefined && value !== false) {
     state.attrs.set(name, String(value))
+  } else {
+    state.attrs.delete(name)
   }
 }
 
@@ -70,13 +76,9 @@ export function applyFallthroughLayers(
     { attrName: string; attrValue: string; explicit: boolean }
   >()
 
-  // Pass 1: apply all static fallthrough attributes so merged staticClass / staticStyle are complete
+  // Pass 1: apply all static fallthrough attributes in declaration order
   for (const layer of layers) {
     const reactiveVars = layer.analyzed.reactiveVarNames
-
-    for (const [k, v] of layer.extraStaticAttrs) {
-      applyStaticEntry(state, k, v)
-    }
 
     for (const prop of layer.props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE) {
@@ -112,6 +114,7 @@ export function applyFallthroughLayers(
             )
             if (obj && typeof obj === 'object') {
               for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+                if (layer.declaredPropKeys?.has(toCamelCase(k))) continue
                 applyStaticEntry(state, k, v)
               }
             }
@@ -119,6 +122,7 @@ export function applyFallthroughLayers(
           continue
         }
         const attrName = prop.arg.content
+        if (attrName === 'key') continue
         const expr = prop.exp?.content.trim() || toCamelCase(attrName)
         if (!isDynamicExpression(expr, reactiveVars, layer.localStaticVars)) {
           const val = evaluateStaticExpression(
@@ -193,17 +197,23 @@ export function applyFallthroughLayers(
             state.hasDynamicClass = true
             state.hasDynamicId = true
             state.hasDynamicAttr = true
+            layer.bindings.needsBindHelper = true
+            layer.bindings.needsClassHelper = true
+            layer.bindings.needsStyleHelper = true
             const ref = ensureLayerRef(elTag)
             layer.bindings.attrBindings.push({
               ...ref,
               targetAttr: '*',
               expr: rewriteTemplateExpr(expr, layer.analyzed, staticSubs),
+              staticClass: state.staticClass || undefined,
+              staticStyle: state.staticStyle || undefined,
             })
           }
           continue
         }
 
         const attrName = prop.arg.content
+        if (attrName === 'key') continue
         const expr = prop.exp?.content.trim() || toCamelCase(attrName)
         if (!isDynamicExpression(expr, reactiveVars, layer.localStaticVars)) continue
 
@@ -212,6 +222,7 @@ export function applyFallthroughLayers(
           state.hasDynamicClass = true
           layer.bindings.needsClassHelper = true
         } else if (attrName === 'style') {
+          state.hasDynamicAttr = true
           layer.bindings.needsStyleHelper = true
         } else if (attrName === 'id') {
           state.hasDynamicId = true
@@ -226,19 +237,30 @@ export function applyFallthroughLayers(
           staticStyle: attrName === 'style' ? state.staticStyle : undefined,
           isBoolean: BOOLEAN_HTML_ATTRS.has(attrName),
         })
+        applyInitialDynamicAttr(
+          attrName,
+          expr,
+          layer.scope,
+          layer.analyzed,
+          state.attrs,
+          layer.localStaticVars,
+        )
         continue
       }
 
       if (prop.name === 'show') {
         const expr = prop.exp?.content.trim() ?? 'true'
         if (!isDynamicExpression(expr, reactiveVars, layer.localStaticVars)) continue
+        state.hasDynamicAttr = true
         const ref = ensureLayerRef('show')
         layer.bindings.showBindings.push({
           ...ref,
           expr: rewriteTemplateExpr(expr, layer.analyzed, staticSubs),
         })
-        if (tryEvalInitialValue(expr, layer.scope, layer.analyzed) === false) {
-          state.staticStyle = mergeStyleStrings(state.staticStyle, 'display: none')
+        if (
+          tryEvalInitialValue(expr, layer.scope, layer.analyzed, layer.localStaticVars) === false
+        ) {
+          state.initialHiddenByShow = true
         }
         continue
       }

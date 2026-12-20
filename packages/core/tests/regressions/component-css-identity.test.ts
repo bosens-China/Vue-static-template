@@ -267,4 +267,77 @@ describe('ComponentIdentityRegistry & cross-page component identity deduplicatio
       }
     }
   })
+
+  it('prevents data-v-card collision under concurrent Promise.all when another page caches Card.vue mid-flight', async () => {
+    const baseResolver = createMemoryResolver({
+      '/proj/src/data/slow.ts': 'export const TITLE = "Card Page"',
+      '/proj/src/components/Card.vue': `<template><div class="c">Child</div></template><style scoped>.c { color: teal; }</style>`,
+      '/proj/src/pages/card.vue': `<script setup lang="ts">
+import { TITLE } from '../data/slow'
+import Card from '../components/Card.vue'
+</script>
+<template><section class="p"><h1>{{ TITLE }}</h1><Card /></section></template>
+<style scoped>.p { padding: 4px; }</style>`,
+      '/proj/src/pages/other.vue': `<script setup lang="ts">
+import Card from '../components/Card.vue'
+</script>
+<template><main><Card /></main></template>`,
+    })
+
+    let releaseSlowData!: () => void
+    const slowDataGate = new Promise<void>((resolve) => {
+      releaseSlowData = resolve
+    })
+
+    const resolver = {
+      ...baseResolver,
+      async loadStaticData(filePath: string) {
+        if (filePath === '/proj/src/data/slow.ts') {
+          await slowDataGate
+          return { TITLE: 'Card Page' }
+        }
+        return baseResolver.loadStaticData(filePath)
+      },
+    }
+
+    const registry = createComponentIdentityRegistry({ rootDir: '/proj' })
+    const cardPromise = compilePage({
+      entryFile: '/proj/src/pages/card.vue',
+      resolver,
+      identityRegistry: registry,
+    })
+    const otherPromise = compilePage({
+      entryFile: '/proj/src/pages/other.vue',
+      resolver,
+      identityRegistry: registry,
+    }).then((res) => {
+      // `other.vue` finishes first, caching `components/Card.vue` -> `data-v-card` while `pages/card.vue`
+      // already claimed root `data-v-card` and is still awaiting `slow.ts`!
+      releaseSlowData()
+      return res
+    })
+
+    const [firstCard, firstOther] = await Promise.all([cardPromise, otherPromise])
+
+    // Even before canonicalizeCollisions(), root and child on pages/card.vue must NEVER collide on data-v-card!
+    const pass1RootScope = firstCard.html.match(/<section class="p" (data-v-[a-z0-9-]+)>/)?.[1]
+    const pass1ChildScope = firstCard.html.match(/<div class="c" (data-v-[a-z0-9-]+)>/)?.[1]
+    expect(pass1RootScope).toBeTruthy()
+    expect(pass1ChildScope).toBeTruthy()
+    expect(pass1RootScope).not.toBe(pass1ChildScope)
+
+    // After canonicalizeCollisions() + recompiling changed pages, output converges to canonical names
+    const changed = registry.canonicalizeCollisions()
+    expect(changed.has('/proj/src/pages/card.vue')).toBe(true)
+
+    const finalCard = await compilePage({
+      entryFile: '/proj/src/pages/card.vue',
+      resolver,
+      identityRegistry: registry,
+    })
+    expect(firstOther.styles.map((s) => s.fileName)).toEqual(['assets/css/components/card.css'])
+    expect(finalCard.styles.map((s) => s.fileName)).toContain('assets/css/components/card.css')
+    expect(finalCard.html).toContain('<section class="p" data-v-card-2>')
+    expect(finalCard.html).toContain('<div class="c" data-v-card>')
+  })
 })

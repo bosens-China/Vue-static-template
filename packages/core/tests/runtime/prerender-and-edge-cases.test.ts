@@ -263,4 +263,59 @@ import StepCounter from '../components/StepCounter.vue'
       'initStepCounter(document.querySelector(\'[data-c="step-counter-2"]\'), { step: 5 })',
     )
   })
+
+  it('namespaces nested data-c, guards non-JSON ref folding, respects slot v-if, and cascades browser demotion', async () => {
+    const baseResolver = createMemoryResolver({
+      '/src/utils/cfg.ts': '',
+      '/src/components/Sw.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const on = ref(false)
+function flip() { on.value = !on.value }
+</script><template><button @click="flip">{{ on }}</button></template>`,
+      '/src/components/Bar.vue': `<script setup lang="ts">
+import Sw from './Sw.vue'
+</script><template><header><Sw /></header></template>`,
+      '/src/components/CondTable.vue': `<script setup lang="ts">
+const { show = false } = defineProps<{ show?: boolean }>()
+</script><template><table><tbody><slot v-if="show" name="body" /></tbody></table></template>`,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import { CONFIG, readStorage } from '../utils/cfg'
+import Bar from '../components/Bar.vue'
+import Sw from '../components/Sw.vue'
+import CondTable from '../components/CondTable.vue'
+const saved = readStorage()
+const fallback = saved || 'light'
+const cfg = ref(CONFIG)
+const rows = ref(['x'])
+function ping() { return fallback + String(cfg.value) }
+</script>
+<template><main><Bar /><Sw /><CondTable :show="false"><template #body><tr v-for="r in rows"><td>{{ r }}</td></tr></template></CondTable><button @click="ping">go</button></main></template>`,
+    })
+    const resolver: StaticDataResolver = {
+      ...baseResolver,
+      async loadStaticData(filePath) {
+        if (filePath === '/src/utils/cfg.ts') {
+          return {
+            CONFIG: { format: (n: number) => String(n) },
+            readStorage: () => {
+              throw new ReferenceError('localStorage is not defined')
+            },
+          }
+        }
+        return baseResolver.loadStaticData(filePath)
+      },
+    }
+
+    const res = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
+    expect(res.html).toContain('data-c="bar--sw-1"')
+    expect(res.html).toContain('data-c="sw-1"')
+    expect(res.html).toContain('<tbody></tbody>')
+
+    const pageJs = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
+    expect(pageJs).toContain("import { CONFIG, readStorage } from '../utils/cfg.js'")
+    expect(pageJs).not.toContain('let cfg = {}')
+    expect(pageJs).toContain('const saved = readStorage()')
+    expect(pageJs).toMatch(/const fallback = saved \|\| ['"]light['"]/)
+  })
 })

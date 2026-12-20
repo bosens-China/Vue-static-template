@@ -27,19 +27,14 @@ import {
   checkDynamicTreeHelpers,
   collectPropDerivedNames,
   findDirective,
-  parseForExpression,
+  parseForDirective,
   stripDirectives,
   tryEvalInitialValue,
 } from './render-helpers.js'
+import { formatTemplateAnchorHtml, resolveDynamicHostWrapper } from './fallthrough/html-anchors.js'
 import { renderElement } from './element-render.js'
 
 export type { ChildComponentCompiler, RenderComponentOptions, SlotEntry }
-
-const INLINE_HOST_TAGS = new Set(
-  'a,abbr,b,button,cite,code,em,i,img,input,kbd,label,mark,output,q,select,small,span,strong,sub,sup,svg,textarea,time'.split(
-    ',',
-  ),
-)
 
 export async function renderTemplateNodes(
   nodes: TemplateChildNode[],
@@ -78,10 +73,11 @@ export async function renderTemplateNodes(
 
     if (node.type === NODE_TYPES.INTERPOLATION) {
       const expr = node.content.content.trim()
-      if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
-        const val = evaluateStaticExpression(expr, scope, opts.sfc.filePath, node.loc.start.line)
-        html += escapeHtml(val)
-      } else {
+      html += opts.pageCtx.withRuntime(() => {
+        if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
+          const val = evaluateStaticExpression(expr, scope, opts.sfc.filePath, node.loc.start.line)
+          return escapeHtml(val)
+        }
         const bindId = `${opts.componentPrefix}-t-${nextScopedCounter(opts.bindings, 't')}`
         const varName = registerElementRef(opts.bindings, 'data-bind', bindId, expr)
         const excludedProps = opts.isRoot ? undefined : getChildRuntimeExcluded(opts.analyzed)
@@ -93,9 +89,9 @@ export async function renderTemplateNodes(
           varName,
           expr: runtimeExpr,
         })
-        const initialVal = tryEvalInitialValue(expr, scope, opts.analyzed)
-        html += `<span data-bind="${bindId}">${escapeHtml(initialVal)}</span>`
-      }
+        const initialVal = tryEvalInitialValue(expr, scope, opts.analyzed, localStaticVars)
+        return `<span data-bind="${bindId}">${escapeHtml(initialVal)}</span>`
+      })
       continue
     }
 
@@ -187,18 +183,21 @@ async function renderIfChain(
     break
   }
 
-  const isDynamic = chain.some(
-    (b) =>
-      b.condition !== null &&
-      isDynamicExpression(b.condition, opts.analyzed.reactiveVarNames, localStaticVars),
+  const isDynamic = opts.pageCtx.withRuntime(() =>
+    chain.some(
+      (b) =>
+        b.condition !== null &&
+        isDynamicExpression(b.condition, opts.analyzed.reactiveVarNames, localStaticVars),
+    ),
   )
 
   if (isDynamic) {
     const hostId = `${opts.componentPrefix}-if-${nextScopedCounter(opts.bindings, 'if')}`
     const varName = registerElementRef(opts.bindings, 'data-if', hostId, hostId)
-    const branches: DynamicIfBranch[] = chain.map((b) => ({
+    const strippedEls = chain.map((b) => stripDirectives(b.el, new Set(['if', 'else-if', 'else'])))
+    const branches: DynamicIfBranch[] = chain.map((b, idx) => ({
       condition: b.condition,
-      nodes: [stripDirectives(b.el, new Set(['if', 'else-if', 'else']))],
+      nodes: [strippedEls[idx]!],
       staticScope: { ...scope },
     }))
     const prerender = await tryPrerenderDynamicIf(
@@ -213,14 +212,21 @@ async function renderIfChain(
       varName,
       branches,
       prerendered: prerender.ok,
+      ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
-    checkDynamicTreeHelpers(
-      chain.map((c) => c.el),
-      opts.bindings,
-    )
-    const hostTag = INLINE_HOST_TAGS.has(firstEl.tag.toLowerCase()) ? 'span' : 'div'
+    checkDynamicTreeHelpers(strippedEls, opts.bindings)
+    const wrapper = resolveDynamicHostWrapper(strippedEls, opts.parentTag, false)
+    if (wrapper.kind === 'template') {
+      opts.bindings.needsAnchorHelper = true
+      return {
+        branchHtml: formatTemplateAnchorHtml('data-if', hostId, prerender.html),
+        consumedTo: cursor,
+        appliedRoot: false,
+      }
+    }
+    const styleAttr = wrapper.displayContents ? ' style="display: contents"' : ''
     return {
-      branchHtml: `<${hostTag} data-if="${hostId}">${prerender.html}</${hostTag}>`,
+      branchHtml: `<${wrapper.tag} data-if="${hostId}"${styleAttr}>${prerender.html}</${wrapper.tag}>`,
       consumedTo: cursor,
       appliedRoot: false,
     }
@@ -231,12 +237,14 @@ async function renderIfChain(
     const matches =
       branch.condition === null
         ? true
-        : Boolean(
-            evaluateStaticExpression(
-              branch.condition,
-              scope,
-              opts.sfc.filePath,
-              branch.el.loc.start.line,
+        : opts.pageCtx.withRuntime(() =>
+            Boolean(
+              evaluateStaticExpression(
+                branch.condition!,
+                scope,
+                opts.sfc.filePath,
+                branch.el.loc.start.line,
+              ),
             ),
           )
     if (matches) {
@@ -269,11 +277,16 @@ async function renderForElement(
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
 ): Promise<string> {
-  const raw = forDir.exp?.content.trim() ?? ''
-  const parsed = parseForExpression(raw, opts.sfc.filePath, forDir.loc.start.line)
+  const { parsed, isDyn } = opts.pageCtx.withRuntime(() => {
+    const p = parseForDirective(forDir, opts.sfc.filePath)
+    return {
+      parsed: p,
+      isDyn: isDynamicExpression(p.sourceExpr, opts.analyzed.reactiveVarNames, localStaticVars),
+    }
+  })
   const strippedEl = stripDirectives(el, new Set(['for']))
 
-  if (isDynamicExpression(parsed.sourceExpr, opts.analyzed.reactiveVarNames, localStaticVars)) {
+  if (isDyn) {
     const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
     const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
     const prerender = await tryPrerenderDynamicFor(
@@ -295,17 +308,19 @@ async function renderForElement(
       templateNode: strippedEl,
       staticScope: { ...scope },
       prerendered: prerender.ok,
+      ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
     checkDynamicTreeHelpers([strippedEl], opts.bindings)
-    const hostTag = INLINE_HOST_TAGS.has(strippedEl.tag.toLowerCase()) ? 'span' : 'div'
-    return `<${hostTag} data-list="${listId}" style="display: contents">${prerender.html}</${hostTag}>`
+    const wrapper = resolveDynamicHostWrapper([strippedEl], opts.parentTag, true)
+    if (wrapper.kind === 'template') {
+      opts.bindings.needsAnchorHelper = true
+      return formatTemplateAnchorHtml('data-list', listId, prerender.html)
+    }
+    return `<${wrapper.tag} data-list="${listId}" style="display: contents">${prerender.html}</${wrapper.tag}>`
   }
 
-  const sourceVal = evaluateStaticExpression(
-    parsed.sourceExpr,
-    scope,
-    opts.sfc.filePath,
-    forDir.loc.start.line,
+  const sourceVal = opts.pageCtx.withRuntime(() =>
+    evaluateStaticExpression(parsed.sourceExpr, scope, opts.sfc.filePath, forDir.loc.start.line),
   )
 
   return renderForEntriesHtml(
@@ -322,7 +337,7 @@ async function renderForElement(
 export async function renderForEntriesHtml(
   strippedEl: TemplateElementNode,
   entries: ReturnType<typeof buildForEntries>,
-  parsed: ReturnType<typeof parseForExpression>,
+  parsed: ReturnType<typeof parseForDirective>,
   scope: Record<string, unknown>,
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
@@ -331,7 +346,9 @@ export async function renderForEntriesHtml(
   let out = ''
   for (const entry of entries) {
     const itemScope: Record<string, unknown> = { ...scope }
-    const bound = bindDestructuredPattern(parsed.valuePattern, entry.val, opts.sfc.filePath, line)
+    const bound = opts.pageCtx.withRuntime(() =>
+      bindDestructuredPattern(parsed.valuePattern, entry.val, opts.sfc.filePath, line),
+    )
     Object.assign(itemScope, bound)
     const nextLocals = new Set(localStaticVars)
     for (const k of Object.keys(bound)) nextLocals.add(k)

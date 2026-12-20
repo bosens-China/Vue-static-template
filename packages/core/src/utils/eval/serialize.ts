@@ -18,6 +18,18 @@ export function containsRefValue(val: unknown, seen: Set<unknown> = new Set()): 
   seen.add(val)
   try {
     if (Array.isArray(val)) return val.some((item) => containsRefValue(item, seen))
+    if (val instanceof Set) {
+      for (const item of val) {
+        if (containsRefValue(item, seen)) return true
+      }
+      return false
+    }
+    if (val instanceof Map) {
+      for (const [k, v] of val) {
+        if (containsRefValue(k, seen) || containsRefValue(v, seen)) return true
+      }
+      return false
+    }
     const proto = Object.getPrototypeOf(val)
     if (proto !== Object.prototype && proto !== null) return false
     return Object.values(val as Record<string, unknown>).some((item) =>
@@ -26,6 +38,10 @@ export function containsRefValue(val: unknown, seen: Set<unknown> = new Set()): 
   } finally {
     seen.delete(val)
   }
+}
+
+function serializeObjectKey(key: string): string {
+  return key === '__proto__' ? '["__proto__"]' : JSON.stringify(key)
 }
 
 export function trySerializeStaticJsValue(
@@ -100,7 +116,64 @@ export function trySerializeStaticJsValue(
       if (v === undefined) continue
       const serialized = trySerializeStaticJsValue(v, seen)
       if (serialized === null) return null
-      props.push(`${JSON.stringify(k)}:${serialized}`)
+      props.push(`${serializeObjectKey(k)}:${serialized}`)
+    }
+    return `{${props.join(',')}}`
+  } finally {
+    seen.delete(val)
+  }
+}
+
+function serializePartialJsValue(val: unknown, seen: Set<unknown> = new Set()): string | null {
+  const exact = trySerializeStaticJsValue(val, seen)
+  if (exact !== null) return exact
+  if (typeof val !== 'object' || val === null) return null
+  if (isRefLikeValue(val) || seen.has(val)) return null
+
+  seen.add(val)
+  try {
+    if (val instanceof Set) {
+      const items: string[] = []
+      for (const item of val) {
+        const serialized = serializePartialJsValue(item, seen)
+        if (serialized !== null) items.push(serialized)
+      }
+      return items.length === 0 ? 'new Set()' : `new Set([${items.join(',')}])`
+    }
+
+    if (val instanceof Map) {
+      const entries: string[] = []
+      for (const [k, v] of val) {
+        const sk = serializePartialJsValue(k, seen)
+        const sv = serializePartialJsValue(v, seen)
+        if (sk !== null && sv !== null) entries.push(`[${sk},${sv}]`)
+      }
+      return entries.length === 0 ? 'new Map()' : `new Map([${entries.join(',')}])`
+    }
+
+    if (Array.isArray(val)) {
+      const items = val.map((item) => serializePartialJsValue(item, seen) ?? 'undefined')
+      return `[${items.join(',')}]`
+    }
+
+    const proto = Object.getPrototypeOf(val)
+    if (proto !== Object.prototype && proto !== null) {
+      if (typeof (val as { toJSON?: unknown }).toJSON === 'function') {
+        try {
+          return JSON.stringify(val) ?? null
+        } catch {
+          return null
+        }
+      }
+      return null
+    }
+
+    const props: string[] = []
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v === undefined) continue
+      const serialized = serializePartialJsValue(v, seen)
+      if (serialized === null) continue
+      props.push(`${serializeObjectKey(k)}:${serialized}`)
     }
     return `{${props.join(',')}}`
   } finally {
@@ -109,19 +182,17 @@ export function trySerializeStaticJsValue(
 }
 
 export function serializeStaticValue(val: unknown, wrapForMemberAccess = false): string {
-  let serialized = trySerializeStaticJsValue(val)
-  if (serialized === null) {
-    try {
-      serialized = JSON.stringify(val) ?? 'undefined'
-    } catch {
-      serialized = 'undefined'
-    }
-  }
+  const serialized = trySerializeStaticJsValue(val) ?? serializePartialJsValue(val) ?? 'undefined'
   if (wrapForMemberAccess) {
     if (typeof val === 'number') {
       return `(${serialized})`
     }
-    if (typeof val === 'object' && val !== null && !Array.isArray(val)) {
+    if (
+      typeof val === 'object' &&
+      val !== null &&
+      !Array.isArray(val) &&
+      serialized !== 'undefined'
+    ) {
       return `(${serialized})`
     }
   }

@@ -131,7 +131,30 @@ export function createComponentIdentityRegistry(
       const key = preferredKebab ? `${normalizedFile}\0${preferredKebab}` : normalizedFile
       const cached = identities.get(key)
       if (cached) {
-        return cached
+        const pageOwner = getPageLocalOwner(cached.kebabName, normalizedFile, pageLocalUsed)
+        if (pageOwner === null) {
+          return cached
+        }
+        let roots = displacedByPageRoot.get(key)
+        if (!roots) {
+          roots = new Set()
+          displacedByPageRoot.set(key, roots)
+        }
+        roots.add(pageOwner)
+        let baseRoots = rootDisplacedByBase.get(cached.kebabName)
+        if (!baseRoots) {
+          baseRoots = new Set()
+          rootDisplacedByBase.set(cached.kebabName, baseRoots)
+        }
+        baseRoots.add(pageOwner)
+        const localKebab = allocateReadableKebab(
+          cached.kebabName,
+          normalizedFile,
+          (candidate) =>
+            isTakenByOtherComponent(candidate, key) ||
+            getPageLocalOwner(candidate, normalizedFile, pageLocalUsed) !== null,
+        )
+        return buildIdentity(filePath, localKebab)
       }
 
       const base = preferredKebab || componentBaseNameFromPath(normalizedFile)
@@ -236,10 +259,13 @@ export function createComponentIdentityRegistry(
           usedKebab.set(meta.base, key)
           identities.set(key, buildIdentity(meta.rawFile, meta.base))
           changed.add(meta.normalizedFile)
+        }
+        if (identities.get(key)?.kebabName === meta.base) {
           const displacingRoots = displacedByPageRoot.get(key)
           if (displacingRoots) {
             for (const rootFile of displacingRoots) changed.add(rootFile)
           }
+          rootDisplacedByBase.delete(meta.base)
         }
       }
       displacedByPageRoot.clear()

@@ -1,4 +1,5 @@
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
+import { buildSignalMemberTrigger } from '../../../compiler/fallthrough/model.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
 import {
@@ -65,6 +66,10 @@ export function addBindingReferencedIds(
   for (const b of bindings.htmlBindings) add(b.expr)
   for (const b of bindings.attrBindings) add(b.expr)
   for (const b of bindings.showBindings) add(b.expr)
+  for (const b of bindings.modelBindings) {
+    add(b.valueExpr)
+    add(b.assignLhs)
+  }
   for (const b of bindings.eventBindings) add(b.handlerExpr)
   for (const fnCode of dynamicFnLines) {
     const parsed = parseScriptAst(fnCode)
@@ -164,6 +169,13 @@ export function buildChildInitAndSyncLines(params: {
         if (updateFn && expr.endsWith(' }')) {
           expr = `${expr.slice(0, -2)}; ${updateFn}() }`
         }
+      } else if (
+        cb.modelTargetVar &&
+        cb.isMemberTarget &&
+        useSignalRuntime &&
+        expr.endsWith(' }')
+      ) {
+        expr = `${expr.slice(0, -2)}; ${buildSignalMemberTrigger(cb.modelTargetVar)} }`
       }
       const list = handlersByCallback.get(cb.callbackName) ?? []
       list.push(expr)

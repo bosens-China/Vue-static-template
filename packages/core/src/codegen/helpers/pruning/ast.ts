@@ -7,29 +7,37 @@ import {
   walkScopedRuntimeAst,
 } from '../../../utils/ast.js'
 
-/** Methods safe ONLY when called on a known local `ref.value` (no in-place mutation of the ref). */
-const REF_VALUE_READ_METHODS = new Set(
-  'at concat endsWith entries every filter find findIndex flat flatMap get has includes indexOf join keys lastIndexOf map match reduce reduceRight replace slice some split startsWith test toFixed toLowerCase toString toUpperCase trim valueOf values'.split(
+/** Methods safe ONLY when called on a known value / local `ref.value` (no in-place mutation). */
+export const REF_VALUE_READ_METHODS = new Set(
+  'at charAt charCodeAt codePointAt concat endsWith entries every filter find findIndex flat flatMap forEach get has includes indexOf join keys lastIndexOf localeCompare map match matchAll padEnd padStart reduce reduceRight repeat replace replaceAll search slice some split startsWith substring test toFixed toLowerCase toPrecision toReversed toSorted toSpliced toString toUpperCase trim trimEnd trimStart valueOf values with'.split(
     ' ',
   ),
 )
 
 /** Side-effect-free global functions safe in arbitrary expressions (no callbacks). */
-const PURE_GLOBAL_FNS = new Set(
-  'Boolean Number String parseInt parseFloat isNaN isFinite'.split(' '),
+export const PURE_GLOBAL_FNS = new Set(
+  'Boolean Number String parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent decodeURI decodeURIComponent'.split(
+    ' ',
+  ),
 )
 
-/** Side-effect-free static namespace methods safe in arbitrary expressions (no callbacks). */
-const PURE_STATIC_NS: Readonly<Record<string, ReadonlySet<string>>> = {
-  Math: new Set('abs ceil floor max min round trunc sign pow sqrt'.split(' ')),
-  Array: new Set(['isArray']),
-  Object: new Set(['keys', 'values', 'entries']),
-  Number: new Set('isFinite isInteger isNaN parseInt parseFloat'.split(' ')),
+/** Side-effect-free static namespace methods safe in arbitrary expressions (excludes Math.random, Object.assign, etc.). */
+export const PURE_STATIC_NS: Readonly<Record<string, ReadonlySet<string>>> = {
+  Math: new Set(
+    'abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1 floor fround hypot imul log log1p log10 log2 max min pow round sign sin sinh sqrt tan tanh trunc'.split(
+      ' ',
+    ),
+  ),
+  JSON: new Set(['parse', 'stringify']),
+  Array: new Set(['isArray', 'from', 'of']),
+  Object: new Set('keys values entries fromEntries hasOwn is'.split(' ')),
+  Number: new Set('isFinite isInteger isNaN isSafeInteger parseInt parseFloat'.split(' ')),
+  String: new Set(['fromCharCode', 'fromCodePoint', 'raw']),
 }
 
 /** Narrow side-effect-free value methods with no callback arguments and no common service side effects. */
 const PURE_EXPR_METHODS = new Set(
-  'slice trim toLowerCase toUpperCase startsWith endsWith includes indexOf lastIndexOf join concat toFixed'.split(
+  'slice trim trimStart trimEnd toLowerCase toUpperCase startsWith endsWith includes indexOf lastIndexOf join concat toFixed padStart padEnd repeat charAt charCodeAt substring'.split(
     ' ',
   ),
 )
@@ -107,9 +115,39 @@ export function isPureExpression(node: Node): boolean {
   }
 }
 
-type ShadowCheck = (name: string) => boolean
+export function isBindingIdentifierPosition(parent: Node | null, key: string | null): boolean {
+  if (!parent || !key) return false
+  switch (parent.type) {
+    case 'VariableDeclarator':
+    case 'FunctionDeclaration':
+    case 'FunctionExpression':
+    case 'ClassDeclaration':
+    case 'ClassExpression':
+      return key === 'id' || key === 'params'
+    case 'ArrowFunctionExpression':
+      return key === 'params'
+    case 'RestElement':
+      return key === 'argument'
+    case 'CatchClause':
+      return key === 'param'
+    case 'AssignmentPattern':
+      return key === 'left'
+    case 'ArrayPattern':
+      return key === 'elements'
+    case 'ObjectPattern':
+      return key === 'properties'
+    case 'ImportSpecifier':
+    case 'ImportDefaultSpecifier':
+    case 'ImportNamespaceSpecifier':
+      return true
+    default:
+      return false
+  }
+}
 
-function isDirectRefValue(
+export type ShadowCheck = (name: string) => boolean
+
+export function isDirectRefValue(
   node: Node,
   refNames: ReadonlySet<string>,
   isShadowed: ShadowCheck,
@@ -128,7 +166,7 @@ function isDirectRefValue(
   return null
 }
 
-function getRootRefValueName(
+export function getRootRefValueName(
   node: Node,
   refNames: ReadonlySet<string>,
   isShadowed: ShadowCheck,
@@ -150,12 +188,12 @@ function getRootRefValueName(
 }
 
 /** Collect `ref.value` mutations inside assignment / for-in / for-of LHS targets (including destructuring). */
-function collectLhsRefWrites(
+export function collectLhsRefWrites(
   target: Node,
   refNames: ReadonlySet<string>,
   isShadowed: ShadowCheck,
   out: Set<string>,
-  scanSubtree: (sub: Node) => void,
+  scanSubtree?: (sub: Node) => void,
 ): void {
   const mutated = getRootRefValueName(target, refNames, isShadowed)
   if (mutated) {
@@ -164,7 +202,7 @@ function collectLhsRefWrites(
   }
   if (target.type === 'AssignmentPattern') {
     collectLhsRefWrites(target.left, refNames, isShadowed, out, scanSubtree)
-    scanSubtree(target.right)
+    scanSubtree?.(target.right)
     return
   }
   if (target.type === 'ArrayPattern') {
@@ -178,7 +216,7 @@ function collectLhsRefWrites(
       if (prop.type === 'RestElement') {
         collectLhsRefWrites(prop.argument, refNames, isShadowed, out, scanSubtree)
       } else {
-        if (prop.computed) scanSubtree(prop.key)
+        if (prop.computed) scanSubtree?.(prop.key)
         collectLhsRefWrites(prop.value, refNames, isShadowed, out, scanSubtree)
       }
     }
@@ -188,7 +226,7 @@ function collectLhsRefWrites(
     collectLhsRefWrites(target.argument, refNames, isShadowed, out, scanSubtree)
     return
   }
-  scanSubtree(target)
+  scanSubtree?.(target)
 }
 
 export function collectRefMutationsAndEscapes(

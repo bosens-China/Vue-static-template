@@ -1,12 +1,65 @@
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { extractFreeIdentifiers } from './ast.js'
-import { evaluateStaticExpression } from './expr.js'
+import {
+  analyzeAstScope,
+  extractFreeIdentifiers,
+  parseJsExpression,
+  walkScopedRuntimeAst,
+} from './ast.js'
+import { applyPatches, evaluateStaticExpression } from './expr.js'
 import { BOOLEAN_HTML_ATTRS, toPascalCase } from './html.js'
 
 export interface InitialReactiveScope {
   scope: Record<string, unknown>
   evaluatedReactive: Set<string>
+}
+
+const initialScopeCache = new WeakMap<
+  Record<string, unknown>,
+  WeakMap<AnalyzedScript, InitialReactiveScope>
+>()
+
+export function unwrapReactiveValueAccess(
+  expr: string,
+  unwrappedReactiveNames: ReadonlySet<string>,
+): string {
+  if (unwrappedReactiveNames.size === 0) return expr
+  let parsed: ReturnType<typeof parseJsExpression>
+  try {
+    parsed = parseJsExpression(expr)
+  } catch {
+    return expr
+  }
+  const shift = parsed.offsetShift
+  const analysis = analyzeAstScope(parsed.expr)
+  const patches: Array<{ start: number; end: number; replacement: string }> = []
+
+  walkScopedRuntimeAst(
+    parsed.expr,
+    (node, _parent, _key, scope) => {
+      if (
+        node.type === 'MemberExpression' &&
+        !node.computed &&
+        !node.optional &&
+        node.object.type === 'Identifier' &&
+        unwrappedReactiveNames.has(node.object.name) &&
+        scope.find_owner(node.object.name) === null &&
+        node.property.type === 'Identifier' &&
+        node.property.name === 'value'
+      ) {
+        patches.push({
+          start: node.start - shift,
+          end: node.end - shift,
+          replacement: node.object.name,
+        })
+        return false
+      }
+      return undefined
+    },
+    analysis,
+  )
+
+  return applyPatches(expr, patches)
 }
 
 export function buildInitialReactiveScope(
@@ -22,27 +75,32 @@ export function buildInitialReactiveScope(
     }
   }
 
-  for (const [name, refDef] of analyzed.refs) {
-    try {
-      const ids = extractFreeIdentifiers(refDef.initExpr)
-      let blocked = false
-      for (const id of ids) {
-        if (analyzed.reactiveVarNames.has(id) && !evaluatedReactive.has(id)) {
-          blocked = true
-          break
-        }
-      }
-      if (blocked) continue
-      scope[name] = evaluateStaticExpression(refDef.initExpr, scope, '<initial>')
-      evaluatedReactive.add(name)
-    } catch {
-      continue
-    }
-  }
+  const orderedDecls: Array<
+    | { kind: 'ref'; name: string; expr: string; statementIndex: number }
+    | { kind: 'computed'; name: string; expr: string; statementIndex: number }
+  > = []
 
+  for (const [name, refDef] of analyzed.refs) {
+    orderedDecls.push({
+      kind: 'ref',
+      name,
+      expr: refDef.initExpr,
+      statementIndex: refDef.statementIndex,
+    })
+  }
   for (const [name, compDef] of analyzed.computeds) {
+    orderedDecls.push({
+      kind: 'computed',
+      name,
+      expr: compDef.getterExpr,
+      statementIndex: compDef.statementIndex,
+    })
+  }
+  orderedDecls.sort((a, b) => a.statementIndex - b.statementIndex)
+
+  for (const decl of orderedDecls) {
     try {
-      const ids = extractFreeIdentifiers(compDef.getterExpr)
+      const ids = extractFreeIdentifiers(decl.expr)
       let blocked = false
       for (const id of ids) {
         if (analyzed.reactiveVarNames.has(id) && !evaluatedReactive.has(id)) {
@@ -51,14 +109,17 @@ export function buildInitialReactiveScope(
         }
       }
       if (blocked) continue
-      const unwrapped = compDef.getterExpr.replace(
-        /\b([A-Za-z_$][\w$]*)\.value\b/g,
-        (m, id: string) => (analyzed.reactiveVarNames.has(id) ? id : m),
-      )
-      const fn = evaluateStaticExpression(unwrapped, scope, '<initial>')
-      if (typeof fn === 'function') {
-        scope[name] = (fn as () => unknown)()
-        evaluatedReactive.add(name)
+
+      const unwrapped = unwrapReactiveValueAccess(decl.expr, evaluatedReactive)
+      if (decl.kind === 'ref') {
+        scope[decl.name] = evaluateStaticExpression(unwrapped, scope, '<initial>')
+        evaluatedReactive.add(decl.name)
+      } else {
+        const fn = evaluateStaticExpression(unwrapped, scope, '<initial>')
+        if (typeof fn === 'function') {
+          scope[decl.name] = (fn as () => unknown)()
+          evaluatedReactive.add(decl.name)
+        }
       }
     } catch {
       continue
@@ -66,6 +127,23 @@ export function buildInitialReactiveScope(
   }
 
   return { scope, evaluatedReactive }
+}
+
+export function getInitialReactiveScope(
+  staticScope: Record<string, unknown>,
+  analyzed: AnalyzedScript,
+): InitialReactiveScope {
+  let byAnalyzed = initialScopeCache.get(staticScope)
+  if (!byAnalyzed) {
+    byAnalyzed = new WeakMap()
+    initialScopeCache.set(staticScope, byAnalyzed)
+  }
+  let cached = byAnalyzed.get(analyzed)
+  if (!cached) {
+    cached = buildInitialReactiveScope(staticScope, analyzed)
+    byAnalyzed.set(analyzed, cached)
+  }
+  return cached
 }
 
 export function tryEvaluateInitialExpr(
@@ -124,6 +202,16 @@ export function buildForEntries(sourceVal: unknown): ForLoopEntry[] {
     for (let n = 1; n <= sourceVal; n++) entries.push({ val: n, idx: n - 1, third: n - 1 })
   } else if (Array.isArray(sourceVal)) {
     sourceVal.forEach((v, i) => entries.push({ val: v, idx: i, third: i }))
+  } else if (typeof sourceVal === 'string') {
+    Array.from(sourceVal).forEach((v, i) => entries.push({ val: v, idx: i, third: i }))
+  } else if (
+    sourceVal &&
+    typeof sourceVal === 'object' &&
+    typeof (sourceVal as Iterable<unknown>)[Symbol.iterator] === 'function'
+  ) {
+    Array.from(sourceVal as Iterable<unknown>).forEach((v, i) =>
+      entries.push({ val: v, idx: i, third: i }),
+    )
   } else if (sourceVal && typeof sourceVal === 'object') {
     Object.entries(sourceVal as Record<string, unknown>).forEach(([k, v], i) => {
       entries.push({ val: v, idx: k, third: i })
@@ -138,15 +226,19 @@ export function applyInitialDynamicAttr(
   staticScope: Record<string, unknown>,
   analyzed: AnalyzedScript,
   attrs: Map<string, string | boolean>,
+  localStaticVars?: ReadonlySet<string>,
 ): void {
   if (attrName === 'class' || attrName === 'style') return
-  const initial = buildInitialReactiveScope(staticScope, analyzed)
-  const res = tryEvaluateInitialExpr(expr, initial, analyzed.reactiveVarNames)
+  const initial = getInitialReactiveScope(staticScope, analyzed)
+  const res = tryEvaluateInitialExpr(expr, initial, analyzed.reactiveVarNames, localStaticVars)
   if (!res.ok) return
   if (BOOLEAN_HTML_ATTRS.has(attrName)) {
     if (res.value) attrs.set(attrName, true)
+    else attrs.delete(attrName)
   } else if (res.value !== null && res.value !== undefined && res.value !== false) {
     attrs.set(attrName, String(res.value))
+  } else {
+    attrs.delete(attrName)
   }
 }
 

@@ -9,7 +9,12 @@ import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
 import { resolvePageMeta } from '../sfc/page-meta/index.js'
 import { loadImportedStyles } from './assets/index.js'
-import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
+import {
+  CompilePageContext,
+  createRenderBindings,
+  nextScopedCounter,
+  normalizeIdentityPath,
+} from './context.js'
 import {
   buildLayoutProps,
   collectRuntimePropNames,
@@ -39,12 +44,6 @@ const activeStyleLayers = new WeakMap<
   CompilePageContext,
   { imported: string[]; components: string[] }
 >()
-
-function normStylePath(filePath: string | null | undefined): string | undefined {
-  if (!filePath) return undefined
-  const p = filePath.replace(/\\/g, '/')
-  return /^[A-Z]:\//.test(p) ? `${p[0]!.toLowerCase()}${p.slice(1)}` : p
-}
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const rootPrefix = options.rootPrefix ?? './'
@@ -191,7 +190,7 @@ export async function compileSfc(
 
 async function renderComponentStage(args: InternalCompileArgs) {
   const { ctx, filePath, passedProps, slots, parentScopeAttr, parentScopeMatcher, isRoot } = args
-  const { inlineSource, instanceAttr, preferredKebab, fallthroughLayers } = args
+  const { inlineSource, instanceAttr, preferredKebab, fallthroughLayers, slottedScopes } = args
 
   const identity = ctx.getIdentity(filePath, preferredKebab, isRoot)
   const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
@@ -199,9 +198,10 @@ async function renderComponentStage(args: InternalCompileArgs) {
   const activeLayer = activeStyleLayers.get(ctx)
   if (activeLayer && rawAnalyzed.styleImports.length > 0 && ctx.resolver) {
     for (const imp of rawAnalyzed.styleImports) {
-      const norm = normStylePath(ctx.resolver.resolveImport(imp.specifier, filePath))
+      const resolved = ctx.resolver.resolveImport(imp.specifier, filePath)
+      const norm = resolved ? normalizeIdentityPath(resolved) : undefined
       for (const [key, asset] of ctx.importedStyles) {
-        if (norm && normStylePath(asset.sourceFile) === norm) {
+        if (norm && asset.sourceFile && normalizeIdentityPath(asset.sourceFile) === norm) {
           activeLayer.imported.push(key)
           break
         }
@@ -222,7 +222,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
     }
   })
 
-  const { css, scopedMatcher } = ctx.compileComponentStyles(
+  const { css, scopedMatcher, slottedMatcher } = ctx.compileComponentStyles(
     filePath,
     sfc.styles,
     identity.scopeAttr,
@@ -251,6 +251,8 @@ async function renderComponentStage(args: InternalCompileArgs) {
           staticScope,
           scopeAttr,
           scopeMatcher: scopedMatcher,
+          slottedMatcher,
+          slottedScopes,
           parentScopeAttr,
           parentScopeMatcher,
           componentPrefix: identity.kebabName,
@@ -309,6 +311,7 @@ async function compileAndRegisterChild(
     instanceAttr: childInstanceId ?? args.forwardedInstanceAttr,
     fallthroughLayers: args.fallthroughLayers,
     reactivePropKeys,
+    slottedScopes: args.slottedScopes,
   })
 
   return finalizeChildCompiledOutput({

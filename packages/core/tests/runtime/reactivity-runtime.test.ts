@@ -208,4 +208,167 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     expect(pkg.exports['./reactivity']?.browser).toBe('./dist/reactivity.js')
     expect(pkg.exports['./browser']?.browser).toBe('./dist/browser.js')
   })
+
+  it('shares the exact singleton reactivity instance between built dist/browser.js and dist/reactivity.js', async () => {
+    const distBrowserPath = path.resolve(import.meta.dirname, '../../dist/browser.js')
+    const distReactivityPath = path.resolve(import.meta.dirname, '../../dist/reactivity.js')
+    expect(fs.existsSync(distBrowserPath)).toBe(true)
+    expect(fs.existsSync(distReactivityPath)).toBe(true)
+
+    const browserBundleCode = fs.readFileSync(distBrowserPath, 'utf-8')
+    expect(browserBundleCode).toContain('@vue-static-template/core/reactivity')
+    expect(browserBundleCode).not.toContain('const pendingSubs = new Set')
+
+    const browserMod = (await import('../../dist/browser.js')) as {
+      ref: typeof ref
+      computed: typeof computed
+    }
+    const reactivityMod = (await import('../../dist/reactivity.js')) as {
+      ref: typeof ref
+      effect: typeof effect
+      watch: typeof watch
+    }
+
+    expect(browserMod.ref).toBe(reactivityMod.ref)
+    const count = browserMod.ref(10)
+    const doubled = browserMod.computed(() => count.value * 2)
+    const observed: number[] = []
+    const stop = reactivityMod.effect(() => {
+      observed.push(doubled.value)
+    })
+    count.value = 25
+    stop()
+    expect(observed).toEqual([20, 50])
+  })
+
+  it('recovers cleanly after a computed getter throws and notifies downstream subscribers on subsequent writes', () => {
+    const divisor = ref(2)
+    const reciprocal = computed(() => {
+      if (divisor.value === 0) throw new Error('divide-by-zero')
+      return 10 / divisor.value
+    })
+    const formatted = computed(() => `val:${reciprocal.value}`)
+
+    const log: string[] = []
+    const stop = effect(() => {
+      try {
+        log.push(formatted.value)
+      } catch (err) {
+        log.push(`err:${(err as Error).message}`)
+      }
+    })
+    expect(log).toEqual(['val:5'])
+
+    // Throw on 0, then recover back to the exact pre-error cached value (5) and a new value (2)
+    divisor.value = 0
+    expect(log).toEqual(['val:5', 'err:divide-by-zero'])
+
+    divisor.value = 2
+    expect(log).toEqual(['val:5', 'err:divide-by-zero', 'val:5'])
+
+    divisor.value = 5
+    expect(log).toEqual(['val:5', 'err:divide-by-zero', 'val:5', 'val:2'])
+    stop()
+  })
+
+  it('skips downstream effects when a recomputed value is Object.is-equal without diamond glitches or stale dirty state', () => {
+    const num = ref(1)
+    const paritySpy = vi.fn(() => num.value % 2)
+    const parity = computed(paritySpy)
+    const labelSpy = vi.fn(() => (parity.value === 0 ? 'even' : 'odd'))
+    const label = computed(labelSpy)
+    const effectRuns = vi.fn()
+
+    const stopParity = effect(() => {
+      effectRuns(label.value)
+    })
+    expect(effectRuns).toHaveBeenCalledTimes(1)
+    expect(labelSpy).toHaveBeenCalledTimes(1)
+
+    // 1 -> 3 keeps parity === 1: neither downstream computed `label` nor `effect` should re-run
+    num.value = 3
+    expect(paritySpy).toHaveBeenCalledTimes(2)
+    expect(labelSpy).toHaveBeenCalledTimes(1)
+    expect(effectRuns).toHaveBeenCalledTimes(1)
+
+    // Next change 3 -> 4 flips parity to 0: must NOT be stuck in a stale notified/dirty state!
+    num.value = 4
+    expect(labelSpy).toHaveBeenCalledTimes(2)
+    expect(effectRuns).toHaveBeenCalledTimes(2)
+    expect(effectRuns).toHaveBeenLastCalledWith('even')
+    stopParity()
+
+    // Cancelling diamond: pos (+a) + neg (-a) === 0 always
+    const a = ref(1)
+    const pos = computed(() => a.value)
+    const neg = computed(() => -a.value)
+    const zeroSum = computed(() => pos.value + neg.value)
+    const sumRuns = vi.fn()
+    const stopDiamond = effect(() => {
+      sumRuns(zeroSum.value)
+    })
+    expect(sumRuns).toHaveBeenCalledTimes(1)
+    a.value = 2
+    a.value = 99
+    expect(sumRuns).toHaveBeenCalledTimes(1)
+    stopDiamond()
+  })
+
+  it('coalesces re-entrant ref writes without double-firing, survives subscriber throws, and caps runaway flush loops', () => {
+    // 1. Re-entrant write inside watch must NOT start a nested flush that double-fires shared effect
+    const primary = ref(1)
+    const derived = ref(10)
+    const combinedLog: string[] = []
+
+    const stopWatch = watch(primary, (v) => {
+      derived.value = v * 10
+    })
+    const stopShared = effect(() => {
+      combinedLog.push(`${primary.value}:${derived.value}`)
+    })
+    expect(combinedLog).toEqual(['1:10'])
+
+    primary.value = 2
+    expect(combinedLog).toEqual(['1:10', '2:20'])
+    stopWatch()
+    stopShared()
+
+    // 2. Thrown error in one subscriber still flushes remaining queued subscribers and keeps state clean
+    const signal = ref(0)
+    const survivor: number[] = []
+    const stopThrower = effect(() => {
+      if (signal.value === 1) throw new Error('sub-boom')
+    })
+    const stopSurvivor = effect(() => {
+      survivor.push(signal.value)
+    })
+    expect(survivor).toEqual([0])
+    expect(() => {
+      signal.value = 1
+    }).toThrow('sub-boom')
+    expect(survivor).toEqual([0, 1])
+
+    signal.value = 2
+    expect(survivor).toEqual([0, 1, 2])
+    stopThrower()
+    stopSurvivor()
+
+    // 3. Runaway self-triggering watch cycle throws a clear error after > 100 iterations and unwedges
+    const runaway = ref(0)
+    const stopRunaway = watch(runaway, (v) => {
+      runaway.value = v + 1
+    })
+    expect(() => {
+      runaway.value = 1
+    }).toThrow(/Maximum reactive flush iterations \(100\) exceeded/)
+    stopRunaway()
+
+    // Runtime remains healthy after runaway error
+    const check = ref('ok')
+    const after: string[] = []
+    const stopCheck = effect(() => after.push(check.value))
+    check.value = 'healthy'
+    stopCheck()
+    expect(after).toEqual(['ok', 'healthy'])
+  })
 })

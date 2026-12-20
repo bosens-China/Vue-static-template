@@ -1,5 +1,5 @@
 import type { CallExpression, Expression, Node, Statement } from 'oxc-parser'
-import { parseForExpression } from '../../../compiler/render-helpers.js'
+import { parseForDirective } from '../../../compiler/fallthrough/html-anchors.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import { NODE_TYPES, type TemplateChildNode } from '../../../sfc/parse.js'
 import {
@@ -7,10 +7,93 @@ import {
   extractFreeIdentifiers,
   getStringLiteralValue,
   parseJsExpression,
+  walkAst,
 } from '../../../utils/ast.js'
 import { toCamelCase } from '../../../utils/html.js'
 import { buildForLocalVars, findForDirective } from '../dynamic-for.js'
-import { isPureExpression } from './ast.js'
+import { PURE_STATIC_NS, REF_VALUE_READ_METHODS, isPureExpression } from './ast.js'
+
+const PURE_CONSTRUCTORS = new Set(['Set', 'Map', 'RegExp'])
+export const DISALLOWED_STATIC_MEMBER_PROPS = new Set(['__proto__', 'constructor', 'prototype'])
+
+export function hasPureStaticAstOperations(
+  node: Expression,
+  knownStaticBindings: ReadonlySet<string>,
+  pureGlobals: ReadonlySet<string>,
+  pureCallableGlobals: ReadonlySet<string>,
+): boolean {
+  let pure = true
+  walkAst(node, (cur) => {
+    if (!pure) return false
+    if (
+      cur.type === 'AssignmentExpression' ||
+      cur.type === 'UpdateExpression' ||
+      cur.type === 'AwaitExpression' ||
+      cur.type === 'YieldExpression' ||
+      cur.type === 'ThisExpression' ||
+      cur.type === 'ThrowStatement' ||
+      cur.type === 'TryStatement' ||
+      (cur.type === 'UnaryExpression' && cur.operator === 'delete')
+    ) {
+      pure = false
+      return false
+    }
+    if (cur.type === 'MemberExpression') {
+      const propName =
+        !cur.computed && cur.property.type === 'Identifier'
+          ? cur.property.name
+          : cur.computed &&
+              cur.property.type === 'Literal' &&
+              typeof cur.property.value === 'string'
+            ? cur.property.value
+            : null
+      if (propName !== null && DISALLOWED_STATIC_MEMBER_PROPS.has(propName)) {
+        pure = false
+        return false
+      }
+    }
+    if (
+      cur.type === 'NewExpression' &&
+      (cur.callee.type !== 'Identifier' || !PURE_CONSTRUCTORS.has(cur.callee.name))
+    ) {
+      pure = false
+      return false
+    }
+    if (cur.type === 'CallExpression') {
+      if (cur.callee.type === 'Identifier') {
+        if (
+          !pureCallableGlobals.has(cur.callee.name) &&
+          !knownStaticBindings.has(cur.callee.name)
+        ) {
+          pure = false
+          return false
+        }
+      } else if (
+        cur.callee.type === 'MemberExpression' &&
+        !cur.callee.computed &&
+        cur.callee.property.type === 'Identifier'
+      ) {
+        const method = cur.callee.property.name
+        const obj = cur.callee.object
+        const isGlobalNs =
+          obj.type === 'Identifier' &&
+          pureGlobals.has(obj.name) &&
+          !knownStaticBindings.has(obj.name)
+        if (
+          isGlobalNs ? !PURE_STATIC_NS[obj.name]?.has(method) : !REF_VALUE_READ_METHODS.has(method)
+        ) {
+          pure = false
+          return false
+        }
+      } else {
+        pure = false
+        return false
+      }
+    }
+    return undefined
+  })
+  return pure
+}
 
 function extractPureGetterBody(node: Node): Expression | null {
   if (
@@ -75,26 +158,22 @@ export function computePureComputeds(
   return pure
 }
 
-export function collectTemplateNodesIds(
-  nodes: TemplateChildNode[],
-  out: Set<string>,
+export function walkTemplateNodeExpressions(
+  nodes: readonly TemplateChildNode[],
   localVars: ReadonlySet<string>,
+  onExpr: (raw: string, scopeLocals: ReadonlySet<string>, directiveName?: string) => void,
+  includeEvents: boolean,
 ): void {
   for (const node of nodes) {
     if (node.type === NODE_TYPES.INTERPOLATION) {
-      for (const id of extractFreeIdentifiers(node.content.content.trim())) {
-        if (!localVars.has(id)) out.add(id)
-      }
+      onExpr(node.content.content.trim(), localVars)
     } else if (node.type === NODE_TYPES.ELEMENT) {
       const forDir = findForDirective(node)
       let childLocals = localVars
-      if (forDir?.exp) {
-        const raw = forDir.exp.content.trim()
+      if (forDir) {
         try {
-          const parsed = parseForExpression(raw, '<v-for>', forDir.loc.start.line)
-          for (const id of extractFreeIdentifiers(parsed.sourceExpr)) {
-            if (!localVars.has(id)) out.add(id)
-          }
+          const parsed = parseForDirective(forDir, '<v-for>')
+          onExpr(parsed.sourceExpr, localVars, 'for')
           childLocals = buildForLocalVars(
             localVars,
             parsed.valuePattern,
@@ -102,25 +181,41 @@ export function collectTemplateNodesIds(
             parsed.keyVar,
           )
         } catch {
-          for (const id of extractFreeIdentifiers(raw)) if (!localVars.has(id)) out.add(id)
+          if (forDir.exp) onExpr(forDir.exp.content.trim(), localVars, 'for')
         }
       }
       for (const prop of node.props) {
         if (prop.type !== NODE_TYPES.DIRECTIVE || prop.name === 'for') continue
+        if (!includeEvents && prop.name === 'on') continue
         const isCond = prop.name === 'if' || prop.name === 'else-if' || prop.name === 'else'
         const scope = isCond ? localVars : childLocals
         if (prop.exp) {
-          for (const id of extractFreeIdentifiers(prop.exp.content.trim())) {
-            if (!scope.has(id)) out.add(id)
-          }
+          onExpr(prop.exp.content.trim(), scope, prop.name)
         } else if (prop.name === 'bind' && prop.arg && prop.arg.content !== 'key') {
           const shorthand = toCamelCase(prop.arg.content)
-          if (shorthand && !scope.has(shorthand)) out.add(shorthand)
+          if (shorthand) onExpr(shorthand, scope, 'bind')
         }
       }
-      collectTemplateNodesIds(node.children, out, childLocals)
+      walkTemplateNodeExpressions(node.children, childLocals, onExpr, includeEvents)
     }
   }
+}
+
+export function collectTemplateNodesIds(
+  nodes: readonly TemplateChildNode[],
+  out: Set<string>,
+  localVars: ReadonlySet<string>,
+): void {
+  walkTemplateNodeExpressions(
+    nodes,
+    localVars,
+    (raw, scope) => {
+      for (const id of extractFreeIdentifiers(raw)) {
+        if (!scope.has(id)) out.add(id)
+      }
+    },
+    true,
+  )
 }
 
 function resolveWatchSourceRefs(
@@ -181,7 +276,6 @@ export function isLazyWatchCall(
   if (call.callee.type !== 'Identifier' || call.callee.name !== 'watch') return null
   if (call.arguments.length < 2 || call.arguments.length > 3) return null
 
-  // Callback argument itself must evaluate without top-level side effects (e.g. not `watch(r, createCb())`)
   if (!isPureExpression(call.arguments[1]!)) return null
 
   const optsArg = call.arguments[2]

@@ -16,6 +16,7 @@ import { containsRefValue } from '../../utils/eval/serialize.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
 import type { CompilePageContext } from '../context.js'
 import { resolveStaticAssetValue } from '../assets/index.js'
+import { parseForDirective } from '../fallthrough/html-anchors.js'
 
 const BROWSER_GLOBAL_REF_ERROR_RE =
   /\b(?:window|document|navigator|location|history|localStorage|sessionStorage|HTMLElement|Element|Node|matchMedia|requestAnimationFrame|getComputedStyle|CustomEvent)\b.*\bis not defined\b/
@@ -88,9 +89,12 @@ function collectElementStaticIds(
     if (prop.type !== NODE_TYPES.DIRECTIVE) continue
     if (prop.name === 'on' || prop.name === 'model') continue
     if (prop.name === 'for' && prop.exp) {
-      const raw = prop.exp.content.trim()
-      const match = /\s+(?:in|of)\s+(.+)$/.exec(raw)
-      if (match?.[1]) addExpr(match[1])
+      try {
+        const parsed = parseForDirective(prop, '<v-for>')
+        addExpr(parsed.sourceExpr)
+      } catch {
+        addExpr(prop.exp.content.trim())
+      }
       continue
     }
     if (prop.exp) addExpr(prop.exp.content.trim())
@@ -112,7 +116,7 @@ export async function loadNeededStaticData(
   const baseScope: Record<string, unknown> = {}
   if (analyzed.staticDataImports.length === 0) return baseScope
 
-  const neededIds = collectStaticNeededIdentifiers(sfc, analyzed)
+  const neededIds = ctx.withRuntime(() => collectStaticNeededIdentifiers(sfc, analyzed))
 
   for (const dataImp of analyzed.staticDataImports) {
     if (dataImp.assetMode) {

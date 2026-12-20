@@ -95,13 +95,13 @@ describe('V041-01: balanced-paren :deep / :global / :slotted CSS scoping', () =>
   it('handles :slotted(...) and nested CSS :deep(...) cleanly with accurate scopedMatcher subjects', () => {
     const scope = 'data-v-slot'
     expect(scopeCss('.box :slotted(p) { margin: 0; }', scope, false)).toBe(
-      '.box[data-v-slot] p { margin: 0; }',
+      '.box[data-v-slot] p[data-v-slot-s] { margin: 0; }',
     )
     expect(scopeCss('.box :slotted(:not(.skip) > span):hover { color: red; }', scope, false)).toBe(
-      '.box[data-v-slot] :not(.skip) > span:hover { color: red; }',
+      '.box[data-v-slot] :not(.skip) > span[data-v-slot-s]:hover { color: red; }',
     )
     expect(scopeCss(':slotted(.item) { padding: 4px; }', scope, false)).toBe(
-      '[data-v-slot] .item { padding: 4px; }',
+      '.item[data-v-slot-s] { padding: 4px; }',
     )
     expect(scopeCss('.box { :deep(:not(pre) > code) { color: red; } }', scope, false)).toBe(
       '.box[data-v-slot] { & :not(pre) > code { color: red; } }',
@@ -229,7 +229,7 @@ function toggle() {
     expect(res.js).toContain("String((open ? item.nick : 'N/A') ?? '')")
     expect(res.js).toContain("String((item.nick || 'Anonymous') ?? '')")
     expect(res.js).toContain("String((item.html || '<i>empty</i>') ?? '')")
-    expect(res.js).toContain('Object.entries((item.attrs || {"data-fallback":"yes"}) ?? {})')
+    expect(res.js).toContain('Object.entries((item.attrs || ({"data-fallback":"yes"})) ?? {})')
   })
 })
 

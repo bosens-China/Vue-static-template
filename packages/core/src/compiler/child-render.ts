@@ -13,13 +13,17 @@ import {
 } from '../utils/expr.js'
 import {
   buildForEntries,
-  buildInitialReactiveScope,
+  getInitialReactiveScope,
   templateHasInteractiveNodes,
   tryEvaluateInitialExpr,
 } from '../utils/initial-eval.js'
 import { createRenderBindings, type DynamicIfBranch } from './context.js'
 import { findDirective, resolveImportedComponent, type ParsedForExpr } from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
+import {
+  applySlottedScopesToRawHtml,
+  buildEffectiveSlottedScopes,
+} from './fallthrough/html-anchors.js'
 import { partitionChildProps } from './fallthrough/partition.js'
 import { isComponentInteractiveRecursive } from './variants/component-variants.js'
 
@@ -66,54 +70,59 @@ export async function renderSlotElement(
   localStaticVars: ReadonlySet<string>,
   renderNodes: NodesRenderer,
 ): Promise<string> {
-  let slotName: string | null = 'default'
-  const slotProps: Record<string, unknown> = {}
+  const { slotName, slotProps } = opts.pageCtx.withRuntime(() => {
+    let resolvedName: string | null = 'default'
+    const propsOut: Record<string, unknown> = {}
 
-  for (const prop of el.props) {
-    if (prop.type === NODE_TYPES.ATTRIBUTE) {
-      if (prop.name === 'name') {
-        if (prop.value) slotName = prop.value.content
-      } else {
-        slotProps[toCamelCase(prop.name)] = prop.value ? prop.value.content : true
-      }
-    } else if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'bind') {
-      if (!prop.arg) {
-        const val = evaluateStaticExpression(
-          prop.exp?.content.trim() ?? '{}',
-          scope,
-          opts.sfc.filePath,
-          prop.loc.start.line,
-        )
-        if (val && typeof val === 'object') Object.assign(slotProps, val)
-      } else if (prop.arg.content === 'name') {
-        slotName = resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars)
-      } else {
-        const expr = prop.exp?.content.trim() || toCamelCase(prop.arg.content)
-        slotProps[toCamelCase(prop.arg.content)] = evaluateStaticExpression(
-          expr,
-          scope,
-          opts.sfc.filePath,
-          prop.loc.start.line,
-        )
+    for (const prop of el.props) {
+      if (prop.type === NODE_TYPES.ATTRIBUTE) {
+        if (prop.name === 'name') {
+          if (prop.value) resolvedName = prop.value.content
+        } else {
+          propsOut[toCamelCase(prop.name)] = prop.value ? prop.value.content : true
+        }
+      } else if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'bind') {
+        if (!prop.arg) {
+          const val = evaluateStaticExpression(
+            prop.exp?.content.trim() ?? '{}',
+            scope,
+            opts.sfc.filePath,
+            prop.loc.start.line,
+          )
+          if (val && typeof val === 'object') Object.assign(propsOut, val)
+        } else if (prop.arg.content === 'name') {
+          resolvedName = resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars)
+        } else {
+          const expr = prop.exp?.content.trim() || toCamelCase(prop.arg.content)
+          propsOut[toCamelCase(prop.arg.content)] = evaluateStaticExpression(
+            expr,
+            scope,
+            opts.sfc.filePath,
+            prop.loc.start.line,
+          )
+        }
       }
     }
-  }
+    return { slotName: resolvedName, slotProps: propsOut }
+  })
 
   const provided = slotName !== null ? opts.slots.get(slotName) : undefined
+  const slottedScopes = buildEffectiveSlottedScopes(opts, provided)
+
   if (!provided) {
-    return renderNodes(el.children, scope, opts, localStaticVars, false)
+    return renderNodes(el.children, scope, { ...opts, slottedScopes }, localStaticVars, false)
   }
 
   if (provided.rawHtml !== undefined) {
-    return provided.rawHtml
+    return applySlottedScopesToRawHtml(provided.rawHtml, slottedScopes)
   }
 
   const slotRenderScope: Record<string, unknown> = { ...provided.parentScope }
   if (provided.propsParam) {
-    Object.assign(
-      slotRenderScope,
-      bindDestructuredPattern(provided.propsParam, slotProps, provided.parentSfc.filePath),
+    const bound = opts.pageCtx.withRuntime(() =>
+      bindDestructuredPattern(provided.propsParam!, slotProps, provided.parentSfc.filePath),
     )
+    Object.assign(slotRenderScope, bound)
   }
 
   return renderNodes(
@@ -125,6 +134,8 @@ export async function renderSlotElement(
       analyzed: provided.parentAnalyzed,
       scopeAttr: provided.parentScopeAttr,
       scopeMatcher: provided.parentScopeMatcher,
+      slottedMatcher: provided.parentSlottedMatcher,
+      slottedScopes,
       parentScopeAttr: null,
       parentScopeMatcher: null,
       componentPrefix: provided.parentComponentPrefix,
@@ -168,15 +179,18 @@ export async function renderChildComponentTag(
 
   const { analyzed: childAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
   const childIsInteractive = isComponentInteractiveRecursive(opts.pageCtx, childFilePath)
-  const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } = partitionChildProps(
-    el,
-    childAnalyzed,
-    scope,
-    opts,
-    localStaticVars,
-    inheritParentScope,
-    forwardedInstanceAttr,
-    childIsInteractive,
+  const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } = opts.pageCtx.withRuntime(
+    () =>
+      partitionChildProps(
+        el,
+        childAnalyzed,
+        scope,
+        opts,
+        localStaticVars,
+        inheritParentScope,
+        forwardedInstanceAttr,
+        childIsInteractive,
+      ),
   )
   const slots = collectSlots(el, scope, opts)
 
@@ -193,6 +207,7 @@ export async function renderChildComponentTag(
     parentBindings: opts.bindings,
     fallthroughLayers,
     forwardedInstanceAttr: inheritParentScope ? forwardedInstanceAttr : undefined,
+    slottedScopes: opts.slottedScopes,
   })
 }
 
@@ -211,6 +226,8 @@ function collectSlots(
     parentScope: scope,
     parentScopeAttr: opts.scopeAttr,
     parentScopeMatcher: opts.scopeMatcher,
+    parentSlottedMatcher: opts.slottedMatcher,
+    parentSlottedScopes: opts.slottedScopes,
     parentComponentPrefix: opts.componentPrefix,
     parentIsRoot: opts.isRoot,
     parentReactiveVars: opts.analyzed.reactiveVarNames,
@@ -292,14 +309,16 @@ export async function tryPrerenderDynamicIf(
     opts,
     'v-if',
   )
-  const initial = buildInitialReactiveScope(scope, opts.analyzed)
+  const initial = opts.pageCtx.withRuntime(() => getInitialReactiveScope(scope, opts.analyzed))
   for (const branch of branches) {
     if (branch.condition !== null) {
-      const evaluated = tryEvaluateInitialExpr(
-        branch.condition,
-        initial,
-        opts.analyzed.reactiveVarNames,
-        localStaticVars,
+      const evaluated = opts.pageCtx.withRuntime(() =>
+        tryEvaluateInitialExpr(
+          branch.condition!,
+          initial,
+          opts.analyzed.reactiveVarNames,
+          localStaticVars,
+        ),
       )
       if (!evaluated.ok) return { ok: false, html: '' }
       if (!evaluated.value) continue
@@ -341,13 +360,18 @@ export async function tryPrerenderDynamicFor(
   line?: number,
 ): Promise<{ ok: boolean; html: string }> {
   assertNoComponentsInDynamicBlock([strippedEl], opts, 'v-for')
-  const initial = buildInitialReactiveScope(scope, opts.analyzed)
-  const evaluated = tryEvaluateInitialExpr(
-    parsed.sourceExpr,
-    initial,
-    opts.analyzed.reactiveVarNames,
-    localStaticVars,
-  )
+  const { initial, evaluated } = opts.pageCtx.withRuntime(() => {
+    const initScope = getInitialReactiveScope(scope, opts.analyzed)
+    return {
+      initial: initScope,
+      evaluated: tryEvaluateInitialExpr(
+        parsed.sourceExpr,
+        initScope,
+        opts.analyzed.reactiveVarNames,
+        localStaticVars,
+      ),
+    }
+  })
   if (!evaluated.ok) return { ok: false, html: '' }
 
   const entries = buildForEntries(evaluated.value)

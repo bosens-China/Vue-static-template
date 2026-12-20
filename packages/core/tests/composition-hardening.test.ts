@@ -243,8 +243,8 @@ function togglePanel() {
       (s) => s.fileName === 'assets/js/components/demo-block.js',
     )!.code
     expect(demoJs).toContain('export function initDemoBlock(root, { code } = {})')
-    expect(demoJs).toContain('root.querySelector(\'[data-ref="demo-block-button-1"]\')')
-    expect(demoJs).toContain('root.querySelector(\'[data-ref="demo-block-pre-1"]\')')
+    expect(demoJs).toContain('root.querySelector("[data-ref=\\"demo-block-button-1\\"]")')
+    expect(demoJs).toContain('root.querySelector("[data-ref=\\"demo-block-pre-1\\"]")')
     // Braceless if/else mutation must inject targeted updateShowCode() in both branches
     expect(demoJs).toMatch(/showCode = false[\s\S]*?updateShowCode\(\)/)
     expect(demoJs).toMatch(/showCode = true[\s\S]*?updateShowCode\(\)/)
@@ -259,9 +259,9 @@ function togglePanel() {
     expect(pageJs).toContain('initCounter(document.querySelector(\'[data-c="counter-1"]\'),')
     expect(pageJs).toContain('initCounter(document.querySelector(\'[data-c="counter-2"]\'),')
     // Parent-owned slot bindings query page-prefixed selectors cleanly
-    expect(pageJs).toContain('document.querySelector(\'[data-ref="index-input-1"]\')')
-    expect(pageJs).toContain('document.querySelector(\'[data-if="index-if-1"]\')')
-    expect(pageJs).toContain('document.querySelector(\'[data-list="index-list-1"]\')')
+    expect(pageJs).toContain('document.querySelector("[data-ref=\\"index-input-1\\"]")')
+    expect(pageJs).toContain('document.querySelector("[data-if=\\"index-if-1\\"]")')
+    expect(pageJs).toContain('document.querySelector("[data-list=\\"index-list-1\\"]")')
   })
 
   it('binds directly to root when a child component root element itself carries v-show, @click, :class, or useTemplateRef', async () => {
@@ -314,13 +314,13 @@ import SimpleToggle from '../components/SimpleToggle.vue'
       (s) => s.fileName === 'assets/js/components/back-to-top.js',
     )!.code
     expect(backJs).toContain('const btnEl = root')
-    expect(backJs).not.toContain('root.querySelector(\'[data-ref="topBtn"]\')')
+    expect(backJs).not.toContain('root.querySelector("[data-ref=\\"topBtn\\"]")')
     expect(backJs).toMatch(/btnEl\.addEventListener\(['"]click['"],\s*scrollTop\)/)
 
     const toggleJs = result.scripts.find(
       (s) => s.fileName === 'assets/js/components/simple-toggle.js',
     )!.code
     expect(toggleJs).toContain('= root')
-    expect(toggleJs).not.toContain('root.querySelector(\'[data-ref="simple-toggle-button-1"]\')')
+    expect(toggleJs).not.toContain('root.querySelector("[data-ref=\\"simple-toggle-button-1\\"]")')
   })
 })

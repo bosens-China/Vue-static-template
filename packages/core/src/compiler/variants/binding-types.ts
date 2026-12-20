@@ -5,6 +5,11 @@ import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import type { FallthroughLayer } from '../fallthrough/index.js'
 import type { CompilePageContext } from '../context.js'
 
+export interface SlottedScopeEntry {
+  attr: string
+  matcher: ScopedCssMatcher
+}
+
 export interface InternalCompileArgs {
   ctx: CompilePageContext
   filePath: string
@@ -18,6 +23,7 @@ export interface InternalCompileArgs {
   preferredKebab?: string
   fallthroughLayers?: FallthroughLayer[]
   reactivePropKeys?: ReadonlySet<string>
+  slottedScopes?: readonly SlottedScopeEntry[]
 }
 
 export interface InternalCompileResult {
@@ -30,13 +36,6 @@ export interface InternalCompileResult {
   runtimePropNames: Set<string>
   reactiveRuntimePropNames: Set<string>
   pageMeta?: PageMeta
-}
-
-export interface ComponentIdentity {
-  filePath: string
-  kebabName: string
-  pascalName: string
-  scopeAttr: string
 }
 
 export interface TextBinding {
@@ -75,9 +74,15 @@ export interface ModelBinding {
   attrName: string
   attrValue: string
   varName: string
+  rawExpr: string
+  valueExpr: string
+  assignLhs: string
   targetVar: string
+  targetVars?: string[]
   tag: string
   inputType: string
+  modifiers: string[]
+  isMultipleSelect?: boolean
 }
 
 export interface EventBinding {
@@ -100,6 +105,7 @@ export interface DynamicIfBlock {
   varName: string
   branches: DynamicIfBranch[]
   prerendered?: boolean
+  slottedScopes?: readonly SlottedScopeEntry[]
 }
 
 export interface DynamicForBlock {
@@ -112,12 +118,14 @@ export interface DynamicForBlock {
   templateNode: TemplateElementNode
   staticScope: Record<string, unknown>
   prerendered?: boolean
+  slottedScopes?: readonly SlottedScopeEntry[]
 }
 
 export interface ChildEventCallback {
   callbackName: string
   handlerExpr: string
   modelTargetVar?: string
+  isMemberTarget?: boolean
 }
 
 export interface ChildInitCall {
@@ -139,10 +147,13 @@ export interface ComponentRenderBindings {
   dynamicForBlocks: DynamicForBlock[]
   childInits: ChildInitCall[]
   elementVarBySelector: Map<string, { varName: string; attrName: string; attrValue: string }>
+  usedElementVarNames: Set<string>
   rootElementSelectors: Set<string>
   usedRefCounters: Map<string, number>
   needsClassHelper: boolean
   needsStyleHelper: boolean
+  needsBindHelper: boolean
+  needsAnchorHelper: boolean
 }
 
 export interface SlotEntry {
@@ -152,6 +163,8 @@ export interface SlotEntry {
   parentScope: Record<string, unknown>
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null
+  parentSlottedMatcher?: ScopedCssMatcher | null
+  parentSlottedScopes?: readonly SlottedScopeEntry[]
   parentComponentPrefix: string
   parentIsRoot: boolean
   parentReactiveVars: ReadonlySet<string>
@@ -167,6 +180,8 @@ export interface RenderComponentOptions {
   staticScope: Record<string, unknown>
   scopeAttr: string | null
   scopeMatcher: ScopedCssMatcher | null
+  slottedMatcher?: ScopedCssMatcher | null
+  slottedScopes?: readonly SlottedScopeEntry[]
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null
   componentPrefix: string
@@ -177,6 +192,8 @@ export interface RenderComponentOptions {
   compileChildComponent: ChildComponentCompiler
   instanceAttr?: string
   fallthroughLayers?: FallthroughLayer[]
+  parentTag?: string
+  enclosingSelectValue?: { multiple: boolean; value: unknown }
 }
 
 export type ChildComponentCompiler = (args: {
@@ -192,4 +209,5 @@ export type ChildComponentCompiler = (args: {
   parentBindings: ComponentRenderBindings
   fallthroughLayers?: FallthroughLayer[]
   forwardedInstanceAttr?: string
+  slottedScopes?: readonly SlottedScopeEntry[]
 }) => Promise<string>

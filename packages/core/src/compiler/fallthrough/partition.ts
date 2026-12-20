@@ -1,13 +1,6 @@
-import {
-  NODE_TYPES,
-  getModifierName,
-  type TemplateDirectiveNode,
-  type TemplateElementNode,
-  type TemplatePropNode,
-} from '../../sfc/parse.js'
+import { NODE_TYPES, type TemplateElementNode, type TemplatePropNode } from '../../sfc/parse.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import { VueStaticCompileError } from '../../types.js'
-import { parseJsExpression, sliceNodeSource } from '../../utils/ast.js'
 import { toCamelCase, toEmitCallbackName, toKebabCase } from '../../utils/html.js'
 import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
@@ -19,112 +12,14 @@ import {
 import type { RenderComponentOptions } from '../static-render.js'
 import type { ChildEventCallback } from '../variants/binding-types.js'
 import type { FallthroughLayer } from './index.js'
+import { buildModelValueRhs, resolveModelTarget, validateModelModifiers } from './model.js'
 import { canForwardParentPropExpr } from './prop-forward.js'
-
-const SUPPORTED_COMPONENT_MODEL_MODIFIERS = new Set(['trim', 'number'])
 
 export interface PartitionedChildProps {
   passedProps: Record<string, unknown>
   runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }>
   eventCallbacks: ChildEventCallback[]
   fallthroughLayers: FallthroughLayer[] | undefined
-}
-
-function resolveComponentModelTarget(
-  rawExpr: string,
-  opts: RenderComponentOptions,
-  staticSubs: ReadonlyMap<string, unknown>,
-  loc: TemplateDirectiveNode['loc'],
-): { assignLhs: string; modelTargetVar?: string } {
-  const file = opts.sfc.filePath
-  if (!rawExpr) {
-    throw new VueStaticCompileError({
-      code: 'INVALID_V_MODEL',
-      message: '`v-model` on a component requires a writable ref or member expression.',
-      file,
-      line: loc.start.line,
-      column: loc.start.column,
-    })
-  }
-  let parsed: ReturnType<typeof parseJsExpression>
-  try {
-    parsed = parseJsExpression(rawExpr)
-  } catch {
-    throw new VueStaticCompileError({
-      code: 'INVALID_V_MODEL',
-      message: `Invalid \`v-model="${rawExpr}"\` expression on component.`,
-      file,
-      line: loc.start.line,
-      column: loc.start.column,
-    })
-  }
-  const node = parsed.expr
-  if (node.type === 'Identifier') {
-    const name = node.name
-    const isReadonly =
-      opts.analyzed.computeds.has(name) ||
-      opts.analyzed.props.some((p) => p.localName === name) ||
-      opts.analyzed.staticConsts.some((c) => c.name === name) ||
-      opts.analyzed.staticDataImports.some((imp) => imp.bindings.some((b) => b.localName === name))
-    if (isReadonly) {
-      throw new VueStaticCompileError({
-        code: 'INVALID_V_MODEL',
-        message: `Cannot bind \`v-model="${name}"\` to a read-only prop, computed, or static const. Use a \`ref()\`.`,
-        file,
-        line: loc.start.line,
-        column: loc.start.column,
-      })
-    }
-    if (opts.analyzed.refs.has(name)) {
-      return {
-        assignLhs: opts.analyzed.useSignalRuntime ? `${name}.value` : name,
-        modelTargetVar: name,
-      }
-    }
-    if (opts.analyzed.composableBindings.has(name)) {
-      return { assignLhs: `${name}.value` }
-    }
-    return { assignLhs: name }
-  }
-  if (node.type === 'MemberExpression' && !node.optional) {
-    const objRaw = sliceNodeSource(rawExpr, {
-      start: node.object.start - parsed.offsetShift,
-      end: node.object.end - parsed.offsetShift,
-    })
-    const propRaw = sliceNodeSource(rawExpr, {
-      start: node.property.start - parsed.offsetShift,
-      end: node.property.end - parsed.offsetShift,
-    })
-    const objRewritten = rewriteTemplateExpr(objRaw, opts.analyzed, staticSubs)
-    const lhs = node.computed
-      ? `${objRewritten}[${rewriteTemplateExpr(propRaw, opts.analyzed, staticSubs)}]`
-      : `${objRewritten}.${propRaw}`
-    let base: typeof node.object = node.object
-    while (base.type === 'MemberExpression' && !base.optional) {
-      base = base.object
-    }
-    const rootRef =
-      base.type === 'Identifier' && opts.analyzed.refs.has(base.name) ? base.name : undefined
-    return { assignLhs: lhs, ...(rootRef ? { modelTargetVar: rootRef } : {}) }
-  }
-  throw new VueStaticCompileError({
-    code: 'INVALID_V_MODEL',
-    message: `Unsupported \`v-model="${rawExpr}"\` target on component. Bind a \`ref\` or non-optional property path.`,
-    file,
-    line: loc.start.line,
-    column: loc.start.column,
-  })
-}
-
-function buildModelValueRhs(modifiers: readonly string[]): string {
-  let rhs = '__v'
-  if (modifiers.includes('trim')) {
-    rhs = `(typeof ${rhs} === 'string' ? ${rhs}.trim() : ${rhs})`
-  }
-  if (modifiers.includes('number')) {
-    rhs = `((__raw) => { if (__raw === '' || __raw == null) return __raw; const __n = Number(__raw); return Number.isNaN(__n) ? __raw : __n })(${rhs})`
-  }
-  return rhs
 }
 
 export function partitionChildProps(
@@ -155,7 +50,6 @@ export function partitionChildProps(
   const runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }> = []
   const eventCallbacks: ChildEventCallback[] = []
   const fallthroughProps: TemplatePropNode[] = []
-  const extraStaticAttrs: Array<[string, unknown]> = []
 
   const reactiveVars = opts.analyzed.reactiveVarNames
   const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed)
@@ -185,6 +79,7 @@ export function partitionChildProps(
           fallthroughProps.push(prop)
         } else {
           const obj = evaluateStaticExpression(expr, scope, opts.sfc.filePath, prop.loc.start.line)
+          let hasFallthroughKey = false
           if (obj && typeof obj === 'object') {
             for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
               const camel = toCamelCase(k)
@@ -192,9 +87,12 @@ export function partitionChildProps(
                 passedProps[camel] = v
                 runtimeProps.push({ key: camel, expr: JSON.stringify(v) })
               } else {
-                extraStaticAttrs.push([k, v])
+                hasFallthroughKey = true
               }
             }
+          }
+          if (hasFallthroughKey) {
+            fallthroughProps.push(prop)
           }
         }
         continue
@@ -222,7 +120,7 @@ export function partitionChildProps(
             : JSON.stringify(val)
         runtimeProps.push({ key: propKey, expr: runtimeExpr })
       } else {
-        const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed)
+        const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed, localStaticVars)
         if (initialVal.ok && initialVal.value !== undefined) {
           passedProps[propKey] = initialVal.value
         }
@@ -271,18 +169,7 @@ export function partitionChildProps(
           column: prop.loc.start.column,
         })
       }
-      const modifiers = prop.modifiers.map(getModifierName)
-      for (const mod of modifiers) {
-        if (!SUPPORTED_COMPONENT_MODEL_MODIFIERS.has(mod)) {
-          throw new VueStaticCompileError({
-            code: 'UNSUPPORTED_V_MODEL_MODIFIER',
-            message: `Unsupported \`v-model\` modifier \`.${mod}\` on component \`<${el.tag}>\`. Supported modifiers: \`.trim\`, \`.number\`.`,
-            file: opts.sfc.filePath,
-            line: prop.loc.start.line,
-            column: prop.loc.start.column,
-          })
-        }
-      }
+      const modifiers = validateModelModifiers(prop, el.tag, opts.sfc.filePath, 'component')
       const propKey = prop.arg ? toCamelCase(prop.arg.content) : 'modelValue'
       const emitEvent = `update:${propKey}`
       const callbackName = toEmitCallbackName(emitEvent)
@@ -301,14 +188,16 @@ export function partitionChildProps(
         })
       }
       const rawExpr = prop.exp?.content.trim() ?? ''
-      const { assignLhs, modelTargetVar } = resolveComponentModelTarget(
+      const { assignLhs, modelTargetVar, isMemberTarget } = resolveModelTarget({
         rawExpr,
-        opts,
+        analyzed: opts.analyzed,
         staticSubs,
-        prop.loc,
-      )
+        file: opts.sfc.filePath,
+        loc: prop.loc,
+        kind: 'component',
+      })
       if (acceptsProp) {
-        const initialVal = tryEvalInitialPropValue(rawExpr, scope, opts.analyzed)
+        const initialVal = tryEvalInitialPropValue(rawExpr, scope, opts.analyzed, localStaticVars)
         if (initialVal.ok && initialVal.value !== undefined) {
           passedProps[propKey] = initialVal.value
         }
@@ -325,6 +214,7 @@ export function partitionChildProps(
           callbackName,
           handlerExpr: `(__v) => { ${assignLhs} = ${rhs} }`,
           ...(modelTargetVar ? { modelTargetVar } : {}),
+          ...(isMemberTarget ? { isMemberTarget: true } : {}),
         })
       }
       continue
@@ -337,10 +227,10 @@ export function partitionChildProps(
 
   const childMayBeInteractive = childIsInteractive || runtimeProps.some((p) => p.isDynamic)
   const nextLayers: FallthroughLayer[] = []
-  if (fallthroughProps.length > 0 || extraStaticAttrs.length > 0) {
+  if (fallthroughProps.length > 0) {
     nextLayers.push({
       props: fallthroughProps,
-      extraStaticAttrs,
+      declaredPropKeys,
       scope,
       localStaticVars,
       sfc: opts.sfc,

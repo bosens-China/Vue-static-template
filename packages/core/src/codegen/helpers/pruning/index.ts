@@ -1,4 +1,5 @@
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
+import { hasAnyRenderBindings } from '../../../compiler/render-helpers.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../../sfc/parse.js'
 import { detectSignalRuntimeUsage } from '../../../sfc/script-props.js'
@@ -12,7 +13,12 @@ import { buildComputedRefDeps } from '../../ref-deps.js'
 import { buildForLocalVars } from '../dynamic-for.js'
 import { buildSignalToPropMap } from '../props/index.js'
 import { collectRefMutationsAndEscapes, isPureExpression } from './ast.js'
-import { collectTemplateNodesIds, computePureComputeds, isLazyWatchCall } from './watch.js'
+import {
+  collectTemplateNodesIds,
+  computePureComputeds,
+  isLazyWatchCall,
+  walkTemplateNodeExpressions,
+} from './watch.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
@@ -22,20 +28,6 @@ interface StmtAnalysis {
   declaredNames: string[]
   referencedIds: Set<string>
   watchedRefs: Set<string>
-}
-
-function hasAnyBindings(bindings: ComponentRenderBindings): boolean {
-  return (
-    bindings.textBindings.length > 0 ||
-    bindings.htmlBindings.length > 0 ||
-    bindings.attrBindings.length > 0 ||
-    bindings.showBindings.length > 0 ||
-    bindings.modelBindings.length > 0 ||
-    bindings.eventBindings.length > 0 ||
-    bindings.dynamicIfBlocks.length > 0 ||
-    bindings.dynamicForBlocks.length > 0 ||
-    bindings.childInits.length > 0
-  )
 }
 
 function collectTemplateRefsAndIds(
@@ -63,8 +55,12 @@ function collectTemplateRefsAndIds(
   for (const b of bindings.attrBindings) addExprIds(b.expr)
   for (const b of bindings.showBindings) addExprIds(b.expr)
   for (const b of bindings.modelBindings) {
-    templateReadIds.add(b.targetVar)
-    if (refNames.has(b.targetVar)) templateWrittenRefs.add(b.targetVar)
+    addExprIds(b.valueExpr)
+    addExprIds(b.assignLhs)
+    for (const tv of b.targetVars ?? (b.targetVar ? [b.targetVar] : [])) {
+      templateReadIds.add(tv)
+      if (refNames.has(tv)) templateWrittenRefs.add(tv)
+    }
   }
   for (const b of bindings.eventBindings) {
     addExprIds(b.handlerExpr)
@@ -77,16 +73,53 @@ function collectTemplateRefsAndIds(
       }
     }
   }
+  const addRootRefsFromExpr = (raw: string, scope: ReadonlySet<string>, out: Set<string>): void => {
+    for (const id of extractFreeIdentifiers(raw)) {
+      if (scope.has(id)) continue
+      if (refNames.has(id)) out.add(id)
+      else if (computedNames.has(id)) {
+        for (const r of computedRefDeps.get(id) ?? []) out.add(r)
+      }
+    }
+  }
+  const collectDynamicModelWrites = (
+    nodes: readonly import('../../../sfc/parse.js').TemplateChildNode[],
+    locals: ReadonlySet<string>,
+    seedForRefs?: ReadonlySet<string>,
+  ): void => {
+    const activeForRefs = new Set<string>(seedForRefs)
+    walkTemplateNodeExpressions(
+      nodes,
+      locals,
+      (raw, scope, dirName) => {
+        if (dirName === 'for') {
+          addRootRefsFromExpr(raw, scope, activeForRefs)
+        } else if (dirName === 'model') {
+          addRootRefsFromExpr(raw, scope, templateWrittenRefs)
+          for (const id of extractFreeIdentifiers(raw)) {
+            if (scope.has(id)) {
+              for (const r of activeForRefs) templateWrittenRefs.add(r)
+            }
+          }
+        }
+      },
+      false,
+    )
+  }
   for (const b of bindings.dynamicIfBlocks) {
     for (const br of b.branches) {
       if (br.condition) addExprIds(br.condition)
       collectTemplateNodesIds(br.nodes, templateReadIds, EMPTY_SET)
+      collectDynamicModelWrites(br.nodes, EMPTY_SET)
     }
   }
   for (const b of bindings.dynamicForBlocks) {
     addExprIds(b.sourceExpr)
+    const outerForRefs = new Set<string>()
+    addRootRefsFromExpr(b.sourceExpr, EMPTY_SET, outerForRefs)
     const locals = buildForLocalVars(EMPTY_SET, b.valueVar, b.indexVar, b.keyVar)
     collectTemplateNodesIds([b.templateNode], templateReadIds, locals)
+    collectDynamicModelWrites([b.templateNode], locals, outerForRefs)
   }
   for (const c of bindings.childInits) {
     for (const rp of c.runtimeProps) addExprIds(rp.expr)
@@ -332,7 +365,7 @@ export function pruneDeadScriptState(
   for (const name of analyzed.refs.keys()) if (!nextRefs.has(name)) removedNames.add(name)
   for (const name of analyzed.computeds.keys()) if (!nextComputeds.has(name)) removedNames.add(name)
 
-  const keepBindings = hasAnyBindings(bindings)
+  const keepBindings = hasAnyRenderBindings(bindings)
   const nextEmitEvents =
     analyzed.emitVarName && !liveIds.has(analyzed.emitVarName) ? [] : analyzed.emitEvents
 

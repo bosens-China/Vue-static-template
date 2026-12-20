@@ -3,7 +3,13 @@ import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
-import { CLASS_HELPER_CODE, STYLE_HELPER_CODE } from './dom-helpers.js'
+import {
+  BIND_ATTRS_HELPER_CODE,
+  CLASS_HELPER_CODE,
+  REPLACE_ANCHOR_HELPER_CODE,
+  STYLE_HELPER_CODE,
+  allocateElementQueryLines,
+} from './dom-helpers.js'
 import { generateDynamicForFunction, generateDynamicIfFunction } from './dynamic-render.js'
 import { buildListenerLines } from './helpers/listeners.js'
 import {
@@ -115,6 +121,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     scopeMatcher,
     reactiveVarNames: analyzed.reactiveVarNames,
     excludedStaticNames,
+    filePath: sfc.filePath,
+    needsAnchorHelper: bindings.needsAnchorHelper,
   }
   const dynamicFnLines: string[] = []
   bindings.dynamicIfBlocks.forEach((block, i) => {
@@ -177,54 +185,14 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     }
   }
 
-  const userTemplateRefByKey = new Map<string, string>()
-  for (const tplRef of analyzed.templateRefs.values()) {
-    userTemplateRefByKey.set(tplRef.refKey, tplRef.name)
-  }
-
-  const varRenames = new Map<string, string>()
-  const templateRefElVarByKey = new Map<string, string>()
-  const reservedUserNames = new Set<string>([
-    ...analyzed.templateRefs.keys(),
-    ...analyzed.refs.keys(),
-    ...analyzed.computeds.keys(),
-    ...analyzed.composableBindings,
-    ...analyzed.props.map((p) => p.localName),
-  ])
-  const usedQueryVarNames = new Set<string>()
-  const queryLines: string[] = []
-  for (const [selectorKey, { varName, attrName, attrValue }] of bindings.elementVarBySelector) {
-    if (!useSignalRuntime && attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
-      const existingName = userTemplateRefByKey.get(attrValue)!
-      if (existingName !== varName) varRenames.set(varName, existingName)
-      continue
-    }
-    let finalVarName = varName
-    if (
-      useSignalRuntime &&
-      (reservedUserNames.has(finalVarName) || usedQueryVarNames.has(finalVarName))
-    ) {
-      let candidate = `__${varName}`
-      let idx = 2
-      while (reservedUserNames.has(candidate) || usedQueryVarNames.has(candidate)) {
-        candidate = `__${varName}${idx++}`
-      }
-      finalVarName = candidate
-      varRenames.set(varName, finalVarName)
-    }
-    usedQueryVarNames.add(finalVarName)
-    if (useSignalRuntime && attrName === 'data-ref' && userTemplateRefByKey.has(attrValue)) {
-      templateRefElVarByKey.set(attrValue, finalVarName)
-    }
-    if (!isRoot && bindings.rootElementSelectors.has(selectorKey)) {
-      queryLines.push(`const ${finalVarName} = root`)
-    } else {
-      queryLines.push(
-        `const ${finalVarName} = ${queryRoot}.querySelector('[${attrName}="${attrValue}"]')`,
-      )
-    }
-  }
-  const resolveElVar = (name: string): string => varRenames.get(name) ?? name
+  const { queryLines, usedQueryVarNames, reservedUserNames, templateRefElVarByKey, resolveElVar } =
+    allocateElementQueryLines({
+      analyzed,
+      bindings,
+      useSignalRuntime,
+      isRoot,
+      queryRoot,
+    })
   const childHandleMap = allocateChildHandles(
     bindings.childInits,
     new Set([...reservedUserNames, ...usedQueryVarNames, ...propSignalMap.values()]),
@@ -271,6 +239,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const helperLines: string[] = []
   if (bindings.needsClassHelper) helperLines.push(CLASS_HELPER_CODE)
   if (bindings.needsStyleHelper) helperLines.push(STYLE_HELPER_CODE)
+  if (bindings.needsBindHelper) helperLines.push(BIND_ATTRS_HELPER_CODE)
+  if (bindings.needsAnchorHelper) helperLines.push(REPLACE_ANCHOR_HELPER_CODE)
 
   const listenerLines = buildListenerLines(
     bindings,

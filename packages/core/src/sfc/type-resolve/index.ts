@@ -6,8 +6,10 @@ import {
   type SimpleTypeResolveContext,
   type SimpleTypeResolveOptions,
 } from '@vue/compiler-sfc'
+import type { Node, Program } from 'oxc-parser'
 import { VueStaticCompileError, type StaticDataResolver } from '../../types.js'
-import { offsetToLineCol } from '../../utils/ast.js'
+import { offsetToLineCol, walkAst } from '../../utils/ast.js'
+import { applyPatches } from '../../utils/expr.js'
 import { posixDirname, posixRelative } from '../../utils/path.js'
 import type { ParsedSfc } from '../parse.js'
 
@@ -19,12 +21,6 @@ export interface ResolvedMacroTypes {
   propNames: string[]
   emitEvents: string[]
   typeDependencies: string[]
-}
-
-interface TextEdit {
-  start: number
-  end: number
-  replacement: string
 }
 
 const TS_OR_JS_EXT_RE = /\.[cm]?[tj]sx?$/i
@@ -52,26 +48,21 @@ function getFirstMacroTypeParam(stmt: BabelStatement): {
   typeNode: BabelTypeNode
   callStart: number
 } | null {
-  let call: Extract<BabelStatement, { type: 'ExpressionStatement' }>['expression'] | null = null
-  if (stmt.type === 'ExpressionStatement' && stmt.expression.type === 'CallExpression') {
-    call = stmt.expression
-  } else if (
-    stmt.type === 'VariableDeclaration' &&
-    stmt.declarations.length === 1 &&
-    stmt.declarations[0]?.init?.type === 'CallExpression'
-  ) {
-    call = stmt.declarations[0].init
-  }
-
-  if (!call || call.type !== 'CallExpression' || call.callee.type !== 'Identifier') return null
+  const call =
+    stmt.type === 'ExpressionStatement' && stmt.expression.type === 'CallExpression'
+      ? stmt.expression
+      : stmt.type === 'VariableDeclaration' &&
+          stmt.declarations.length === 1 &&
+          stmt.declarations[0]?.init?.type === 'CallExpression'
+        ? stmt.declarations[0].init
+        : null
+  if (!call || call.callee.type !== 'Identifier') return null
   const name = call.callee.name
   if (name !== 'defineProps' && name !== 'defineEmits') return null
-
   const typeParams = call.typeParameters
-  if (!typeParams || typeParams.type !== 'TSTypeParameterInstantiation') return null
-  const firstParam = typeParams.params[0]
+  const firstParam =
+    typeParams?.type === 'TSTypeParameterInstantiation' ? typeParams.params[0] : undefined
   if (!firstParam) return null
-
   return {
     macro: name,
     typeNode: firstParam,
@@ -79,13 +70,71 @@ function getFirstMacroTypeParam(stmt: BabelStatement): {
   }
 }
 
-function applyTextEdits(source: string, edits: TextEdit[]): string {
-  if (edits.length === 0) return source
-  let output = source
-  for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
-    output = `${output.slice(0, edit.start)}${edit.replacement}${output.slice(edit.end)}`
+function tryFastResolveSimpleProps(scriptAst: Program): ResolvedMacroTypes | null {
+  const importedNames = new Set<string>()
+  let propsTypeNode: Node | null = null
+
+  for (const stmt of scriptAst.body) {
+    if (stmt.type === 'ImportDeclaration') {
+      for (const spec of stmt.specifiers) importedNames.add(spec.local.name)
+      continue
+    }
+    const call =
+      stmt.type === 'ExpressionStatement' && stmt.expression.type === 'CallExpression'
+        ? stmt.expression
+        : stmt.type === 'VariableDeclaration' &&
+            stmt.declarations.length === 1 &&
+            stmt.declarations[0]?.init?.type === 'CallExpression'
+          ? stmt.declarations[0].init
+          : null
+    if (!call || call.callee.type !== 'Identifier') continue
+    const name = call.callee.name
+    if (name !== 'defineProps' && name !== 'defineEmits') continue
+    const firstParam = call.typeArguments?.params[0] ?? null
+    if (!firstParam) continue
+    if (name === 'defineEmits' || propsTypeNode !== null) return null
+    propsTypeNode = firstParam
   }
-  return output
+
+  if (!propsTypeNode) return { propNames: [], emitEvents: [], typeDependencies: [] }
+  if (propsTypeNode.type !== 'TSTypeLiteral') return null
+
+  const propsMap: Record<string, true> = Object.create(null) as Record<string, true>
+  for (const member of propsTypeNode.members) {
+    if (member.type !== 'TSPropertySignature' || member.computed) return null
+    if (member.key.type === 'Identifier') propsMap[member.key.name] = true
+    else if (
+      member.key.type === 'Literal' &&
+      (typeof member.key.value === 'string' || typeof member.key.value === 'number')
+    ) {
+      propsMap[String(member.key.value)] = true
+    } else return null
+  }
+
+  let usesExternalRef = false
+  walkAst(propsTypeNode, (node) => {
+    if (usesExternalRef) return false
+    if (node.type === 'TSImportType') {
+      usesExternalRef = true
+      return false
+    }
+    if (node.type === 'TSTypeReference') {
+      const rootName =
+        node.typeName.type === 'Identifier'
+          ? node.typeName.name
+          : node.typeName.type === 'TSQualifiedName' && node.typeName.left.type === 'Identifier'
+            ? node.typeName.left.name
+            : null
+      if (!rootName || importedNames.has(rootName)) {
+        usesExternalRef = true
+        return false
+      }
+    }
+    return undefined
+  })
+  return usesExternalRef
+    ? null
+    : { propNames: Object.keys(propsMap), emitEvents: [], typeDependencies: [] }
 }
 
 function collectModuleSourceNodes(
@@ -125,6 +174,10 @@ export function resolveMacroTypes(
 ): ResolvedMacroTypes {
   const empty: ResolvedMacroTypes = { propNames: [], emitEvents: [], typeDependencies: [] }
   if (sfc.scriptContent === null) return empty
+  if (sfc.scriptAst) {
+    const fast = tryFastResolveSimpleProps(sfc.scriptAst)
+    if (fast) return fast
+  }
 
   const scriptContent = sfc.scriptContent
   const parsed = babelParse(scriptContent, {
@@ -181,7 +234,7 @@ export function resolveMacroTypes(
         sourceType: 'module',
         plugins: ['typescript'],
       })
-      const edits: TextEdit[] = []
+      const edits: Array<{ start: number; end: number; replacement: string }> = []
       for (const srcNode of collectModuleSourceNodes(fileAst.program.body)) {
         const rel = resolveSpecifierToRelative(srcNode.value, fileOriginal, filePosix)
         if (
@@ -193,7 +246,7 @@ export function resolveMacroTypes(
           edits.push({ start: srcNode.start, end: srcNode.end, replacement: JSON.stringify(rel) })
         }
       }
-      return applyTextEdits(rawCode, edits)
+      return applyPatches(rawCode, edits)
     } catch {
       return rawCode
     }
@@ -203,45 +256,50 @@ export function resolveMacroTypes(
   const toFallbackOriginalPath = (rawFile: string): string =>
     useBackslashFallback ? rawFile.replace(/\//g, '\\') : rawFile
 
+  const tryReadAndCache = (fileToRead: string, key: string): boolean => {
+    try {
+      const raw = resolver!.readFile(fileToRead)
+      fileContentCache.set(key, maybeRewriteTypeFileImports(raw, fileToRead, key))
+      normalizedToOriginal.set(key, fileToRead)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const fsAdapter: NonNullable<SimpleTypeResolveOptions['fs']> = {
     fileExists(rawFile: string): boolean {
       if (!resolver) return false
       const key = toPosixPath(rawFile)
       if (fileContentCache.has(key)) return fileContentCache.get(key) !== null
       const original = normalizedToOriginal.get(key) ?? toFallbackOriginalPath(rawFile)
-      try {
-        const raw = resolver.readFile(original)
-        fileContentCache.set(key, maybeRewriteTypeFileImports(raw, original, key))
-        normalizedToOriginal.set(key, original)
+      if (tryReadAndCache(original, key) || (original !== key && tryReadAndCache(key, key))) {
         return true
-      } catch {
-        if (original !== key) {
-          try {
-            const raw = resolver.readFile(key)
-            fileContentCache.set(key, maybeRewriteTypeFileImports(raw, key, key))
-            normalizedToOriginal.set(key, key)
-            return true
-          } catch {
-            // Fall through to cache miss.
-          }
-        }
-        fileContentCache.set(key, null)
-        return false
       }
+      fileContentCache.set(key, null)
+      return false
     },
     readFile(rawFile: string): string | undefined {
       if (!resolver) return undefined
       const key = toPosixPath(rawFile)
-      if (!fileContentCache.has(key)) {
-        fsAdapter.fileExists(rawFile)
-      }
+      if (!fileContentCache.has(key)) fsAdapter.fileExists(rawFile)
       return fileContentCache.get(key) ?? undefined
     },
   }
 
+  const throwLocalMacroError = (macro: MacroKind, rawMsg: string, offset: number): never => {
+    const pos = offsetToLineCol(scriptContent, offset)
+    throw new VueStaticCompileError({
+      code: macro === 'defineProps' ? 'INVALID_DEFINE_PROPS' : 'INVALID_DEFINE_EMITS',
+      message: buildErrorMessage(macro, rawMsg, sfc.filePath, false, Boolean(resolver)),
+      file: sfc.filePath,
+      line: sfc.scriptLineOffset + pos.line,
+      column: pos.column,
+    })
+  }
+
   let activeMacro: MacroKind = 'defineProps'
   let activeCallStart = 0
-
   const deps = new Set<string>()
   const ctx: SimpleTypeResolveContext = {
     filename: normalizedFilename,
@@ -258,104 +316,64 @@ export function resolveMacroTypes(
     isCE: false,
     helper: (key) => key,
     warn() {},
-    getString(node) {
-      if (typeof node.start === 'number' && typeof node.end === 'number') {
-        return scriptContent.slice(node.start, node.end)
-      }
-      return ''
-    },
+    getString: (node) =>
+      typeof node.start === 'number' && typeof node.end === 'number'
+        ? scriptContent.slice(node.start, node.end)
+        : '',
     error(msg, node, scope) {
-      const code = activeMacro === 'defineProps' ? 'INVALID_DEFINE_PROPS' : 'INVALID_DEFINE_EMITS'
-      const inExternalScope = Boolean(scope && toPosixPath(scope.filename) !== normalizedFilename)
-      const message = buildErrorMessage(
-        activeMacro,
-        msg,
-        sfc.filePath,
-        inExternalScope,
-        Boolean(resolver),
-      )
-
-      if (inExternalScope && scope) {
-        const depPosix = toPosixPath(scope.filename)
-        const depFile = normalizedToOriginal.get(depPosix) ?? scope.filename
+      if (scope && toPosixPath(scope.filename) !== normalizedFilename) {
+        const depFile = normalizedToOriginal.get(toPosixPath(scope.filename)) ?? scope.filename
         const pos = offsetToLineCol(scope.source, typeof node.start === 'number' ? node.start : 0)
         throw new VueStaticCompileError({
-          code,
-          message,
+          code: activeMacro === 'defineProps' ? 'INVALID_DEFINE_PROPS' : 'INVALID_DEFINE_EMITS',
+          message: buildErrorMessage(activeMacro, msg, sfc.filePath, true, Boolean(resolver)),
           file: depFile,
           line: pos.line,
           column: pos.column,
         })
       }
-
-      const start = typeof node.start === 'number' ? node.start : activeCallStart
-      const pos = offsetToLineCol(scriptContent, start)
-      throw new VueStaticCompileError({
-        code,
-        message,
-        file: sfc.filePath,
-        line: sfc.scriptLineOffset + pos.line,
-        column: pos.column,
-      })
+      return throwLocalMacroError(
+        activeMacro,
+        msg,
+        typeof node.start === 'number' ? node.start : activeCallStart,
+      )
     },
   }
 
   const rethrowAsMacroError = (err: unknown, macro: MacroKind, callStart: number): never => {
     if (err instanceof VueStaticCompileError) throw err
-    const pos = offsetToLineCol(scriptContent, callStart)
-    throw new VueStaticCompileError({
-      code: macro === 'defineProps' ? 'INVALID_DEFINE_PROPS' : 'INVALID_DEFINE_EMITS',
-      message: buildErrorMessage(
-        macro,
-        err instanceof Error ? err.message : String(err),
-        sfc.filePath,
-        false,
-        Boolean(resolver),
-      ),
-      file: sfc.filePath,
-      line: sfc.scriptLineOffset + pos.line,
-      column: pos.column,
-    })
+    return throwLocalMacroError(macro, err instanceof Error ? err.message : String(err), callStart)
   }
 
   try {
-    const propNames: string[] = []
+    let propNames: string[] = []
     if (propsMacro) {
       activeMacro = 'defineProps'
       activeCallStart = propsMacro.callStart
       try {
-        const resolvedProps = resolveTypeElements(ctx, propsMacro.typeNode)
-        for (const name of Object.keys(resolvedProps.props)) {
-          propNames.push(name)
-        }
+        propNames = Object.keys(resolveTypeElements(ctx, propsMacro.typeNode).props)
       } catch (err) {
         rethrowAsMacroError(err, 'defineProps', propsMacro.callStart)
       }
     }
 
-    const emitEvents: string[] = []
+    let emitEvents: string[] = []
     if (emitsMacro) {
       activeMacro = 'defineEmits'
       activeCallStart = emitsMacro.callStart
       ctx.emitsTypeDecl = emitsMacro.typeNode
       try {
-        for (const evt of extractRuntimeEmits(ctx)) {
-          if (!emitEvents.includes(evt)) emitEvents.push(evt)
-        }
+        emitEvents = [...new Set(extractRuntimeEmits(ctx))]
       } catch (err) {
         rethrowAsMacroError(err, 'defineEmits', emitsMacro.callStart)
       }
     }
 
-    const typeDependencies: string[] = []
-    for (const depPosix of deps) {
-      typeDependencies.push(normalizedToOriginal.get(depPosix) ?? toFallbackOriginalPath(depPosix))
-    }
-
+    const typeDependencies = [...deps].map(
+      (depPosix) => normalizedToOriginal.get(depPosix) ?? toFallbackOriginalPath(depPosix),
+    )
     return { propNames, emitEvents, typeDependencies }
   } finally {
-    for (const depPosix of deps) {
-      invalidateTypeCache(depPosix)
-    }
+    for (const depPosix of deps) invalidateTypeCache(depPosix)
   }
 }

@@ -1,8 +1,13 @@
 import MagicString from 'magic-string'
-import type { ImportDeclaration, Node } from 'oxc-parser'
+import type { ArrowFunctionExpression, ImportDeclaration, Node } from 'oxc-parser'
 import { rewriteFrameworkMacroImport } from '../../macros.js'
 import { VueStaticCompileError } from '../../types.js'
-import { getStringLiteralValue, offsetToLineCol, walkRuntimeAst } from '../../utils/ast.js'
+import {
+  getStringLiteralValue,
+  isAstNode,
+  offsetToLineCol,
+  walkRuntimeAst,
+} from '../../utils/ast.js'
 import { checkScriptSyntaxCached, stripTypeScriptCached } from '../../utils/eval/ast-cache.js'
 import { toEmitCallbackName } from '../../utils/html.js'
 
@@ -155,4 +160,100 @@ export function assertValidGeneratedJs(code: string, filePath: string): void {
     line,
     column,
   })
+}
+
+export function findOuterExprSpan(
+  source: string,
+  prefixEnd: number,
+  innerStart: number,
+  innerEnd: number,
+): { outerStart: number; outerEnd: number } {
+  let openParens = 0
+  let firstParen = -1
+  let idx = prefixEnd
+  while (idx < innerStart) {
+    const ch = source.charCodeAt(idx)
+    if (ch === 47 && source.charCodeAt(idx + 1) === 47) {
+      idx += 2
+      while (idx < innerStart && source.charCodeAt(idx) !== 10) idx++
+      continue
+    }
+    if (ch === 47 && source.charCodeAt(idx + 1) === 42) {
+      idx += 2
+      while (
+        idx < innerStart &&
+        !(source.charCodeAt(idx) === 42 && source.charCodeAt(idx + 1) === 47)
+      ) {
+        idx++
+      }
+      idx += 2
+      continue
+    }
+    if (ch === 40) {
+      if (firstParen === -1) firstParen = idx
+      openParens++
+    }
+    idx++
+  }
+
+  if (openParens === 0) return { outerStart: innerStart, outerEnd: innerEnd }
+
+  let cursor = innerEnd
+  let outerEnd = innerEnd
+  let remaining = openParens
+  while (cursor < source.length && remaining > 0) {
+    const ch = source.charCodeAt(cursor)
+    if (ch === 32 || ch === 9 || ch === 10 || ch === 13) {
+      cursor++
+      continue
+    }
+    if (ch === 47 && source.charCodeAt(cursor + 1) === 47) {
+      cursor += 2
+      while (cursor < source.length && source.charCodeAt(cursor) !== 10) cursor++
+      continue
+    }
+    if (ch === 47 && source.charCodeAt(cursor + 1) === 42) {
+      cursor += 2
+      while (
+        cursor < source.length &&
+        !(source.charCodeAt(cursor) === 42 && source.charCodeAt(cursor + 1) === 47)
+      ) {
+        cursor++
+      }
+      cursor += 2
+      continue
+    }
+    if (ch === 41) {
+      remaining--
+      cursor++
+      outerEnd = cursor
+      continue
+    }
+    break
+  }
+  return { outerStart: firstParen !== -1 ? firstParen : innerStart, outerEnd }
+}
+
+export function findArrowTokenAfter(source: string, node: ArrowFunctionExpression): number {
+  let searchFrom = node.start
+  if ('returnType' in node && isAstNode(node.returnType)) {
+    searchFrom = node.returnType.end
+  } else if (node.params.length > 0) {
+    searchFrom = node.params[node.params.length - 1]!.end
+  }
+  const arrowIdx = source.indexOf('=>', searchFrom)
+  return arrowIdx === -1 ? node.body.start : arrowIdx + 2
+}
+
+export function formatUpdateCalls(
+  mutatedRefs: ReadonlySet<string>,
+  refUpdateFnMap: ReadonlyMap<string, string>,
+  sep = '\n',
+): string {
+  const fns: string[] = []
+  for (const refName of mutatedRefs) {
+    const fnName = refUpdateFnMap.get(refName)
+    if (fnName && !fns.includes(fnName)) fns.push(fnName)
+  }
+  return fns.map((fn) => `${fn}();`).join(sep)
 }

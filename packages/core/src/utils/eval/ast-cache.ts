@@ -1,14 +1,19 @@
-import type { Expression } from 'oxc-parser'
+import { walk, type Node as EstreeNode } from 'estree-walker'
+import type { Expression, Node } from 'oxc-parser'
 import {
+  extractOxcModuleMetadata,
   getCompilerRuntime,
   type CompilerRuntime,
   type FormatParser,
   type JsExpressionParseResult,
   type ModuleMetadataResult,
+  type OxcModuleRecord,
   type ScannedStaticImport,
   type ScriptSyntaxError,
   type StaticModuleSource,
 } from '../../runtime/adapter.js'
+
+export { extractOxcModuleMetadata, type OxcModuleRecord }
 
 const MAX_CACHE_ENTRIES = 4096
 const MAX_CACHE_KEY_LENGTH = 65536
@@ -167,6 +172,7 @@ function scanModuleMetadataFromAst(code: string, runtime: CompilerRuntime): Modu
       hasError: true,
       error: parsed.error,
       hasImportMeta: false,
+      importMetas: [],
       sources: [],
       imports: [],
     }
@@ -250,11 +256,62 @@ function scanModuleMetadataFromAst(code: string, runtime: CompilerRuntime): Modu
     }
   }
 
+  const AST_TYPE_ONLY_KEYS = new Set(
+    'typeAnnotation typeParameters typeArguments superTypeParameters superTypeArguments returnType implements'.split(
+      ' ',
+    ),
+  )
+  const importMetas: Array<{ start: number; end: number }> = []
+  walk(parsed.program as unknown as EstreeNode, {
+    enter(cur, _parent, prop) {
+      if (typeof prop === 'string' && AST_TYPE_ONLY_KEYS.has(prop)) {
+        this.skip()
+        return
+      }
+      const node = cur as unknown as Node
+      if (
+        (node.type === 'ImportDeclaration' && node.importKind === 'type') ||
+        (node.type === 'ExportNamedDeclaration' && node.exportKind === 'type') ||
+        (node.type === 'ExportAllDeclaration' && node.exportKind === 'type') ||
+        (node.type.startsWith('TS') &&
+          node.type !== 'TSAsExpression' &&
+          node.type !== 'TSSatisfiesExpression' &&
+          node.type !== 'TSNonNullExpression' &&
+          node.type !== 'TSTypeAssertion' &&
+          node.type !== 'TSInstantiationExpression' &&
+          node.type !== 'TSParameterProperty' &&
+          (node.type !== 'TSEnumDeclaration' || node.declare))
+      ) {
+        this.skip()
+        return
+      }
+      if (
+        node.type === 'ImportExpression' &&
+        node.source.type === 'Literal' &&
+        typeof node.source.value === 'string' &&
+        !sourceByStart.has(node.source.start)
+      ) {
+        sourceByStart.set(node.source.start, {
+          value: node.source.value,
+          start: node.source.start,
+          end: node.source.end,
+        })
+      } else if (
+        node.type === 'MetaProperty' &&
+        node.meta.name === 'import' &&
+        node.property.name === 'meta'
+      ) {
+        importMetas.push({ start: node.start, end: node.end })
+      }
+    },
+  })
+
   const sources = [...sourceByStart.values()].sort((a, b) => a.start - b.start)
   return {
     hasError: false,
     error: null,
-    hasImportMeta: code.includes('import.meta'),
+    hasImportMeta: importMetas.length > 0,
+    importMetas,
     sources,
     imports,
   }

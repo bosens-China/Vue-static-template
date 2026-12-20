@@ -142,7 +142,12 @@ export function finalizeChildCompiledOutput(params: {
     parentFilePath ?? childFilePath,
   )
   if (childInstanceId) {
-    const cleanHtml = childCompiled.html.replace(` data-c="${childInstanceId}"`, '')
+    const wrapperPrefix = `<div data-c="${childInstanceId}" style="display: contents">`
+    const wrapperSuffix = '</div>'
+    const cleanHtml =
+      childCompiled.html.startsWith(wrapperPrefix) && childCompiled.html.endsWith(wrapperSuffix)
+        ? childCompiled.html.slice(wrapperPrefix.length, -wrapperSuffix.length)
+        : childCompiled.html.replace(` data-c="${childInstanceId}"`, '')
     if (forwardedInstanceAttr) {
       return `<div data-c="${forwardedInstanceAttr}" style="display: contents">${cleanHtml}</div>`
     }

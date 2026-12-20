@@ -1,6 +1,6 @@
 import { posixBasename, posixDirname, posixRelative } from '../utils/path.js'
 import type { CompilerRuntime, FormatOption } from '../runtime/adapter.js'
-import { VueStaticCompileError, type CompiledAsset, type PageMeta } from '../types.js'
+import type { CompiledAsset, PageMeta } from '../types.js'
 import { applyFormatOption } from '../format.js'
 import {
   NODE_TYPES,
@@ -14,54 +14,24 @@ import {
   type AnalyzedScript,
 } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
-import { collectPropDerivedNames } from '../utils/initial-eval.js'
+import {
+  collectPropDerivedNames,
+  getInitialReactiveScope,
+  tryEvaluateInitialExpr,
+} from '../utils/initial-eval.js'
 export { collectPropDerivedNames }
 import { toCamelCase, toKebabCase, toPascalCase } from '../utils/html.js'
-import { evaluateStaticExpression } from '../utils/expr.js'
 import { buildSignalToPropMap } from '../codegen/helpers/props/index.js'
 import { collectTemplateNodesIds } from '../codegen/helpers/pruning/watch.js'
 import { buildForLocalVars } from '../codegen/helpers/dynamic-for.js'
 import type { ComponentRenderBindings } from './context.js'
+import {
+  parseForDirective,
+  parseForExpression,
+  type ParsedForExpr,
+} from './fallthrough/html-anchors.js'
 
-export interface ParsedForExpr {
-  valuePattern: string
-  indexVar: string | null
-  keyVar: string | null
-  sourceExpr: string
-}
-
-export function parseForExpression(raw: string, file: string, line?: number): ParsedForExpr {
-  const match = /^\s*(.+?)\s+(?:in|of)\s+(.+)\s*$/.exec(raw)
-  if (!match) {
-    throw new VueStaticCompileError({
-      code: 'INVALID_V_FOR',
-      message: `Invalid \`v-for="${raw}"\` expression. Use \`item in list\` or \`(item, index) in list\`.`,
-      file,
-      line,
-    })
-  }
-
-  let lhs = match[1]!.trim()
-  const sourceExpr = match[2]!.trim()
-
-  if (lhs.startsWith('(') && lhs.endsWith(')')) {
-    lhs = lhs.slice(1, -1).trim()
-    const parts = splitTopLevelArgs(lhs)
-    return {
-      valuePattern: parts[0]!.trim(),
-      indexVar: parts[1]?.trim() || null,
-      keyVar: parts[2]?.trim() || null,
-      sourceExpr,
-    }
-  }
-
-  return {
-    valuePattern: lhs,
-    indexVar: null,
-    keyVar: null,
-    sourceExpr,
-  }
-}
+export { parseForDirective, parseForExpression, type ParsedForExpr }
 
 export function resolveImportedComponent(
   tag: string,
@@ -109,42 +79,19 @@ export function tryEvalInitialPropValue(
   expr: string,
   staticScope: Record<string, unknown>,
   analyzed: AnalyzedScript,
+  localStaticVars?: ReadonlySet<string>,
 ): { ok: true; value: unknown } | { ok: false } {
-  const evalScope: Record<string, unknown> = { ...staticScope }
-  for (const [name, refDef] of analyzed.refs) {
-    try {
-      evalScope[name] = evaluateStaticExpression(refDef.initExpr, evalScope, '<initial>')
-    } catch {
-      continue
-    }
-  }
-  for (const [name, compDef] of analyzed.computeds) {
-    try {
-      const unwrapped = compDef.getterExpr.replace(
-        /\b([A-Za-z_$][\w$]*)\.value\b/g,
-        (m, id: string) => (analyzed.reactiveVarNames.has(id) ? id : m),
-      )
-      const fn = evaluateStaticExpression(unwrapped, evalScope, '<initial>')
-      if (typeof fn === 'function') {
-        evalScope[name] = (fn as () => unknown)()
-      }
-    } catch {
-      continue
-    }
-  }
-  try {
-    return { ok: true, value: evaluateStaticExpression(expr, evalScope, '<initial>') }
-  } catch {
-    return { ok: false }
-  }
+  const initial = getInitialReactiveScope(staticScope, analyzed)
+  return tryEvaluateInitialExpr(expr, initial, analyzed.reactiveVarNames, localStaticVars)
 }
 
 export function tryEvalInitialValue(
   expr: string,
   staticScope: Record<string, unknown>,
   analyzed: AnalyzedScript,
+  localStaticVars?: ReadonlySet<string>,
 ): unknown {
-  const res = tryEvalInitialPropValue(expr, staticScope, analyzed)
+  const res = tryEvalInitialPropValue(expr, staticScope, analyzed, localStaticVars)
   return res.ok ? res.value : ''
 }
 
@@ -155,32 +102,20 @@ export function checkDynamicTreeHelpers(
   for (const n of nodes) {
     if (n.type === NODE_TYPES.ELEMENT) {
       for (const p of n.props) {
-        if (p.type === NODE_TYPES.DIRECTIVE && p.name === 'bind' && p.arg) {
-          if (p.arg.content === 'class') bindings.needsClassHelper = true
-          if (p.arg.content === 'style') bindings.needsStyleHelper = true
+        if (p.type === NODE_TYPES.DIRECTIVE && p.name === 'bind') {
+          if (!p.arg) {
+            bindings.needsBindHelper = true
+            bindings.needsClassHelper = true
+            bindings.needsStyleHelper = true
+          } else {
+            if (p.arg.content === 'class') bindings.needsClassHelper = true
+            if (p.arg.content === 'style') bindings.needsStyleHelper = true
+          }
         }
       }
       checkDynamicTreeHelpers(n.children, bindings)
     }
   }
-}
-
-function splitTopLevelArgs(input: string): string[] {
-  const out: string[] = []
-  let cur = ''
-  let depth = 0
-  for (const ch of input) {
-    if (ch === '{' || ch === '[' || ch === '(') depth++
-    else if (ch === '}' || ch === ']' || ch === ')') depth = Math.max(0, depth - 1)
-    else if (ch === ',' && depth === 0) {
-      out.push(cur)
-      cur = ''
-      continue
-    }
-    cur += ch
-  }
-  if (cur) out.push(cur)
-  return out
 }
 
 export function normalizePagePrefix(prefix?: string): string {
@@ -227,8 +162,12 @@ export function isComponentInteractiveStaticCheck(
   const scan = (nodes: TemplateChildNode[]): void => {
     for (const n of nodes) {
       if (found) return
-      if (n.type === 1) {
-        if (n.props.some((p) => p.type === 7 && (p.name === 'on' || p.name === 'model'))) {
+      if (n.type === NODE_TYPES.ELEMENT) {
+        if (
+          n.props.some(
+            (p) => p.type === NODE_TYPES.DIRECTIVE && (p.name === 'on' || p.name === 'model'),
+          )
+        ) {
           found = true
           return
         }
@@ -238,6 +177,20 @@ export function isComponentInteractiveStaticCheck(
   }
   scan(sfc.templateAst.children)
   return found
+}
+
+export function hasAnyRenderBindings(bindings: ComponentRenderBindings): boolean {
+  return (
+    bindings.textBindings.length > 0 ||
+    bindings.htmlBindings.length > 0 ||
+    bindings.attrBindings.length > 0 ||
+    bindings.showBindings.length > 0 ||
+    bindings.modelBindings.length > 0 ||
+    bindings.eventBindings.length > 0 ||
+    bindings.dynamicIfBlocks.length > 0 ||
+    bindings.dynamicForBlocks.length > 0 ||
+    bindings.childInits.length > 0
+  )
 }
 
 export function computeHasInteraction(
@@ -250,15 +203,7 @@ export function computeHasInteraction(
     analyzed.templateRefs.size > 0 ||
     analyzed.emitEvents.length > 0 ||
     analyzed.hasTopLevelBrowserLogic ||
-    bindings.textBindings.length > 0 ||
-    bindings.htmlBindings.length > 0 ||
-    bindings.attrBindings.length > 0 ||
-    bindings.showBindings.length > 0 ||
-    bindings.modelBindings.length > 0 ||
-    bindings.eventBindings.length > 0 ||
-    bindings.dynamicIfBlocks.length > 0 ||
-    bindings.dynamicForBlocks.length > 0 ||
-    bindings.childInits.length > 0
+    hasAnyRenderBindings(bindings)
   )
 }
 
@@ -276,6 +221,10 @@ export function collectRuntimePropNames(
   for (const b of bindings.htmlBindings) addIds(b.expr)
   for (const b of bindings.attrBindings) addIds(b.expr)
   for (const b of bindings.showBindings) addIds(b.expr)
+  for (const b of bindings.modelBindings) {
+    addIds(b.valueExpr)
+    addIds(b.assignLhs)
+  }
   for (const b of bindings.eventBindings) addIds(b.handlerExpr)
   for (const b of bindings.dynamicIfBlocks) {
     for (const br of b.branches) {
@@ -298,7 +247,6 @@ export function collectRuntimePropNames(
     if (referenced.has(sigName)) referenced.add(propName)
   }
 
-  // Transitively include props referenced by prop-derived static consts and prop default expressions
   const { propDerivedConsts } = collectPropDerivedNames(analyzed)
   const maxPasses = propDerivedConsts.size + analyzed.props.length
   for (let pass = 0; pass < maxPasses; pass++) {

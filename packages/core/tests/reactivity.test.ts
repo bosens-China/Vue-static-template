@@ -274,10 +274,10 @@ function toggleNote() {
     expect(result.html).toContain('data-ref="app-button-1"')
     expect(result.html).toContain('data-bind="app-t-1"')
 
-    expect(counterJs).toContain('root.querySelector(\'[data-ref="counter-button-1"]\')')
-    expect(counterJs).toContain('root.querySelector(\'[data-bind="counter-t-1"]\')')
-    expect(indexJs).toContain('document.querySelector(\'[data-ref="app-button-1"]\')')
-    expect(indexJs).toContain('document.querySelector(\'[data-bind="app-t-1"]\')')
+    expect(counterJs).toContain('root.querySelector("[data-ref=\\"counter-button-1\\"]")')
+    expect(counterJs).toContain('root.querySelector("[data-bind=\\"counter-t-1\\"]")')
+    expect(indexJs).toContain('document.querySelector("[data-ref=\\"app-button-1\\"]")')
+    expect(indexJs).toContain('document.querySelector("[data-bind=\\"app-t-1\\"]")')
   })
 
   it('parenthesizes folded static numbers/objects before member access and serializes missing static props as undefined', async () => {

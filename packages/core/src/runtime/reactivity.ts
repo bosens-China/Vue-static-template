@@ -40,27 +40,96 @@ export type WatchCallback<V = unknown, OV = unknown> = (
   onCleanup: OnCleanup,
 ) => void
 
+const MAX_FLUSH_ITERATIONS = 100
+
+interface Dep {
+  readonly s: Set<Subscriber>
+  v: number
+  r?(): void
+}
+
 interface Subscriber {
-  readonly isComputed: boolean
-  readonly sources: Set<Set<Subscriber>>
-  notify(): void
+  readonly c?: boolean
+  readonly d: Map<Dep, number>
+  n(): void
 }
 
 let activeSub: Subscriber | null = null
 let batchDepth = 0
+let triggerEpoch = 0
+let isFlushing = false
 const pendingSubs = new Set<Subscriber>()
 
 function cleanupSub(sub: Subscriber): void {
-  for (const dep of sub.sources) {
-    dep.delete(sub)
-  }
-  sub.sources.clear()
+  for (const dep of sub.d.keys()) dep.s.delete(sub)
+  sub.d.clear()
 }
 
-function track(subs: Set<Subscriber>): void {
+function stopSub(sub: Subscriber): void {
+  pendingSubs.delete(sub)
+  cleanupSub(sub)
+}
+
+function runTracked<T>(sub: Subscriber, fn: () => T): T {
+  cleanupSub(sub)
+  const prev = activeSub
+  activeSub = sub
+  try {
+    return fn()
+  } finally {
+    activeSub = prev
+  }
+}
+
+function track(dep: Dep): void {
   if (!activeSub) return
-  subs.add(activeSub)
-  activeSub.sources.add(subs)
+  dep.s.add(activeSub)
+  activeSub.d.set(dep, dep.v)
+}
+
+function hasDepsChanged(sub: Subscriber): boolean {
+  for (const [dep, seenVersion] of sub.d) {
+    if (dep.v !== seenVersion) return true
+    if (dep.r) {
+      try {
+        dep.r()
+      } catch {
+        return true
+      }
+      if (dep.v !== seenVersion) return true
+    }
+  }
+  return false
+}
+
+function flushPendingSubs(): void {
+  if (isFlushing) return
+  isFlushing = true
+  let hasError = false
+  let firstError: unknown
+  let iterations = 0
+  try {
+    while (pendingSubs.size > 0) {
+      if (++iterations > MAX_FLUSH_ITERATIONS) {
+        pendingSubs.clear()
+        throw new Error(`Maximum reactive flush iterations (${MAX_FLUSH_ITERATIONS}) exceeded`)
+      }
+      for (const sub of [...pendingSubs]) {
+        if (!pendingSubs.delete(sub)) continue
+        try {
+          sub.n()
+        } catch (err) {
+          if (!hasError) {
+            hasError = true
+            firstError = err
+          }
+        }
+      }
+    }
+  } finally {
+    isFlushing = false
+  }
+  if (hasError) throw firstError
 }
 
 function trigger(subs: Set<Subscriber>): void {
@@ -69,25 +138,13 @@ function trigger(subs: Set<Subscriber>): void {
   try {
     for (const sub of [...subs]) {
       if (sub === activeSub) continue
-      if (sub.isComputed) {
-        sub.notify()
-      } else {
-        pendingSubs.add(sub)
-      }
+      if (sub.c) sub.n()
+      else pendingSubs.add(sub)
     }
   } finally {
     batchDepth--
   }
-
-  if (batchDepth === 0 && pendingSubs.size > 0) {
-    while (pendingSubs.size > 0) {
-      const queue = [...pendingSubs]
-      pendingSubs.clear()
-      for (const sub of queue) {
-        sub.notify()
-      }
-    }
-  }
+  if (batchDepth === 0 && !isFlushing && pendingSubs.size > 0) flushPendingSubs()
 }
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -114,54 +171,73 @@ export function ref<T = undefined>(): Ref<T | undefined>
 /* @__NO_SIDE_EFFECTS__ */
 export function ref<T>(initialValue?: T): Ref<T | undefined> {
   let current = initialValue
-  const subs = new Set<Subscriber>()
+  const dep: Dep = { s: new Set(), v: 0 }
 
   return {
     [REF_BRAND]: true,
     get value(): T | undefined {
-      track(subs)
+      track(dep)
       return current
     },
     set value(next: T | undefined) {
       if (Object.is(current, next)) return
       current = next
-      trigger(subs)
+      dep.v++
+      triggerEpoch++
+      trigger(dep.s)
     },
   } as Ref<T | undefined>
 }
 
 /* @__NO_SIDE_EFFECTS__ */
 export function computed<T>(getter: () => T): ComputedRef<T> {
-  const subs = new Set<Subscriber>()
   let dirty = true
-  let cached: T
+  let hasValue = false
+  let lastNotifiedEpoch = 0
+  let cached!: T
 
+  const dep: Dep = { s: new Set(), v: 0, r: refresh }
   const sub: Subscriber = {
-    isComputed: true,
-    sources: new Set(),
-    notify() {
-      if (dirty) return
+    c: true,
+    d: new Map(),
+    n() {
       dirty = true
-      trigger(subs)
+      if (lastNotifiedEpoch === triggerEpoch) return
+      lastNotifiedEpoch = triggerEpoch
+      trigger(dep.s)
     },
+  }
+
+  function refresh(): void {
+    if (!dirty) return
+    if (hasValue && sub.d.size > 0 && !hasDepsChanged(sub)) {
+      dirty = false
+      return
+    }
+    try {
+      const next = runTracked(sub, getter)
+      if (!hasValue || !Object.is(cached, next)) {
+        cached = next
+        hasValue = true
+        dep.v++
+      }
+      dirty = false
+    } catch (err) {
+      hasValue = false
+      dep.v++
+      throw err
+    }
   }
 
   return {
     [REF_BRAND]: true,
     get value(): T {
-      track(subs)
-      if (dirty) {
-        cleanupSub(sub)
-        const prev = activeSub
-        activeSub = sub
-        try {
-          cached = getter()
-          dirty = false
-        } finally {
-          activeSub = prev
-        }
+      try {
+        refresh()
+        return cached
+      } finally {
+        track(dep)
       }
-      return cached
     },
   } as ComputedRef<T>
 }
@@ -169,21 +245,14 @@ export function computed<T>(getter: () => T): ComputedRef<T> {
 export function effect(fn: () => void): WatchStopHandle {
   let active = true
   const sub: Subscriber = {
-    isComputed: false,
-    sources: new Set(),
-    notify: run,
+    d: new Map(),
+    n() {
+      if (active && hasDepsChanged(sub)) run()
+    },
   }
 
   function run(): void {
-    if (!active) return
-    cleanupSub(sub)
-    const prev = activeSub
-    activeSub = sub
-    try {
-      fn()
-    } finally {
-      activeSub = prev
-    }
+    if (active) runTracked(sub, fn)
   }
 
   run()
@@ -191,28 +260,31 @@ export function effect(fn: () => void): WatchStopHandle {
   return () => {
     if (!active) return
     active = false
-    pendingSubs.delete(sub)
-    cleanupSub(sub)
+    stopSub(sub)
   }
 }
 
-export function watchEffect(fn: (onCleanup: OnCleanup) => void): WatchStopHandle {
+function createCleanupRunner(): [OnCleanup, () => void] {
   let cleanup: (() => void) | undefined
-  const runCleanup = (): void => {
-    if (!cleanup) return
-    const cb = cleanup
-    cleanup = undefined
-    cb()
-  }
-  const onCleanup: OnCleanup = (cb) => {
-    cleanup = cb
-  }
+  return [
+    (cb) => {
+      cleanup = cb
+    },
+    () => {
+      if (!cleanup) return
+      const cb = cleanup
+      cleanup = undefined
+      cb()
+    },
+  ]
+}
 
+export function watchEffect(fn: (onCleanup: OnCleanup) => void): WatchStopHandle {
+  const [onCleanup, runCleanup] = createCleanupRunner()
   const stopEffect = effect(() => {
     runCleanup()
     fn(onCleanup)
   })
-
   return () => {
     stopEffect()
     runCleanup()
@@ -246,62 +318,37 @@ export function watch(
   let active = true
   let initialized = false
   let oldValue: unknown
-  let cleanup: (() => void) | undefined
-
-  const runCleanup = (): void => {
-    if (!cleanup) return
-    const cb = cleanup
-    cleanup = undefined
-    cb()
-  }
-
-  const onCleanup: OnCleanup = (cb) => {
-    cleanup = cb
-  }
+  const [onCleanup, runCleanup] = createCleanupRunner()
 
   const stop: WatchStopHandle = () => {
     if (!active) return
     active = false
-    pendingSubs.delete(sub)
-    cleanupSub(sub)
+    stopSub(sub)
     runCleanup()
   }
 
-  const hasChanged = (next: unknown, prev: unknown): boolean => {
-    if (isMulti && Array.isArray(next) && Array.isArray(prev)) {
-      if (next.length !== prev.length) return true
-      return next.some((v, i) => !Object.is(v, prev[i]))
-    }
-    return !Object.is(next, prev)
-  }
+  const hasChanged = (next: unknown, prev: unknown): boolean =>
+    isMulti
+      ? (next as unknown[]).length !== (prev as unknown[]).length ||
+        (next as unknown[]).some((v, i) => !Object.is(v, (prev as unknown[])[i]))
+      : !Object.is(next, prev)
 
   const sub: Subscriber = {
-    isComputed: false,
-    sources: new Set(),
-    notify: evaluate,
+    d: new Map(),
+    n() {
+      if (active && hasDepsChanged(sub)) evaluate()
+    },
   }
 
   function evaluate(): void {
     if (!active) return
-    cleanupSub(sub)
-    const prevActive = activeSub
-    activeSub = sub
-    let nextValue: unknown
-    try {
-      nextValue = getter()
-    } finally {
-      activeSub = prevActive
-    }
-
+    const nextValue = runTracked(sub, getter)
     if (!initialized) {
       initialized = true
       oldValue = nextValue
-      if (options?.immediate) {
-        invokeCallback(nextValue, undefined)
-      }
+      if (options?.immediate) invokeCallback(nextValue, undefined)
       return
     }
-
     if (!hasChanged(nextValue, oldValue)) return
     const prevValue = oldValue
     oldValue = nextValue
@@ -312,8 +359,7 @@ export function watch(
     runCleanup()
     if (options?.once) {
       active = false
-      pendingSubs.delete(sub)
-      cleanupSub(sub)
+      stopSub(sub)
     }
     const prevActive = activeSub
     activeSub = null

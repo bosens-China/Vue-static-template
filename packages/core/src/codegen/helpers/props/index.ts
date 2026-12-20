@@ -1,5 +1,5 @@
 import type MagicString from 'magic-string'
-import type { Node, Program } from 'oxc-parser'
+import type { Program } from 'oxc-parser'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
 import {
   analyzeAstScope,
@@ -7,7 +7,7 @@ import {
   parseJsExpression,
   walkScopedRuntimeAst,
 } from '../../../utils/ast.js'
-import { applyPatches } from '../../../utils/expr.js'
+import { applyPatches, isBindingIdentifierPosition } from '../../../utils/expr.js'
 import { toCamelCase } from '../../../utils/html.js'
 
 const SIMPLE_DEFAULT_RE =
@@ -122,36 +122,6 @@ export function collectActiveReactiveProps(
     }
   }
   return active
-}
-
-function isBindingIdentifierPosition(parent: Node | null, key: string | null): boolean {
-  if (!parent || !key) return false
-  switch (parent.type) {
-    case 'VariableDeclarator':
-    case 'FunctionDeclaration':
-    case 'FunctionExpression':
-    case 'ClassDeclaration':
-    case 'ClassExpression':
-      return key === 'id' || key === 'params'
-    case 'ArrowFunctionExpression':
-      return key === 'params'
-    case 'RestElement':
-      return key === 'argument'
-    case 'CatchClause':
-      return key === 'param'
-    case 'AssignmentPattern':
-      return key === 'left'
-    case 'ArrayPattern':
-      return key === 'elements'
-    case 'ObjectPattern':
-      return key === 'properties'
-    case 'ImportSpecifier':
-    case 'ImportDefaultSpecifier':
-    case 'ImportNamespaceSpecifier':
-      return true
-    default:
-      return false
-  }
 }
 
 /**

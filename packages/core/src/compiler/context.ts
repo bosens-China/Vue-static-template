@@ -30,7 +30,11 @@ export type {
   ComponentIdentityRegistryOptions,
 } from '../types.js'
 export { createCompilePageCache } from './variants/compile-cache.js'
-export { createComponentIdentityRegistry } from './variants/identity-registry.js'
+export {
+  createComponentIdentityRegistry,
+  normalizeIdentityPath,
+} from './variants/identity-registry.js'
+import { normalizeIdentityPath } from './variants/identity-registry.js'
 
 export type {
   AttrBinding,
@@ -61,10 +65,13 @@ export function createRenderBindings(): ComponentRenderBindings {
     dynamicForBlocks: [],
     childInits: [],
     elementVarBySelector: new Map(),
+    usedElementVarNames: new Set(),
     rootElementSelectors: new Set(),
     usedRefCounters: new Map(),
     needsClassHelper: false,
     needsStyleHelper: false,
+    needsBindHelper: false,
+    needsAnchorHelper: false,
   }
 }
 
@@ -88,12 +95,12 @@ export function registerElementRef(
 
   const sanitized = preferredVarBase.replace(/[^a-zA-Z0-9_$]/g, '_') || 'el'
   const base = /^[0-9]/.test(sanitized) ? `el_${sanitized}` : sanitized
-  const usedNames = new Set([...bindings.elementVarBySelector.values()].map((v) => v.varName))
   let candidate = `${base}El`
   let suffix = 2
-  while (usedNames.has(candidate)) {
+  while (bindings.usedElementVarNames.has(candidate)) {
     candidate = `${base}El${suffix++}`
   }
+  bindings.usedElementVarNames.add(candidate)
 
   bindings.elementVarBySelector.set(selectorKey, {
     varName: candidate,
@@ -203,11 +210,15 @@ export class CompilePageContext {
   ): { sfc: ParsedSfc; analyzed: AnalyzedScript } {
     const cachedSfc = this.parsedCache.get(filePath)
     const cachedAnalyzed = this.analyzedCache.get(filePath)
-    if (cachedSfc && cachedAnalyzed) {
+    if (
+      cachedSfc &&
+      cachedAnalyzed &&
+      (inlineSource === undefined || this.sourceByFile.get(filePath) === inlineSource)
+    ) {
       return { sfc: cachedSfc, analyzed: cachedAnalyzed }
     }
 
-    const shared = this.sharedCache?.getSfc(filePath, inlineSource)
+    const shared = inlineSource === undefined ? this.sharedCache?.getSfc(filePath) : null
     if (shared) {
       this.usedFiles.add(filePath)
       for (const dep of shared.analyzed.typeDependencyFiles) this.usedFiles.add(dep)
@@ -234,15 +245,14 @@ export class CompilePageContext {
     this.sourceByFile.set(filePath, source)
     this.parsedCache.set(filePath, sfc)
     this.analyzedCache.set(filePath, analyzed)
-    this.sharedCache?.setSfc(filePath, source, sfc, analyzed)
+    if (inlineSource === undefined) {
+      this.sharedCache?.setSfc(filePath, source, sfc, analyzed)
+    }
     return { sfc, analyzed }
   }
 
   registerImportedStyle(sourceFile: string, code: string): string {
-    const posix = sourceFile.replace(/\\/g, '/')
-    const normalized = /^[A-Z]:\//.test(posix)
-      ? `${posix[0]!.toLowerCase()}${posix.slice(1)}`
-      : posix
+    const normalized = normalizeIdentityPath(sourceFile)
     const existing = this.importedStyleBySource.get(normalized)
     if (existing) return existing
 
@@ -265,7 +275,10 @@ export class CompilePageContext {
     scopeAttr: string,
     inlineSource?: string,
   ): CompiledStyleResult {
-    const source = inlineSource ?? this.sourceByFile.get(filePath)
+    if (inlineSource !== undefined) {
+      return compileStylesWithMatcher(styles, scopeAttr)
+    }
+    const source = this.sourceByFile.get(filePath)
     if (source !== undefined) {
       const cached = this.sharedCache?.getStyle(filePath, scopeAttr, source)
       if (cached) return cached

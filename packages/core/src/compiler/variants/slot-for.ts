@@ -1,4 +1,7 @@
+import { parseDocument } from 'htmlparser2'
+import MagicString from 'magic-string'
 import { NODE_TYPES, type TemplateElementNode } from '../../sfc/parse.js'
+import { elementMatchesScopedCss } from '../../utils/css-match.js'
 import { isDynamicExpression } from '../../utils/expr.js'
 import { serializeAttributes } from '../../utils/html.js'
 import { resolveStaticSlotNameDirective, tryPrerenderDynamicFor } from '../child-render.js'
@@ -6,10 +9,11 @@ import { nextScopedCounter, registerElementRef, type RenderComponentOptions } fr
 import {
   checkDynamicTreeHelpers,
   findDirective,
-  parseForExpression,
+  parseForDirective,
   stripDirectives,
 } from '../render-helpers.js'
 import { renderForEntriesHtml } from '../static-render.js'
+import type { SlottedScopeEntry } from './binding-types.js'
 import { isComponentInteractiveRecursive } from './component-variants.js'
 
 /**
@@ -47,7 +51,9 @@ export async function tryRenderSoleSlotDynamicFor(
       prop.name === 'bind' &&
       prop.arg?.content === 'name'
     ) {
-      slotName = resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars)
+      slotName = opts.pageCtx.withRuntime(() =>
+        resolveStaticSlotNameDirective(prop, scope, opts, localStaticVars),
+      )
     }
   }
 
@@ -69,12 +75,14 @@ export async function tryRenderSoleSlotDynamicFor(
     return null
   }
 
-  const parsed = parseForExpression(
-    childFor.exp?.content.trim() ?? '',
-    provided.parentSfc.filePath,
-    childFor.loc.start.line,
-  )
-  if (!isDynamicExpression(parsed.sourceExpr, provided.parentReactiveVars, new Set())) {
+  const { parsed, isDyn } = opts.pageCtx.withRuntime(() => {
+    const p = parseForDirective(childFor, provided.parentSfc.filePath)
+    return {
+      parsed: p,
+      isDyn: isDynamicExpression(p.sourceExpr, provided.parentReactiveVars, new Set()),
+    }
+  })
+  if (!isDyn) {
     return null
   }
 
@@ -91,6 +99,13 @@ export async function tryRenderSoleSlotDynamicFor(
   const varName = registerElementRef(provided.parentBindings, 'data-list', listId, listId)
   const stripped = stripDirectives(only, new Set(['for']))
 
+  const slottedScopes = [
+    ...(provided.parentSlottedScopes ?? []),
+    ...(opts.slottedScopes ?? []),
+    ...(opts.scopeAttr && opts.slottedMatcher
+      ? [{ attr: `${opts.scopeAttr}-s`, matcher: opts.slottedMatcher }]
+      : []),
+  ]
   const parentRenderOpts: RenderComponentOptions = {
     ...opts,
     sfc: provided.parentSfc,
@@ -98,6 +113,8 @@ export async function tryRenderSoleSlotDynamicFor(
     staticScope: provided.parentScope,
     scopeAttr: provided.parentScopeAttr,
     scopeMatcher: provided.parentScopeMatcher,
+    slottedMatcher: provided.parentSlottedMatcher,
+    slottedScopes: slottedScopes.length > 0 ? slottedScopes : undefined,
     parentScopeAttr: null,
     parentScopeMatcher: null,
     componentPrefix: provided.parentComponentPrefix,
@@ -105,6 +122,7 @@ export async function tryRenderSoleSlotDynamicFor(
     bindings: provided.parentBindings,
     slots: provided.parentSlots,
     fallthroughLayers: undefined,
+    parentTag: hostEl.tag.toLowerCase(),
   }
 
   const prerender = await tryPrerenderDynamicFor(
@@ -127,7 +145,85 @@ export async function tryRenderSoleSlotDynamicFor(
     templateNode: stripped,
     staticScope: { ...provided.parentScope },
     prerendered: prerender.ok,
+    ...(slottedScopes.length > 0 ? { slottedScopes } : {}),
   })
   checkDynamicTreeHelpers([stripped], provided.parentBindings)
   return `<${hostEl.tag}${serializeAttributes(attrs)}>${prerender.html}</${hostEl.tag}>`
+}
+
+function findOpenTagCloseGt(html: string, startIndex: number): number {
+  let quote = 0
+  for (let i = startIndex + 1; i < html.length; i++) {
+    const ch = html.charCodeAt(i)
+    if (quote !== 0) {
+      if (ch === quote) quote = 0
+    } else if (ch === 34 || ch === 39) {
+      quote = ch
+    } else if (ch === 62) {
+      return i
+    }
+  }
+  return -1
+}
+
+export function buildEffectiveSlottedScopes(
+  opts: {
+    scopeAttr: string | null
+    slottedMatcher?: SlottedScopeEntry['matcher'] | null
+    slottedScopes?: readonly SlottedScopeEntry[]
+  },
+  provided?: { parentSlottedScopes?: readonly SlottedScopeEntry[] },
+): readonly SlottedScopeEntry[] | undefined {
+  const list: SlottedScopeEntry[] = []
+  if (provided?.parentSlottedScopes?.length) list.push(...provided.parentSlottedScopes)
+  for (const s of opts.slottedScopes ?? []) {
+    if (!list.some((e) => e.attr === s.attr)) list.push(s)
+  }
+  if (opts.scopeAttr && opts.slottedMatcher) {
+    const slotAttr = `${opts.scopeAttr}-s`
+    if (!list.some((e) => e.attr === slotAttr)) {
+      list.push({ attr: slotAttr, matcher: opts.slottedMatcher })
+    }
+  }
+  return list.length > 0 ? list : undefined
+}
+
+export function applySlottedScopesToRawHtml(
+  rawHtml: string,
+  slottedScopes: readonly SlottedScopeEntry[] | undefined,
+): string {
+  if (!rawHtml || !slottedScopes || slottedScopes.length === 0) return rawHtml
+  const doc = parseDocument(rawHtml, { withStartIndices: true, withEndIndices: true })
+  const ms = new MagicString(rawHtml)
+  let changed = false
+
+  for (const node of doc.children) {
+    if (node.type !== 'tag' || node.startIndex === null) continue
+    const classes = new Set((node.attribs.class ?? '').split(/\s+/).filter(Boolean))
+    const attrNames = new Set(Object.keys(node.attribs).map((k) => k.toLowerCase()))
+    const matchInput = {
+      tag: node.name,
+      classes,
+      id: node.attribs.id ?? null,
+      attrNames,
+      hasDynamicClass: false,
+      hasDynamicId: false,
+      hasDynamicAttr: false,
+    }
+    const toAdd: string[] = []
+    for (const s of slottedScopes) {
+      if (!(s.attr in node.attribs) && elementMatchesScopedCss(s.matcher, matchInput)) {
+        toAdd.push(s.attr)
+      }
+    }
+    if (toAdd.length === 0) continue
+    const gtIdx = findOpenTagCloseGt(rawHtml, node.startIndex)
+    if (gtIdx === -1) continue
+    let insertAt = rawHtml.charCodeAt(gtIdx - 1) === 47 ? gtIdx - 1 : gtIdx
+    if (insertAt > node.startIndex && rawHtml.charCodeAt(insertAt - 1) === 32) insertAt--
+    ms.appendLeft(insertAt, ` ${toAdd.join(' ')}`)
+    changed = true
+  }
+
+  return changed ? ms.toString() : rawHtml
 }

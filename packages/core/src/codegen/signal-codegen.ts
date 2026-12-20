@@ -3,9 +3,20 @@ import type { Expression, Node } from 'oxc-parser'
 import { REACTIVITY_RUNTIME_PACKAGE } from '../macros.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
-import { collectBindingNames, isAstNode, parseJsExpression, parseScriptAst } from '../utils/ast.js'
+import {
+  analyzeAstScope,
+  isNonReferenceKeyPosition,
+  parseJsExpression,
+  parseScriptAst,
+  walkScopedRuntimeAst,
+} from '../utils/ast.js'
 import { stripTypeScriptCached } from '../utils/eval/ast-cache.js'
-import { applyPatches, rewriteExpressionForRuntime } from '../utils/expr.js'
+import {
+  applyPatches,
+  isBindingIdentifierPosition,
+  rewriteExpressionForRuntime,
+} from '../utils/expr.js'
+import { formatAttrSelectorLiteral } from './dom-helpers.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
 import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
 import type { TrackedUpdateEntry } from './ref-deps.js'
@@ -15,6 +26,34 @@ const EMPTY_SET: ReadonlySet<string> = new Set()
 export interface SignalUnwrapSets {
   unwrapNames: Set<string>
   objectVars: Set<string>
+}
+
+interface CachedTemplateExprMeta {
+  computedNames: Set<string>
+  templateRefNames: Set<string>
+  knownSignalBoxes: Set<string>
+  unwrapNames: Set<string>
+  objectVars: Set<string>
+  propSignalMap: Map<string, string>
+}
+
+const templateExprMetaCache = new WeakMap<AnalyzedScript, CachedTemplateExprMeta>()
+
+function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExprMeta {
+  let cached = templateExprMetaCache.get(analyzed)
+  if (!cached) {
+    const { unwrapNames, objectVars } = buildSignalUnwrapSets(analyzed)
+    cached = {
+      computedNames: new Set(analyzed.computeds.keys()),
+      templateRefNames: new Set(analyzed.templateRefs.keys()),
+      knownSignalBoxes: new Set([...analyzed.refs.keys(), ...analyzed.computeds.keys()]),
+      unwrapNames,
+      objectVars,
+      propSignalMap: analyzed.useSignalRuntime ? buildPropSignalMap(analyzed) : new Map(),
+    }
+    templateExprMetaCache.set(analyzed, cached)
+  }
+  return cached
 }
 
 export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSets {
@@ -36,11 +75,12 @@ export function rewriteTemplateExpr(
   localVars: ReadonlySet<string> = EMPTY_SET,
   isEventHandler: boolean | 'callback' = false,
 ): string {
+  const meta = getCachedTemplateExprMeta(analyzed)
   if (!analyzed.useSignalRuntime) {
     return rewriteExpressionForRuntime(
       expr,
-      new Set(analyzed.computeds.keys()),
-      new Set(analyzed.templateRefs.keys()),
+      meta.computedNames,
+      meta.templateRefNames,
       staticSubs,
       localVars,
     )
@@ -53,15 +93,14 @@ export function rewriteTemplateExpr(
     staticSubs,
     localVars,
   )
-  const { unwrapNames, objectVars } = buildSignalUnwrapSets(analyzed)
-  const propSignalMap = buildPropSignalMap(analyzed)
   return rewriteSignalExpr(
     staticRewritten,
-    unwrapNames,
-    objectVars,
+    meta.unwrapNames,
+    meta.objectVars,
     localVars,
     isEventHandler,
-    propSignalMap,
+    meta.propSignalMap,
+    meta.knownSignalBoxes,
   )
 }
 
@@ -72,6 +111,7 @@ export function rewriteSignalExpr(
   localVars: ReadonlySet<string> = EMPTY_SET,
   isEventHandler: boolean | 'callback' = false,
   propSignalMap?: ReadonlyMap<string, string>,
+  knownSignalBoxes: ReadonlySet<string> = EMPTY_SET,
 ): string {
   let parsed: { expr: Expression; offsetShift: number }
   try {
@@ -81,142 +121,101 @@ export function rewriteSignalExpr(
   }
 
   const shift = parsed.offsetShift
+  const analysis = analyzeAstScope(parsed.expr)
   const patches: Array<{ start: number; end: number; replacement: string }> = []
 
-  const visit = (node: Node, locals: Set<string>): void => {
-    const start = ('start' in node && typeof node.start === 'number' ? node.start : shift) - shift
-    const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
+  const walkSubtree = (rootNode: Node): void => {
+    walkScopedRuntimeAst(
+      rootNode,
+      (node, parent, key, scope) => {
+        const start =
+          ('start' in node && typeof node.start === 'number' ? node.start : shift) - shift
+        const end = ('end' in node && typeof node.end === 'number' ? node.end : shift) - shift
+        const isBoundLocally = (name: string): boolean =>
+          localVars.has(name) || scope.find_owner(name) !== null
 
-    if (node.type === 'Identifier') {
-      if (!locals.has(node.name)) {
-        const propSig = propSignalMap?.get(node.name)
-        if (propSig) {
-          patches.push({ start, end, replacement: `${propSig}.value` })
-        } else if (unwrapNames.has(node.name)) {
-          patches.push({ start, end, replacement: `unref(${node.name})` })
+        if (
+          node.type === 'Property' &&
+          parent?.type === 'ObjectExpression' &&
+          node.shorthand &&
+          node.key.type === 'Identifier' &&
+          node.value.type === 'Identifier'
+        ) {
+          const name = node.value.name
+          if (!isBoundLocally(name)) {
+            const propSig = propSignalMap?.get(name)
+            if (propSig) {
+              patches.push({ start, end, replacement: `${name}: ${propSig}.value` })
+            } else if (unwrapNames.has(name)) {
+              patches.push({ start, end, replacement: `${name}: unref(${name})` })
+            }
+          }
+          return false
         }
-      }
-      return
-    }
 
-    if (node.type === 'CallExpression') {
-      if (node.callee.type === 'MemberExpression') {
-        if (node.callee.object.type === 'Identifier' && !locals.has(node.callee.object.name)) {
-          const objStart = node.callee.object.start - shift
-          const objEnd = node.callee.object.end - shift
-          const propSig = propSignalMap?.get(node.callee.object.name)
-          if (propSig) {
-            patches.push({ start: objStart, end: objEnd, replacement: `${propSig}.value` })
-          } else if (unwrapNames.has(node.callee.object.name)) {
+        if (node.type === 'MemberExpression') {
+          const isCallee = parent?.type === 'CallExpression' && key === 'callee'
+          if (
+            !isCallee &&
+            !node.computed &&
+            node.object.type === 'Identifier' &&
+            !isBoundLocally(node.object.name) &&
+            node.property.type === 'Identifier' &&
+            !propSignalMap?.has(node.object.name) &&
+            objectVars.has(node.object.name)
+          ) {
+            const op = node.optional ? '?.' : '.'
             patches.push({
-              start: objStart,
-              end: objEnd,
-              replacement: `unref(${node.callee.object.name})`,
+              start,
+              end,
+              replacement: `unref(unref(${node.object.name})${op}${node.property.name})`,
             })
+            return false
           }
-        } else if (node.callee.object.type !== 'Identifier') {
-          visit(node.callee.object, locals)
+          return undefined
         }
-        if (node.callee.computed) visit(node.callee.property, locals)
-      } else if (
-        node.callee.type === 'Identifier' &&
-        !locals.has(node.callee.name) &&
-        propSignalMap?.has(node.callee.name)
-      ) {
-        const cStart = node.callee.start - shift
-        const cEnd = node.callee.end - shift
-        patches.push({
-          start: cStart,
-          end: cEnd,
-          replacement: `${propSignalMap.get(node.callee.name)!}.value`,
-        })
-      } else if (node.callee.type !== 'Identifier') {
-        visit(node.callee, locals)
-      }
-      for (const arg of node.arguments) visit(arg, locals)
-      return
-    }
 
-    if (node.type === 'MemberExpression') {
-      if (
-        !node.computed &&
-        node.object.type === 'Identifier' &&
-        !locals.has(node.object.name) &&
-        node.property.type === 'Identifier'
-      ) {
-        if (propSignalMap?.has(node.object.name)) {
-          visit(node.object, locals)
-          return
-        }
-        if (node.property.name === 'value') {
-          return
-        }
-        if (objectVars.has(node.object.name)) {
-          const op = node.optional ? '?.' : '.'
-          patches.push({
-            start,
-            end,
-            replacement: `unref(unref(${node.object.name})${op}${node.property.name})`,
-          })
-          return
-        }
-      }
-      visit(node.object, locals)
-      if (node.computed) visit(node.property, locals)
-      return
-    }
-
-    if (node.type === 'Property') {
-      if (node.shorthand && node.key.type === 'Identifier' && node.value.type === 'Identifier') {
-        const name = node.value.name
-        if (!locals.has(name)) {
-          const propSig = propSignalMap?.get(name)
-          if (propSig) {
-            patches.push({ start, end, replacement: `${name}: ${propSig}.value` })
-          } else if (unwrapNames.has(name)) {
-            patches.push({ start, end, replacement: `${name}: unref(${name})` })
+        if (node.type === 'Identifier') {
+          if (isNonReferenceKeyPosition(parent, key) || isBindingIdentifierPosition(parent, key)) {
+            return false
           }
+          if (!isBoundLocally(node.name)) {
+            const propSig = propSignalMap?.get(node.name)
+            if (propSig) {
+              patches.push({ start, end, replacement: `${propSig}.value` })
+            } else if (unwrapNames.has(node.name)) {
+              patches.push({ start, end, replacement: `unref(${node.name})` })
+            }
+          }
+          return false
         }
-        return
-      }
-      if (node.computed) visit(node.key, locals)
-      visit(node.value, locals)
-      return
-    }
 
-    if (node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression') {
-      const inner = new Set(locals)
-      for (const p of node.params) collectBindingNames(p, inner)
-      if (node.body) visit(node.body, inner)
-      return
-    }
-
-    for (const [k, v] of Object.entries(node)) {
-      if (k === 'start' || k === 'end' || k === 'typeAnnotation' || k === 'typeArguments') {
-        continue
-      }
-      if (Array.isArray(v)) {
-        for (const item of v) {
-          if (isAstNode(item)) visit(item, locals)
-        }
-      } else if (isAstNode(v)) {
-        visit(v, locals)
-      }
-    }
+        return undefined
+      },
+      analysis,
+    )
   }
 
-  const initialLocals = new Set(localVars)
+  const isEventBoxed = (name: string): boolean =>
+    Boolean(propSignalMap?.has(name) || knownSignalBoxes.has(name))
+
   if (isEventHandler) {
     if (parsed.expr.type === 'Identifier') {
+      if (localVars.has(parsed.expr.name)) return expr
       const propSig = propSignalMap?.get(parsed.expr.name)
-      if (!propSig) return expr
+      if (!propSig && !knownSignalBoxes.has(parsed.expr.name)) return expr
+      const target = propSig ? `${propSig}.value` : `unref(${parsed.expr.name})`
       return isEventHandler === 'callback'
-        ? `(...__args) => ${propSig}.value?.(...__args)`
-        : `${propSig}.value?.($event)`
+        ? `(...__args) => ${target}?.(...__args)`
+        : `${target}?.($event)`
     }
     if (parsed.expr.type === 'MemberExpression') {
-      if (parsed.expr.object.type === 'Identifier' && propSignalMap?.has(parsed.expr.object.name)) {
-        visit(parsed.expr, initialLocals)
+      if (
+        parsed.expr.object.type === 'Identifier' &&
+        !localVars.has(parsed.expr.object.name) &&
+        isEventBoxed(parsed.expr.object.name)
+      ) {
+        walkSubtree(parsed.expr)
         const target = applyPatches(expr, patches)
         return isEventHandler === 'callback'
           ? `(...__args) => ${target}?.(...__args)`
@@ -225,21 +224,26 @@ export function rewriteSignalExpr(
       return expr
     }
     if (parsed.expr.type === 'CallExpression') {
-      if (parsed.expr.callee.type === 'Identifier' && propSignalMap?.has(parsed.expr.callee.name)) {
-        visit(parsed.expr.callee, initialLocals)
+      if (
+        parsed.expr.callee.type === 'Identifier' &&
+        !localVars.has(parsed.expr.callee.name) &&
+        isEventBoxed(parsed.expr.callee.name)
+      ) {
+        walkSubtree(parsed.expr.callee)
       } else if (
         parsed.expr.callee.type === 'MemberExpression' &&
         parsed.expr.callee.object.type === 'Identifier' &&
-        propSignalMap?.has(parsed.expr.callee.object.name)
+        !localVars.has(parsed.expr.callee.object.name) &&
+        isEventBoxed(parsed.expr.callee.object.name)
       ) {
-        visit(parsed.expr.callee.object, initialLocals)
+        walkSubtree(parsed.expr.callee.object)
       }
-      for (const arg of parsed.expr.arguments) visit(arg, initialLocals)
+      for (const arg of parsed.expr.arguments) walkSubtree(arg)
       return applyPatches(expr, patches)
     }
   }
 
-  visit(parsed.expr, initialLocals)
+  walkSubtree(parsed.expr)
   return applyPatches(expr, patches)
 }
 
@@ -316,9 +320,9 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
           const existingElVar = templateRefElVarByKey.get(tplRef.refKey)
           const isRootSelf =
             queryRoot === 'root' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
+          const selectorLit = formatAttrSelectorLiteral('data-ref', tplRef.refKey)
           const elExpr =
-            existingElVar ??
-            (isRootSelf ? 'root' : `${queryRoot}.querySelector('[data-ref="${tplRef.refKey}"]')`)
+            existingElVar ?? (isRootSelf ? 'root' : `${queryRoot}.querySelector(${selectorLit})`)
           ms.overwrite(decl.init.start, decl.init.end, `{ value: ${elExpr} }`)
           return
         }

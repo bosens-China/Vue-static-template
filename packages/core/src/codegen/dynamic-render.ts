@@ -1,23 +1,23 @@
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import {
   NODE_TYPES,
-  getModifierName,
   type TemplateChildNode,
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
-import { BOOLEAN_HTML_ATTRS, toCamelCase } from '../utils/html.js'
 import { shouldScopeTemplateElement, type ScopedCssMatcher } from '../utils/css-match.js'
 import type { DynamicForBlock, DynamicIfBlock } from '../compiler/context.js'
-import { buildEventListenerStatement } from './dom-helpers.js'
+import { buildStaticSubstitutions } from '../compiler/render-helpers.js'
+import { extractRootRefsFromExpr } from '../compiler/fallthrough/model.js'
+import type { SlottedScopeEntry } from '../compiler/variants/binding-types.js'
 import {
   buildForLocalVars,
-  buildStaticSubs,
   collectNestedIfChain,
   emitForLoopHeader,
   emitNestedForLoop,
   findForDirective,
 } from './helpers/dynamic-for.js'
+import { emitDynamicElementPropsAndDirectives } from './helpers/listeners.js'
 import { wrapNullishFallback } from './helpers/shared-transform.js'
 import { rewriteTemplateExpr } from './signal-codegen.js'
 
@@ -31,6 +31,10 @@ export interface DynamicRenderCodegenContext {
   scopeMatcher: ScopedCssMatcher | null
   reactiveVarNames: ReadonlySet<string>
   excludedStaticNames: ReadonlySet<string>
+  filePath?: string
+  needsAnchorHelper?: boolean
+  enclosingForRootRefs?: readonly string[]
+  slottedScopes?: readonly SlottedScopeEntry[]
 }
 
 function rwDynExpr(
@@ -43,37 +47,53 @@ function rwDynExpr(
   return rewriteTemplateExpr(raw, ctx.analyzed, staticSubs, localVars, isEvent)
 }
 
+function formatHostMountLine(hostVar: string, skipParam: string, useAnchorHelper: boolean): string {
+  const call = useAnchorHelper
+    ? `__replaceAnchor(${hostVar}, frag)`
+    : `${hostVar}.replaceChildren(frag)`
+  return skipParam ? `  if (!__skipDom) ${call}` : `  ${call}`
+}
+
 export function generateDynamicIfFunction(
   block: DynamicIfBlock,
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
   const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
-  const lines: string[] = []
-  lines.push(`function ${fnName}(${skipParam}) {`)
-  lines.push(`  if (!${block.varName}) return`)
-  lines.push(`  const frag = document.createDocumentFragment()`)
+  const blockCtx: DynamicRenderCodegenContext = block.slottedScopes?.length
+    ? { ...ctx, slottedScopes: block.slottedScopes }
+    : ctx
+  const lines: string[] = [
+    `function ${fnName}(${skipParam}) {`,
+    `  if (!${block.varName}) return`,
+    `  const frag = document.createDocumentFragment()`,
+  ]
 
   block.branches.forEach((branch, index) => {
-    const staticSubs = buildStaticSubs(
+    const staticSubs = buildStaticSubstitutions(
       branch.staticScope,
       ctx.reactiveVarNames,
       ctx.excludedStaticNames,
     )
     const keyword = index === 0 ? 'if' : branch.condition !== null ? 'else if' : 'else'
     const cond =
-      branch.condition !== null ? ` (${rwDynExpr(branch.condition, ctx, staticSubs)})` : ''
+      branch.condition !== null ? ` (${rwDynExpr(branch.condition, blockCtx, staticSubs)})` : ''
     lines.push(`  ${keyword}${cond} {`)
-    emitDomNodes(branch.nodes, 'frag', staticSubs, new Set(), ctx, { id: 0 }, lines, '    ', false)
+    emitDomNodes(
+      branch.nodes,
+      'frag',
+      staticSubs,
+      new Set(),
+      blockCtx,
+      { id: 0 },
+      lines,
+      '    ',
+      false,
+    )
     lines.push(`  }`)
   })
 
-  lines.push(
-    skipParam
-      ? `  if (!__skipDom) ${block.varName}.replaceChildren(frag)`
-      : `  ${block.varName}.replaceChildren(frag)`,
-  )
-  lines.push(`}`)
+  lines.push(formatHostMountLine(block.varName, skipParam, Boolean(ctx.needsAnchorHelper)), `}`)
   return lines.join('\n')
 }
 
@@ -82,39 +102,42 @@ export function generateDynamicForFunction(
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
-  const staticSubs = buildStaticSubs(
+  const staticSubs = buildStaticSubstitutions(
     block.staticScope,
     ctx.reactiveVarNames,
     ctx.excludedStaticNames,
   )
   const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
   const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
-
   const localVars = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
+  const blockCtx: DynamicRenderCodegenContext = {
+    ...ctx,
+    enclosingForRootRefs: extractRootRefsFromExpr(block.sourceExpr, ctx.analyzed),
+    slottedScopes: block.slottedScopes,
+  }
 
-  const lines: string[] = []
-  lines.push(`function ${fnName}(${skipParam}) {`)
-  lines.push(`  if (!${block.varName}) return`)
-  lines.push(`  const frag = document.createDocumentFragment()`)
+  const lines: string[] = [
+    `function ${fnName}(${skipParam}) {`,
+    `  if (!${block.varName}) return`,
+    `  const frag = document.createDocumentFragment()`,
+  ]
   emitForLoopHeader(lines, '  ', sourceCode, block.valueVar, block.indexVar, block.keyVar)
   emitDomNodes(
     [block.templateNode],
     'frag',
     staticSubs,
     localVars,
-    ctx,
+    blockCtx,
     { id: 0 },
     lines,
     '    ',
     false,
   )
-  lines.push(`  }`)
   lines.push(
-    skipParam
-      ? `  if (!__skipDom) ${block.varName}.replaceChildren(frag)`
-      : `  ${block.varName}.replaceChildren(frag)`,
+    `  }`,
+    formatHostMountLine(block.varName, skipParam, Boolean(ctx.needsAnchorHelper)),
+    `}`,
   )
-  lines.push(`}`)
   return lines.join('\n')
 }
 
@@ -202,13 +225,23 @@ function emitElementOrFor(
       lines,
       indent,
       rewriteExpr: (raw, locals) => rwDynExpr(raw, ctx, staticSubs, locals),
-      emitBody: (nextLocalVars, bodyIndent) => {
+      emitBody: (nextLocalVars, bodyIndent, nestedSourceExpr) => {
+        const innerRootRefs = extractRootRefsFromExpr(
+          nestedSourceExpr,
+          ctx.analyzed,
+          localVars,
+          ctx.enclosingForRootRefs,
+        )
         emitSingleElement(
           el,
           parentVar,
           staticSubs,
           nextLocalVars,
-          ctx,
+          {
+            ...ctx,
+            enclosingForRootRefs:
+              innerRootRefs.length > 0 ? innerRootRefs : ctx.enclosingForRootRefs,
+          },
           counter,
           lines,
           bodyIndent,
@@ -238,7 +271,8 @@ function emitSingleElement(
     return
   }
 
-  const isSvgNode = inSvg || el.tag.toLowerCase() === 'svg'
+  const tagLower = el.tag.toLowerCase()
+  const isSvgNode = inSvg || tagLower === 'svg'
   const varName = `el${++counter.id}`
   lines.push(
     isSvgNode
@@ -248,115 +282,29 @@ function emitSingleElement(
   if (ctx.scopeAttr && shouldScopeTemplateElement(el, ctx.scopeMatcher)) {
     lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(ctx.scopeAttr)}, '')`)
   }
-
-  let staticClass = ''
-  let staticStyle = ''
-  let hasHtmlDirective = false
-
-  for (const prop of el.props) {
-    if (prop.type === NODE_TYPES.ATTRIBUTE) {
-      if (prop.name === 'class') {
-        staticClass = prop.value?.content ?? ''
-        lines.push(`${indent}${varName}.setAttribute('class', ${JSON.stringify(staticClass)})`)
-      } else if (prop.name === 'style') {
-        staticStyle = prop.value?.content ?? ''
-        lines.push(`${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`)
-      } else if (prop.name === 'ref') {
-        lines.push(
-          `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(prop.value?.content ?? '')})`,
-        )
-      } else {
-        lines.push(
-          `${indent}${varName}.setAttribute(${JSON.stringify(prop.name)}, ${JSON.stringify(prop.value?.content ?? '')})`,
-        )
-      }
-      continue
-    }
-
-    if (
-      prop.name === 'if' ||
-      prop.name === 'else-if' ||
-      prop.name === 'else' ||
-      prop.name === 'for'
-    ) {
-      continue
-    }
-
-    if (prop.name === 'bind') {
-      if (!prop.arg) {
-        const exprCode = rwDynExpr(prop.exp?.content.trim() ?? '{}', ctx, staticSubs, localVars)
-        lines.push(
-          `${indent}for (const [__k, __v] of Object.entries(${wrapNullishFallback(exprCode, '{}')})) { if (__v != null && __v !== false) ${varName}.setAttribute(__k, __v === true ? '' : String(__v)) }`,
-        )
-        continue
-      }
-
-      const attrName = prop.arg.content
-      if (attrName === 'key') continue
-      const exprCode = rwDynExpr(
-        prop.exp?.content.trim() || toCamelCase(attrName),
-        ctx,
-        staticSubs,
-        localVars,
-      )
-
-      if (attrName === 'class') {
-        const basePart = staticClass ? `${JSON.stringify(staticClass)} + ' ' + ` : ''
-        lines.push(`${indent}${varName}.className = (${basePart}__toClass(${exprCode})).trim()`)
-      } else if (attrName === 'style') {
-        const basePart = staticStyle ? `${JSON.stringify(staticStyle + '; ')} + ` : ''
-        lines.push(
-          `${indent}${varName}.setAttribute('style', (${basePart}__toStyle(${exprCode})).trim())`,
-        )
-      } else if (BOOLEAN_HTML_ATTRS.has(attrName)) {
-        lines.push(
-          `${indent}${varName}.toggleAttribute(${JSON.stringify(attrName)}, Boolean(${exprCode}))`,
-        )
-      } else {
-        lines.push(
-          `${indent}{ const __v = ${exprCode}; if (__v != null && __v !== false) ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v)) }`,
-        )
-      }
-      continue
-    }
-
-    if (prop.name === 'show') {
-      const exprCode = rwDynExpr(prop.exp?.content.trim() ?? 'true', ctx, staticSubs, localVars)
-      lines.push(`${indent}${varName}.style.display = (${exprCode}) ? '' : 'none'`)
-      continue
-    }
-
-    if (prop.name === 'html') {
-      hasHtmlDirective = true
-      const exprCode = rwDynExpr(prop.exp?.content.trim() ?? "''", ctx, staticSubs, localVars)
-      lines.push(`${indent}${varName}.innerHTML = String(${wrapNullishFallback(exprCode, "''")})`)
-      continue
-    }
-
-    if (prop.name === 'on' && prop.arg && prop.exp) {
-      const evtExpr = ctx.analyzed.useSignalRuntime
-        ? rwDynExpr(
-            prop.exp.content.trim(),
-            ctx,
-            staticSubs,
-            new Set([...localVars, '$event']),
-            true,
-          )
-        : prop.exp.content.trim()
-      lines.push(
-        `${indent}${buildEventListenerStatement(
-          varName,
-          prop.arg.content,
-          evtExpr,
-          prop.modifiers.map(getModifierName),
-          ctx.analyzed.useSignalRuntime ? EMPTY_SET : ctx.computedNames,
-          ctx.analyzed.useSignalRuntime ? EMPTY_SET : ctx.templateRefNames,
-          staticSubs,
-          localVars,
-        )}`,
-      )
+  for (const s of ctx.slottedScopes ?? []) {
+    if (shouldScopeTemplateElement(el, s.matcher)) {
+      lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(s.attr)}, '')`)
     }
   }
+
+  const { hasHtmlDirective, deferredModelSyncLines, deferredModelListenerLines } =
+    emitDynamicElementPropsAndDirectives({
+      el,
+      tagLower,
+      varName,
+      indent,
+      filePath: ctx.filePath,
+      analyzed: ctx.analyzed,
+      computedNames: ctx.computedNames,
+      templateRefNames: ctx.templateRefNames,
+      staticSubs,
+      localVars,
+      enclosingForRootRefs: ctx.enclosingForRootRefs,
+      lines,
+      rwExpr: (raw, locals = localVars, isEvent = false) =>
+        rwDynExpr(raw, ctx, staticSubs, locals, isEvent),
+    })
 
   if (!hasHtmlDirective && el.children.length > 0) {
     emitDomNodes(
@@ -364,13 +312,14 @@ function emitSingleElement(
       varName,
       staticSubs,
       localVars,
-      ctx,
+      { ...ctx, slottedScopes: undefined },
       counter,
       lines,
       indent,
-      isSvgNode,
+      isSvgNode && tagLower !== 'foreignobject',
     )
   }
 
+  lines.push(...deferredModelSyncLines, ...deferredModelListenerLines)
   lines.push(`${indent}${parentVar}.appendChild(${varName})`)
 }

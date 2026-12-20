@@ -17,6 +17,8 @@ const DISALLOWED_PAGE_META_GLOBALS = new Set([
   ...BROWSER_SIDE_EFFECT_GLOBALS,
   'process',
   'globalThis',
+  'Buffer',
+  'self',
 ])
 
 export interface PageMetaFieldExpr {

@@ -46,12 +46,14 @@ export {
 export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
 
 export {
+  extractOxcModuleMetadata,
   type CodeFormatter,
   type CompilerRuntime,
   type FormatOption,
   type FormatParser,
   type JsExpressionParseResult,
   type ModuleMetadataResult,
+  type OxcModuleRecord,
   type ScannedStaticImport,
   type ScriptParseResult,
   type ScriptSyntaxError,
@@ -61,9 +63,12 @@ export {
 export { scanModuleMetadata } from './utils/eval/ast-cache.js'
 
 export {
+  COMPILE_TIME_ONLY_SYMBOLS,
+  FRAMEWORK_MACRO_SOURCES,
   computed,
   definePageMeta,
   effect,
+  findCompileOnlyMacroImports,
   isRef,
   ref,
   toValue,

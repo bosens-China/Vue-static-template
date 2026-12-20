@@ -1,5 +1,5 @@
 import { walk, type Node as EstreeNode } from 'estree-walker'
-import type { Expression, Node, Program, Statement } from 'oxc-parser'
+import type { Expression, Node, Program } from 'oxc-parser'
 import { Scope, analyze, extract_names } from 'periscopic'
 import { getCompilerRuntime } from '../runtime/adapter.js'
 import {
@@ -8,10 +8,6 @@ import {
   stripTypeScriptCached,
 } from './eval/ast-cache.js'
 
-export type AstNode = Node
-export type AstProgram = Program
-export type AstStatement = Statement
-export type AstExpression = Expression
 export type AstScope = Scope
 
 export interface OffsetLineCol {

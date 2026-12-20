@@ -1,4 +1,4 @@
-import { parseForExpression } from '../../compiler/render-helpers.js'
+import { parseForDirective } from '../../compiler/render-helpers.js'
 import {
   NODE_TYPES,
   type TemplateChildNode,
@@ -10,20 +10,6 @@ import { collectBindingNames, parseJsExpression } from '../../utils/ast.js'
 export interface NestedIfBranch {
   cond: string | null
   el: TemplateElementNode
-}
-
-export function buildStaticSubs(
-  staticScope: Record<string, unknown>,
-  reactiveVarNames: ReadonlySet<string>,
-  excludedStaticNames: ReadonlySet<string>,
-): Map<string, unknown> {
-  const subs = new Map<string, unknown>()
-  for (const [k, v] of Object.entries(staticScope)) {
-    if (!reactiveVarNames.has(k) && !excludedStaticNames.has(k) && typeof v !== 'function') {
-      subs.set(k, v)
-    }
-  }
-  return subs
 }
 
 export function collectNestedIfChain(
@@ -73,7 +59,7 @@ export interface EmitNestedForParams {
   lines: string[]
   indent: string
   rewriteExpr: (raw: string, locals: ReadonlySet<string>) => string
-  emitBody: (nextLocalVars: ReadonlySet<string>, bodyIndent: string) => void
+  emitBody: (nextLocalVars: ReadonlySet<string>, bodyIndent: string, sourceExpr: string) => void
 }
 
 export function findForDirective(el: TemplateElementNode): TemplateDirectiveNode | undefined {
@@ -135,7 +121,7 @@ export function emitForLoopHeader(
   const entriesVar = loopId === undefined ? '__entries' : `__entries${loopId}`
   lines.push(`${indent}const ${srcVar} = ${sourceCode}`)
   lines.push(
-    `${indent}const ${entriesVar} = typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`,
+    `${indent}const ${entriesVar} = typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar}[Symbol.iterator] === 'function' ? Array.from(${srcVar}, (v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`,
   )
   lines.push(
     `${indent}for (const [${valuePattern}${indexVar ? `, ${indexVar}` : ''}${keyVar ? `, ${keyVar}` : ''}] of ${entriesVar}) {`,
@@ -144,8 +130,7 @@ export function emitForLoopHeader(
 
 export function emitNestedForLoop(params: EmitNestedForParams): void {
   const { forDir, localVars, counter, lines, indent, rewriteExpr, emitBody } = params
-  const raw = forDir.exp?.content.trim() ?? ''
-  const parsed = parseForExpression(raw, '<template>', forDir.loc.start.line)
+  const parsed = parseForDirective(forDir, '<template>')
   const sourceCode = rewriteExpr(parsed.sourceExpr, localVars)
   const loopId = ++counter.id
 
@@ -164,6 +149,6 @@ export function emitNestedForLoop(params: EmitNestedForParams): void {
     parsed.indexVar,
     parsed.keyVar,
   )
-  emitBody(nextLocalVars, indent + '  ')
+  emitBody(nextLocalVars, indent + '  ', parsed.sourceExpr)
   lines.push(`${indent}}`)
 }

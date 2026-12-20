@@ -22,5 +22,20 @@ export default defineConfig([
     fixedExtension: false,
     clean: false,
     publint: true,
+    plugins: [
+      {
+        name: 'externalize-core-reactivity',
+        resolveId(id, importer) {
+          if (
+            importer &&
+            !/\.d\.[cm]?ts$/.test(importer) &&
+            (id === './runtime/reactivity.js' || id === '../runtime/reactivity.js')
+          ) {
+            return { id: '@vue-static-template/core/reactivity', external: true }
+          }
+          return null
+        },
+      },
+    ],
   },
 ])

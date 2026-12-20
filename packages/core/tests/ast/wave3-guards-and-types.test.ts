@@ -161,4 +161,87 @@ import Card from '../components/Card.vue'
       'assets/js/components/card-3.js',
     ])
   })
+
+  it('handles signal prop-derived computed v-model, parenthesized TS assertions, typed v-for/slots, loop-head ref writes, and svg foreignObject', async () => {
+    // 1. Signal child component: prop-derived computed + member v-model must not emit undeclared prop ref trigger
+    const propModelResolver = createMemoryResolver({
+      '/proj/src/components/TodoChild.vue': `<script setup lang="ts">
+import { computed, ref, watch } from 'vite-plugin-vue-static'
+const { items } = defineProps<{ items: Array<{ done: boolean }> }>()
+const log = ref(0)
+watch(() => items.length, (n) => { log.value = n })
+const visible = computed(() => items.filter(Boolean))
+</script>
+<template><ul><li v-for="t in visible"><input type="checkbox" v-model="t.done" /></li></ul><span>{{ log }}</span></template>`,
+      '/proj/src/pages/index.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import TodoChild from '../components/TodoChild.vue'
+const rows = ref([{ done: false }])
+function add() { rows.value = [...rows.value, { done: true }] }
+</script>
+<template><main><TodoChild :items="rows" /><button @click="add">+</button></main></template>`,
+    })
+    const propModelPage = await compilePage({
+      entryFile: '/proj/src/pages/index.vue',
+      resolver: propModelResolver,
+      format: false,
+    })
+    const childJs = propModelPage.scripts.find((s) =>
+      s.fileName.includes('components/todo-child.js'),
+    )!.code
+    expect(childJs).not.toMatch(/\bitems\.value\b/)
+
+    // 2. Parenthesized TS assertions, typed v-for default params, loop/if head ref mutations, and foreignObject
+    const exprRes = await compileSfc(
+      `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const count = ref(3)
+const label = ref<string | null>('')
+const fallback = 'ok'
+const items = ['a', 'b']
+function runLoops() {
+  for (label.value of items) {}
+  for (let i = 0; i < 2; i++, count.value++) {}
+  if ((label.value = 'done')) {}
+}
+</script>
+<template>
+  <div>
+    <span class="math">{{ (count + 1)! * 2 }}</span>
+    <span class="or">{{ (label || fallback)!.toUpperCase() }}</span>
+    <span class="iife">{{ (() => ({ a: count })!)().a }}</span>
+    <ul><li v-for="(item: string = 'def') in items">{{ item }}</li></ul>
+    <svg v-if="count > 0"><foreignObject><div class="fo-html">{{ label }}</div></foreignObject></svg>
+    <button type="button" @click="runLoops">Run</button>
+  </div>
+</template>`,
+      'ExprAndLoops.vue',
+      { format: false },
+    )
+    expect(exprRes.html).toContain('<span class="math" data-ref="expr-and-loops-span-1">8</span>')
+    expect(exprRes.js).toContain('(count + 1) * 2')
+    expect(exprRes.js).toContain('(label || "ok").toUpperCase()')
+    expect(exprRes.js).toContain('(() => ({ a: count }))().a')
+    expect(exprRes.js.match(/updateCount\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+    expect(exprRes.js.match(/updateLabel\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
+    expect(exprRes.js).toContain(
+      `document.createElementNS('http://www.w3.org/2000/svg', "foreignObject")`,
+    )
+    expect(exprRes.js).toContain(`document.createElement("div")`)
+
+    // 3. Typed scoped slot destructuring
+    const slotResolver = createMemoryResolver({
+      '/proj/src/components/Box.vue': `<template><div><slot label="hello" /></div></template>`,
+      '/proj/src/pages/index.vue': `<script setup lang="ts">
+import Box from '../components/Box.vue'
+</script>
+<template><Box><template #default="{ label }: { label: string }"><b>{{ label }}</b></template></Box></template>`,
+    })
+    const slotPage = await compilePage({
+      entryFile: '/proj/src/pages/index.vue',
+      resolver: slotResolver,
+      format: false,
+    })
+    expect(slotPage.html).toContain('<b>hello</b>')
+  })
 })

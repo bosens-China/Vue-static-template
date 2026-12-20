@@ -1,4 +1,5 @@
 import type { ImportDeclaration } from 'oxc-parser'
+import type { ScannedStaticImport } from './runtime/adapter.js'
 import type { PageMeta } from './types.js'
 import type { TemplateRef } from './runtime/reactivity.js'
 export {
@@ -63,6 +64,19 @@ export const ALLOWED_COMPILE_TIME_SYMBOLS: ReadonlySet<string> = new Set([
   ...REACTIVITY_RUNTIME_SYMBOLS,
   ...COMPILE_TIME_ONLY_SYMBOLS,
 ])
+
+export function findCompileOnlyMacroImports(imports: readonly ScannedStaticImport[]): string[] {
+  const forbidden = new Set<string>()
+  for (const imp of imports) {
+    if (imp.isTypeOnly || !FRAMEWORK_MACRO_SOURCES.has(imp.source)) continue
+    for (const name of imp.named) {
+      if (COMPILE_TIME_ONLY_SYMBOLS.has(name)) {
+        forbidden.add(name)
+      }
+    }
+  }
+  return [...forbidden]
+}
 
 export function getImportedSpecifierName(
   imported: { type: 'Identifier'; name: string } | { type: 'Literal'; value: string },

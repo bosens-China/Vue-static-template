@@ -1,4 +1,3 @@
-import { NODE_TYPES, type TemplateChildNode } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
 import { computedGetterName } from '../utils/expr.js'
@@ -8,9 +7,10 @@ import type {
   DynamicForBlock,
   DynamicIfBlock,
 } from '../compiler/context.js'
-import { parseForExpression } from '../compiler/render-helpers.js'
-import { buildForLocalVars, findForDirective } from './helpers/dynamic-for.js'
+import { buildNativeModelSyncLine } from './dom-helpers.js'
+import { buildForLocalVars } from './helpers/dynamic-for.js'
 import { formatPropKeyExpr } from './helpers/props/index.js'
+import { walkTemplateNodeExpressions } from './helpers/pruning/watch.js'
 import { wrapNullishFallback } from './helpers/shared-transform.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -39,8 +39,7 @@ export function buildComputedRefDeps(analyzed: AnalyzedScript): Map<string, Set<
   const directDeps = new Map<string, Set<string>>()
 
   for (const [name, def] of analyzed.computeds) {
-    const ids = extractFreeIdentifiers(def.getterExpr)
-    directDeps.set(name, ids)
+    directDeps.set(name, extractFreeIdentifiers(def.getterExpr))
   }
 
   const resolved = new Map<string, Set<string>>()
@@ -106,7 +105,7 @@ export function collectIfBlockRefDeps(
 
   for (const br of block.branches) {
     if (br.condition) addFromRawExpr(br.condition, EMPTY_SET)
-    collectTemplateNodeExprDeps(br.nodes, addFromRawExpr, EMPTY_SET)
+    walkTemplateNodeExpressions(br.nodes, EMPTY_SET, addFromRawExpr, false)
   }
   return deps
 }
@@ -130,51 +129,8 @@ export function collectForBlockRefDeps(
 
   addFromRawExpr(block.sourceExpr, EMPTY_SET)
   const outerLocals = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
-  collectTemplateNodeExprDeps([block.templateNode], addFromRawExpr, outerLocals)
+  walkTemplateNodeExpressions([block.templateNode], outerLocals, addFromRawExpr, false)
   return deps
-}
-
-function collectTemplateNodeExprDeps(
-  nodes: TemplateChildNode[],
-  onExpr: (raw: string, localVars: ReadonlySet<string>) => void,
-  localVars: ReadonlySet<string>,
-): void {
-  for (const node of nodes) {
-    if (node.type === NODE_TYPES.INTERPOLATION) {
-      onExpr(node.content.content.trim(), localVars)
-    } else if (node.type === NODE_TYPES.ELEMENT) {
-      const forDir = findForDirective(node)
-      let childLocals = localVars
-      if (forDir?.exp) {
-        const raw = forDir.exp.content.trim()
-        try {
-          const parsed = parseForExpression(raw, '<v-for>', forDir.loc.start.line)
-          onExpr(parsed.sourceExpr, localVars)
-          childLocals = buildForLocalVars(
-            localVars,
-            parsed.valuePattern,
-            parsed.indexVar,
-            parsed.keyVar,
-          )
-        } catch {
-          onExpr(raw, localVars)
-        }
-      }
-      for (const prop of node.props) {
-        if (
-          prop.type === NODE_TYPES.DIRECTIVE &&
-          prop.name !== 'on' &&
-          prop.name !== 'for' &&
-          prop.exp
-        ) {
-          const isConditional =
-            prop.name === 'if' || prop.name === 'else-if' || prop.name === 'else'
-          onExpr(prop.exp.content.trim(), isConditional ? localVars : childLocals)
-        }
-      }
-      collectTemplateNodeExprDeps(node.children, onExpr, childLocals)
-    }
-  }
 }
 
 export function buildTrackedUpdateEntries(
@@ -210,24 +166,17 @@ export function buildTrackedUpdateEntries(
       deps: exprDeps(hb.expr),
     })
   }
-  for (const sb of bindings.showBindings) {
-    const el = resolveElVar(sb.varName)
-    entries.push({
-      line: `if (${el}) ${el}.style.display = (${sb.expr}) ? '' : 'none'`,
-      deps: exprDeps(sb.expr),
-    })
-  }
   for (const ab of bindings.attrBindings) {
     const el = resolveElVar(ab.varName)
     let line = ''
     if (ab.targetAttr === 'class') {
       const base = ab.staticClass ? `${JSON.stringify(ab.staticClass)} + ' ' + ` : ''
-      line = `if (${el}) ${el}.className = (${base}__toClass(${ab.expr})).trim()`
+      line = `if (${el}) { const __c = (${base}__toClass(${ab.expr})).trim(); if (__c) ${el}.setAttribute('class', __c); else ${el}.removeAttribute('class') }`
     } else if (ab.targetAttr === 'style') {
       const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
-      line = `if (${el}) ${el}.setAttribute('style', (${base}__toStyle(${ab.expr})).trim())`
+      line = `if (${el}) { const __s = (${base}__toStyle(${ab.expr})).trim(); if (__s) ${el}.setAttribute('style', __s); else ${el}.removeAttribute('style'); if (${el}.__vsh) ${el}.style.display = 'none' }`
     } else if (ab.targetAttr === '*') {
-      line = `if (${el}) { for (const [__k, __v] of Object.entries(${wrapNullishFallback(ab.expr, '{}')})) { if (__v == null || __v === false) ${el}.removeAttribute(__k); else ${el}.setAttribute(__k, __v === true ? '' : String(__v)) } }`
+      line = `if (${el}) __bindAttrs(${el}, Object.entries(${wrapNullishFallback(ab.expr, '{}')}), ${JSON.stringify(ab.staticClass ?? '')}, ${JSON.stringify(ab.staticStyle ?? '')})`
     } else if (ab.isBoolean) {
       line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
     } else {
@@ -235,19 +184,12 @@ export function buildTrackedUpdateEntries(
     }
     entries.push({ line, deps: exprDeps(ab.expr) })
   }
-  for (const mb of bindings.modelBindings) {
-    const el = resolveElVar(mb.varName)
-    const valExpr = analyzed.useSignalRuntime ? `unref(${mb.targetVar})` : mb.targetVar
-    let line = ''
-    if (mb.tag === 'input' && mb.inputType === 'checkbox') {
-      line = `if (${el}) ${el}.checked = Boolean(${valExpr})`
-    } else if (mb.tag === 'input' && mb.inputType === 'radio') {
-      line = `if (${el}) ${el}.checked = ${el}.value === String(${wrapNullishFallback(valExpr, "''")})`
-    } else {
-      const safeVal = wrapNullishFallback(valExpr, "''")
-      line = `if (${el} && ${el}.value !== String(${safeVal})) ${el}.value = String(${safeVal})`
-    }
-    entries.push({ line, deps: new Set(refNames.has(mb.targetVar) ? [mb.targetVar] : []) })
+  for (const sb of bindings.showBindings) {
+    const el = resolveElVar(sb.varName)
+    entries.push({
+      line: `if (${el}) { ${el}.__vsh = !(${sb.expr}); ${el}.style.display = (${sb.expr}) ? '' : 'none' }`,
+      deps: exprDeps(sb.expr),
+    })
   }
   bindings.dynamicIfBlocks.forEach((block, i) => {
     entries.push({
@@ -263,6 +205,22 @@ export function buildTrackedUpdateEntries(
       skipInitial: Boolean(block.prerendered),
     })
   })
+  for (const mb of bindings.modelBindings) {
+    const el = resolveElVar(mb.varName)
+    const line = buildNativeModelSyncLine({
+      el,
+      tag: mb.tag,
+      inputType: mb.inputType,
+      valueExpr: mb.valueExpr,
+      isMultipleSelect: mb.isMultipleSelect,
+      guardEl: true,
+    })
+    const deps = exprDeps(mb.valueExpr)
+    for (const tv of mb.targetVars ?? (mb.targetVar ? [mb.targetVar] : [])) {
+      if (refNames.has(tv)) deps.add(tv)
+    }
+    entries.push({ line, deps })
+  }
   if (!analyzed.useSignalRuntime && childHandleMap && childHandleMap.size > 0) {
     bindings.childInits.forEach((child, i) => {
       const handleVar = childHandleMap.get(i)
@@ -341,7 +299,6 @@ export function buildRefUpdatePlan(
     for (const e of matched) coveredEntries.add(e)
   }
 
-  // Fallback for any dynamic binding not tied to a `ref` (e.g. mutated `let` var)
   const uncoveredEntries = entries.filter((e) => !coveredEntries.has(e))
   if (uncoveredEntries.length > 0) {
     const coalesced = coalesceTrackedEntries(uncoveredEntries)
@@ -351,7 +308,6 @@ export function buildRefUpdatePlan(
     updateFunctions.push({ name: 'update', lines: coalesced.map((c) => c.line) })
   }
 
-  // Build deduplicated initial render/hydration calls (skipping pre-rendered v-if/v-for & child sync)
   const initLines: string[] = []
   const seenInit = new Set<string>()
   for (const fn of updateFunctions) {
