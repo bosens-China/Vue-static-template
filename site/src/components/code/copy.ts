@@ -1,21 +1,6 @@
-let initialized = false
+import { copyTextToClipboard } from '@/composables/useClipboard'
 
-function fallbackCopy(text: string): boolean {
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', '')
-  textarea.style.position = 'fixed'
-  textarea.style.opacity = '0'
-  document.body.appendChild(textarea)
-  textarea.select()
-  try {
-    return document.execCommand('copy')
-  } catch {
-    return false
-  } finally {
-    textarea.remove()
-  }
-}
+let initialized = false
 
 function markCopied(button: HTMLButtonElement) {
   const prevTimer = Number(button.dataset.copyTimer ?? '0')
@@ -50,17 +35,6 @@ export function initCodeBlockCopy(): void {
     const source = container?.querySelector('[data-code-source]')
     const codeEl = source?.querySelector('code, pre') ?? source
     const text = codeEl?.textContent ?? ''
-    if (!text) return
-
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).then(
-        () => markCopied(button),
-        () => {
-          if (fallbackCopy(text)) markCopied(button)
-        },
-      )
-      return
-    }
-    if (fallbackCopy(text)) markCopied(button)
+    copyTextToClipboard(text, () => markCopied(button))
   })
 }

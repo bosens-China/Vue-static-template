@@ -16,7 +16,12 @@ const {
 }>()
 
 const dialogEl = useTemplateRef<HTMLDialogElement>('dialogEl')
-const { open: openDialog, close: closeDialog, handleBackdropClick } = useDialog(dialogEl)
+const {
+  open: openDialog,
+  close: closeDialog,
+  handleBackdropPointerDown,
+  handleBackdropClick,
+} = useDialog(dialogEl)
 </script>
 
 <template>
@@ -30,6 +35,8 @@ const { open: openDialog, close: closeDialog, handleBackdropClick } = useDialog(
     <dialog
       ref="dialogEl"
       class="ui-dialog w-[min(92vw,460px)] rounded-lg border border-border bg-card text-card-foreground p-0 shadow-xl"
+      @pointerdown="handleBackdropPointerDown"
+      @mousedown="handleBackdropPointerDown"
       @click="handleBackdropClick"
     >
       <div class="p-6 space-y-4">

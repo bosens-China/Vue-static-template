@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vite-plugin-vue-static'
+import { computed, ref, watchEffect, type ComputedRef, type Ref } from 'vite-plugin-vue-static'
 
 export type ThemeMode = 'auto' | 'light' | 'dark'
 
@@ -67,14 +67,8 @@ export function useDark(storageKey = DEFAULT_STORAGE_KEY): UseDarkReturn {
     }
   }
 
-  applyTheme(mode.value, isDark.value)
-
-  watch(mode, (nextMode) => {
-    applyTheme(nextMode, nextMode === 'auto' ? systemDark.value : nextMode === 'dark')
-  })
-
-  watch(isDark, (dark) => {
-    applyTheme(mode.value, dark)
+  watchEffect(() => {
+    applyTheme(mode.value, isDark.value)
   })
 
   if (media) {

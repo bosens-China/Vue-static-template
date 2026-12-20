@@ -8,6 +8,7 @@ import { defaultHighlightStyle, indentUnit, syntaxHighlighting } from '@codemirr
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
+import reactivityRuntimeRaw from '@vue-static-template/core/reactivity?raw'
 import { PREVIEW_BASE_CSS, PREVIEW_THEME_SYNC_SCRIPT } from './preview-shell'
 export {
   buildDistFilesFromSfc,
@@ -17,14 +18,26 @@ export {
 } from './dist-tree'
 
 const SCRIPT_CLOSE = '<' + '/script>'
+const REACTIVITY_DATA_URI =
+  'data:text/javascript;charset=utf-8,' +
+  encodeURIComponent(reactivityRuntimeRaw).replace(/'/g, '%27')
+const REACTIVITY_IMPORT_RE =
+  /(\b(?:from|import)\s*\(?\s*)(['"])\.\.\/vendor\/@vue-static-template\/core\/reactivity\.js\2/g
 
 function escapeCloseTag(code: string, tag: string): string {
-  return code.replace(new RegExp(`<\\/${tag}`, 'gi'), `<\\/${tag}`)
+  return code.replace(new RegExp(`<\\/(${tag})`, 'gi'), '<\\/$1')
+}
+
+function rewritePreviewImports(js: string): string {
+  return js.replace(
+    REACTIVITY_IMPORT_RE,
+    (_match, prefix: string, quote: string) => `${prefix}${quote}${REACTIVITY_DATA_URI}${quote}`,
+  )
 }
 
 export function buildPreviewDoc(html: string, css: string, js: string, isDark: boolean): string {
   const safeCss = escapeCloseTag(css, 'style')
-  const safeJs = escapeCloseTag(js, 'script')
+  const safeJs = escapeCloseTag(rewritePreviewImports(js), 'script').replace(/<!--/g, '<\\!--')
   const styleBlock = safeCss.trim() ? `<style>${safeCss}</style>` : ''
   const scriptBlock = safeJs.trim() ? `<script type="module">\n${safeJs}\n${SCRIPT_CLOSE}` : ''
   return `<!doctype html><html lang="zh-CN"${isDark ? ' class="dark"' : ''}><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><style>${PREVIEW_BASE_CSS}</style>${styleBlock}<script>${PREVIEW_THEME_SYNC_SCRIPT}${SCRIPT_CLOSE}</head><body>${html}${scriptBlock}</body></html>`

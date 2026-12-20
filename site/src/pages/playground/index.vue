@@ -59,6 +59,7 @@ const { editor, outputViewer, syncIframeTheme } = mountPlaygroundWorkspace({
   initialDoc: currentSource,
   onSourceChange(nextCode: string) {
     currentSource = nextCode
+    compileSeq += 1
     window.clearTimeout(compileTimer)
     compileTimer = window.setTimeout(() => void runCompile(), 150)
   },

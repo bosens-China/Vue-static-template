@@ -6,7 +6,7 @@ export interface UseClipboardReturn {
   reset: () => void
 }
 
-function fallbackCopy(text: string): boolean {
+export function fallbackCopy(text: string): boolean {
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
@@ -21,6 +21,20 @@ function fallbackCopy(text: string): boolean {
   } finally {
     textarea.remove()
   }
+}
+
+export function copyTextToClipboard(text: string, onCopied: () => void): void {
+  if (!text) return
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(
+      () => onCopied(),
+      () => {
+        if (fallbackCopy(text)) onCopied()
+      },
+    )
+    return
+  }
+  if (fallbackCopy(text)) onCopied()
 }
 
 export function useClipboard(resetDelay = 1600): UseClipboardReturn {
@@ -45,17 +59,7 @@ export function useClipboard(resetDelay = 1600): UseClipboardReturn {
   }
 
   function copy(text: string): void {
-    if (!text) return
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(text).then(
-        () => markCopied(),
-        () => {
-          if (fallbackCopy(text)) markCopied()
-        },
-      )
-      return
-    }
-    if (fallbackCopy(text)) markCopied()
+    copyTextToClipboard(text, markCopied)
   }
 
   return { copied, copy, reset }

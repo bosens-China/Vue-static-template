@@ -16,7 +16,12 @@ const { rootPrefix = './' } = defineProps<{
 const dialogEl = useTemplateRef<HTMLDialogElement>('searchDialog')
 const inputEl = useTemplateRef<HTMLInputElement>('searchInput')
 const resultsEl = useTemplateRef<HTMLDivElement>('resultsHost')
-const { open: showSearchDialog, close: closeSearch, handleBackdropClick } = useDialog(dialogEl)
+const {
+  open: showSearchDialog,
+  close: closeSearch,
+  handleBackdropPointerDown,
+  handleBackdropClick,
+} = useDialog(dialogEl)
 
 const query = ref('')
 const statusText = ref('输入关键词搜索文档和 API')
@@ -165,6 +170,8 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
       :data-root-prefix="rootPrefix"
       aria-label="站内搜索"
       class="sr-dialog w-[min(94vw,640px)] rounded-2xl border border-border bg-card text-card-foreground p-0 shadow-2xl overflow-hidden"
+      @pointerdown="handleBackdropPointerDown"
+      @mousedown="handleBackdropPointerDown"
       @click="handleBackdropClick"
     >
       <div class="flex items-center gap-2.5 px-4 py-3 border-b border-border bg-background/60">

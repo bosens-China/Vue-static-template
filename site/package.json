@@ -3,11 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./playground/editor": "./src/playground/editor.ts",
-    "./search/engine": "./src/search/engine.ts",
-    "./code/copy": "./src/components/code/copy.ts"
-  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -109,4 +109,4 @@ export const homeCounterDemo = {
   distSummary: `${formatDistSummary(highlightedDistFiles)} · 单页内核逻辑产物`,
 }
 
-export { homeCounterHtml, sourceTreeCode, sourceTreeHtml, distTreeCode, distTreeHtml }
+export { sourceTreeCode, sourceTreeHtml, distTreeCode, distTreeHtml }

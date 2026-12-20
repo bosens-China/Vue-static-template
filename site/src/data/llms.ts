@@ -47,10 +47,16 @@ export interface SearchIndexItem {
 
 const DEFAULT_SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template/'
 
-function stripInlineMarkdown(text: string): string {
-  return text
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
+export function stripInlineMarkdown(text: string): string {
+  const codeTokens: string[] = []
+  const withPlaceholders = text.replace(/`([^`]+)`/g, (_match, inner: string) => {
+    const token = `\0CODE_${codeTokens.length}\0`
+    codeTokens.push(inner)
+    return token
+  })
+  const withoutBold = withPlaceholders.replace(/\*\*([^*]+)\*\*/g, '$1')
+  return withoutBold
+    .replace(/\0CODE_(\d+)\0/g, (_match, idx: string) => codeTokens[Number(idx)] ?? '')
     .replace(/\s+/g, ' ')
     .trim()
 }
