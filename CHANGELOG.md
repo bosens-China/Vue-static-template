@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.11.1](https://github.com/bosens-China/Vue-static-template/compare/v0.11.0...v0.11.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **core:** harden AST transforms, reactive codegen, browser bundle isolation, and Oxc metadata helpers ([647aa5d](https://github.com/bosens-China/Vue-static-template/commit/647aa5d2b771cb9a52679fb4c3e7e65e34aa70fb))
+* **node,vite-plugin:** declare direct runtime dependencies and sync workspace lockfile ([1696d6d](https://github.com/bosens-China/Vue-static-template/commit/1696d6d947edbdf6f9938bce28d97b1217d78e13))
+* **node:** harden static TS data epoch isolation, import.meta rewriting, HTML shell scan, and dynamic imports ([9913ef2](https://github.com/bosens-China/Vue-static-template/commit/9913ef271563258433e31347375157d7d733c028))
+* **site:** deduplicate clipboard helpers, harden dialog and playground lifecycle, and escape llms markdown ([554832c](https://github.com/bosens-China/Vue-static-template/commit/554832c9fa69adde46952aa4838c148504bb790b))
+* **vite-plugin:** harden CSS URL and at-rule bundling, dev base routing, HMR cache reset, and path normalization ([d5e6cc7](https://github.com/bosens-China/Vue-static-template/commit/d5e6cc78cff9bf27bdde349d5a16187bf0c81777))
+
 ## [0.11.0](https://github.com/bosens-China/Vue-static-template/compare/v0.10.0...v0.11.0) (2026-12-20)
 
 
