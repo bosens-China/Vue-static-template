@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/bosens-China/Vue-static-template/compare/v0.11.1...v0.11.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **vite-plugin:** align external PostCSS config lookup with Vite workspace root ([4024667](https://github.com/bosens-China/Vue-static-template/commit/4024667faf5cd60ba519a0022cdcf932fba2e97c))
+
 ## [0.11.1](https://github.com/bosens-China/Vue-static-template/compare/v0.11.0...v0.11.1) (2026-12-20)
 
 
