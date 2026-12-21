@@ -130,8 +130,12 @@ export interface VueStaticPluginOptions {
   strictStatic?: boolean | readonly string[]
   /** Log a per-page client-JS and shared-reactivity runtime attribution summary during `vite build`. Defaults to `false`. */
   reportStatic?: boolean
-  /** Configure severities for policy and audit diagnostics (e.g. `MISSING_REQUIRED_PROP`, `STRICT_STATIC_VIOLATION`, `LARGE_INLINE_DATA`, `BROKEN_STATIC_LINK`). */
+  /** Configure severities for policy and audit diagnostics (e.g. `MISSING_REQUIRED_PROP`, `STRICT_STATIC_VIOLATION`, `LARGE_INLINE_DATA`, `BROKEN_STATIC_LINK`, `LARGE_IMAGE_ASSET`). */
   diagnostics?: VueStaticDiagnosticsOptions
+  /** Byte threshold above which static images (png/jpg/gif/bmp/webp/avif/svg/ico) trigger `[LARGE_IMAGE_ASSET]`. Defaults to `500 * 1024` (500 KB). */
+  largeImageThreshold?: number
+  /** Serve the compilation and erasure inspector at `/__vue-static/` (plus `/__vue-static/api/inspect.json`) in `vite dev`. Defaults to `true`; never injected into `vite build`. */
+  devtools?: boolean
   /** Callback invoked whenever a structured compile or build diagnostic is emitted. */
   onDiagnostic?: (diagnostic: CompileDiagnostic) => void
 }

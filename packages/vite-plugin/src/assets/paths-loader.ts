@@ -19,6 +19,10 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   return Object.values(value).every((v) => typeof v === 'string')
 }
 
+function isNonEmptyStringRecord(value: unknown): value is Record<string, string> {
+  return isStringRecord(value) && Object.keys(value).length > 0
+}
+
 function parseOptionalMeta(value: unknown, pathsFile: string, index: number): PageMeta | undefined {
   if (value === undefined) {
     return undefined
@@ -48,6 +52,22 @@ function parseOptionalMeta(value: unknown, pathsFile: string, index: number): Pa
       throw new Error(`Entry #${index + 1} in "${pathsFile}" must have a string for \`meta.lang\`.`)
     }
     meta.lang = value.lang
+  }
+  if (value.canonical !== undefined) {
+    if (typeof value.canonical !== 'string') {
+      throw new Error(
+        `Entry #${index + 1} in "${pathsFile}" must have a string for \`meta.canonical\`.`,
+      )
+    }
+    meta.canonical = value.canonical
+  }
+  if (value.links !== undefined) {
+    if (!Array.isArray(value.links) || !value.links.every(isNonEmptyStringRecord)) {
+      throw new Error(
+        `Entry #${index + 1} in "${pathsFile}" must have an array of non-empty string key-value maps for \`meta.links\`.`,
+      )
+    }
+    meta.links = value.links
   }
   if (value.meta !== undefined) {
     if (!isStringRecord(value.meta)) {

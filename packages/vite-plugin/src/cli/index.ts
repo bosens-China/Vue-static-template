@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 import { formatCompileDiagnostic } from '@vue-static-template/core'
+import { inspectSite } from '../dev/devtools/site.js'
 import { checkSite } from './check.js'
 
 function printHelp(): void {
-  process.stdout.write(`Usage: vue-static check [options]
+  process.stdout.write(`Usage: vue-static <check|inspect> [options]
+
+Commands:
+  check                Validate SFCs, routes, links and assets (add --full for in-memory build checks)
+  inspect              Print per-page sizes plus per-component reactivity tier and reasons (use --format json)
 
 Options:
   --root <dir>         Project root directory (default: current directory)
@@ -80,8 +85,27 @@ async function main(): Promise<void> {
     printHelp()
     return
   }
+  if (parsed.command === 'inspect') {
+    const inspection = await inspectSite({ root: parsed.root, configFile: parsed.configFile })
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(inspection, null, 2)}\n`)
+      return
+    }
+    const s = inspection.summary
+    process.stdout.write(
+      `[vue-static inspect] ${s.pages} pages (${s.staticPages} static), ${s.components} components (${s.staticComponents} static / ${s.erasedComponents} erased / ${s.runtimeComponents} runtime)\n`,
+    )
+    for (const c of inspection.components.filter((item) => item.tier === 'runtime')) {
+      for (const r of c.reasons) {
+        process.stdout.write(
+          `  ${c.file}:${r.line ?? '?'} [${r.code}] ${r.symbol ?? ''} ${r.message}\n`,
+        )
+      }
+    }
+    return
+  }
   if (parsed.command !== 'check') {
-    throw new Error(`Unknown command "${parsed.command}". Only "check" is currently supported.`)
+    throw new Error(`Unknown command "${parsed.command}". Supported commands: "check", "inspect".`)
   }
 
   const res = await checkSite({

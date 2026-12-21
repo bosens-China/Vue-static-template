@@ -19,6 +19,7 @@ import {
   createOptimizeDepsConfig,
   resolvePluginModuleId,
 } from './assets/vendor.js'
+import { attachDevtoolsMiddleware } from './dev/devtools/middleware.js'
 import { attachDevServerMiddlewares, transformDevIndexHtml } from './dev/server.js'
 import { compileViteRoute } from './extensions/compile-route.js'
 import { createExtensionContext, handleDevFileAdded } from './extensions/index.js'
@@ -206,6 +207,17 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         onFileAdded: handleDevFileAdded,
       })
 
+      if (options.devtools !== false) {
+        attachDevtoolsMiddleware({
+          server,
+          getResolvedConfig: () => resolvedConfig,
+          getRoutes,
+          getResolver,
+          compileRoute,
+          cachedPages: session.cachedPages,
+          getPagesRoot,
+        })
+      }
       return attachDevServerMiddlewares({
         server,
         getResolvedConfig: () => resolvedConfig,
@@ -331,56 +343,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     },
   }
 }
-
 export default vueStatic
 export * from './reactivity/index.js'
-export { checkSite, type CheckSiteOptions, type CheckSiteResult } from './cli/check.js'
-export {
-  definePaths,
-  type PagePathsLoader,
-  type TypedDynamicPagePathEntry,
-} from './routing/define-paths.js'
-export {
-  VueStaticCompileError,
-  checkSfc,
-  definePageMeta,
-  enrichCompileDiagnostic,
-  formatCompileDiagnostic,
-  generateCodeFrame,
-  href,
-  resolvePageHref,
-  useId,
-  usePage,
-  useTemplateRef,
-  type CheckSfcOptions,
-  type CheckSfcResult,
-  type CodeFormatter,
-  type CompileDiagnostic,
-  type DiagnosticLocation,
-  type DiagnosticSeverity,
-  type FormatOption,
-  type FormatParser,
-  type HrefParamsTuple,
-  type HrefResolveOptions,
-  type HrefRoutePattern,
-  type PageContext,
-  type PageMeta,
-  type VueStaticRouteRegistry,
-} from '@vue-static-template/core'
-export type {
-  AssetHashStrategy,
-  ContentExtension,
-  ContentExtensionConfigContext,
-  ContentHeading,
-  ContentPageInspection,
-  ContentTransformContext,
-  ContentTransformResult,
-  DynamicPagePathEntry,
-  StaticFileEntry,
-  StaticFilesMap,
-  StaticFileValue,
-  VueStaticDiagnosticsOptions,
-  VueStaticMetaDefaults,
-  VueStaticOptions,
-  VueStaticPluginOptions,
-} from './types.js'
+export * from './dev/devtools/index.js'
+export * from './diagnostics/public-api.js'

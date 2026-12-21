@@ -126,9 +126,10 @@ definePageMeta({
     expect(helloHtml).toContain('class="active"')
 
     const routesDts = read(root, '.vue-static/routes.d.ts')
-    expect(routesDts).toContain('"/": Record<string, never>')
+    expect(routesDts).toContain('"/": Record<never, never>')
     expect(routesDts).toContain('"/blog/[slug]": { "slug": string | number }')
-    expect(routesDts).toContain("declare module '@vue-static-template/core'")
+    expect(routesDts).toContain('declare global')
+    expect(routesDts).toContain('interface VueStaticRouteRegistry')
   })
 
   it('renders canonical and links in @vue-static-template/node injectHtmlShell', () => {

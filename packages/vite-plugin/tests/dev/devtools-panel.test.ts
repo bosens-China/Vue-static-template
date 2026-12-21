@@ -1,0 +1,217 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { build, createServer } from 'vite'
+import { afterEach, describe, expect, it } from 'vitest'
+import vueStatic, { inspectSite, type SiteInspection } from '../../src/index.js'
+import { createTempTracker, listFilesRecursive } from '../helpers.js'
+
+const { createTempProject, cleanup } = createTempTracker()
+afterEach(cleanup)
+
+function createFixture(): string {
+  return createTempProject({
+    'index.html': '<!doctype html><html><head><title>DT</title></head><body></body></html>',
+    'src/composables/useCounter.ts': `import { ref } from 'vite-plugin-vue-static'
+export function useCounter() {
+  const count = ref(0)
+  return { count, inc: () => count.value++ }
+}
+`,
+    'src/components/Static.vue': `<template><p class="static-msg">hello</p></template>\n`,
+    'src/components/Erased.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+
+const n = ref(0)
+function inc() {
+  n.value++
+}
+</script>
+<template><button @click="inc">{{ n }}</button></template>
+`,
+    'src/components/Watched.vue': `<script setup lang="ts">
+import { ref, watch } from 'vite-plugin-vue-static'
+
+const page = ref(1)
+watch(page, () => {})
+function next() {
+  page.value++
+}
+</script>
+<template><button @click="next">{{ page }}</button></template>
+`,
+    'src/components/Items.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+
+const items = ref([1, 2])
+function add() {
+  items.value.push(3)
+}
+</script>
+<template><button @click="add">{{ items.length }}</button></template>
+`,
+    'src/components/Ext.vue': `<script setup lang="ts">
+import { useCounter } from '../composables/useCounter'
+
+const { count, inc } = useCounter()
+</script>
+<template><button @click="inc">{{ count }}</button></template>
+`,
+    'src/pages/index.vue': `<script setup lang="ts">
+import Erased from '../components/Erased.vue'
+import Static from '../components/Static.vue'
+</script>
+<template><main><Static /><Erased /></main></template>
+`,
+    'src/pages/watched.vue': `<script setup lang="ts">
+import Watched from '../components/Watched.vue'
+</script>
+<template><main><Watched /></main></template>
+`,
+  })
+}
+
+async function startDev(root: string, base: string, devtools?: boolean) {
+  const server = await createServer({
+    root,
+    base,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [vueStatic({ format: false, devtools })],
+    server: { port: 0, host: '127.0.0.1', hmr: false },
+  })
+  await server.listen()
+  const addr = server.httpServer?.address()
+  const port = typeof addr === 'object' && addr ? addr.port : 0
+  return { server, origin: `http://127.0.0.1:${port}` }
+}
+
+function assertInspection(data: SiteInspection): void {
+  expect(data.version).toBe(1)
+  const byFile = new Map(data.components.map((c) => [c.file, c]))
+  expect(byFile.get('src/components/Static.vue')?.tier).toBe('static')
+  const erased = byFile.get('src/components/Erased.vue')!
+  expect(erased.tier).toBe('erased')
+  expect(erased.erasedBindings).toEqual([{ symbol: 'n', kind: 'ref', line: 4 }])
+  expect(erased.jsBytes).toBeGreaterThan(0)
+  expect(erased.source).toContain('const n = ref(0)')
+  expect(erased.html).toContain('<button')
+
+  const watched = byFile.get('src/components/Watched.vue')!
+  expect(watched.tier).toBe('runtime')
+  expect(watched.reasons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 5, column: 1 }),
+    ]),
+  )
+  const items = byFile.get('src/components/Items.vue')!
+  expect(items.tier).toBe('runtime')
+  expect(items.reasons[0]).toMatchObject({ code: 'NON_PRIMITIVE_REF', symbol: 'items', line: 4 })
+  const ext = byFile.get('src/components/Ext.vue')!
+  expect(ext.tier).toBe('runtime')
+  expect(ext.reasons).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: 'EXTERNAL_COMPOSABLE', symbol: 'useCounter', line: 4 }),
+    ]),
+  )
+  // A page that only boots child component inits has no own client logic.
+  const homeEntry = byFile.get('src/pages/index.vue')!
+  expect(homeEntry.tier).toBe('static')
+  expect(homeEntry.jsBytes).toBeGreaterThan(0)
+
+  const home = data.pages.find((p) => p.routePath === '/')!
+  expect(home.isStatic).toBe(false)
+  expect(home.usesReactivityRuntime).toBe(false)
+  expect(home.jsBytes).toBeGreaterThan(0)
+  const watchedPage = data.pages.find((p) => p.routePath === '/watched')!
+  expect(watchedPage.usesReactivityRuntime).toBe(true)
+  expect(data.summary.runtimeComponents).toBe(3)
+  expect(data.summary.pages).toBe(2)
+}
+
+describe('vite dev /__vue-static/ devtools', () => {
+  it('serves the panel and inspect.json on the default base', async () => {
+    const { server, origin } = await startDev(createFixture(), '/')
+    try {
+      const panel = await fetch(`${origin}/__vue-static/`)
+      expect(panel.status).toBe(200)
+      expect(panel.headers.get('content-type')).toContain('text/html')
+      const html = await panel.text()
+      expect(html).toContain('站点总览')
+      expect(html).toContain('组件编译对比与擦除分析')
+      expect(html).toContain('prefers-color-scheme')
+      expect(html).not.toMatch(/<script[^>]+src=/)
+
+      const api = await fetch(`${origin}/__vue-static/api/inspect.json`)
+      expect(api.status).toBe(200)
+      expect(api.headers.get('content-type')).toContain('application/json')
+      assertInspection((await api.json()) as SiteInspection)
+    } finally {
+      await server.close()
+    }
+  }, 60000)
+
+  it('respects a custom /sub/ base', async () => {
+    const { server, origin } = await startDev(createFixture(), '/sub/')
+    try {
+      const panel = await fetch(`${origin}/sub/__vue-static/`)
+      expect(panel.status).toBe(200)
+      expect(await panel.text()).toContain('站点总览')
+      const api = await fetch(`${origin}/sub/__vue-static/api/inspect.json`)
+      expect(api.status).toBe(200)
+      const data = (await api.json()) as SiteInspection
+      expect(data.base).toBe('/sub/')
+      assertInspection(data)
+      const redirect = await fetch(`${origin}/sub/__vue-static`, { redirect: 'manual' })
+      expect(redirect.status).toBe(302)
+      expect(redirect.headers.get('location')).toBe('/sub/__vue-static/')
+    } finally {
+      await server.close()
+    }
+  }, 60000)
+
+  it('is disabled with devtools: false', async () => {
+    const { server, origin } = await startDev(createFixture(), '/', false)
+    try {
+      const api = await fetch(`${origin}/__vue-static/api/inspect.json`)
+      expect(api.headers.get('content-type') ?? '').not.toContain('application/json')
+      const panel = await fetch(`${origin}/__vue-static/`)
+      expect(await panel.text()).not.toContain('Vue Static DevTools')
+    } finally {
+      await server.close()
+    }
+  }, 60000)
+})
+
+describe('inspectSite() and production build', () => {
+  it('returns structured inspection data programmatically without writing dist/', async () => {
+    const root = createFixture()
+    const data = await inspectSite({
+      root,
+      configFile: false,
+      pluginOptions: {},
+    })
+    assertInspection(data)
+    expect(fs.existsSync(path.join(root, 'dist'))).toBe(false)
+  }, 60000)
+
+  it('injects 0 B of devtools code into vite build output', async () => {
+    const root = createFixture()
+    const outDir = path.join(root, 'dist')
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir, emptyOutDir: true },
+      plugins: [vueStatic()],
+    })
+    const files = listFilesRecursive(outDir)
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) {
+      expect(file.includes('__vue-static')).toBe(false)
+      if (!/\.(?:html|js|css|json)$/.test(file)) continue
+      const content = fs.readFileSync(path.join(outDir, file), 'utf-8')
+      expect(content, file).not.toContain('Vue Static DevTools')
+      expect(content, file).not.toContain('api/inspect.json')
+    }
+  }, 60000)
+})

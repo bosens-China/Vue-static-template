@@ -11,9 +11,14 @@ import {
 import { parseSync, resolveConfig, type ResolvedConfig } from 'vite'
 import { createSiteCompileSession, viteCompilerRuntime } from '../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../assets/helpers/static-assets.js'
+import {
+  resolveLargeImageThreshold,
+  scanProjectLargeImages,
+} from '../assets/report/media/large-image.js'
 import { matchesStrictStaticPattern } from '../assets/report/strict-static.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from '../assets/static-files.js'
 import { resolveDiagnosticSeverity } from '../diagnostics/index.js'
+import { locateCompileOnlyMacroImport } from '../diagnostics/macro-guard.js'
 import { compileViteRoute } from '../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../pages.js'
@@ -142,14 +147,14 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       preserveParens: false,
     })
     if (parsed.errors.length > 0) continue
-    const forbidden = findCompileOnlyMacroImports(
-      extractOxcModuleMetadata(code, parsed.module).imports,
-    )
+    const moduleImports = extractOxcModuleMetadata(code, parsed.module).imports
+    const forbidden = findCompileOnlyMacroImports(moduleImports)
     if (forbidden.length > 0) {
       pushDiag(
         {
           code: 'EXTERNAL_COMPILE_ONLY_MACRO',
           file: scriptFile,
+          ...(locateCompileOnlyMacroImport(code, moduleImports) ?? {}),
           message: `Compile-time macro(s) ${forbidden.map((m) => `\`${m}\``).join(', ')} cannot be imported at runtime in non-.vue modules.`,
         },
         'error',
@@ -346,6 +351,15 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     } finally {
       await session.closeModuleRunner()
     }
+  }
+
+  if (mode === 'full') {
+    const imageDiags = scanProjectLargeImages({
+      root: resolvedConfig.root,
+      publicDir: resolvedConfig.publicDir,
+      thresholdBytes: resolveLargeImageThreshold(pluginOptions),
+    })
+    for (const diag of imageDiags) pushDiag(diag, 'warn')
   }
 
   const seen = new Set<string>()

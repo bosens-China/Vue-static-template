@@ -35,6 +35,7 @@ import { deduplicateComponentScriptVariants } from './helpers/component-variants
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-files.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
+import { reportLargeImageAssets } from './report/media/large-image.js'
 import { reportAndEnforceClientJs } from './report/strict-static.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
 
@@ -371,6 +372,12 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       pluginOptions: params.pluginOptions,
     }
     reportBuildInlineDataWarnings(commonReport)
+    reportLargeImageAssets({
+      bundle,
+      extraAssets: params.emittedStaticAssets?.values() ?? [],
+      resolvedConfig,
+      pluginOptions: params.pluginOptions,
+    })
     reportAndEnforceClientJs({
       ...commonReport,
       sharedBatchScripts,

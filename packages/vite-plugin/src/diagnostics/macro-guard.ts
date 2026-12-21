@@ -1,13 +1,35 @@
 import path from 'node:path'
 import {
+  COMPILE_TIME_ONLY_SYMBOLS,
+  FRAMEWORK_MACRO_SOURCES,
   VueStaticCompileError,
   enrichCompileDiagnostic,
   extractOxcModuleMetadata,
   findCompileOnlyMacroImports,
   type CompileDiagnostic,
+  type ScannedStaticImport,
 } from '@vue-static-template/core'
 import { parseSync } from 'vite'
 import { normalizeFsPath } from '../path-utils.js'
+
+/** 1-based `line`/`column` of the first runtime import of a compile-time-only macro, if any. */
+export function locateCompileOnlyMacroImport(
+  code: string,
+  imports: readonly ScannedStaticImport[],
+): { line: number; column: number } | null {
+  const offending = imports.find(
+    (imp) =>
+      !imp.isTypeOnly &&
+      FRAMEWORK_MACRO_SOURCES.has(imp.source) &&
+      imp.named.some((name) => COMPILE_TIME_ONLY_SYMBOLS.has(name)),
+  )
+  if (!offending) return null
+  const before = code.slice(0, offending.sourceStart)
+  return {
+    line: before.split('\n').length,
+    column: offending.sourceStart - before.lastIndexOf('\n'),
+  }
+}
 
 /** Reject runtime imports of `.vue`-only compile-time macros in external `.ts`/`.js` browser modules. */
 export function assertNoExternalCompileOnlyMacroImports(
@@ -26,7 +48,8 @@ export function assertNoExternalCompileOnlyMacroImports(
   })
   if (res.errors.length > 0) return
 
-  const forbidden = findCompileOnlyMacroImports(extractOxcModuleMetadata(code, res.module).imports)
+  const imports = extractOxcModuleMetadata(code, res.module).imports
+  const forbidden = findCompileOnlyMacroImports(imports)
   if (forbidden.length === 0) return
 
   const displayPath = root
@@ -38,6 +61,7 @@ export function assertNoExternalCompileOnlyMacroImports(
       code: 'EXTERNAL_COMPILE_ONLY_MACRO',
       severity: 'error',
       file: cleanId || displayPath,
+      ...(locateCompileOnlyMacroImport(code, imports) ?? {}),
       message:
         `Compile-time macro ${names} cannot be imported in non-.vue module "${displayPath}". ` +
         `\`useId\`, \`useTemplateRef\`, \`usePage\`, \`href\`, and \`definePageMeta\` only work inside .vue <script setup> blocks; pass resolved values or element refs into external composables instead.`,
