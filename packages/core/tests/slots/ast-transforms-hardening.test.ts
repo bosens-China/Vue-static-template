@@ -135,10 +135,14 @@ function mutateDeep() {
         '[data-ref="bBump"]': bBump,
         '[data-ref="bDeep"]': bDeep,
       }
+      const stripped = res.js.replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+      const rKeys = Object.keys(reactivityRuntime)
+      const rVals = rKeys.map((k) => (reactivityRuntime as unknown as Record<string, unknown>)[k])
       const probe = new Function(
         'document',
-        `${res.js}\nreturn { reset, bump, setAndReturn, pickShadowed }`,
-      )({ querySelector: (s: string) => byRef[s] ?? null }) as {
+        ...rKeys,
+        `${stripped}\nreturn { reset, bump, setAndReturn, pickShadowed }`,
+      )({ querySelector: (s: string) => byRef[s] ?? null }, ...rVals) as {
         reset: () => number
         bump: () => number
         setAndReturn: (v: number) => number
@@ -219,7 +223,7 @@ function lock() {
 
     for (const compile of [compileSfc, compileSfcBrowser]) {
       const res = await compile(shorthandSfc, '/src/ShorthandDyn.vue', { format: false })
-      expect(res.js).toMatch(/function updateDisabled\(\) \{\s*renderIf1\(\)\s*\}/)
+      expect(res.js).toMatch(/function updateDisabled\(\) \{\s*patchIf1\(0,\s*0\)\s*\}/)
     }
   })
 })

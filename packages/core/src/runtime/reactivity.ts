@@ -2,14 +2,29 @@ import type {
   ComputedRef as VueComputedRef,
   Ref as VueRef,
   ShallowRef as VueShallowRef,
+  UnwrapRef as VueUnwrapRef,
 } from '@vue/reactivity'
-
-const REF_BRAND = '__v_isRef'
+import {
+  REF_BRAND,
+  type Subscriber,
+  createDep,
+  hasDepsChanged,
+  isRefValue,
+  notifyDeps,
+  runTracked,
+  runUntracked,
+  stopSub,
+  track,
+  trigger,
+  triggerEpoch,
+} from './reactivity/dep.js'
+import { toRaw, toReactive } from './reactivity/proxy.js'
 
 type DomElement = typeof globalThis extends { Element: { prototype: infer E } } ? E : unknown
 
-export interface Ref<T = unknown> extends VueRef<T, T> {
-  value: T
+export interface Ref<T = unknown, S = T> extends VueRef<T, S> {
+  get value(): T
+  set value(_: S)
   readonly [REF_BRAND]?: true
 }
 
@@ -40,120 +55,9 @@ export type WatchCallback<V = unknown, OV = unknown> = (
   onCleanup: OnCleanup,
 ) => void
 
-const MAX_FLUSH_ITERATIONS = 100
-
-interface Dep {
-  readonly s: Set<Subscriber>
-  v: number
-  r?(): void
-}
-
-interface Subscriber {
-  readonly c?: boolean
-  readonly d: Map<Dep, number>
-  n(): void
-}
-
-let activeSub: Subscriber | null = null
-let batchDepth = 0
-let triggerEpoch = 0
-let isFlushing = false
-const pendingSubs = new Set<Subscriber>()
-
-function cleanupSub(sub: Subscriber): void {
-  for (const dep of sub.d.keys()) dep.s.delete(sub)
-  sub.d.clear()
-}
-
-function stopSub(sub: Subscriber): void {
-  pendingSubs.delete(sub)
-  cleanupSub(sub)
-}
-
-function runTracked<T>(sub: Subscriber, fn: () => T): T {
-  cleanupSub(sub)
-  const prev = activeSub
-  activeSub = sub
-  try {
-    return fn()
-  } finally {
-    activeSub = prev
-  }
-}
-
-function track(dep: Dep): void {
-  if (!activeSub) return
-  dep.s.add(activeSub)
-  activeSub.d.set(dep, dep.v)
-}
-
-function hasDepsChanged(sub: Subscriber): boolean {
-  for (const [dep, seenVersion] of sub.d) {
-    if (dep.v !== seenVersion) return true
-    if (dep.r) {
-      try {
-        dep.r()
-      } catch {
-        return true
-      }
-      if (dep.v !== seenVersion) return true
-    }
-  }
-  return false
-}
-
-function flushPendingSubs(): void {
-  if (isFlushing) return
-  isFlushing = true
-  let hasError = false
-  let firstError: unknown
-  let iterations = 0
-  try {
-    while (pendingSubs.size > 0) {
-      if (++iterations > MAX_FLUSH_ITERATIONS) {
-        pendingSubs.clear()
-        throw new Error(`Maximum reactive flush iterations (${MAX_FLUSH_ITERATIONS}) exceeded`)
-      }
-      for (const sub of [...pendingSubs]) {
-        if (!pendingSubs.delete(sub)) continue
-        try {
-          sub.n()
-        } catch (err) {
-          if (!hasError) {
-            hasError = true
-            firstError = err
-          }
-        }
-      }
-    }
-  } finally {
-    isFlushing = false
-  }
-  if (hasError) throw firstError
-}
-
-function trigger(subs: Set<Subscriber>): void {
-  if (subs.size === 0) return
-  batchDepth++
-  try {
-    for (const sub of [...subs]) {
-      if (sub === activeSub) continue
-      if (sub.c) sub.n()
-      else pendingSubs.add(sub)
-    }
-  } finally {
-    batchDepth--
-  }
-  if (batchDepth === 0 && !isFlushing && pendingSubs.size > 0) flushPendingSubs()
-}
-
 /* @__NO_SIDE_EFFECTS__ */
 export function isRef<T = unknown>(value: unknown): value is Ref<T> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    (value as { [REF_BRAND]?: unknown })[REF_BRAND] === true
-  )
+  return isRefValue(value)
 }
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -166,27 +70,29 @@ export function toValue<T>(source: MaybeRefOrGetter<T>): T {
   return typeof source === 'function' ? (source as () => T)() : unref(source)
 }
 
-export function ref<T>(value: T): Ref<T>
+export function ref<T>(
+  value: T,
+): [0] extends [1 & T] ? Ref<T> : [T] extends [Ref] ? T : Ref<VueUnwrapRef<T>, VueUnwrapRef<T> | T>
 export function ref<T = undefined>(): Ref<T | undefined>
 /* @__NO_SIDE_EFFECTS__ */
-export function ref<T>(initialValue?: T): Ref<T | undefined> {
-  let current = initialValue
-  const dep: Dep = { s: new Set(), v: 0 }
+export function ref(initialValue?: unknown): Ref<unknown> {
+  if (isRef(initialValue)) return initialValue
+  let currentRaw = toRaw(initialValue)
+  const dep = createDep()
 
   return {
     [REF_BRAND]: true,
-    get value(): T | undefined {
+    get value(): unknown {
       track(dep)
-      return current
+      return toReactive(currentRaw)
     },
-    set value(next: T | undefined) {
-      if (Object.is(current, next)) return
-      current = next
-      dep.v++
-      triggerEpoch++
-      trigger(dep.s)
+    set value(next: unknown) {
+      const nextRaw = isRef(next) ? next : toRaw(next)
+      if (Object.is(currentRaw, nextRaw)) return
+      currentRaw = nextRaw
+      notifyDeps([dep])
     },
-  } as Ref<T | undefined>
+  } as Ref<unknown>
 }
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -196,7 +102,7 @@ export function computed<T>(getter: () => T): ComputedRef<T> {
   let lastNotifiedEpoch = 0
   let cached!: T
 
-  const dep: Dep = { s: new Set(), v: 0, r: refresh }
+  const dep = createDep(refresh)
   const sub: Subscriber = {
     c: true,
     d: new Map(),
@@ -361,13 +267,9 @@ export function watch(
       active = false
       stopSub(sub)
     }
-    const prevActive = activeSub
-    activeSub = null
-    try {
+    runUntracked(() => {
       ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, onCleanup)
-    } finally {
-      activeSub = prevActive
-    }
+    })
   }
 
   evaluate()

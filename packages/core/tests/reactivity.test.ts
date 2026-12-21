@@ -110,14 +110,13 @@ function addItem() {
     expect(res.html).toContain('<li>1. 苹果</li>')
     expect(res.html).toContain('<li>2. 香蕉</li>')
 
-    // Generated JS renders both with DocumentFragment and updates on push (skipping redundant initial calls)
+    // Generated JS renders both with DocumentFragment and updates on push via deep signal runtime (skipping initial DOM writes)
     expect(res.js).toContain('document.createDocumentFragment()')
-    expect(res.js).toContain('renderIf1()')
-    expect(res.js).toContain('renderList1()')
-    expect(res.js).toMatch(/items\.push\(['"]橘子['"]\)/)
-    expect(res.js).toContain('updateItems()')
-    expect(res.js).not.toMatch(/\nupdateItems\(\)\n/)
-    expect(res.js).not.toMatch(/\nupdateLoggedIn\(\)\n/)
+    expect(res.js).toContain('renderIf1(__init1)')
+    expect(res.js).toContain('renderList1(__init2)')
+    expect(res.js).toMatch(/items\.value\.push\(['"]橘子['"]\)/)
+    expect(res.js).not.toMatch(/\nrenderIf1\(\)\n/)
+    expect(res.js).not.toMatch(/\nrenderList1\(\)\n/)
   })
 
   it('preserves top-level browser statements (setInterval, fetch) without executing them in Node', async () => {

@@ -1,27 +1,24 @@
-import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import {
-  NODE_TYPES,
-  type TemplateChildNode,
-  type TemplateDirectiveNode,
-  type TemplateElementNode,
-} from '../sfc/parse.js'
-import { shouldScopeTemplateElement, type ScopedCssMatcher } from '../utils/css-match.js'
 import type { DynamicForBlock, DynamicIfBlock } from '../compiler/context.js'
-import { buildStaticSubstitutions } from '../compiler/render-helpers.js'
-import { extractRootRefsFromExpr } from '../compiler/fallthrough/model.js'
 import type { SlottedScopeEntry } from '../compiler/variants/binding-types.js'
-import {
-  buildForLocalVars,
-  collectNestedIfChain,
-  emitForLoopHeader,
-  emitNestedForLoop,
-  findForDirective,
-} from './helpers/dynamic-for.js'
-import { emitDynamicElementPropsAndDirectives } from './helpers/listeners.js'
-import { wrapNullishFallback } from './helpers/shared-transform.js'
-import { rewriteTemplateExpr } from './signal-codegen.js'
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
+import { extractFreeIdentifiers } from '../utils/ast.js'
+import type { ScopedCssMatcher } from '../utils/css-match.js'
+import { emitForLoopHeader } from './helpers/dynamic-for.js'
+import { generateDynamicIfBundle } from './helpers/dynamic-if/codegen.js'
+import { IdentifierAllocator, type DomHelperNames } from './helpers/hygiene/index.js'
+import { extractKeyDirectiveExpr, generateKeyedForBundle } from './helpers/keyed-for/codegen.js'
+import { generateUnkeyedForFunction } from './helpers/keyed-for/unkeyed-for.js'
+import { buildComputedRefDeps, collectForBlockRefDeps } from './ref-deps.js'
 
-const EMPTY_SET: ReadonlySet<string> = new Set()
+export { emitForLoopHeader }
+
+const DEFAULT_DOM_HELPERS: DomHelperNames = {
+  toClass: '__toClass',
+  toStyle: '__toStyle',
+  bindAttrs: '__bindAttrs',
+  replaceAnchor: '__replaceAnchor',
+  reconcileKeyed: '__reconcileKeyed',
+}
 
 export interface DynamicRenderCodegenContext {
   analyzed: AnalyzedScript
@@ -35,23 +32,167 @@ export interface DynamicRenderCodegenContext {
   needsAnchorHelper?: boolean
   enclosingForRootRefs?: readonly string[]
   slottedScopes?: readonly SlottedScopeEntry[]
+  refUpdateFnMap?: ReadonlyMap<string, string>
+  mutatedRefs?: Set<string>
 }
 
-function rwDynExpr(
-  raw: string,
-  ctx: DynamicRenderCodegenContext,
-  staticSubs: ReadonlyMap<string, unknown>,
-  localVars?: ReadonlySet<string>,
-  isEvent = false,
-): string {
-  return rewriteTemplateExpr(raw, ctx.analyzed, staticSubs, localVars, isEvent)
+export interface DynamicRenderPlan {
+  stateInitLines: string[]
+  dynamicFnLines: string[]
+  ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
+  forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
+  mutatedRefs: Set<string>
+  needsKeyedForHelper: boolean
+  usesEffect: boolean
 }
 
-function formatHostMountLine(hostVar: string, skipParam: string, useAnchorHelper: boolean): string {
-  const call = useAnchorHelper
-    ? `__replaceAnchor(${hostVar}, frag)`
-    : `${hostVar}.replaceChildren(frag)`
-  return skipParam ? `  if (!__skipDom) ${call}` : `  ${call}`
+function collectConditionExprDeps(
+  rawExpr: string,
+  refNames: ReadonlySet<string>,
+  computedNames: ReadonlySet<string>,
+  computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
+): Set<string> {
+  const out = new Set<string>()
+  for (const id of extractFreeIdentifiers(rawExpr)) {
+    if (refNames.has(id)) out.add(id)
+    else if (computedNames.has(id)) {
+      for (const r of computedRefDeps.get(id) ?? []) out.add(r)
+    }
+  }
+  return out
+}
+
+export function buildDynamicRenderPlan(params: {
+  dynamicIfBlocks: readonly DynamicIfBlock[]
+  dynamicForBlocks: readonly DynamicForBlock[]
+  ctx: DynamicRenderCodegenContext
+  allocator: IdentifierAllocator
+  domHelpers: DomHelperNames
+  effectFnName: string
+  resolveElVar: (name: string) => string
+  refUpdateFnMap: ReadonlyMap<string, string>
+  canSkipPrerenderForDeps: (prerendered: boolean | undefined, deps: ReadonlySet<string>) => boolean
+}): DynamicRenderPlan {
+  const {
+    dynamicIfBlocks,
+    dynamicForBlocks,
+    ctx,
+    allocator,
+    domHelpers,
+    effectFnName,
+    resolveElVar,
+    refUpdateFnMap,
+    canSkipPrerenderForDeps,
+  } = params
+
+  const refNames = new Set([...ctx.analyzed.refs.keys(), ...ctx.analyzed.reactivePropNames])
+  const computedNames = new Set(ctx.analyzed.computeds.keys())
+  const computedRefDeps = buildComputedRefDeps(ctx.analyzed)
+
+  const stateInitLines: string[] = []
+  const dynamicFnLines: string[] = []
+  const ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
+  const forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
+  const mutatedRefs = new Set<string>()
+  const ctxWithUpdates: DynamicRenderCodegenContext = { ...ctx, refUpdateFnMap, mutatedRefs }
+  let needsKeyedForHelper = false
+  let usesEffect = false
+
+  for (const block of dynamicIfBlocks) {
+    const renderFnName = allocator.allocateNumbered('renderIf')
+    const hostElVar = resolveElVar(block.varName)
+    const condPreviewDeps = new Set<string>()
+    for (const br of block.branches) {
+      if (!br.condition) continue
+      for (const d of collectConditionExprDeps(
+        br.condition,
+        refNames,
+        computedNames,
+        computedRefDeps,
+      )) {
+        condPreviewDeps.add(d)
+      }
+    }
+    const canSkip = canSkipPrerenderForDeps(block.prerendered, condPreviewDeps)
+    const bundle = generateDynamicIfBundle({
+      block,
+      renderFnName,
+      hostElVar,
+      canSkipInitial: canSkip,
+      allocator,
+      domHelpers,
+      effectFnName,
+      refUpdateFnMap,
+      ctx: ctxWithUpdates,
+    })
+    stateInitLines.push(...bundle.stateInitLines)
+    dynamicFnLines.push(bundle.fnCode)
+    if (bundle.usesEffect) usesEffect = true
+    if (bundle.needsKeyedForHelper) needsKeyedForHelper = true
+    ifEntries.push({
+      line: `${bundle.renderFnName}()`,
+      deps: bundle.conditionDeps,
+      skipInitial: canSkip,
+    })
+    for (const patch of bundle.innerPatchEntries) {
+      ifEntries.push({
+        line: patch.line,
+        deps: patch.deps,
+        skipInitial: canSkipPrerenderForDeps(true, patch.deps),
+      })
+    }
+  }
+
+  for (const block of dynamicForBlocks) {
+    const renderFnName = allocator.allocateNumbered('renderList')
+    const hostElVar = resolveElVar(block.varName)
+    const deps = collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps)
+    const canSkip = canSkipPrerenderForDeps(block.prerendered, deps)
+    const keyRawExpr = extractKeyDirectiveExpr(block.templateNode)
+
+    if (keyRawExpr !== null) {
+      needsKeyedForHelper = true
+      const keyed = generateKeyedForBundle({
+        block,
+        keyRawExpr,
+        fnName: renderFnName,
+        hostElVar,
+        canSkipInitial: canSkip,
+        allocator,
+        domHelpers,
+        effectFnName,
+        refUpdateFnMap,
+        ctx: ctxWithUpdates,
+      })
+      stateInitLines.push(...keyed.stateInitLines)
+      dynamicFnLines.push(keyed.fnCode)
+      if (keyed.usesEffect) usesEffect = true
+    } else {
+      dynamicFnLines.push(
+        generateUnkeyedForFunction({
+          block,
+          fnName: renderFnName,
+          hostElVar,
+          canSkipInitial: canSkip,
+          allocator,
+          domHelpers,
+          ctx: ctxWithUpdates,
+        }),
+      )
+    }
+
+    forEntries.push({ line: `${renderFnName}()`, deps, skipInitial: canSkip })
+  }
+
+  return {
+    stateInitLines,
+    dynamicFnLines,
+    ifEntries,
+    forEntries,
+    mutatedRefs,
+    needsKeyedForHelper,
+    usesEffect,
+  }
 }
 
 export function generateDynamicIfFunction(
@@ -59,42 +200,18 @@ export function generateDynamicIfFunction(
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
-  const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
-  const blockCtx: DynamicRenderCodegenContext = block.slottedScopes?.length
-    ? { ...ctx, slottedScopes: block.slottedScopes }
-    : ctx
-  const lines: string[] = [
-    `function ${fnName}(${skipParam}) {`,
-    `  if (!${block.varName}) return`,
-    `  const frag = document.createDocumentFragment()`,
-  ]
-
-  block.branches.forEach((branch, index) => {
-    const staticSubs = buildStaticSubstitutions(
-      branch.staticScope,
-      ctx.reactiveVarNames,
-      ctx.excludedStaticNames,
-    )
-    const keyword = index === 0 ? 'if' : branch.condition !== null ? 'else if' : 'else'
-    const cond =
-      branch.condition !== null ? ` (${rwDynExpr(branch.condition, blockCtx, staticSubs)})` : ''
-    lines.push(`  ${keyword}${cond} {`)
-    emitDomNodes(
-      branch.nodes,
-      'frag',
-      staticSubs,
-      new Set(),
-      blockCtx,
-      { id: 0 },
-      lines,
-      '    ',
-      false,
-    )
-    lines.push(`  }`)
-  })
-
-  lines.push(formatHostMountLine(block.varName, skipParam, Boolean(ctx.needsAnchorHelper)), `}`)
-  return lines.join('\n')
+  const alloc = new IdentifierAllocator(ctx.analyzed.hygiene?.allUsed)
+  return generateDynamicIfBundle({
+    block,
+    renderFnName: fnName,
+    hostElVar: block.varName,
+    canSkipInitial: Boolean(block.prerendered),
+    allocator: alloc,
+    domHelpers: ctx.analyzed.hygiene?.domHelpers ?? DEFAULT_DOM_HELPERS,
+    effectFnName: ctx.analyzed.hygiene?.reactivityAliases.effect ?? 'effect',
+    refUpdateFnMap: new Map(),
+    ctx,
+  }).fnCode
 }
 
 export function generateDynamicForFunction(
@@ -102,224 +219,14 @@ export function generateDynamicForFunction(
   fnName: string,
   ctx: DynamicRenderCodegenContext,
 ): string {
-  const staticSubs = buildStaticSubstitutions(
-    block.staticScope,
-    ctx.reactiveVarNames,
-    ctx.excludedStaticNames,
-  )
-  const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
-  const skipParam = ctx.analyzed.useSignalRuntime && block.prerendered ? '__skipDom = false' : ''
-  const localVars = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
-  const blockCtx: DynamicRenderCodegenContext = {
-    ...ctx,
-    enclosingForRootRefs: extractRootRefsFromExpr(block.sourceExpr, ctx.analyzed),
-    slottedScopes: block.slottedScopes,
-  }
-
-  const lines: string[] = [
-    `function ${fnName}(${skipParam}) {`,
-    `  if (!${block.varName}) return`,
-    `  const frag = document.createDocumentFragment()`,
-  ]
-  emitForLoopHeader(lines, '  ', sourceCode, block.valueVar, block.indexVar, block.keyVar)
-  emitDomNodes(
-    [block.templateNode],
-    'frag',
-    staticSubs,
-    localVars,
-    blockCtx,
-    { id: 0 },
-    lines,
-    '    ',
-    false,
-  )
-  lines.push(
-    `  }`,
-    formatHostMountLine(block.varName, skipParam, Boolean(ctx.needsAnchorHelper)),
-    `}`,
-  )
-  return lines.join('\n')
-}
-
-function emitDomNodes(
-  nodes: TemplateChildNode[],
-  parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
-  localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
-  counter: { id: number },
-  lines: string[],
-  indent: string,
-  inSvg: boolean,
-): void {
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i]!
-    if (node.type === NODE_TYPES.COMMENT) continue
-
-    if (node.type === NODE_TYPES.TEXT) {
-      if (!node.content.trim() && node.content.includes('\n')) continue
-      lines.push(
-        `${indent}${parentVar}.appendChild(document.createTextNode(${JSON.stringify(node.content)}))`,
-      )
-      continue
-    }
-
-    if (node.type === NODE_TYPES.INTERPOLATION) {
-      const exprCode = rwDynExpr(node.content.content.trim(), ctx, staticSubs, localVars)
-      lines.push(
-        `${indent}${parentVar}.appendChild(document.createTextNode(String(${wrapNullishFallback(exprCode, "''")})))`,
-      )
-      continue
-    }
-
-    if (node.type === NODE_TYPES.ELEMENT) {
-      const ifDir = node.props.find(
-        (p): p is TemplateDirectiveNode => p.type === NODE_TYPES.DIRECTIVE && p.name === 'if',
-      )
-      if (ifDir) {
-        const { branches, nextIndex } = collectNestedIfChain(nodes, i, ifDir, node)
-        i = nextIndex
-        branches.forEach((br, bIdx) => {
-          const kw = bIdx === 0 ? 'if' : br.cond !== null ? 'else if' : 'else'
-          const condCode =
-            br.cond !== null ? ` (${rwDynExpr(br.cond, ctx, staticSubs, localVars)})` : ''
-          lines.push(`${indent}${kw}${condCode} {`)
-          emitElementOrFor(
-            br.el,
-            parentVar,
-            staticSubs,
-            localVars,
-            ctx,
-            counter,
-            lines,
-            indent + '  ',
-            inSvg,
-          )
-          lines.push(`${indent}}`)
-        })
-        continue
-      }
-
-      emitElementOrFor(node, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
-    }
-  }
-}
-
-function emitElementOrFor(
-  el: TemplateElementNode,
-  parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
-  localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
-  counter: { id: number },
-  lines: string[],
-  indent: string,
-  inSvg: boolean,
-): void {
-  const forDir = findForDirective(el)
-  if (forDir) {
-    emitNestedForLoop({
-      forDir,
-      localVars,
-      counter,
-      lines,
-      indent,
-      rewriteExpr: (raw, locals) => rwDynExpr(raw, ctx, staticSubs, locals),
-      emitBody: (nextLocalVars, bodyIndent, nestedSourceExpr) => {
-        const innerRootRefs = extractRootRefsFromExpr(
-          nestedSourceExpr,
-          ctx.analyzed,
-          localVars,
-          ctx.enclosingForRootRefs,
-        )
-        emitSingleElement(
-          el,
-          parentVar,
-          staticSubs,
-          nextLocalVars,
-          {
-            ...ctx,
-            enclosingForRootRefs:
-              innerRootRefs.length > 0 ? innerRootRefs : ctx.enclosingForRootRefs,
-          },
-          counter,
-          lines,
-          bodyIndent,
-          inSvg,
-        )
-      },
-    })
-    return
-  }
-
-  emitSingleElement(el, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
-}
-
-function emitSingleElement(
-  el: TemplateElementNode,
-  parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
-  localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
-  counter: { id: number },
-  lines: string[],
-  indent: string,
-  inSvg: boolean,
-): void {
-  if (el.tag === 'template') {
-    emitDomNodes(el.children, parentVar, staticSubs, localVars, ctx, counter, lines, indent, inSvg)
-    return
-  }
-
-  const tagLower = el.tag.toLowerCase()
-  const isSvgNode = inSvg || tagLower === 'svg'
-  const varName = `el${++counter.id}`
-  lines.push(
-    isSvgNode
-      ? `${indent}const ${varName} = document.createElementNS('http://www.w3.org/2000/svg', ${JSON.stringify(el.tag)})`
-      : `${indent}const ${varName} = document.createElement(${JSON.stringify(el.tag)})`,
-  )
-  if (ctx.scopeAttr && shouldScopeTemplateElement(el, ctx.scopeMatcher)) {
-    lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(ctx.scopeAttr)}, '')`)
-  }
-  for (const s of ctx.slottedScopes ?? []) {
-    if (shouldScopeTemplateElement(el, s.matcher)) {
-      lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(s.attr)}, '')`)
-    }
-  }
-
-  const { hasHtmlDirective, deferredModelSyncLines, deferredModelListenerLines } =
-    emitDynamicElementPropsAndDirectives({
-      el,
-      tagLower,
-      varName,
-      indent,
-      filePath: ctx.filePath,
-      analyzed: ctx.analyzed,
-      computedNames: ctx.computedNames,
-      templateRefNames: ctx.templateRefNames,
-      staticSubs,
-      localVars,
-      enclosingForRootRefs: ctx.enclosingForRootRefs,
-      lines,
-      rwExpr: (raw, locals = localVars, isEvent = false) =>
-        rwDynExpr(raw, ctx, staticSubs, locals, isEvent),
-    })
-
-  if (!hasHtmlDirective && el.children.length > 0) {
-    emitDomNodes(
-      el.children,
-      varName,
-      staticSubs,
-      localVars,
-      { ...ctx, slottedScopes: undefined },
-      counter,
-      lines,
-      indent,
-      isSvgNode && tagLower !== 'foreignobject',
-    )
-  }
-
-  lines.push(...deferredModelSyncLines, ...deferredModelListenerLines)
-  lines.push(`${indent}${parentVar}.appendChild(${varName})`)
+  const alloc = new IdentifierAllocator(ctx.analyzed.hygiene?.allUsed)
+  return generateUnkeyedForFunction({
+    block,
+    fnName,
+    hostElVar: block.varName,
+    canSkipInitial: Boolean(block.prerendered),
+    allocator: alloc,
+    domHelpers: ctx.analyzed.hygiene?.domHelpers ?? DEFAULT_DOM_HELPERS,
+    ctx,
+  })
 }

@@ -200,6 +200,13 @@ function select(key: string) {
     </section>
   </div>
 </template>`,
+      '/src/pages/tdz.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import Badge from '../components/Badge.vue'
+const count = ref(0)
+count.value = 1
+</script>
+<template><Badge :count="count" user-name="Alice" /></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
 import TabPanel from '../components/TabPanel.vue'
@@ -291,6 +298,13 @@ function toggle() {
 }
 </script>
 <template><button @click="toggle">{{ open }}</button></template>`,
+      '/src/pages/tdz.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import Badge from '../components/Badge.vue'
+const count = ref(0)
+count.value = 1
+</script>
+<template><Badge :count="count" user-name="Alice" /></template>`,
       '/src/pages/index.vue': `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
 import Badge from '../components/Badge.vue'
@@ -325,15 +339,21 @@ const handler = ref((id: string) => {
       // 1. Kebab-case prop resolves static initial value ('Alice', not 'anon')
       expect(res.html).toContain('Alice:<span data-bind="badge-t-1">0</span>')
 
-      const pageJs = getScript(res, 'assets/js/pages/index.js')
-      // 2. let __child1 declared BEFORE top-level `count = 1; updateCount()` (zero TDZ)
-      const declIdx = pageJs.indexOf('let __child1')
-      const assignIdx = pageJs.indexOf('count = 1')
+      const tdzRes = await runCompile({
+        entryFile: '/src/pages/tdz.vue',
+        resolver,
+        format: false,
+      })
+      const tdzPageJs = getScript(tdzRes, 'assets/js/pages/index.js')
+      // 2. let __child1 declared BEFORE top-level `count = 1; updateCount()` in 0 B erased mode (zero TDZ)
+      const declIdx = tdzPageJs.indexOf('let __child1')
+      const assignIdx = tdzPageJs.indexOf('count = 1')
       expect(declIdx).toBeGreaterThan(-1)
       expect(assignIdx).toBeGreaterThan(declIdx)
 
-      // 3. Nested v-model target appends `; updateForm()` in 0 B erased mode
-      expect(pageJs).toContain('onUpdateOpen: (__v) => { form.nested.open = __v; updateForm() }')
+      const pageJs = getScript(res, 'assets/js/pages/index.js')
+      // 3. Non-primitive refs (`form`, `handler`) auto-select signal mode with deep-proxy nested v-model write
+      expect(pageJs).toContain('onUpdateOpen: (__v) => { unref(form).nested.open = __v }')
 
       // 4. Signal child forwarding reactive callback prop wraps with (...__args) instead of $event
       const wrapJs = getScript(res, 'assets/js/components/wrap-picker.js')

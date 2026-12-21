@@ -1,8 +1,7 @@
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
-import { hasAnyRenderBindings } from '../../../compiler/render-helpers.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../../sfc/parse.js'
-import { detectSignalRuntimeUsage } from '../../../sfc/script-props.js'
+import { finalizeAnalyzedScript } from '../../../sfc/script-props.js'
 import {
   collectFreeIdentifiersFromNode,
   extractFreeIdentifiers,
@@ -37,11 +36,7 @@ function collectTemplateRefsAndIds(
   computedRefDeps: ReadonlyMap<string, ReadonlySet<string>>,
   getterToComp: ReadonlyMap<string, string>,
   sigToProp: ReadonlyMap<string, string>,
-): {
-  templateReadIds: Set<string>
-  templateWrittenRefs: Set<string>
-  templateUsedRefs: Set<string>
-} {
+) {
   const templateReadIds = new Set<string>()
   const templateWrittenRefs = new Set<string>()
   const addExprIds = (expr: string): void => {
@@ -149,10 +144,7 @@ function collectTemplateRefsAndIds(
   return { templateReadIds, templateWrittenRefs, templateUsedRefs }
 }
 
-/**
- * Conservatively prune dead `ref`, `computed`, `useTemplateRef`, helper functions,
- * and unreachable non-immediate `watch(...)` statements left behind after static `v-if` pruning.
- */
+/** Conservatively prune dead reactive state and lazy watch calls after static v-if pruning. */
 export function pruneDeadScriptState(
   sfc: ParsedSfc,
   analyzed: AnalyzedScript,
@@ -166,7 +158,9 @@ export function pruneDeadScriptState(
   const computedNames = new Set(analyzed.computeds.keys())
   const computedRefDeps = buildComputedRefDeps(analyzed)
   const getterToComp = new Map<string, string>()
-  for (const name of computedNames) getterToComp.set(computedGetterName(name), name)
+  for (const name of computedNames) {
+    getterToComp.set(analyzed.computedGetterMap?.get(name) ?? computedGetterName(name), name)
+  }
 
   const knownStaticIds = new Set<string>([
     ...analyzed.props
@@ -248,7 +242,7 @@ export function pruneDeadScriptState(
       continue
     }
 
-    // Only plain Identifier variable declarations with pure initializers are prunable; destructuring stays alwaysLive
+    // Plain Identifier declarations with pure initializers are prunable; destructuring stays alwaysLive
     if (stmt.type === 'VariableDeclaration') {
       const names: string[] = []
       const allSimplePure = stmt.declarations.every((d) => {
@@ -348,16 +342,14 @@ export function pruneDeadScriptState(
   }
 
   const nextRefs = new Map(
-    [...analyzed.refs.entries()].filter(([, def]) => nextBrowserIndices.has(def.statementIndex)),
+    [...analyzed.refs.entries()].filter(([, d]) => nextBrowserIndices.has(d.statementIndex)),
   )
   const nextComputeds = new Map(
-    [...analyzed.computeds.entries()].filter(([, def]) =>
-      nextBrowserIndices.has(def.statementIndex),
-    ),
+    [...analyzed.computeds.entries()].filter(([, d]) => nextBrowserIndices.has(d.statementIndex)),
   )
   const nextTemplateRefs = new Map(
-    [...analyzed.templateRefs.entries()].filter(([, def]) =>
-      nextBrowserIndices.has(def.statementIndex),
+    [...analyzed.templateRefs.entries()].filter(([, d]) =>
+      nextBrowserIndices.has(d.statementIndex),
     ),
   )
 
@@ -365,7 +357,6 @@ export function pruneDeadScriptState(
   for (const name of analyzed.refs.keys()) if (!nextRefs.has(name)) removedNames.add(name)
   for (const name of analyzed.computeds.keys()) if (!nextComputeds.has(name)) removedNames.add(name)
 
-  const keepBindings = hasAnyRenderBindings(bindings)
   const nextEmitEvents =
     analyzed.emitVarName && !liveIds.has(analyzed.emitVarName) ? [] : analyzed.emitEvents
 
@@ -377,6 +368,9 @@ export function pruneDeadScriptState(
     }
   }
 
+  const hasSurvivingComposableImport = analyzed.localBrowserImports.some((i) =>
+    nextBrowserIndices.has(i.statementIndex),
+  )
   const pruned: AnalyzedScript = {
     ...analyzed,
     refs: nextRefs,
@@ -386,12 +380,10 @@ export function pruneDeadScriptState(
     browserStatementIndices: nextBrowserIndices,
     reactiveVarNames: new Set([...analyzed.reactiveVarNames].filter((n) => !removedNames.has(n))),
     hasTopLevelBrowserLogic: hasTopLevel,
-    useSignalRuntime: keepBindings
-      ? analyzed.useSignalRuntime
-      : analyzed.localBrowserImports.some((i) => nextBrowserIndices.has(i.statementIndex)),
+    useSignalRuntime: hasSurvivingComposableImport,
     usedReactivityApis: new Set<string>(),
   }
 
-  detectSignalRuntimeUsage(sfc.scriptAst, pruned, nextBrowserIndices)
+  finalizeAnalyzedScript(sfc, pruned, nextBrowserIndices)
   return pruned
 }

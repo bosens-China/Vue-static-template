@@ -1,0 +1,190 @@
+import { parseForDirective } from '../../../compiler/render-helpers.js'
+import { extractRootRefsFromExpr } from '../../../compiler/fallthrough/model.js'
+import {
+  NODE_TYPES,
+  type TemplateDirectiveNode,
+  type TemplateElementNode,
+} from '../../../sfc/parse.js'
+import { buildForLocalVars } from '../dynamic-for.js'
+import { emitSubtreeNodes, type SubtreeEmitState } from '../dynamic-if/subtree-emit.js'
+import { mergeUnionDeps } from '../dynamic-if/subtree-text.js'
+import { buildRowLoopBindings } from './codegen.js'
+
+const EMPTY_SET: ReadonlySet<string> = new Set()
+
+export function emitInlineKeyedFor(params: {
+  forEl: TemplateElementNode
+  forDir: TemplateDirectiveNode
+  keyRawExpr: string
+  hostExpr: string
+  locals: ReadonlySet<string>
+  state: SubtreeEmitState
+  indent: string
+  inSvg: boolean
+  allowHydrate: boolean
+  isCommentAnchor: boolean
+}): void {
+  const {
+    forEl,
+    forDir,
+    keyRawExpr,
+    hostExpr,
+    locals,
+    state,
+    indent,
+    inSvg,
+    allowHydrate,
+    isCommentAnchor,
+  } = params
+
+  const parsed = parseForDirective(forDir, state.ctx.filePath ?? '<template>')
+  const strippedEl: TemplateElementNode = {
+    ...forEl,
+    props: forEl.props.filter((p) => !(p.type === NODE_TYPES.DIRECTIVE && p.name === 'for')),
+  }
+
+  state.needsKeyedForHelper = true
+  const useSignal = state.ctx.analyzed.useSignalRuntime
+  const effectFnName = state.ctx.analyzed.hygiene?.reactivityAliases.effect ?? 'effect'
+  const rowOwnLocals = buildForLocalVars(
+    EMPTY_SET,
+    parsed.valuePattern,
+    parsed.indexVar,
+    parsed.keyVar,
+  )
+  const rowLocals = buildForLocalVars(locals, parsed.valuePattern, parsed.indexVar, parsed.keyVar)
+  const innerRefs = extractRootRefsFromExpr(
+    parsed.sourceExpr,
+    state.ctx.analyzed,
+    locals,
+    state.ctx.enclosingForRootRefs,
+  )
+
+  const listDeps = new Set<string>()
+  mergeUnionDeps(listDeps, state.collectDeps(parsed.sourceExpr, locals))
+  mergeUnionDeps(listDeps, state.collectDeps(keyRawExpr, rowLocals))
+
+  const kStateVar = state.allocator.allocateNumbered('__kState')
+  const syncFnVar = state.allocator.allocateNumbered('__syncKeyed')
+  const rowAlloc = state.allocator.fork(rowLocals)
+  const srcVar = rowAlloc.allocate('__src')
+  const entriesVar = rowAlloc.allocate('__entries')
+
+  const topRoots: string[] = []
+  const rowState: SubtreeEmitState = {
+    ...state,
+    ctx: {
+      ...state.ctx,
+      enclosingForRootRefs: innerRefs.length > 0 ? innerRefs : state.ctx.enclosingForRootRefs,
+    },
+    allocator: rowAlloc,
+    createLines: [],
+    adoptLines: [],
+    bindings: [],
+    canAdopt: allowHydrate,
+  }
+
+  emitSubtreeNodes(
+    [strippedEl],
+    '__roots',
+    '__existing',
+    rowLocals,
+    rowState,
+    indent + '    ',
+    inSvg,
+    topRoots,
+  )
+  for (const bd of rowState.bindings) mergeUnionDeps(listDeps, bd.deps)
+
+  const { declLine, assignLine } = buildRowLoopBindings(
+    parsed.valuePattern,
+    parsed.indexVar,
+    parsed.keyVar,
+    rowOwnLocals,
+  )
+  const keyCode = state.rwExpr(keyRawExpr, rowLocals)
+  const sourceCode = state.rwExpr(parsed.sourceExpr, locals)
+  const nodesExpr = `[${topRoots.join(', ')}]`
+  const rowSyncLines = rowState.bindings.map((b) => `${indent}      ${b.code}`)
+  const rowCleanups = rowState.bindings
+    .map((b) => b.cleanupCode)
+    .filter((c): c is string => Boolean(c))
+
+  const buildRowTail = (): string[] => {
+    if (useSignal) {
+      if (rowState.bindings.length === 0) {
+        return [
+          `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+        ]
+      }
+      const stopBody = rowCleanups.length > 0 ? `__stop(); ${rowCleanups.join('; ')}` : '__stop()'
+      return [
+        `${indent}    let __pv = __v, __pi = __i, __pk = __k`,
+        `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
+        `${indent}    let __stop = ${effectFnName}(__sync)`,
+        `${indent}    return {`,
+        `${indent}      nodes: ${nodesExpr},`,
+        `${indent}      update(__nv, __ni, __nk) {`,
+        `${indent}        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
+        `${indent}        __pv = __nv; __pi = __ni; __pk = __nk`,
+        `${indent}        ${assignLine}`,
+        `${indent}        __stop(); __stop = ${effectFnName}(__sync)`,
+        `${indent}      },`,
+        `${indent}      stop() { ${stopBody} },`,
+        `${indent}    }`,
+      ]
+    }
+    if (rowState.bindings.length === 0) {
+      return [
+        `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+      ]
+    }
+    return [
+      `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
+      `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine}; __sync() } }`,
+    ]
+  }
+
+  const canHydrate = allowHydrate && rowState.canAdopt && topRoots.length > 0
+  const defLines: string[] = [
+    `${indent}const ${kStateVar} = { map: new Map(), hydrated: false }`,
+    `${indent}const __getKey_${kStateVar} = (__v, __i, __k) => { ${declLine}; return ${keyCode} }`,
+    `${indent}const __create_${kStateVar} = (__v, __i, __k) => {`,
+    `${indent}  ${declLine}`,
+    ...rowState.createLines,
+    ...buildRowTail(),
+    `${indent}}`,
+    ...(canHydrate
+      ? [
+          `${indent}const __hydrate_${kStateVar} = (__existing, __v, __i, __k) => {`,
+          `${indent}  ${declLine}`,
+          ...rowState.adoptLines,
+          ...buildRowTail(),
+          `${indent}}`,
+        ]
+      : []),
+    `${indent}const ${syncFnVar} = () => {`,
+    `${indent}  if (!${hostExpr}) return`,
+    `${indent}  const ${srcVar} = ${sourceCode}`,
+    `${indent}  const ${entriesVar} = typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar}[Symbol.iterator] === 'function' ? Array.from(${srcVar}, (v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`,
+    `${indent}  ${state.domHelpers.reconcileKeyed}(${hostExpr}, ${kStateVar}, ${entriesVar}, __getKey_${kStateVar}, __create_${kStateVar}, ${canHydrate ? `__hydrate_${kStateVar}` : 'null'}, ${canHydrate ? topRoots.length : 0}, false)`,
+    `${indent}}`,
+  ]
+
+  if (useSignal) {
+    state.createLines.push(...defLines)
+    if (allowHydrate) state.adoptLines.push(...defLines)
+    const removeDom = isCommentAnchor
+      ? '; for (const __n of __r.nodes) __n.parentNode?.removeChild(__n)'
+      : ''
+    state.bindings.push({
+      code: `${syncFnVar}()`,
+      deps: listDeps,
+      cleanupCode: `for (const __r of ${kStateVar}.map.values()) { __r.stop?.()${removeDom} }; ${kStateVar}.map.clear()`,
+    })
+  } else {
+    state.createLines.push(...defLines, `${indent}${syncFnVar}()`)
+    if (allowHydrate) state.adoptLines.push(...defLines, `${indent}${syncFnVar}()`)
+    state.bindings.push({ code: `${syncFnVar}()`, deps: listDeps })
+  }
+}

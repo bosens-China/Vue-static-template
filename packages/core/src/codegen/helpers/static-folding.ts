@@ -3,9 +3,6 @@ import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
 import { collectFreeIdentifiersFromNode, parseJsExpression } from '../../utils/ast.js'
 import { evaluateStaticExpression, isPureStaticExpression } from '../../utils/expr.js'
-import { isJsonSerializableValue } from './local-imports.js'
-
-const MAX_FOLDED_OBJECT_CHARS = 256
 
 function isTrivialLiteral(node: Expression): boolean {
   if (node.type === 'Literal') return true
@@ -30,17 +27,6 @@ function serializeFoldedValue(val: unknown): string | null {
     if (val === Infinity) return 'Infinity'
     if (val === -Infinity) return '-Infinity'
     return JSON.stringify(val)
-  }
-  if (typeof val === 'object') {
-    if (!isJsonSerializableValue(val)) return null
-    try {
-      const json = JSON.stringify(val)
-      if (json !== undefined && json.length <= MAX_FOLDED_OBJECT_CHARS) {
-        return json
-      }
-    } catch {
-      return null
-    }
   }
   return null
 }
@@ -125,4 +111,31 @@ export function findBrowserReferencedIdsWithFolding(
     collectFreeIdentifiersFromNode(stmt, undefined, refs)
   }
   return refs
+}
+
+export function computeSharedObjectStaticNames(
+  sfc: ParsedSfc,
+  analyzed: AnalyzedScript,
+  staticScope: Record<string, unknown>,
+  excludedStaticNames: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const shared = new Set<string>()
+  const folded = computeFoldedRefInits(analyzed, staticScope, excludedStaticNames, sfc.filePath)
+  const browserIds = findBrowserReferencedIdsWithFolding(sfc, analyzed, folded)
+  if (browserIds.size === 0) return shared
+
+  const candidates = new Set<string>()
+  for (const imp of analyzed.staticDataImports) {
+    for (const b of imp.bindings) candidates.add(b.localName)
+  }
+  for (const c of analyzed.staticConsts) candidates.add(c.name)
+
+  for (const name of candidates) {
+    if (!browserIds.has(name)) continue
+    const val = staticScope[name]
+    if ((typeof val === 'object' && val !== null) || typeof val === 'function') {
+      shared.add(name)
+    }
+  }
+  return shared
 }

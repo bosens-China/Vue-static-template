@@ -10,10 +10,11 @@ import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { elementMatchesScopedCss } from '../../utils/css-match.js'
 import { applyInitialDynamicAttr } from '../../utils/initial-eval.js'
+import { isIsolatedInlinedElement } from '../inline/scope-isolation.js'
 import { nextScopedCounter, registerElementRef } from '../context.js'
 import {
   buildStaticSubstitutions,
-  collectPropDerivedNames,
+  getRuntimeExcludedStaticNames,
   tryEvalInitialValue,
 } from '../render-helpers.js'
 import type { RenderComponentOptions } from '../static-render.js'
@@ -58,12 +59,7 @@ export function resolveElementAttributesAndBindings(
     hasDynamicId: false,
     hasDynamicAttr: false,
   }
-  const excludedProps = opts.isRoot
-    ? undefined
-    : new Set([
-        ...opts.analyzed.props.map((p) => p.localName),
-        ...collectPropDerivedNames(opts.analyzed).propDerivedConsts.keys(),
-      ])
+  const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
   let explicitRefValue: string | null = null
@@ -335,17 +331,19 @@ export function resolveElementAttributesAndBindings(
     hasDynamicId: state.hasDynamicId,
     hasDynamicAttr: state.hasDynamicAttr,
   }
-  if (opts.scopeAttr && elementMatchesScopedCss(opts.scopeMatcher, matchInput)) {
+  const isolated = isIsolatedInlinedElement(el)
+  if (!isolated && opts.scopeAttr && elementMatchesScopedCss(opts.scopeMatcher, matchInput)) {
     state.attrs.set(opts.scopeAttr, true)
   }
   if (
+    !isolated &&
     inheritParentScope &&
     opts.parentScopeAttr &&
     elementMatchesScopedCss(opts.parentScopeMatcher, matchInput)
   ) {
     state.attrs.set(opts.parentScopeAttr, true)
   }
-  if (opts.slottedScopes?.length) {
+  if (!isolated && opts.slottedScopes?.length) {
     for (const s of opts.slottedScopes) {
       if (elementMatchesScopedCss(s.matcher, matchInput)) {
         state.attrs.set(s.attr, true)

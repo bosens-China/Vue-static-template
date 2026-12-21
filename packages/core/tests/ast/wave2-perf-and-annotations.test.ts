@@ -236,6 +236,7 @@ const { title = 'Hi' } = defineProps<{
     const fastOnlySfc = { ...parsedInline, scriptContent: '@@@ invalid for babelParse @@@' }
     expect(resolveMacroTypes(fastOnlySfc)).toEqual({
       propNames: ['title', 'aria-label', 'count'],
+      requiredPropNames: ['count'],
       emitEvents: [],
       typeDependencies: [],
     })

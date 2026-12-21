@@ -176,3 +176,86 @@ export function serializeStaticVarOrThrow(name: string, value: unknown, filePath
   }
   return serialized
 }
+
+export function collectStaticAndPropDerivedChunks(params: {
+  analyzed: AnalyzedScript
+  browserReferencedIds: ReadonlySet<string>
+  runtimePropNames: ReadonlySet<string>
+  importedBindingNames: ReadonlySet<string>
+  isRoot: boolean
+  propDerivedConsts: ReadonlyMap<string, string>
+  useSignalPropBox: boolean
+  propSignalMap: ReadonlyMap<string, string>
+  staticScope: Record<string, unknown>
+  filePath: string
+  formatPropDerivedInitExpr: (
+    raw: string,
+    useBox: boolean,
+    sigMap: ReadonlyMap<string, string>,
+  ) => string
+}): { staticValueChunks: string[]; propDerivedChunks: string[] } {
+  const {
+    analyzed,
+    browserReferencedIds,
+    runtimePropNames,
+    importedBindingNames,
+    isRoot,
+    propDerivedConsts,
+    useSignalPropBox,
+    propSignalMap,
+    staticScope,
+    filePath,
+    formatPropDerivedInitExpr,
+  } = params
+  const staticVarNames = new Set<string>()
+  for (const imp of analyzed.staticDataImports) {
+    for (const b of imp.bindings) staticVarNames.add(b.localName)
+  }
+  for (const c of analyzed.staticConsts) staticVarNames.add(c.name)
+  for (const u of analyzed.useIdVars) staticVarNames.add(u.name)
+
+  const staticValueChunks: string[] = []
+  const propDerivedChunks: string[] = []
+  for (const name of staticVarNames) {
+    if (
+      !browserReferencedIds.has(name) ||
+      runtimePropNames.has(name) ||
+      importedBindingNames.has(name)
+    ) {
+      continue
+    }
+    if (!isRoot && propDerivedConsts.has(name)) {
+      propDerivedChunks.push(
+        `const ${name} = ${formatPropDerivedInitExpr(propDerivedConsts.get(name)!, useSignalPropBox, propSignalMap)}`,
+      )
+    } else if (name in staticScope) {
+      staticValueChunks.push(
+        `const ${name} = ${serializeStaticVarOrThrow(name, staticScope[name], filePath)}`,
+      )
+    }
+  }
+  return { staticValueChunks, propDerivedChunks }
+}
+
+export function assembleComponentModuleCode(params: {
+  isRoot: boolean
+  componentPascalName: string
+  queryRoot: string
+  secondParam: string
+  topImports: readonly string[]
+  helperLines: readonly string[]
+  bodyChunks: readonly string[]
+}): string {
+  const bodyText = params.bodyChunks.filter(Boolean).join('\n\n')
+  const importsText = [...new Set(params.topImports)].join('\n')
+  const helpersText = params.helperLines.join('\n\n')
+  if (params.isRoot) {
+    return [importsText, helpersText, bodyText].filter(Boolean).join('\n\n')
+  }
+  const indented = bodyText
+    .split('\n')
+    .map((l) => (l ? `  ${l}` : l))
+    .join('\n')
+  const fnBlock = `export function init${params.componentPascalName}(${params.queryRoot}${params.secondParam}) {\n  if (!${params.queryRoot}) return\n\n${indented}\n}`
+  return [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n')
+}

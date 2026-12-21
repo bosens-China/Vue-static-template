@@ -278,8 +278,10 @@ function pushItem() {
       expect(midJs).not.toContain('@vue-static-template/core/reactivity')
       expect(midJs).toContain('__child1?.update({ active: active })')
       expect(midJs).toContain('if ("active" in __next)')
-      // Slotted MiddleWrap is synced from Page
-      expect(pageJs).toContain('__child2?.update({ active: open })')
+      // Slotted MiddleWrap is synced from Signal Page
+      expect(pageJs).toContain(
+        'watch(() => unref(open), (__v) => { __child2?.update({ active: __v }) })',
+      )
     }
   })
 })

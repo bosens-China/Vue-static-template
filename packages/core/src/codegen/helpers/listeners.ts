@@ -1,9 +1,5 @@
 import type { ComponentRenderBindings } from '../../compiler/context.js'
-import {
-  buildSignalMemberTrigger,
-  resolveModelTarget,
-  validateModelModifiers,
-} from '../../compiler/fallthrough/model.js'
+import { resolveModelTarget, validateModelModifiers } from '../../compiler/fallthrough/model.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import {
   NODE_TYPES,
@@ -28,21 +24,19 @@ export function buildListenerLines(
   templateRefNames: ReadonlySet<string>,
   resolveElVar: (name: string) => string,
   useSignalRuntime = false,
+  computedGetterMap?: ReadonlyMap<string, string>,
 ): string[] {
   const lines: string[] = []
   for (const mb of bindings.modelBindings) {
     const el = resolveElVar(mb.varName)
     const targets = mb.targetVars ?? (mb.targetVar ? [mb.targetVar] : [])
-    let updateSuffix = ''
-    if (!useSignalRuntime) {
-      updateSuffix = targets
-        .map((tv) => refUpdateFnMap.get(tv))
-        .filter((fn): fn is string => Boolean(fn))
-        .map((fn) => `; ${fn}()`)
-        .join('')
-    } else if (targets.length > 0 && mb.assignLhs !== `${targets[0]}.value`) {
-      updateSuffix = targets.map((tv) => `; ${buildSignalMemberTrigger(tv)}`).join('')
-    }
+    const updateSuffix = !useSignalRuntime
+      ? targets
+          .map((tv) => refUpdateFnMap.get(tv))
+          .filter((fn): fn is string => Boolean(fn))
+          .map((fn) => `; ${fn}()`)
+          .join('')
+      : ''
     lines.push(
       buildNativeModelListenerLine({
         el,
@@ -69,6 +63,10 @@ export function buildListenerLines(
       computedNames,
       templateRefNames,
       emptySubs,
+      undefined,
+      'event',
+      computedGetterMap,
+      !useSignalRuntime ? { refUpdateFnMap } : undefined,
     )
     lines.push(`if (${el}) ${stmt}`)
   }
@@ -77,18 +75,33 @@ export function buildListenerLines(
 
 export function emitDynamicElementBind(params: {
   prop: TemplateDirectiveNode
+  tagLower?: string
   varName: string
   indent: string
   staticClass: string
   staticStyle: string
   lines: string[]
   evalBindExpr: (raw: string) => string
+  domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
 }): boolean {
-  const { prop, varName, indent, staticClass, staticStyle, lines, evalBindExpr } = params
+  const {
+    prop,
+    tagLower,
+    varName,
+    indent,
+    staticClass,
+    staticStyle,
+    lines,
+    evalBindExpr,
+    domHelpers,
+  } = params
+  const bindAttrsFn = domHelpers?.bindAttrs ?? '__bindAttrs'
+  const toClassFn = domHelpers?.toClass ?? '__toClass'
+  const toStyleFn = domHelpers?.toStyle ?? '__toStyle'
   if (!prop.arg) {
     const exprCode = evalBindExpr(prop.exp?.content.trim() ?? '{}')
     lines.push(
-      `${indent}__bindAttrs(${varName}, Object.entries(${wrapNullishFallback(exprCode, '{}')}), ${JSON.stringify(staticClass)}, ${JSON.stringify(staticStyle)})`,
+      `${indent}${bindAttrsFn}(${varName}, Object.entries(${wrapNullishFallback(exprCode, '{}')}), ${JSON.stringify(staticClass)}, ${JSON.stringify(staticStyle)})`,
     )
     return false
   }
@@ -98,14 +111,14 @@ export function emitDynamicElementBind(params: {
   if (attrName === 'class') {
     const basePart = staticClass ? `${JSON.stringify(staticClass)} + ' ' + ` : ''
     lines.push(
-      `${indent}{ const __c = (${basePart}__toClass(${exprCode})).trim(); if (__c) ${varName}.setAttribute('class', __c); else ${varName}.removeAttribute('class') }`,
+      `${indent}{ const __c = (${basePart}${toClassFn}(${exprCode})).trim(); if (__c) ${varName}.setAttribute('class', __c); else ${varName}.removeAttribute('class') }`,
     )
     return false
   }
   if (attrName === 'style') {
     const basePart = staticStyle ? `${JSON.stringify(staticStyle + '; ')} + ` : ''
     lines.push(
-      `${indent}{ const __s = (${basePart}__toStyle(${exprCode})).trim(); if (__s) ${varName}.setAttribute('style', __s); else ${varName}.removeAttribute('style'); if (${varName}.__vsh) ${varName}.style.display = 'none' }`,
+      `${indent}{ const __s = (${basePart}${toStyleFn}(${exprCode})).trim(); if (__s) ${varName}.setAttribute('style', __s); else ${varName}.removeAttribute('style'); if (${varName}.__vsh) ${varName}.style.display = 'none' }`,
     )
     return false
   }
@@ -115,8 +128,12 @@ export function emitDynamicElementBind(params: {
     )
     return attrName === 'multiple'
   }
+  const syncProp =
+    tagLower === 'textarea' && attrName === 'value'
+      ? `; const __sv = String(__v ?? ''); if (${varName}.value !== __sv) ${varName}.value = __sv`
+      : ''
   lines.push(
-    `${indent}{ const __v = ${exprCode}; if (__v == null || __v === false) ${varName}.removeAttribute(${JSON.stringify(attrName)}); else ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v)) }`,
+    `${indent}{ const __v = ${exprCode}; if (__v == null || __v === false) ${varName}.removeAttribute(${JSON.stringify(attrName)}); else ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v))${syncProp} }`,
   )
   return false
 }
@@ -135,6 +152,7 @@ export function emitDynamicElementModel(params: {
   localVars: ReadonlySet<string>
   enclosingForRootRefs?: readonly string[]
   valueExpr: string
+  refUpdateFnMap?: ReadonlyMap<string, string>
   syncLinesOut: string[]
   listenerLinesOut: string[]
 }): void {
@@ -152,6 +170,7 @@ export function emitDynamicElementModel(params: {
     localVars,
     enclosingForRootRefs,
     valueExpr,
+    refUpdateFnMap,
     syncLinesOut,
     listenerLinesOut,
   } = params
@@ -178,12 +197,11 @@ export function emitDynamicElementModel(params: {
     enclosingForRootRefs,
   })
   const inputTypeLower = inputType.toLowerCase()
-  let updateSuffix = ''
-  if (!analyzed.useSignalRuntime) {
-    updateSuffix = resolved.modelTargetVars.map((r) => `; ${refUpdateFnName(r)}()`).join('')
-  } else if (resolved.isMemberTarget && resolved.modelTargetVars.length > 0) {
-    updateSuffix = resolved.modelTargetVars.map((r) => `; ${buildSignalMemberTrigger(r)}`).join('')
-  }
+  const updateSuffix = !analyzed.useSignalRuntime
+    ? resolved.modelTargetVars
+        .map((r) => `; ${refUpdateFnMap?.get(r) ?? refUpdateFnName(r)}()`)
+        .join('')
+    : ''
   syncLinesOut.push(
     `${indent}${buildNativeModelSyncLine({
       el: varName,
@@ -223,6 +241,9 @@ export function emitDynamicElementPropsAndDirectives(params: {
   staticSubs: ReadonlyMap<string, unknown>
   localVars: ReadonlySet<string>
   enclosingForRootRefs?: readonly string[]
+  refUpdateFnMap?: ReadonlyMap<string, string>
+  mutatedRefs?: Set<string>
+  domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
   lines: string[]
   rwExpr: (raw: string, locals?: ReadonlySet<string>, isEvent?: boolean) => string
 }): {
@@ -242,6 +263,9 @@ export function emitDynamicElementPropsAndDirectives(params: {
     staticSubs,
     localVars,
     enclosingForRootRefs,
+    refUpdateFnMap,
+    mutatedRefs,
+    domHelpers,
     lines,
     rwExpr,
   } = params
@@ -290,12 +314,14 @@ export function emitDynamicElementPropsAndDirectives(params: {
       if (
         emitDynamicElementBind({
           prop,
+          tagLower,
           varName,
           indent,
           staticClass,
           staticStyle,
           lines,
           evalBindExpr: (raw) => rwExpr(raw),
+          domHelpers,
         })
       ) {
         isMultipleSelect = true
@@ -331,6 +357,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
         localVars,
         enclosingForRootRefs,
         valueExpr: rwExpr(rawExpr),
+        refUpdateFnMap,
         syncLinesOut: deferredModelSyncLines,
         listenerLinesOut: deferredModelListenerLines,
       })
@@ -350,6 +377,11 @@ export function emitDynamicElementPropsAndDirectives(params: {
           analyzed.useSignalRuntime ? EMPTY_NAMES : templateRefNames,
           staticSubs,
           localVars,
+          'event',
+          analyzed.computedGetterMap,
+          !analyzed.useSignalRuntime && refUpdateFnMap
+            ? { refUpdateFnMap, mutatedRefsOut: mutatedRefs }
+            : undefined,
         )}`,
       )
     }

@@ -24,7 +24,11 @@ import { toCamelCase, toKebabCase, toPascalCase } from '../utils/html.js'
 import { buildSignalToPropMap } from '../codegen/helpers/props/index.js'
 import { collectTemplateNodesIds } from '../codegen/helpers/pruning/watch.js'
 import { buildForLocalVars } from '../codegen/helpers/dynamic-for.js'
-import type { ComponentRenderBindings } from './context.js'
+import {
+  extractKeyDirectiveExpr,
+  hasEditableDescendant,
+} from '../codegen/helpers/keyed-for/codegen.js'
+import type { CompilePageContext, ComponentRenderBindings } from './context.js'
 import {
   parseForDirective,
   parseForExpression,
@@ -75,6 +79,18 @@ export function buildStaticSubstitutions(
   return map
 }
 
+export function getRuntimeExcludedStaticNames(
+  analyzed: AnalyzedScript,
+  isRoot: boolean,
+): Set<string> | undefined {
+  const shared = analyzed.sharedObjectStaticNames
+  if (isRoot) {
+    return shared && shared.size > 0 ? new Set(shared) : undefined
+  }
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
+  return new Set([...propNames, ...propDerivedConsts.keys(), ...(shared ?? [])])
+}
+
 export function tryEvalInitialPropValue(
   expr: string,
   staticScope: Record<string, unknown>,
@@ -93,6 +109,23 @@ export function tryEvalInitialValue(
 ): unknown {
   const res = tryEvalInitialPropValue(expr, staticScope, analyzed, localStaticVars)
   return res.ok ? res.value : ''
+}
+
+export function warnIfUnkeyedEditableFor(
+  strippedEl: TemplateElementNode,
+  pageCtx: CompilePageContext,
+  file: string,
+  line?: number,
+): void {
+  if (extractKeyDirectiveExpr(strippedEl) === null && hasEditableDescendant([strippedEl])) {
+    pageCtx.addWarning({
+      code: 'UNKEYED_EDITABLE_V_FOR',
+      message:
+        'Dynamic `v-for` contains editable form controls without a `:key` binding; add a stable `:key` to preserve input state, focus, and selection across list updates.',
+      file,
+      line,
+    })
+  }
 }
 
 export function checkDynamicTreeHelpers(
@@ -213,8 +246,14 @@ export function collectRuntimePropNames(
   bindings: ComponentRenderBindings,
 ): Set<string> {
   const referenced = findReferencedIdentifiersInBrowserScript(sfc, analyzed)
+  const getterToComp = new Map<string, string>()
+  for (const [comp, getter] of analyzed.computedGetterMap ?? []) {
+    getterToComp.set(getter, comp)
+  }
   const addIds = (expr: string): void => {
-    for (const id of extractFreeIdentifiers(expr)) referenced.add(id)
+    for (const id of extractFreeIdentifiers(expr)) {
+      referenced.add(getterToComp.get(id) ?? id)
+    }
   }
 
   for (const b of bindings.textBindings) addIds(b.expr)

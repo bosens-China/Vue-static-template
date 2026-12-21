@@ -3,10 +3,13 @@ import type { ArrowFunctionExpression, ImportDeclaration, Node } from 'oxc-parse
 import { rewriteFrameworkMacroImport } from '../../macros.js'
 import { VueStaticCompileError } from '../../types.js'
 import {
+  analyzeAstScope,
   getStringLiteralValue,
   isAstNode,
   offsetToLineCol,
+  parseJsExpression,
   walkRuntimeAst,
+  walkScopedRuntimeAst,
 } from '../../utils/ast.js'
 import { checkScriptSyntaxCached, stripTypeScriptCached } from '../../utils/eval/ast-cache.js'
 import { toEmitCallbackName } from '../../utils/html.js'
@@ -256,4 +259,60 @@ export function formatUpdateCalls(
     if (fnName && !fns.includes(fnName)) fns.push(fnName)
   }
   return fns.map((fn) => `${fn}();`).join(sep)
+}
+
+export const CAN_EMIT_STMT_UPDATES = new Set([
+  'ExpressionStatement',
+  'VariableDeclaration',
+  'ForStatement',
+  'ForOfStatement',
+  'ForInStatement',
+  'WhileStatement',
+  'DoWhileStatement',
+  'IfStatement',
+  'SwitchStatement',
+  'LabeledStatement',
+])
+
+export function hasTrailingStmtTerminator(
+  source: string,
+  stmt: { start: number; end: number },
+): boolean {
+  const trimmedEnd = source.slice(stmt.start, stmt.end).trimEnd()
+  return trimmedEnd.endsWith(';') || trimmedEnd.endsWith('}')
+}
+
+export function collectAssignedRefsInExpr(
+  rawExpr: string,
+  refNames: ReadonlySet<string>,
+  localVars: ReadonlySet<string>,
+): string[] {
+  if (refNames.size === 0) return []
+  let parsed: ReturnType<typeof parseJsExpression>
+  try {
+    parsed = parseJsExpression(rawExpr)
+  } catch {
+    return []
+  }
+  const analysis = analyzeAstScope(parsed.expr)
+  const out = new Set<string>()
+  walkScopedRuntimeAst(
+    parsed.expr,
+    (node, _parent, _key, scope) => {
+      if (node.type !== 'AssignmentExpression' && node.type !== 'UpdateExpression') return undefined
+      let target: Node = node.type === 'AssignmentExpression' ? node.left : node.argument
+      while (target.type === 'MemberExpression') target = target.object
+      if (
+        target.type === 'Identifier' &&
+        !localVars.has(target.name) &&
+        scope.find_owner(target.name) === null &&
+        refNames.has(target.name)
+      ) {
+        out.add(target.name)
+      }
+      return undefined
+    },
+    analysis,
+  )
+  return [...out]
 }

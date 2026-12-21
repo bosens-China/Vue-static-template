@@ -59,17 +59,15 @@ function applyAction(action: string) {
       resolver,
     })
 
-    expect(res.npmImports).toHaveLength(0)
+    expect(res.npmImports).toEqual(['@vue-static-template/core/reactivity'])
     expect(res.html).toContain('来自别名的静态标签')
     expect(res.html).toContain('>42</span>')
 
     const js = res.scripts.find((s) => s.fileName === 'assets/js/pages/review.js')!.code
 
-    expect(js).toMatch(/case ['"]inc['"]:[\s\S]*?count\+\+;?[\s\S]*?updateCount\(\)/)
-    expect(js).toMatch(/case ['"]reset['"]:[\s\S]*?count = 0;?[\s\S]*?updateCount\(\)/)
-    expect(js).toMatch(
-      /for \(let i = 0; i < 2; i\+\+\) \{[\s\S]*?count \+= i[\s\S]*?updateCount\(\)/,
-    )
+    expect(js).toMatch(/case ['"]inc['"]:[\s\S]*?count\.value\+\+/)
+    expect(js).toMatch(/case ['"]reset['"]:[\s\S]*?count\.value = 0/)
+    expect(js).toMatch(/for \(let i = 0; i < 2; i\+\+\) count\.value \+= i/)
 
     expect(js).toContain('if (!review_case_if_1El) return')
     expect(js).toContain('if (!review_case_list_1El) return')
@@ -117,11 +115,9 @@ function toggleShow() {
     expect(staticInit.html).not.toContain('已展开')
     expect(staticInit.html).toContain('class="empty-list" data-list="prerender-demo-list-2"></ul>')
 
-    expect(staticInit.js).toMatch(/function updateTasks\(\) \{\s*renderList1\(\)\s*\}/)
-    expect(staticInit.js).toMatch(/function updateShow\(\) \{\s*renderIf1\(\)\s*\}/)
-    expect(staticInit.js).not.toMatch(/\nupdateTasks\(\)\n/)
-    expect(staticInit.js).not.toMatch(/\nupdateEmpty\(\)\n/)
-    expect(staticInit.js).not.toMatch(/\nupdateShow\(\)\n/)
+    expect(staticInit.js).toContain('renderIf1(__init1)')
+    expect(staticInit.js).toContain('renderList1(__init2)')
+    expect(staticInit.js).toContain('renderList2(__init3)')
     expect(staticInit.js).not.toMatch(/\nrenderList1\(\)\n/)
     expect(staticInit.js).not.toMatch(/\nrenderList2\(\)\n/)
     expect(staticInit.js).not.toMatch(/\nrenderIf1\(\)\n/)
@@ -163,7 +159,7 @@ function removeTag(i: number) {
       '/src/InteractiveList.vue',
     )
     expect(interactiveItem.html).toContain('<ul data-list="interactive-list-list-1"></ul>')
-    expect(interactiveItem.js).toMatch(/\nupdateTags\(\)\n/)
+    expect(interactiveItem.js).toContain('effect(() => {\n  renderList1()\n})')
   })
 
   it('preserves non-ref .value property accesses in computed() static pre-rendering (audit Medium #1)', async () => {
@@ -197,7 +193,7 @@ function selectA() {
     expect(res.html).not.toContain('<li>选项 A</li>')
     expect(res.html).toContain('>选项 B</p>')
     expect(res.js).not.toMatch(/\nrenderList1\(\)\n/)
-    expect(res.js).toContain('opt.value === selected')
+    expect(res.js).toContain('opt.value === selected.value')
   })
 
   it('preserves runtime defineProps in reusable interactive child components across multiple instances (audit Medium #2)', async () => {

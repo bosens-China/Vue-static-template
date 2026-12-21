@@ -11,9 +11,14 @@ import {
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import { toCamelCase } from '../utils/html.js'
+import { canSafelyEraseComponentRefs } from '../codegen/helpers/erasure/prove-safe.js'
+import { buildSfcHygienePlan, type SfcHygienePlan } from '../codegen/helpers/hygiene/index.js'
+import { computeShallowSafeSignalRefs } from '../codegen/helpers/props/index.js'
 import type { ImportAssetMode } from '../compiler/assets/index.js'
 import type { ParsedSfc } from './parse.js'
 import type { AnalyzedScript } from './analyze-script.js'
+
+export type { SfcHygienePlan }
 
 export interface ComponentImportInfo {
   localName: string
@@ -185,9 +190,9 @@ export function resolveStaticPropValues(
   const scope: Record<string, unknown> = { ...baseScope }
   for (const prop of analyzed.props) {
     const camelName = toCamelCase(prop.propName)
-    if (prop.propName in passedProps && passedProps[prop.propName] !== undefined) {
+    if (Object.hasOwn(passedProps, prop.propName) && passedProps[prop.propName] !== undefined) {
       scope[prop.localName] = passedProps[prop.propName]
-    } else if (camelName in passedProps && passedProps[camelName] !== undefined) {
+    } else if (Object.hasOwn(passedProps, camelName) && passedProps[camelName] !== undefined) {
       scope[prop.localName] = passedProps[camelName]
     } else if (prop.defaultExpr !== null) {
       scope[prop.localName] = evaluateStaticExpression(prop.defaultExpr, scope, file)
@@ -221,7 +226,7 @@ export function detectSignalRuntimeUsage(
   includedIndices?: ReadonlySet<number>,
 ): void {
   const topLevelRefCompStarts = new Set<number>()
-  const importedSignalApis = new Set<string>()
+  const importedSignalApis = new Map<string, string>()
 
   for (const stmt of ast.body) {
     if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
@@ -230,7 +235,9 @@ export function detectSignalRuntimeUsage(
         for (const spec of stmt.specifiers) {
           if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
             const name = getImportedSpecifierName(spec.imported)
-            if (SIGNAL_TRIGGER_APIS.has(name)) importedSignalApis.add(spec.local.name)
+            if (SIGNAL_TRIGGER_APIS.has(name) || name === 'ref' || name === 'computed') {
+              importedSignalApis.set(spec.local.name, name)
+            }
           }
         }
       }
@@ -258,24 +265,45 @@ export function detectSignalRuntimeUsage(
           return false
         }
         if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
-          const name = node.callee.name
-          if (isComposableName(name)) {
+          const localName = node.callee.name
+          const canonical = importedSignalApis.get(localName) ?? localName
+          if (isComposableName(localName)) {
             result.useSignalRuntime = true
-          } else if (SIGNAL_TRIGGER_APIS.has(name)) {
+          } else if (SIGNAL_TRIGGER_APIS.has(canonical)) {
             result.useSignalRuntime = true
-            result.usedReactivityApis.add(name)
-          } else if (name === 'ref' || name === 'computed') {
-            result.usedReactivityApis.add(name)
+            result.usedReactivityApis.add(canonical)
+          } else if (canonical === 'ref' || canonical === 'computed') {
+            result.usedReactivityApis.add(canonical)
             if (!topLevelRefCompStarts.has(node.start)) {
               result.useSignalRuntime = true
             }
           }
-        } else if (node.type === 'Identifier' && importedSignalApis.has(node.name)) {
-          result.useSignalRuntime = true
-          result.usedReactivityApis.add(node.name)
+        } else if (node.type === 'Identifier') {
+          const canonical = importedSignalApis.get(node.name)
+          if (canonical && SIGNAL_TRIGGER_APIS.has(canonical)) {
+            result.useSignalRuntime = true
+            result.usedReactivityApis.add(canonical)
+          }
         }
         return undefined
       },
     })
   })
+}
+
+export function finalizeAnalyzedScript(
+  sfc: ParsedSfc,
+  result: AnalyzedScript,
+  includedIndices?: ReadonlySet<number>,
+): void {
+  if (sfc.scriptAst) {
+    detectSignalRuntimeUsage(sfc.scriptAst, result, includedIndices)
+    if (!result.useSignalRuntime && !canSafelyEraseComponentRefs(sfc, result, includedIndices)) {
+      result.useSignalRuntime = true
+    }
+    result.shallowSafeRefs = computeShallowSafeSignalRefs(sfc.scriptAst, result)
+  }
+  const hygiene = buildSfcHygienePlan(sfc, result.computeds.keys())
+  result.hygiene = hygiene
+  result.computedGetterMap = hygiene.computedGetterMap
 }

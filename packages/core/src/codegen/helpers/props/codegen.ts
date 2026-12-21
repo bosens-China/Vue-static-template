@@ -1,5 +1,4 @@
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
-import { buildSignalMemberTrigger } from '../../../compiler/fallthrough/model.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
 import {
@@ -10,7 +9,10 @@ import {
   stripTsExpressionForEval,
 } from '../../../utils/ast.js'
 import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
+import type { IdentifierAllocator } from '../hygiene/index.js'
 import {
+  buildTraverseHelperCode,
+  collectShallowSafeRefNames,
   formatPropAccess,
   formatPropKeyExpr,
   formatPropWithDefault,
@@ -35,9 +37,10 @@ export function collectChildInitImports(
   childInits: readonly ChildInitCall[],
   compImportPrefix: string,
   topImports: string[],
+  reservedNames?: ReadonlySet<string>,
 ): Map<string, string> {
   const importedChildAlias = new Map<string, string>()
-  const usedInitFnNames = new Set<string>()
+  const usedInitFnNames = new Set<string>(reservedNames)
   for (const child of childInits) {
     if (importedChildAlias.has(child.componentKebab)) continue
     const exportFn = `init${child.componentPascal}`
@@ -134,6 +137,9 @@ export interface ChildInitCodegenResult {
   childHandleDecls: string[]
   childInitLines: string[]
   childSyncLines: string[]
+  traverseHelperCode: string | null
+  usesWatch: boolean
+  usesEffect: boolean
 }
 
 export function buildChildInitAndSyncLines(params: {
@@ -141,20 +147,36 @@ export function buildChildInitAndSyncLines(params: {
   importedChildAlias: ReadonlyMap<string, string>
   queryRoot: string
   useSignalRuntime: boolean
+  analyzed?: AnalyzedScript
+  allocator?: IdentifierAllocator
   refUpdateFnMap?: ReadonlyMap<string, string>
   childHandleMap: ReadonlyMap<number, string>
+  refFnName?: string
+  unrefFnName?: string
+  effectFnName?: string
+  watchFnName?: string
 }): ChildInitCodegenResult {
   const {
     childInits,
     importedChildAlias,
     queryRoot,
     useSignalRuntime,
+    analyzed,
+    allocator,
     refUpdateFnMap,
     childHandleMap,
+    unrefFnName = 'unref',
+    effectFnName = 'effect',
+    watchFnName = 'watch',
   } = params
   const childHandleDecls: string[] = []
   const childInitLines: string[] = []
   const childSyncLines: string[] = []
+  let traverseFnName: string | null = null
+  let usesWatch = false
+  let usesEffect = false
+
+  const primitiveRefs = useSignalRuntime ? collectShallowSafeRefNames(analyzed) : new Set<string>()
 
   childInits.forEach((child, index) => {
     const entries: string[] = []
@@ -169,13 +191,6 @@ export function buildChildInitAndSyncLines(params: {
         if (updateFn && expr.endsWith(' }')) {
           expr = `${expr.slice(0, -2)}; ${updateFn}() }`
         }
-      } else if (
-        cb.modelTargetVar &&
-        cb.isMemberTarget &&
-        useSignalRuntime &&
-        expr.endsWith(' }')
-      ) {
-        expr = `${expr.slice(0, -2)}; ${buildSignalMemberTrigger(cb.modelTargetVar)} }`
       }
       const list = handlersByCallback.get(cb.callbackName) ?? []
       list.push(expr)
@@ -203,9 +218,27 @@ export function buildChildInitAndSyncLines(params: {
       childInitLines.push(`const ${handleVar} = ${callExpr}`)
       for (const rp of child.runtimeProps) {
         if (!rp.isDynamic) continue
-        childSyncLines.push(
-          `watch(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) })`,
-        )
+        const unrefMatch =
+          rp.expr.startsWith(`${unrefFnName}(`) && rp.expr.endsWith(')')
+            ? rp.expr.slice(unrefFnName.length + 1, -1).trim()
+            : null
+        if (unrefMatch && primitiveRefs.has(unrefMatch)) {
+          usesWatch = true
+          childSyncLines.push(
+            `${watchFnName}(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) })`,
+          )
+        } else {
+          if (!traverseFnName) {
+            traverseFnName = allocator ? allocator.allocate('__traverse') : '__traverse'
+          }
+          const initFlag = allocator
+            ? allocator.allocateNumbered('__init')
+            : `__initP${childSyncLines.length + 1}`
+          usesEffect = true
+          childSyncLines.push(
+            `let ${initFlag} = true\n${effectFnName}(() => {\n  const __v = ${traverseFnName}(${rp.expr})\n  if (${initFlag}) { ${initFlag} = false; return }\n  ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v })\n})`,
+          )
+        }
       }
     } else {
       childHandleDecls.push(`let ${handleVar}`)
@@ -213,7 +246,14 @@ export function buildChildInitAndSyncLines(params: {
     }
   })
 
-  return { childHandleDecls, childInitLines, childSyncLines }
+  return {
+    childHandleDecls,
+    childInitLines,
+    childSyncLines,
+    traverseHelperCode: traverseFnName ? buildTraverseHelperCode(traverseFnName) : null,
+    usesWatch,
+    usesEffect,
+  }
 }
 
 export function buildSignalPropPreamble(params: {
@@ -222,8 +262,16 @@ export function buildSignalPropPreamble(params: {
   runtimePropNames: ReadonlySet<string>
   propSignalMap: ReadonlyMap<string, string>
   takenNames: ReadonlySet<string>
+  refFnName?: string
 }): { propsParamName: string; preambleCode: string } {
-  const { analyzed, activeReactiveProps, runtimePropNames, propSignalMap, takenNames } = params
+  const {
+    analyzed,
+    activeReactiveProps,
+    runtimePropNames,
+    propSignalMap,
+    takenNames,
+    refFnName = 'ref',
+  } = params
   let propsParamName = '__props'
   let idx = 2
   while (takenNames.has(propsParamName)) propsParamName = `__props${idx++}`
@@ -249,7 +297,9 @@ export function buildSignalPropPreamble(params: {
       if (!sigName) continue
       flushStatic()
       const access = formatPropAccess(propsParamName, wireKey)
-      lines.push(`const ${sigName} = ref(${formatPropWithDefault(access, rewrittenDefault)})`)
+      lines.push(
+        `const ${sigName} = ${refFnName}(${formatPropWithDefault(access, rewrittenDefault)})`,
+      )
     } else {
       const def = rewrittenDefault !== null ? ` = ${rewrittenDefault}` : ''
       pendingStatic.push(

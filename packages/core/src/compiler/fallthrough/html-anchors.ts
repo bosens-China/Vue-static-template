@@ -8,7 +8,6 @@ import {
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
 import { parseJsExpression, stripTsExpressionForEval } from '../../utils/ast.js'
-export { applySlottedScopesToRawHtml, buildEffectiveSlottedScopes } from '../variants/slot-for.js'
 
 export interface ParsedForExpr {
   valuePattern: string

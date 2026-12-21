@@ -1,19 +1,28 @@
-import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { extractFreeIdentifiers } from '../utils/ast.js'
-import { computedGetterName } from '../utils/expr.js'
-import { toPascalCase } from '../utils/html.js'
 import type {
   ComponentRenderBindings,
   DynamicForBlock,
   DynamicIfBlock,
 } from '../compiler/context.js'
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
+import { extractFreeIdentifiers } from '../utils/ast.js'
+import { computedGetterName } from '../utils/expr.js'
+import { toPascalCase } from '../utils/html.js'
 import { buildNativeModelSyncLine } from './dom-helpers.js'
 import { buildForLocalVars } from './helpers/dynamic-for.js'
+import type { DomHelperNames, IdentifierAllocator } from './helpers/hygiene/index.js'
 import { formatPropKeyExpr } from './helpers/props/index.js'
 import { walkTemplateNodeExpressions } from './helpers/pruning/watch.js'
 import { wrapNullishFallback } from './helpers/shared-transform.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
+
+const DEFAULT_DOM_HELPERS: DomHelperNames = {
+  toClass: '__toClass',
+  toStyle: '__toStyle',
+  bindAttrs: '__bindAttrs',
+  replaceAnchor: '__replaceAnchor',
+  reconcileKeyed: '__reconcileKeyed',
+}
 
 export interface TrackedUpdateEntry {
   line: string
@@ -133,18 +142,26 @@ export function collectForBlockRefDeps(
   return deps
 }
 
+export interface TrackedEntriesOptions {
+  domHelpers?: DomHelperNames
+  ifEntries?: ReadonlyArray<{ line: string; deps: Set<string>; skipInitial: boolean }>
+  forEntries?: ReadonlyArray<{ line: string; deps: Set<string>; skipInitial: boolean }>
+}
+
 export function buildTrackedUpdateEntries(
   analyzed: AnalyzedScript,
   bindings: ComponentRenderBindings,
   resolveElVar: (name: string) => string,
   childHandleMap?: ReadonlyMap<number, string>,
+  extra?: TrackedEntriesOptions,
 ): TrackedUpdateEntry[] {
+  const domHelpers = extra?.domHelpers ?? analyzed.hygiene?.domHelpers ?? DEFAULT_DOM_HELPERS
   const refNames = new Set([...analyzed.refs.keys(), ...analyzed.reactivePropNames])
   const computedNames = new Set(analyzed.computeds.keys())
   const computedRefDeps = buildComputedRefDeps(analyzed)
   const getterToComp = new Map<string, string>()
   for (const comp of computedNames) {
-    getterToComp.set(computedGetterName(comp), comp)
+    getterToComp.set(analyzed.computedGetterMap?.get(comp) ?? computedGetterName(comp), comp)
   }
 
   const exprDeps = (expr: string): Set<string> =>
@@ -155,14 +172,14 @@ export function buildTrackedUpdateEntries(
   for (const tb of bindings.textBindings) {
     const el = resolveElVar(tb.varName)
     entries.push({
-      line: `if (${el}) ${el}.textContent = String(${wrapNullishFallback(tb.expr, "''")})`,
+      line: `if (${el}) { const __t = String(${wrapNullishFallback(tb.expr, "''")}); if (${el}.textContent !== __t) ${el}.textContent = __t }`,
       deps: exprDeps(tb.expr),
     })
   }
   for (const hb of bindings.htmlBindings) {
     const el = resolveElVar(hb.varName)
     entries.push({
-      line: `if (${el}) ${el}.innerHTML = String(${wrapNullishFallback(hb.expr, "''")})`,
+      line: `if (${el}) { const __h = String(${wrapNullishFallback(hb.expr, "''")}); if (${el}.innerHTML !== __h) ${el}.innerHTML = __h }`,
       deps: exprDeps(hb.expr),
     })
   }
@@ -171,12 +188,12 @@ export function buildTrackedUpdateEntries(
     let line = ''
     if (ab.targetAttr === 'class') {
       const base = ab.staticClass ? `${JSON.stringify(ab.staticClass)} + ' ' + ` : ''
-      line = `if (${el}) { const __c = (${base}__toClass(${ab.expr})).trim(); if (__c) ${el}.setAttribute('class', __c); else ${el}.removeAttribute('class') }`
+      line = `if (${el}) { const __c = (${base}${domHelpers.toClass}(${ab.expr})).trim(); if (__c) ${el}.setAttribute('class', __c); else ${el}.removeAttribute('class') }`
     } else if (ab.targetAttr === 'style') {
       const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
-      line = `if (${el}) { const __s = (${base}__toStyle(${ab.expr})).trim(); if (__s) ${el}.setAttribute('style', __s); else ${el}.removeAttribute('style'); if (${el}.__vsh) ${el}.style.display = 'none' }`
+      line = `if (${el}) { const __s = (${base}${domHelpers.toStyle}(${ab.expr})).trim(); if (__s) ${el}.setAttribute('style', __s); else ${el}.removeAttribute('style'); if (${el}.__vsh) ${el}.style.display = 'none' }`
     } else if (ab.targetAttr === '*') {
-      line = `if (${el}) __bindAttrs(${el}, Object.entries(${wrapNullishFallback(ab.expr, '{}')}), ${JSON.stringify(ab.staticClass ?? '')}, ${JSON.stringify(ab.staticStyle ?? '')})`
+      line = `if (${el}) ${domHelpers.bindAttrs}(${el}, Object.entries(${wrapNullishFallback(ab.expr, '{}')}), ${JSON.stringify(ab.staticClass ?? '')}, ${JSON.stringify(ab.staticStyle ?? '')})`
     } else if (ab.isBoolean) {
       line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
     } else {
@@ -191,20 +208,31 @@ export function buildTrackedUpdateEntries(
       deps: exprDeps(sb.expr),
     })
   }
-  bindings.dynamicIfBlocks.forEach((block, i) => {
-    entries.push({
-      line: `renderIf${i + 1}()`,
-      deps: collectIfBlockRefDeps(block, refNames, computedNames, computedRefDeps),
-      skipInitial: Boolean(block.prerendered),
+
+  if (extra?.ifEntries) {
+    for (const ie of extra.ifEntries) entries.push(ie)
+  } else {
+    bindings.dynamicIfBlocks.forEach((block, i) => {
+      entries.push({
+        line: `renderIf${i + 1}()`,
+        deps: collectIfBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+        skipInitial: Boolean(block.prerendered),
+      })
     })
-  })
-  bindings.dynamicForBlocks.forEach((block, i) => {
-    entries.push({
-      line: `renderList${i + 1}()`,
-      deps: collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps),
-      skipInitial: Boolean(block.prerendered),
+  }
+
+  if (extra?.forEntries) {
+    for (const fe of extra.forEntries) entries.push(fe)
+  } else {
+    bindings.dynamicForBlocks.forEach((block, i) => {
+      entries.push({
+        line: `renderList${i + 1}()`,
+        deps: collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps),
+        skipInitial: Boolean(block.prerendered),
+      })
     })
-  })
+  }
+
   for (const mb of bindings.modelBindings) {
     const el = resolveElVar(mb.varName)
     const line = buildNativeModelSyncLine({
@@ -221,6 +249,7 @@ export function buildTrackedUpdateEntries(
     }
     entries.push({ line, deps })
   }
+
   if (!analyzed.useSignalRuntime && childHandleMap && childHandleMap.size > 0) {
     bindings.childInits.forEach((child, i) => {
       const handleVar = childHandleMap.get(i)
@@ -260,7 +289,7 @@ function coalesceTrackedEntries(
         byHandle.set(handleVar, { props: [pair], outIdx: out.length })
         out.push({ line: `${handleVar}?.update({ ${pair} })`, skipInitial: true })
       }
-    } else {
+    } else if (!out.some((o) => o.line === entry.line)) {
       out.push({ line: entry.line, skipInitial: Boolean(entry.skipInitial) })
     }
   }
@@ -272,11 +301,16 @@ export function buildRefUpdatePlan(
   bindings: ComponentRenderBindings,
   resolveElVar: (name: string) => string,
   childHandleMap?: ReadonlyMap<number, string>,
+  extra?: TrackedEntriesOptions & {
+    plannedRefUpdateFnMap?: ReadonlyMap<string, string>
+    mutatedRefs?: ReadonlySet<string>
+    allocator?: IdentifierAllocator
+  },
 ): RefUpdatePlan {
   const refNames = new Set([...analyzed.refs.keys(), ...analyzed.reactivePropNames])
-  const entries = buildTrackedUpdateEntries(analyzed, bindings, resolveElVar, childHandleMap)
+  const entries = buildTrackedUpdateEntries(analyzed, bindings, resolveElVar, childHandleMap, extra)
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && (!extra?.mutatedRefs || extra.mutatedRefs.size === 0)) {
     return { refUpdateFnMap: new Map(), updateFunctions: [], initLines: [], hasAnyUpdates: false }
   }
 
@@ -287,13 +321,17 @@ export function buildRefUpdatePlan(
 
   for (const refName of refNames) {
     const matched = entries.filter((e) => e.deps.has(refName))
-    if (matched.length === 0) continue
+    if (matched.length === 0 && !extra?.mutatedRefs?.has(refName)) continue
     const coalesced = coalesceTrackedEntries(matched)
     const lines = coalesced.map((c) => c.line)
     for (const c of coalesced) {
       if (c.skipInitial) skippedInitLines.add(c.line)
     }
-    const fnName = refUpdateFnName(refName)
+    const fnName =
+      extra?.plannedRefUpdateFnMap?.get(refName) ??
+      (extra?.allocator
+        ? extra.allocator.allocate(refUpdateFnName(refName))
+        : refUpdateFnName(refName))
     refUpdateFnMap.set(refName, fnName)
     updateFunctions.push({ name: fnName, lines })
     for (const e of matched) coveredEntries.add(e)
@@ -305,7 +343,8 @@ export function buildRefUpdatePlan(
     for (const c of coalesced) {
       if (c.skipInitial) skippedInitLines.add(c.line)
     }
-    updateFunctions.push({ name: 'update', lines: coalesced.map((c) => c.line) })
+    const fallbackFn = extra?.allocator ? extra.allocator.allocate('update') : 'update'
+    updateFunctions.push({ name: fallbackFn, lines: coalesced.map((c) => c.line) })
   }
 
   const initLines: string[] = []

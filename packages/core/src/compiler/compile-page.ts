@@ -8,13 +8,12 @@ import type {
 import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
 import { resolvePageMeta } from '../sfc/page-meta/index.js'
-import { loadImportedStyles } from './assets/index.js'
+import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
-  CompilePageContext,
-  createRenderBindings,
-  nextScopedCounter,
-  normalizeIdentityPath,
-} from './context.js'
+  ACTIVE_STYLE_LAYERS,
+  registerChildComponentCss,
+  registerComponentImportedStyles,
+} from './inline/scope-isolation.js'
 import {
   buildLayoutProps,
   collectRuntimePropNames,
@@ -26,6 +25,8 @@ import {
 } from './render-helpers.js'
 import { renderTemplateNodes, type ChildComponentCompiler } from './static-render.js'
 import { generateComponentJs } from '../codegen/js-codegen.js'
+import { hasNonPrimitiveScopeRefBinding } from '../codegen/helpers/erasure/prove-safe.js'
+import { computeSharedObjectStaticNames } from '../codegen/helpers/static-folding.js'
 import { pruneDeadScriptState } from '../codegen/helpers/pruning/index.js'
 import { applyReactivePropsOverlay } from '../codegen/helpers/props/index.js'
 import type { InternalCompileArgs, InternalCompileResult } from './variants/binding-types.js'
@@ -39,11 +40,6 @@ import {
   registerComponentScriptVariant,
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
-
-const activeStyleLayers = new WeakMap<
-  CompilePageContext,
-  { imported: string[]; components: string[] }
->()
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const rootPrefix = options.rootPrefix ?? './'
@@ -61,7 +57,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
 
   const pageLayer = { imported: [] as string[], components: [] as string[] }
   const layoutLayersByOuter: Array<{ imported: string[]; components: string[] }> = []
-  activeStyleLayers.set(ctx, pageLayer)
+  ACTIVE_STYLE_LAYERS.set(ctx, pageLayer)
   let pageRendered: Awaited<ReturnType<typeof renderComponentStage>>
   let finalHtml = ''
   let mergedMeta: ReturnType<typeof mergePageMeta>
@@ -80,7 +76,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     mergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
     for (let i = (options.layouts ?? []).length - 1; i >= 0; i--) {
       const layoutLayer = { imported: [] as string[], components: [] as string[] }
-      activeStyleLayers.set(ctx, layoutLayer)
+      ACTIVE_STYLE_LAYERS.set(ctx, layoutLayer)
       const lp = buildLayoutProps(rootPrefix, options.routePath, mergedMeta?.title)
       finalHtml = await compileAndRegisterChild(ctx, {
         childFilePath: options.layouts![i]!,
@@ -96,7 +92,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       layoutLayersByOuter.unshift(layoutLayer)
     }
   } finally {
-    activeStyleLayers.delete(ctx)
+    ACTIVE_STYLE_LAYERS.delete(ctx)
   }
 
   const { js: rootJs } = compileRenderedScript(
@@ -124,6 +120,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       fileName: pageStyleFileName,
       code: pageRendered.css,
       sourceFile: options.entryFile,
+      baseFileName: pageStyleFileName,
     })
   }
   const styles = await formatCompiledAssets(orderedStyles, 'css', formatOption, ctx.runtime)
@@ -158,10 +155,9 @@ export async function compileSfc(
   options: CompileSfcOptions = {},
 ): Promise<CompiledComponent> {
   const ctx = new CompilePageContext(null, options.runtime)
-  const formatOption = options.format ?? true
+  const fmt = options.format ?? true
   const identity = ctx.getIdentity(filePath)
-
-  const compiled = await compileComponentInternal({
+  const c = await compileComponentInternal({
     ctx,
     filePath,
     passedProps: options.props ?? {},
@@ -171,20 +167,15 @@ export async function compileSfc(
     isRoot: true,
     inlineSource: source,
   })
-
   return {
     id: identity.scopeAttr,
     name: identity.kebabName,
     filePath,
-    html: await applyFormatOption(compiled.html, 'html', formatOption, ctx.runtime),
-    css: compiled.css.trim()
-      ? await applyFormatOption(compiled.css, 'css', formatOption, ctx.runtime)
-      : compiled.css,
-    js: compiled.js.trim()
-      ? await applyFormatOption(compiled.js, 'js', formatOption, ctx.runtime)
-      : compiled.js,
-    hasInteraction: compiled.hasInteraction,
-    usedNpmPackages: compiled.usedNpmPackages,
+    html: await applyFormatOption(c.html, 'html', fmt, ctx.runtime),
+    css: c.css.trim() ? await applyFormatOption(c.css, 'css', fmt, ctx.runtime) : c.css,
+    js: c.js.trim() ? await applyFormatOption(c.js, 'js', fmt, ctx.runtime) : c.js,
+    hasInteraction: c.hasInteraction,
+    usedNpmPackages: c.usedNpmPackages,
   }
 }
 
@@ -194,26 +185,19 @@ async function renderComponentStage(args: InternalCompileArgs) {
 
   const identity = ctx.getIdentity(filePath, preferredKebab, isRoot)
   const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
-  loadImportedStyles(ctx, rawAnalyzed, filePath)
-  const activeLayer = activeStyleLayers.get(ctx)
-  if (activeLayer && rawAnalyzed.styleImports.length > 0 && ctx.resolver) {
-    for (const imp of rawAnalyzed.styleImports) {
-      const resolved = ctx.resolver.resolveImport(imp.specifier, filePath)
-      const norm = resolved ? normalizeIdentityPath(resolved) : undefined
-      for (const [key, asset] of ctx.importedStyles) {
-        if (norm && asset.sourceFile && normalizeIdentityPath(asset.sourceFile) === norm) {
-          activeLayer.imported.push(key)
-          break
-        }
-      }
-    }
-  }
+  registerComponentImportedStyles(ctx, filePath, rawAnalyzed)
   const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
 
   const { staticScope, analyzed, pageMeta } = ctx.withRuntime(() => {
     const scope = resolveStaticPropValues(rawAnalyzed, passedProps, baseScope, filePath)
     for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId()
-    const effective = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+    const demoted = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+    const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
+    const effective = {
+      ...demoted,
+      ...(hasNonPrimitiveScopeRefBinding(demoted, scope) ? { useSignalRuntime: true } : {}),
+      ...(sharedObj.size > 0 ? { sharedObjectStaticNames: sharedObj } : {}),
+    }
     const nextAnalyzed = applyReactivePropsOverlay(effective, args.reactivePropKeys)
     return {
       staticScope: scope,
@@ -222,23 +206,15 @@ async function renderComponentStage(args: InternalCompileArgs) {
     }
   })
 
-  const { css, scopedMatcher, slottedMatcher } = ctx.compileComponentStyles(
+  const { css, scopedMatcher, slottedMatcher } = registerChildComponentCss(
+    ctx,
     filePath,
-    sfc.styles,
-    identity.scopeAttr,
+    sfc,
+    identity,
+    isRoot,
     inlineSource,
   )
   const scopeAttr = scopedMatcher ? identity.scopeAttr : null
-  if (!isRoot && css.trim()) {
-    if (!ctx.componentStyles.has(identity.kebabName)) {
-      ctx.componentStyles.set(identity.kebabName, {
-        fileName: `assets/css/components/${identity.kebabName}.css`,
-        code: css,
-        sourceFile: filePath,
-      })
-    }
-    activeLayer?.components.push(identity.kebabName)
-  }
 
   const bindings = createRenderBindings()
   const html = sfc.templateAst

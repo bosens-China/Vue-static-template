@@ -44,6 +44,13 @@ export {
   parseImportSpecifier,
 } from './compiler/assets/index.js'
 export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
+export {
+  analyzeEntryRequiredProps,
+  findMissingRequiredProps,
+  validateEntryRequiredProps,
+  type RequiredPropsInfo,
+  type ValidateEntryRequiredPropsOptions,
+} from './sfc/type-resolve/index.js'
 
 export {
   extractOxcModuleMetadata,

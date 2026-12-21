@@ -18,6 +18,12 @@ import {
   walkScopedRuntimeAst,
 } from './ast.js'
 import { serializeStaticValue } from './eval/serialize.js'
+import {
+  WEB_RUNTIME_GLOBALS,
+  evaluateWithWebGlobalTrap,
+  isWebGlobalAccessError,
+  markWebGlobalCompileError,
+} from './eval/web-globals.js'
 
 const PURE_GLOBALS = new Set(
   'Array Boolean JSON Math Number Object String Intl Map Set RegExp encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt Infinity NaN undefined'.split(
@@ -31,11 +37,10 @@ const PURE_CALLABLE_GLOBALS = new Set(
   ),
 )
 
-export const BROWSER_SIDE_EFFECT_GLOBALS = new Set(
-  'window document navigator location history localStorage sessionStorage fetch setInterval setTimeout requestAnimationFrame console alert confirm prompt XMLHttpRequest WebSocket EventSource CustomEvent Event HTMLElement Element Node Date'.split(
-    ' ',
-  ),
-)
+export const BROWSER_SIDE_EFFECT_GLOBALS = new Set([
+  ...WEB_RUNTIME_GLOBALS,
+  ...'fetch setInterval setTimeout console Date'.split(' '),
+])
 
 export function isPureStaticExpression(
   node: Expression,
@@ -99,22 +104,21 @@ export function evaluateStaticExpression(
   }
 
   const jsExpr = stripTsExpressionForEval(trimmed, parsedExpr)
-  const keys = Object.keys(scope)
-  const values = keys.map((k) => scope[k])
 
   try {
-    const fn = new Function(...keys, `"use strict"; return (${jsExpr});`) as (
-      ...args: unknown[]
-    ) => unknown
-    return fn(...values)
+    return evaluateWithWebGlobalTrap(jsExpr, scope, extractFreeIdentifiers(jsExpr))
   } catch (err) {
-    throw new VueStaticCompileError({
+    const compileErr = new VueStaticCompileError({
       code: 'STATIC_EVAL_ERROR',
       message: `Failed to evaluate static expression \`${trimmed}\`: ${err instanceof Error ? err.message : String(err)}`,
       file,
       line,
       column,
     })
+    if (isWebGlobalAccessError(err)) {
+      markWebGlobalCompileError(compileErr)
+    }
+    throw compileErr
   }
 }
 

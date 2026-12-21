@@ -55,12 +55,17 @@ function buildAncestorCandidate(
   return segs.length > 0 ? `${segs.join('-')}-${base}` : null
 }
 
-function buildIdentity(filePath: string, kebabName: string): ComponentIdentity {
+function buildIdentity(
+  filePath: string,
+  kebabName: string,
+  baseKebabName?: string,
+): ComponentIdentity {
   return {
     filePath,
     kebabName,
     pascalName: toPascalCase(kebabName),
     scopeAttr: `data-v-${kebabName}`,
+    ...(baseKebabName && baseKebabName !== kebabName ? { baseKebabName } : {}),
   }
 }
 
@@ -126,6 +131,7 @@ export function createComponentIdentityRegistry(
   }
 
   return {
+    rootDir: normalizedRoot,
     resolve(filePath, preferredKebab, pageLocalUsed) {
       const normalizedFile = normalizeIdentityPath(filePath)
       const key = preferredKebab ? `${normalizedFile}\0${preferredKebab}` : normalizedFile
@@ -154,7 +160,7 @@ export function createComponentIdentityRegistry(
             isTakenByOtherComponent(candidate, key) ||
             getPageLocalOwner(candidate, normalizedFile, pageLocalUsed) !== null,
         )
-        return buildIdentity(filePath, localKebab)
+        return buildIdentity(filePath, localKebab, cached.kebabName)
       }
 
       const base = preferredKebab || componentBaseNameFromPath(normalizedFile)

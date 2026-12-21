@@ -31,6 +31,8 @@ export interface StaticAssetResolveOptions {
 
 export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
+  /** Optional: resolve TypeScript type/declaration imports (including `.d.ts` and `"types"` package exports). */
+  resolveTypeImport?(specifier: string, importer: string): string | null
   readFile(filePath: string): string
   loadStaticData(filePath: string): Promise<Record<string, unknown>>
   /** Optional: read binary bytes for static assets / `?inline` data URIs. */
@@ -61,6 +63,8 @@ export interface CompiledAsset {
 export interface CompiledLocalModule {
   fileName: string
   sourcePath: string
+  /** True when `sourcePath` or `importerFile` resides in `node_modules` or outside `rootDir`. */
+  isExternalPackage?: boolean
 }
 
 export interface PageMeta {
@@ -75,6 +79,7 @@ export interface ComponentIdentity {
   kebabName: string
   pascalName: string
   scopeAttr: string
+  baseKebabName?: string
 }
 
 export interface ComponentIdentityRegistryOptions {
@@ -82,6 +87,7 @@ export interface ComponentIdentityRegistryOptions {
 }
 
 export interface ComponentIdentityRegistry {
+  readonly rootDir?: string
   resolve(
     filePath: string,
     preferredKebab?: string,

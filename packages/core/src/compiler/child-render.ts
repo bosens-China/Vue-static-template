@@ -20,10 +20,7 @@ import {
 import { createRenderBindings, type DynamicIfBranch } from './context.js'
 import { findDirective, resolveImportedComponent, type ParsedForExpr } from './render-helpers.js'
 import type { RenderComponentOptions, SlotEntry } from './static-render.js'
-import {
-  applySlottedScopesToRawHtml,
-  buildEffectiveSlottedScopes,
-} from './fallthrough/html-anchors.js'
+import { applySlottedScopesToRawHtml, buildEffectiveSlottedScopes } from './variants/slot-for.js'
 import { partitionChildProps } from './fallthrough/partition.js'
 import { isComponentInteractiveRecursive } from './variants/component-variants.js'
 
@@ -303,14 +300,15 @@ export async function tryPrerenderDynamicIf(
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
   renderNodes: NodesRenderer,
-): Promise<{ ok: boolean; html: string }> {
+): Promise<{ ok: boolean; html: string; branchIndex: number }> {
   assertNoComponentsInDynamicBlock(
     branches.flatMap((b) => b.nodes),
     opts,
     'v-if',
   )
   const initial = opts.pageCtx.withRuntime(() => getInitialReactiveScope(scope, opts.analyzed))
-  for (const branch of branches) {
+  for (let bIdx = 0; bIdx < branches.length; bIdx++) {
+    const branch = branches[bIdx]!
     if (branch.condition !== null) {
       const evaluated = opts.pageCtx.withRuntime(() =>
         tryEvaluateInitialExpr(
@@ -320,11 +318,11 @@ export async function tryPrerenderDynamicIf(
           localStaticVars,
         ),
       )
-      if (!evaluated.ok) return { ok: false, html: '' }
+      if (!evaluated.ok) return { ok: false, html: '', branchIndex: -1 }
       if (!evaluated.value) continue
     }
     if (templateHasInteractiveNodes(branch.nodes, opts.analyzed)) {
-      return { ok: false, html: '' }
+      return { ok: false, html: '', branchIndex: -1 }
     }
     try {
       const html = await renderNodes(
@@ -334,12 +332,12 @@ export async function tryPrerenderDynamicIf(
         localStaticVars,
         false,
       )
-      return { ok: true, html }
+      return { ok: true, html, branchIndex: bIdx }
     } catch {
-      return { ok: false, html: '' }
+      return { ok: false, html: '', branchIndex: -1 }
     }
   }
-  return { ok: true, html: '' }
+  return { ok: true, html: '', branchIndex: -1 }
 }
 
 export async function tryPrerenderDynamicFor(

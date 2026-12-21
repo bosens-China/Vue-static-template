@@ -12,8 +12,8 @@ import type { ParsedSfc } from './parse.js'
 import {
   appendResolvedEmitEvents,
   appendResolvedTypeProps,
-  detectSignalRuntimeUsage,
   extractDestructuredProps,
+  finalizeAnalyzedScript,
   hasComposableSpecifier,
   isComposableName,
   isTypeOnlyExport,
@@ -23,6 +23,7 @@ import {
   type NpmImportInfo,
   type PropDefInfo,
   type RefDefInfo,
+  type SfcHygienePlan,
   type StaticConstInfo,
   type StaticDataImportInfo,
   type StyleImportInfo,
@@ -74,6 +75,10 @@ export interface AnalyzedScript {
   useSignalRuntime: boolean
   usedReactivityApis: Set<string>
   typeDependencyFiles: string[]
+  hygiene?: SfcHygienePlan
+  computedGetterMap?: ReadonlyMap<string, string>
+  sharedObjectStaticNames?: ReadonlySet<string>
+  shallowSafeRefs?: ReadonlySet<string>
 }
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
@@ -116,6 +121,7 @@ export function analyzeScript(
   }
 
   if (!sfc.scriptAst || sfc.scriptContent === null) {
+    finalizeAnalyzedScript(sfc, result)
     return result
   }
 
@@ -159,13 +165,14 @@ export function analyzeScript(
       }
 
       const isBare = isBareNpmSpecifier(spec)
-      const resolvedLocal =
+      const resolvedTarget =
         !spec.endsWith('.vue') && isBare && resolver && !FRAMEWORK_MACRO_SOURCES.has(spec)
           ? resolver.resolveImport(spec, sfc.filePath)
           : null
-      const localPath = resolvedLocal && !NODE_MODULES_RE.test(resolvedLocal) ? resolvedLocal : null
+      const isNodeModulesTarget = Boolean(resolvedTarget && NODE_MODULES_RE.test(resolvedTarget))
+      const localPath = resolvedTarget && !isNodeModulesTarget ? resolvedTarget : null
 
-      if (spec.endsWith('.vue') || localPath?.endsWith('.vue')) {
+      if (spec.endsWith('.vue') || resolvedTarget?.endsWith('.vue')) {
         for (const s of stmt.specifiers) {
           if (s.type === 'ImportDefaultSpecifier') {
             result.componentImports.set(s.local.name, { localName: s.local.name, specifier: spec })
@@ -174,7 +181,11 @@ export function analyzeScript(
         return
       }
 
-      if (isBare && !localPath) {
+      const canUseResolvedStaticData =
+        Boolean(localPath) ||
+        (isNodeModulesTarget && stmt.specifiers.length > 0 && !hasComposableSpecifier(stmt))
+
+      if (isBare && !canUseResolvedStaticData) {
         if (hasRuntimeImportSpecifier(stmt)) {
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
@@ -184,7 +195,7 @@ export function analyzeScript(
         return
       }
 
-      const isJson = spec.endsWith('.json') || Boolean(localPath?.endsWith('.json'))
+      const isJson = spec.endsWith('.json') || Boolean(resolvedTarget?.endsWith('.json'))
       if (!isJson && hasComposableSpecifier(stmt)) {
         result.localBrowserImports.push({ specifier: spec, statementIndex: index })
         result.browserStatementIndices.add(index)
@@ -380,6 +391,6 @@ export function analyzeScript(
     }
   })
 
-  detectSignalRuntimeUsage(sfc.scriptAst, result)
+  finalizeAnalyzedScript(sfc, result)
   return result
 }

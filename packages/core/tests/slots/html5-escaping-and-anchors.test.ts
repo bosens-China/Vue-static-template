@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { compilePage, compileSfc } from '../../src/index.js'
 import { compilePageBrowser, compileSfcBrowser } from '../../src/browser.js'
+import * as reactivityRuntime from '../../src/runtime/reactivity.js'
 import { serializeAttributes } from '../../src/utils/html.js'
 import { createMemoryResolver } from '../helpers.js'
+
+function runJsWithDoc(js: string, doc: unknown): void {
+  const stripped = js.replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+  const keys = Object.keys(reactivityRuntime)
+  const vals = keys.map((k) => (reactivityRuntime as unknown as Record<string, unknown>)[k])
+  new Function('document', ...keys, stripped)(doc, ...vals)
+}
 
 describe('Task 4: Escaping, v-show + :style, v-bind="obj", RCDATA <textarea>/<title>, and HTML5 anchors', () => {
   it('rejects unsafe HTML attribute names in serializeAttributes and escapes quotes in ref selectors', async () => {
@@ -120,7 +128,7 @@ function shrinkBag() {
         '[data-ref="bShow"]': bShow,
         '[data-ref="bBag"]': bBag,
       }
-      new Function('document', res.js)({ querySelector: (s: string) => map[s] ?? null })
+      runJsWithDoc(res.js, { querySelector: (s: string) => map[s] ?? null })
 
       // Initial setup: showBindings runs AFTER attrBindings, keeping display: 'none'
       expect(box.style.display).toBe('none')
@@ -322,7 +330,7 @@ function update() {
           clickFn = cb
         },
       }
-      new Function('document', js)({
+      runJsWithDoc(js, {
         querySelector: (s: string) =>
           s === '[data-list="index-list-1"]' ? tplList : s === '[data-ref="btn"]' ? btn : null,
         createDocumentFragment: () => mkNode('#FRAG'),

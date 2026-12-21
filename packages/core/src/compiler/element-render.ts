@@ -10,6 +10,7 @@ import {
   resolveImportedComponent,
   stripDirectives,
   tryEvalInitialValue,
+  warnIfUnkeyedEditableFor,
 } from './render-helpers.js'
 import {
   renderChildComponentTag,
@@ -24,6 +25,7 @@ import {
   formatPreservingLeadingNewline,
   tryRenderRcdataChildren,
 } from './fallthrough/model.js'
+import { inlineDynamicForItemElement } from './inline/index.js'
 import { tryRenderSoleSlotDynamicFor } from './variants/slot-for.js'
 
 export async function renderElement(
@@ -142,13 +144,20 @@ export async function renderElement(
           isDynamicExpression(parsed.sourceExpr, reactiveVars, localStaticVars),
         )
         if (isDyn) {
+          const stripped = stripDirectives(only, new Set(['for']))
+          const inlined = await inlineDynamicForItemElement(
+            stripped,
+            parsed,
+            scope,
+            childOpts,
+            localStaticVars,
+          )
           const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
           attrs.set('data-list', listId)
           if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-list=${listId}`)
           const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
-          const stripped = stripDirectives(only, new Set(['for']))
           const prerender = await tryPrerenderDynamicFor(
-            stripped,
+            inlined,
             parsed,
             scope,
             childOpts,
@@ -163,11 +172,17 @@ export async function renderElement(
             valueVar: parsed.valuePattern,
             indexVar: parsed.indexVar,
             keyVar: parsed.keyVar,
-            templateNode: stripped,
+            templateNode: inlined,
             staticScope: { ...scope },
             prerendered: prerender.ok,
           })
-          checkDynamicTreeHelpers([stripped], opts.bindings)
+          warnIfUnkeyedEditableFor(
+            inlined,
+            opts.pageCtx,
+            opts.sfc.filePath,
+            childFor.loc.start.line,
+          )
+          checkDynamicTreeHelpers([inlined], opts.bindings)
           return `<${el.tag}${serializeAttributes(attrs)}>${prerender.html}</${el.tag}>`
         }
       }

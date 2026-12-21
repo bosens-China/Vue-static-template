@@ -257,6 +257,7 @@ export class CompilePageContext {
     if (existing) return existing
 
     const base = componentBaseNameFromPath(sourceFile)
+    const baseFileName = `assets/css/shared/${base}.css`
     let kebab = base
     let suffix = 2
     while (this.importedStyles.has(`shared:${kebab}`)) {
@@ -265,7 +266,7 @@ export class CompilePageContext {
     const key = `shared:${kebab}`
     const fileName = `assets/css/shared/${kebab}.css`
     this.importedStyleBySource.set(normalized, fileName)
-    this.importedStyles.set(key, { fileName, code, sourceFile })
+    this.importedStyles.set(key, { fileName, code, sourceFile, baseFileName })
     return fileName
   }
 
@@ -329,8 +330,23 @@ export class CompilePageContext {
         candidate = `assets/js/${bucket}/${base}-${suffix++}.js`
       }
       targetFile = candidate
+      const normSource = normalizeIdentityPath(sourcePath)
+      const normImporter = normalizeIdentityPath(importerFile)
+      const rootDir = this.identityRegistry?.rootDir
+      const rootPrefix = rootDir ? (rootDir.endsWith('/') ? rootDir : `${rootDir}/`) : undefined
+      const outsideRoot = Boolean(
+        rootPrefix && normSource !== rootDir && !normSource.startsWith(rootPrefix),
+      )
+      const isExternalPackage =
+        /(?:^|\/)node_modules(?:\/|$)/.test(normSource) ||
+        /(?:^|\/)node_modules(?:\/|$)/.test(normImporter) ||
+        outsideRoot
       this.localModuleBySource.set(sourcePath, targetFile)
-      this.localModules.set(targetFile, { fileName: targetFile, sourcePath })
+      this.localModules.set(targetFile, {
+        fileName: targetFile,
+        sourcePath,
+        ...(isExternalPackage ? { isExternalPackage: true } : {}),
+      })
     }
     const fromDir = posixDirname(jsFileName.replace(/\\/g, '/').replace(/^\/+/, ''))
     const rel = posixRelative(fromDir, targetFile)

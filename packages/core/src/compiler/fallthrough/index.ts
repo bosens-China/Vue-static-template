@@ -21,7 +21,7 @@ import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { nextScopedCounter, registerElementRef, type ComponentRenderBindings } from '../context.js'
 import {
   buildStaticSubstitutions,
-  collectPropDerivedNames,
+  getRuntimeExcludedStaticNames,
   tryEvalInitialValue,
 } from '../render-helpers.js'
 
@@ -152,12 +152,7 @@ export function applyFallthroughLayers(
   // Pass 2: register dynamic fallthrough bindings & native event listeners into each layer's parent bindings
   for (const layer of layers) {
     const reactiveVars = layer.analyzed.reactiveVarNames
-    const excludedProps = layer.isRoot
-      ? undefined
-      : new Set([
-          ...layer.analyzed.props.map((p) => p.localName),
-          ...collectPropDerivedNames(layer.analyzed).propDerivedConsts.keys(),
-        ])
+    const excludedProps = getRuntimeExcludedStaticNames(layer.analyzed, layer.isRoot)
     const staticSubs = buildStaticSubstitutions(layer.scope, reactiveVars, excludedProps)
 
     const ensureLayerRef = (

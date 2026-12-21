@@ -4,7 +4,6 @@ import {
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
-import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { escapeHtml, escapeTextNode } from '../utils/html.js'
 import {
   bindDestructuredPattern,
@@ -17,7 +16,6 @@ import {
   nextScopedCounter,
   registerElementRef,
   type ChildComponentCompiler,
-  type DynamicIfBranch,
   type RenderComponentOptions,
   type SlotEntry,
 } from './context.js'
@@ -25,14 +23,16 @@ import { tryPrerenderDynamicFor, tryPrerenderDynamicIf } from './child-render.js
 import {
   buildStaticSubstitutions,
   checkDynamicTreeHelpers,
-  collectPropDerivedNames,
   findDirective,
+  getRuntimeExcludedStaticNames,
   parseForDirective,
   stripDirectives,
   tryEvalInitialValue,
+  warnIfUnkeyedEditableFor,
 } from './render-helpers.js'
 import { formatTemplateAnchorHtml, resolveDynamicHostWrapper } from './fallthrough/html-anchors.js'
 import { renderElement } from './element-render.js'
+import { inlineDynamicForItemElement, inlineDynamicIfBranches } from './inline/index.js'
 
 export type { ChildComponentCompiler, RenderComponentOptions, SlotEntry }
 
@@ -80,7 +80,7 @@ export async function renderTemplateNodes(
         }
         const bindId = `${opts.componentPrefix}-t-${nextScopedCounter(opts.bindings, 't')}`
         const varName = registerElementRef(opts.bindings, 'data-bind', bindId, expr)
-        const excludedProps = opts.isRoot ? undefined : getChildRuntimeExcluded(opts.analyzed)
+        const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
         const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
         const runtimeExpr = rewriteTemplateExpr(expr, opts.analyzed, staticSubs)
         opts.bindings.textBindings.push({
@@ -195,11 +195,13 @@ async function renderIfChain(
     const hostId = `${opts.componentPrefix}-if-${nextScopedCounter(opts.bindings, 'if')}`
     const varName = registerElementRef(opts.bindings, 'data-if', hostId, hostId)
     const strippedEls = chain.map((b) => stripDirectives(b.el, new Set(['if', 'else-if', 'else'])))
-    const branches: DynamicIfBranch[] = chain.map((b, idx) => ({
-      condition: b.condition,
-      nodes: [strippedEls[idx]!],
-      staticScope: { ...scope },
-    }))
+    const { branches, branchTopEls } = await inlineDynamicIfBranches(
+      chain,
+      strippedEls,
+      scope,
+      opts,
+      localStaticVars,
+    )
     const prerender = await tryPrerenderDynamicIf(
       branches,
       scope,
@@ -212,10 +214,11 @@ async function renderIfChain(
       varName,
       branches,
       prerendered: prerender.ok,
+      prerenderedBranchIndex: prerender.branchIndex,
       ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
-    checkDynamicTreeHelpers(strippedEls, opts.bindings)
-    const wrapper = resolveDynamicHostWrapper(strippedEls, opts.parentTag, false)
+    checkDynamicTreeHelpers(branchTopEls, opts.bindings)
+    const wrapper = resolveDynamicHostWrapper(branchTopEls, opts.parentTag, false)
     if (wrapper.kind === 'template') {
       opts.bindings.needsAnchorHelper = true
       return {
@@ -287,10 +290,17 @@ async function renderForElement(
   const strippedEl = stripDirectives(el, new Set(['for']))
 
   if (isDyn) {
+    const inlinedForEl = await inlineDynamicForItemElement(
+      strippedEl,
+      parsed,
+      scope,
+      opts,
+      localStaticVars,
+    )
     const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
     const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
     const prerender = await tryPrerenderDynamicFor(
-      strippedEl,
+      inlinedForEl,
       parsed,
       scope,
       opts,
@@ -305,13 +315,14 @@ async function renderForElement(
       valueVar: parsed.valuePattern,
       indexVar: parsed.indexVar,
       keyVar: parsed.keyVar,
-      templateNode: strippedEl,
+      templateNode: inlinedForEl,
       staticScope: { ...scope },
       prerendered: prerender.ok,
       ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
-    checkDynamicTreeHelpers([strippedEl], opts.bindings)
-    const wrapper = resolveDynamicHostWrapper([strippedEl], opts.parentTag, true)
+    warnIfUnkeyedEditableFor(inlinedForEl, opts.pageCtx, opts.sfc.filePath, forDir.loc.start.line)
+    checkDynamicTreeHelpers([inlinedForEl], opts.bindings)
+    const wrapper = resolveDynamicHostWrapper([inlinedForEl], opts.parentTag, true)
     if (wrapper.kind === 'template') {
       opts.bindings.needsAnchorHelper = true
       return formatTemplateAnchorHtml('data-list', listId, prerender.html)
@@ -371,9 +382,4 @@ export async function renderForEntriesHtml(
     )
   }
   return out
-}
-
-function getChildRuntimeExcluded(analyzed: AnalyzedScript): Set<string> {
-  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
-  return new Set([...propNames, ...propDerivedConsts.keys()])
 }

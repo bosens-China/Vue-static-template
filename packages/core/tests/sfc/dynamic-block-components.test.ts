@@ -17,113 +17,126 @@ const WRAPPER_SLOT = `<template>
   <ul class="wrap"><slot /></ul>
 </template>`
 
-describe('imported Vue components inside dynamic v-if / v-for blocks', () => {
-  it('throws NO_COMPONENT_IN_DYNAMIC_BLOCK for components inside reactive v-if / v-else', async () => {
-    const cases = [
-      `<script setup lang="ts">
+const STATEFUL_DIALOG = `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
-import LuEmpty from '../components/LuEmpty.vue'
-const isEmpty = ref(true)
+const { title = 'Modal' } = defineProps<{ title?: string }>()
+const internalOpen = ref(false)
 </script>
 <template>
-  <LuEmpty v-if="isEmpty" />
-</template>`,
-      `<script setup lang="ts">
+  <dialog :open="internalOpen">{{ title }}</dialog>
+</template>`
+
+const STATEFUL_WATCH = `<script setup lang="ts">
+import { watch } from 'vite-plugin-vue-static'
+const { active = false } = defineProps<{ active?: boolean }>()
+watch(() => active, () => {})
+</script>
+<template><div>{{ active }}</div></template>`
+
+const STATEFUL_TPL_REF = `<script setup lang="ts">
+import { useTemplateRef } from 'vite-plugin-vue-static'
+const el = useTemplateRef<HTMLDivElement>('box')
+void el
+</script>
+<template><div ref="box">box</div></template>`
+
+describe('imported Vue components inside dynamic v-if / v-for blocks (Item 16)', () => {
+  it('inlines stateless components inside reactive v-if / v-else and reactive v-for (direct, nested, sole-slot)', async () => {
+    const resolver = createMemoryResolver({
+      '/src/components/LuButton.vue': LU_BUTTON,
+      '/src/components/LuEmpty.vue': LU_EMPTY,
+      '/src/components/WrapperSlot.vue': WRAPPER_SLOT,
+      '/src/pages/index.vue': `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
 import LuButton from '../components/LuButton.vue'
-const show = ref(false)
+import LuEmpty from '../components/LuEmpty.vue'
+import WrapperSlot from '../components/WrapperSlot.vue'
+
+const hasItems = ref(false)
+const items = ref(['Alpha', 'Beta'])
 </script>
 <template>
-  <div v-if="show">
-    <section><lu-button>Reset</lu-button></section>
+  <div>
+    <div v-if="hasItems"><lu-button>Reset</lu-button></div>
+    <LuEmpty v-else />
+    <LuButton v-for="item in items" :key="item">{{ item }}</LuButton>
+    <WrapperSlot>
+      <li v-for="item in items"><LuButton>{{ item }}</LuButton></li>
+    </WrapperSlot>
   </div>
 </template>`,
-      `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-import LuEmpty from '../components/LuEmpty.vue'
-const hasItems = ref(true)
-</script>
-<template>
-  <div v-if="hasItems">Has items</div>
-  <LuEmpty v-else />
-</template>`,
-    ]
+    })
 
-    for (const source of cases) {
-      const resolver = createMemoryResolver({
-        '/src/components/LuButton.vue': LU_BUTTON,
-        '/src/components/LuEmpty.vue': LU_EMPTY,
-        '/src/pages/index.vue': source,
-      })
-
-      try {
-        await compilePage({ entryFile: '/src/pages/index.vue', resolver })
-        throw new Error('Expected VueStaticCompileError')
-      } catch (err) {
-        expect(err).toBeInstanceOf(VueStaticCompileError)
-        const diag = (err as VueStaticCompileError).diagnostic
-        expect(diag.code).toBe('NO_COMPONENT_IN_DYNAMIC_BLOCK')
-        expect(diag.file).toBe('/src/pages/index.vue')
-        expect(diag.line).toBeGreaterThanOrEqual(1)
-        expect(diag.message).toContain('v-if')
-        expect(diag.message).toContain('v-show')
-        expect(/[\u4e00-\u9fa5]/.test(diag.message)).toBe(false)
-      }
-    }
+    const result = await compilePage({ entryFile: '/src/pages/index.vue', resolver })
+    expect(result.html).toContain('<div class="lu-empty">Empty</div>')
+    expect(result.html).toContain('<button type="button" class="lu-btn">Alpha</button>')
+    expect(result.html).toContain('<button type="button" class="lu-btn">Beta</button>')
+    expect(result.html).toMatch(
+      /<li>\s*<button type="button" class="lu-btn">Alpha<\/button>\s*<\/li>/,
+    )
+    expect(result.scripts.filter((s) => s.fileName.startsWith('assets/js/components/'))).toEqual([])
   })
 
-  it('throws NO_COMPONENT_IN_DYNAMIC_BLOCK for components inside reactive v-for (direct, hoisted, sole-slot, empty initial array)', async () => {
-    const cases = [
-      `<script setup lang="ts">
+  it('throws NO_COMPONENT_IN_DYNAMIC_BLOCK for stateful components (ref, watch, useTemplateRef, nested stateful) inside reactive v-if / v-for', async () => {
+    const statelessOuterWrappingStateful = `<script setup lang="ts">
+import StatefulDialog from './StatefulDialog.vue'
+</script><template><section><StatefulDialog /></section></template>`
+
+    const cases: Array<{ blockKind: 'v-if' | 'v-for'; source: string }> = [
+      {
+        blockKind: 'v-if',
+        source: `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
-import LuButton from '../components/LuButton.vue'
-const items = ref<string[]>([])
-</script>
-<template>
-  <LuButton v-for="item in items">{{ item }}</LuButton>
-</template>`,
-      `<script setup lang="ts">
+import StatefulDialog from '../components/StatefulDialog.vue'
+const open = ref(true)
+</script><template><StatefulDialog v-if="open" /></template>`,
+      },
+      {
+        blockKind: 'v-if',
+        source: `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
-import LuButton from '../components/LuButton.vue'
-const items = ref(['a', 'b'])
-</script>
-<template>
-  <div class="list">
-    <div v-for="item in items" class="row">
-      <LuButton>{{ item }}</LuButton>
-    </div>
-  </div>
-</template>`,
-      `<script setup lang="ts">
+import StatefulWatch from '../components/StatefulWatch.vue'
+const show = ref(false)
+</script><template><div v-if="show"><StatefulWatch :active="show" /></div></template>`,
+      },
+      {
+        blockKind: 'v-for',
+        source: `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
-import LuButton from '../components/LuButton.vue'
-import WrapperSlot from '../components/WrapperSlot.vue'
+import StatefulTplRef from '../components/StatefulTplRef.vue'
 const items = ref(['a'])
-</script>
-<template>
-  <WrapperSlot>
-    <li v-for="item in items"><LuButton>{{ item }}</LuButton></li>
-  </WrapperSlot>
-</template>`,
+</script><template><StatefulTplRef v-for="x in items" :key="x" /></template>`,
+      },
+      {
+        blockKind: 'v-for',
+        source: `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import OuterWrap from '../components/OuterWrap.vue'
+const items = ref(['a'])
+</script><template><div v-for="x in items"><OuterWrap /></div></template>`,
+      },
     ]
 
-    for (const source of cases) {
+    for (const { blockKind, source } of cases) {
       const resolver = createMemoryResolver({
-        '/src/components/LuButton.vue': LU_BUTTON,
-        '/src/components/WrapperSlot.vue': WRAPPER_SLOT,
+        '/src/components/StatefulDialog.vue': STATEFUL_DIALOG,
+        '/src/components/StatefulWatch.vue': STATEFUL_WATCH,
+        '/src/components/StatefulTplRef.vue': STATEFUL_TPL_REF,
+        '/src/components/OuterWrap.vue': statelessOuterWrappingStateful,
         '/src/pages/index.vue': source,
       })
 
-      try {
-        await compilePage({ entryFile: '/src/pages/index.vue', resolver })
-        throw new Error('Expected VueStaticCompileError')
-      } catch (err) {
-        expect(err).toBeInstanceOf(VueStaticCompileError)
-        const diag = (err as VueStaticCompileError).diagnostic
-        expect(diag.code).toBe('NO_COMPONENT_IN_DYNAMIC_BLOCK')
-        expect(diag.message).toContain('v-for')
-        expect(/[\u4e00-\u9fa5]/.test(diag.message)).toBe(false)
-      }
+      await expect(compilePage({ entryFile: '/src/pages/index.vue', resolver })).rejects.toSatisfy(
+        (err: unknown) => {
+          expect(err).toBeInstanceOf(VueStaticCompileError)
+          const diag = (err as VueStaticCompileError).diagnostic
+          expect(diag.code).toBe('NO_COMPONENT_IN_DYNAMIC_BLOCK')
+          expect(diag.message).toContain(blockKind)
+          expect(diag.message).toContain('v-show')
+          expect(/[\u4e00-\u9fa5]/.test(diag.message)).toBe(false)
+          return true
+        },
+      )
     }
   })
 

@@ -230,7 +230,12 @@ export function registerComponentScriptVariant(
   const existing = ctx.componentScripts.get(baseKebab)
   if (!existing) {
     const fileName = `assets/js/components/${baseKebab}.js`
-    ctx.componentScripts.set(baseKebab, { fileName, code, ...(sourceFile ? { sourceFile } : {}) })
+    ctx.componentScripts.set(baseKebab, {
+      fileName,
+      code,
+      baseFileName: fileName,
+      ...(sourceFile ? { sourceFile } : {}),
+    })
     return { scriptKebab: baseKebab, fileName }
   }
   if (existing.code === code) {

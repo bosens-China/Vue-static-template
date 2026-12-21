@@ -1,5 +1,5 @@
 import type MagicString from 'magic-string'
-import type { Program } from 'oxc-parser'
+import type { Node, Program } from 'oxc-parser'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
 import {
   analyzeAstScope,
@@ -9,6 +9,142 @@ import {
 } from '../../../utils/ast.js'
 import { applyPatches, isBindingIdentifierPosition } from '../../../utils/expr.js'
 import { toCamelCase } from '../../../utils/html.js'
+import {
+  isNonPrimitiveTsType,
+  isProvablyPrimitiveExpr,
+  isPurelyPrimitiveTsType,
+} from '../erasure/primitive-check.js'
+import { walkRuntimeAstWithAncestors } from '../erasure/write-safety.js'
+import { collectLhsRefWrites, isDirectRefValue } from '../pruning/ast.js'
+
+export function computeShallowSafeSignalRefs(ast: Program, result: AnalyzedScript): Set<string> {
+  const candidates = new Set<string>()
+  const empty = new Set<string>()
+  for (const [rName, refDef] of result.refs) {
+    const stmt = ast.body[refDef.statementIndex]
+    if (!stmt || stmt.type !== 'VariableDeclaration') continue
+    const decl = stmt.declarations[0]
+    if (!decl || decl.init?.type !== 'CallExpression') continue
+    const callTypeArg = decl.init.typeArguments?.params[0]
+    if (callTypeArg && isNonPrimitiveTsType(callTypeArg)) continue
+    const idTypeAnn = (decl.id as unknown as { typeAnnotation?: { typeAnnotation?: Node } })
+      .typeAnnotation?.typeAnnotation
+    if (
+      idTypeAnn?.type === 'TSTypeReference' &&
+      'typeArguments' in idTypeAnn &&
+      idTypeAnn.typeArguments?.params[0] &&
+      isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0])
+    ) {
+      continue
+    }
+    const arg = decl.init.arguments[0]
+    const hasPureType = Boolean(callTypeArg && isPurelyPrimitiveTsType(callTypeArg))
+    const isNullishArg =
+      !arg ||
+      (arg.type === 'Literal' && arg.value === null) ||
+      (arg.type === 'Identifier' && arg.name === 'undefined')
+    if (hasPureType) {
+      if (!arg || isProvablyPrimitiveExpr(arg, empty, empty)) candidates.add(rName)
+    } else if (!isNullishArg && arg && isProvablyPrimitiveExpr(arg, empty, empty)) {
+      candidates.add(rName)
+    }
+  }
+  if (candidates.size === 0) return candidates
+  const readonlyRefApis = new Set(['watch', 'isRef', 'unref', 'toValue'])
+  const refNames = new Set(result.refs.keys())
+  ast.body.forEach((stmt, idx) => {
+    if (stmt.type === 'ImportDeclaration') return
+    const stack: Node[] = []
+    walkRuntimeAstWithAncestors(stmt, stack, (node, parent, key) => {
+      if (isNonReferenceKeyPosition(parent, key)) return false
+      if (
+        node.type === 'Identifier' &&
+        candidates.has(node.name) &&
+        !(
+          parent?.type === 'VariableDeclarator' &&
+          key === 'id' &&
+          result.refs.get(node.name)?.statementIndex === idx
+        )
+      ) {
+        const isDotValue =
+          parent?.type === 'MemberExpression' &&
+          key === 'object' &&
+          !parent.computed &&
+          !parent.optional &&
+          parent.property.type === 'Identifier' &&
+          parent.property.name === 'value'
+        const grandParent = stack[stack.length - 3]
+        const callParent =
+          parent?.type === 'CallExpression' && key !== 'callee'
+            ? parent
+            : parent?.type === 'ArrayExpression' &&
+                grandParent?.type === 'CallExpression' &&
+                grandParent.arguments[0] === parent
+              ? grandParent
+              : null
+        const isReadonlyApiArg =
+          callParent?.callee.type === 'Identifier' && readonlyRefApis.has(callParent.callee.name)
+        if (!isDotValue && !isReadonlyApiArg) candidates.delete(node.name)
+      }
+      if (node.type === 'AssignmentExpression') {
+        const direct = isDirectRefValue(node.left, refNames, () => false)
+        if (direct && candidates.has(direct)) {
+          if (!isProvablyPrimitiveExpr(node.right, empty, candidates)) candidates.delete(direct)
+        } else {
+          const touched = new Set<string>()
+          collectLhsRefWrites(node.left, candidates, () => false, touched)
+          for (const t of touched) candidates.delete(t)
+        }
+      }
+      return undefined
+    })
+  })
+  return candidates
+}
+
+export function buildTraverseHelperCode(fnName = '__traverse'): string {
+  return `function ${fnName}(v, s) {
+  if (typeof v !== 'object' || v === null) return v
+  if (!s) s = new Set()
+  if (s.has(v)) return v
+  s.add(v)
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) ${fnName}(v[i], s)
+  } else if (v instanceof Map || v instanceof Set) {
+    v.forEach((x, k) => { ${fnName}(k, s); ${fnName}(x, s) })
+  } else {
+    const p = Object.getPrototypeOf(v)
+    if (p === null || p === Object.prototype) {
+      for (const k in v) ${fnName}(v[k], s)
+    }
+  }
+  return v
+}`
+}
+
+export function collectShallowSafeRefNames(analyzed?: AnalyzedScript): Set<string> {
+  if (!analyzed) return new Set()
+  if (analyzed.shallowSafeRefs) return new Set(analyzed.shallowSafeRefs)
+  const out = new Set<string>()
+  const emptyScope = new Set<string>()
+  for (const [rName, info] of analyzed.refs) {
+    const raw = info.initExpr.trim()
+    if (!raw || raw === 'null' || raw === 'undefined') continue
+    try {
+      const parsed = parseJsExpression(raw).expr
+      if (
+        !(parsed.type === 'Literal' && parsed.value === null) &&
+        !(parsed.type === 'Identifier' && parsed.name === 'undefined') &&
+        isProvablyPrimitiveExpr(parsed, emptyScope, emptyScope)
+      ) {
+        out.add(rName)
+      }
+    } catch {
+      // Keep deep-sync fallback when initializer cannot be parsed
+    }
+  }
+  return out
+}
 
 const SIMPLE_DEFAULT_RE =
   /^(?:true|false|null|undefined|-?\d+(?:\.\d+)?|'[^'\\]*'|"[^"\\]*"|[A-Za-z_$][\w$]*|\[\]|\{\})$/

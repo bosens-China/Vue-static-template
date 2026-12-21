@@ -1,17 +1,44 @@
 import { defineConfig } from 'tsdown'
 
+function externalizeReactivity(targetId: string) {
+  return {
+    name: 'externalize-core-reactivity',
+    resolveId(id: string, importer: string | undefined) {
+      if (
+        importer &&
+        !/\.d\.[cm]?ts$/.test(importer) &&
+        (id === './runtime/reactivity.js' || id === '../runtime/reactivity.js')
+      ) {
+        return { id: targetId, external: true }
+      }
+      return null
+    },
+  }
+}
+
 export default defineConfig([
   {
     entry: {
-      index: 'src/index.ts',
       reactivity: 'src/runtime/reactivity.ts',
+    },
+    format: 'esm',
+    platform: 'browser',
+    target: 'es2022',
+    dts: true,
+    fixedExtension: false,
+    clean: true,
+  },
+  {
+    entry: {
+      index: 'src/index.ts',
     },
     format: 'esm',
     platform: 'node',
     target: 'node20.19',
     dts: true,
     fixedExtension: false,
-    clean: true,
+    clean: false,
+    plugins: [externalizeReactivity('./reactivity.js')],
   },
   {
     entry: ['src/browser.ts'],
@@ -22,20 +49,6 @@ export default defineConfig([
     fixedExtension: false,
     clean: false,
     publint: true,
-    plugins: [
-      {
-        name: 'externalize-core-reactivity',
-        resolveId(id, importer) {
-          if (
-            importer &&
-            !/\.d\.[cm]?ts$/.test(importer) &&
-            (id === './runtime/reactivity.js' || id === '../runtime/reactivity.js')
-          ) {
-            return { id: '@vue-static-template/core/reactivity', external: true }
-          }
-          return null
-        },
-      },
-    ],
+    plugins: [externalizeReactivity('@vue-static-template/core/reactivity')],
   },
 ])

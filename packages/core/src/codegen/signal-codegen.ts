@@ -16,7 +16,8 @@ import {
   isBindingIdentifierPosition,
   rewriteExpressionForRuntime,
 } from '../utils/expr.js'
-import { formatAttrSelectorLiteral } from './dom-helpers.js'
+import { buildComputedRenameMap, formatAttrSelectorLiteral } from './dom-helpers.js'
+import type { IdentifierAllocator, ReactivityHelperAliases } from './helpers/hygiene/index.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
 import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
 import type { TrackedUpdateEntry } from './ref-deps.js'
@@ -30,11 +31,13 @@ export interface SignalUnwrapSets {
 
 interface CachedTemplateExprMeta {
   computedNames: Set<string>
+  computedRenames: Map<string, string> | undefined
   templateRefNames: Set<string>
   knownSignalBoxes: Set<string>
   unwrapNames: Set<string>
   objectVars: Set<string>
   propSignalMap: Map<string, string>
+  unrefFnName: string
 }
 
 const templateExprMetaCache = new WeakMap<AnalyzedScript, CachedTemplateExprMeta>()
@@ -43,13 +46,16 @@ function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExpr
   let cached = templateExprMetaCache.get(analyzed)
   if (!cached) {
     const { unwrapNames, objectVars } = buildSignalUnwrapSets(analyzed)
+    const computedNames = new Set(analyzed.computeds.keys())
     cached = {
-      computedNames: new Set(analyzed.computeds.keys()),
+      computedNames,
+      computedRenames: buildComputedRenameMap(computedNames, analyzed.computedGetterMap),
       templateRefNames: new Set(analyzed.templateRefs.keys()),
       knownSignalBoxes: new Set([...analyzed.refs.keys(), ...analyzed.computeds.keys()]),
       unwrapNames,
       objectVars,
       propSignalMap: analyzed.useSignalRuntime ? buildPropSignalMap(analyzed) : new Map(),
+      unrefFnName: analyzed.hygiene?.reactivityAliases.unref ?? 'unref',
     }
     templateExprMetaCache.set(analyzed, cached)
   }
@@ -57,13 +63,12 @@ function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExpr
 }
 
 export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSets {
-  const unwrapNames = new Set<string>([
-    ...analyzed.refs.keys(),
-    ...analyzed.computeds.keys(),
-    ...analyzed.composableBindings,
-  ])
   return {
-    unwrapNames,
+    unwrapNames: new Set<string>([
+      ...analyzed.refs.keys(),
+      ...analyzed.computeds.keys(),
+      ...analyzed.composableBindings,
+    ]),
     objectVars: new Set(analyzed.composableObjectVars),
   }
 }
@@ -83,6 +88,7 @@ export function rewriteTemplateExpr(
       meta.templateRefNames,
       staticSubs,
       localVars,
+      meta.computedRenames,
     )
   }
 
@@ -101,6 +107,7 @@ export function rewriteTemplateExpr(
     isEventHandler,
     meta.propSignalMap,
     meta.knownSignalBoxes,
+    meta.unrefFnName,
   )
 }
 
@@ -112,6 +119,7 @@ export function rewriteSignalExpr(
   isEventHandler: boolean | 'callback' = false,
   propSignalMap?: ReadonlyMap<string, string>,
   knownSignalBoxes: ReadonlySet<string> = EMPTY_SET,
+  unrefFn = 'unref',
 ): string {
   let parsed: { expr: Expression; offsetShift: number }
   try {
@@ -147,7 +155,7 @@ export function rewriteSignalExpr(
             if (propSig) {
               patches.push({ start, end, replacement: `${name}: ${propSig}.value` })
             } else if (unwrapNames.has(name)) {
-              patches.push({ start, end, replacement: `${name}: unref(${name})` })
+              patches.push({ start, end, replacement: `${name}: ${unrefFn}(${name})` })
             }
           }
           return false
@@ -168,7 +176,7 @@ export function rewriteSignalExpr(
             patches.push({
               start,
               end,
-              replacement: `unref(unref(${node.object.name})${op}${node.property.name})`,
+              replacement: `${unrefFn}(${unrefFn}(${node.object.name})${op}${node.property.name})`,
             })
             return false
           }
@@ -180,11 +188,15 @@ export function rewriteSignalExpr(
             return false
           }
           if (!isBoundLocally(node.name)) {
+            const isDirectWrite =
+              (parent?.type === 'AssignmentExpression' && key === 'left') ||
+              (parent?.type === 'UpdateExpression' && key === 'argument')
             const propSig = propSignalMap?.get(node.name)
             if (propSig) {
               patches.push({ start, end, replacement: `${propSig}.value` })
             } else if (unwrapNames.has(node.name)) {
-              patches.push({ start, end, replacement: `unref(${node.name})` })
+              const replacement = isDirectWrite ? `${node.name}.value` : `${unrefFn}(${node.name})`
+              patches.push({ start, end, replacement })
             }
           }
           return false
@@ -198,16 +210,15 @@ export function rewriteSignalExpr(
 
   const isEventBoxed = (name: string): boolean =>
     Boolean(propSignalMap?.has(name) || knownSignalBoxes.has(name))
+  const wrapEvtTarget = (target: string): string =>
+    isEventHandler === 'callback' ? `(...__args) => ${target}?.(...__args)` : `${target}?.($event)`
 
   if (isEventHandler) {
     if (parsed.expr.type === 'Identifier') {
       if (localVars.has(parsed.expr.name)) return expr
       const propSig = propSignalMap?.get(parsed.expr.name)
       if (!propSig && !knownSignalBoxes.has(parsed.expr.name)) return expr
-      const target = propSig ? `${propSig}.value` : `unref(${parsed.expr.name})`
-      return isEventHandler === 'callback'
-        ? `(...__args) => ${target}?.(...__args)`
-        : `${target}?.($event)`
+      return wrapEvtTarget(propSig ? `${propSig}.value` : `${unrefFn}(${parsed.expr.name})`)
     }
     if (parsed.expr.type === 'MemberExpression') {
       if (
@@ -216,27 +227,27 @@ export function rewriteSignalExpr(
         isEventBoxed(parsed.expr.object.name)
       ) {
         walkSubtree(parsed.expr)
-        const target = applyPatches(expr, patches)
-        return isEventHandler === 'callback'
-          ? `(...__args) => ${target}?.(...__args)`
-          : `${target}?.($event)`
+        return wrapEvtTarget(applyPatches(expr, patches))
       }
       return expr
     }
     if (parsed.expr.type === 'CallExpression') {
+      const callee = parsed.expr.callee
       if (
-        parsed.expr.callee.type === 'Identifier' &&
-        !localVars.has(parsed.expr.callee.name) &&
-        isEventBoxed(parsed.expr.callee.name)
+        callee.type === 'Identifier' &&
+        !localVars.has(callee.name) &&
+        isEventBoxed(callee.name)
       ) {
-        walkSubtree(parsed.expr.callee)
+        walkSubtree(callee)
       } else if (
-        parsed.expr.callee.type === 'MemberExpression' &&
-        parsed.expr.callee.object.type === 'Identifier' &&
-        !localVars.has(parsed.expr.callee.object.name) &&
-        isEventBoxed(parsed.expr.callee.object.name)
+        callee.type === 'MemberExpression' &&
+        callee.object.type === 'Identifier' &&
+        !localVars.has(callee.object.name) &&
+        isEventBoxed(callee.object.name)
       ) {
-        walkSubtree(parsed.expr.callee.object)
+        walkSubtree(callee.object)
+      } else if (callee.type !== 'Identifier' && callee.type !== 'MemberExpression') {
+        walkSubtree(callee)
       }
       for (const arg of parsed.expr.arguments) walkSubtree(arg)
       return applyPatches(expr, patches)
@@ -247,7 +258,7 @@ export function rewriteSignalExpr(
   return applyPatches(expr, patches)
 }
 
-export interface SignalScriptTransformArgs {
+export function transformSignalUserScript(args: {
   sfc: ParsedSfc
   analyzed: AnalyzedScript
   queryRoot: string
@@ -260,23 +271,10 @@ export interface SignalScriptTransformArgs {
   propSignalMap?: ReadonlyMap<string, string>
   topImports: string[]
   usedNpmPackages: string[]
-}
-
-export function transformSignalUserScript(args: SignalScriptTransformArgs): string {
-  const {
-    sfc,
-    analyzed,
-    queryRoot,
-    vendorPrefix,
-    emitVarName,
-    rootElementSelectors,
-    templateRefElVarByKey,
-    localModuleImportMap,
-    foldedRefInits,
-    propSignalMap,
-    topImports,
-    usedNpmPackages,
-  } = args
+}): string {
+  const { sfc, analyzed, queryRoot, vendorPrefix, emitVarName, rootElementSelectors } = args
+  const { templateRefElVarByKey, localModuleImportMap, foldedRefInits, propSignalMap } = args
+  const { topImports, usedNpmPackages } = args
 
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
@@ -319,10 +317,10 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
         if (tplRef) {
           const existingElVar = templateRefElVarByKey.get(tplRef.refKey)
           const isRootSelf =
-            queryRoot === 'root' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
+            queryRoot !== 'document' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
           const selectorLit = formatAttrSelectorLiteral('data-ref', tplRef.refKey)
           const elExpr =
-            existingElVar ?? (isRootSelf ? 'root' : `${queryRoot}.querySelector(${selectorLit})`)
+            existingElVar ?? (isRootSelf ? queryRoot : `${queryRoot}.querySelector(${selectorLit})`)
           ms.overwrite(decl.init.start, decl.init.end, `{ value: ${elExpr} }`)
           return
         }
@@ -334,9 +332,7 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
       }
     }
 
-    if (emitVarName) {
-      rewriteAllEmitCalls(stmt, ms, emitVarName)
-    }
+    if (emitVarName) rewriteAllEmitCalls(stmt, ms, emitVarName)
   })
 
   if (propSignalMap && propSignalMap.size > 0) {
@@ -344,20 +340,25 @@ export function transformSignalUserScript(args: SignalScriptTransformArgs): stri
   }
 
   const editedTs = ms.toString().trim()
-  if (!editedTs) return ''
-  return stripTypeScriptCached(editedTs, 'component.ts')
+  return editedTs ? stripTypeScriptCached(editedTs, 'component.ts') : ''
 }
 
-export function buildSignalEffectLines(entries: TrackedUpdateEntry[]): string[] {
+export function buildSignalEffectLines(
+  entries: TrackedUpdateEntry[],
+  allocator?: IdentifierAllocator,
+  effectFn = 'effect',
+): string[] {
   const lines: string[] = []
   let initCounter = 0
   for (const entry of entries) {
     if (entry.skipInitial && entry.line.endsWith('()')) {
       const fnCall = entry.line.slice(0, -2)
-      const flag = `__init${++initCounter}`
-      lines.push(`let ${flag} = true\neffect(() => {\n  ${fnCall}(${flag})\n  ${flag} = false\n})`)
+      const flag = allocator ? allocator.allocateNumbered('__init') : `__init${++initCounter}`
+      lines.push(
+        `let ${flag} = true\n${effectFn}(() => {\n  ${fnCall}(${flag})\n  ${flag} = false\n})`,
+      )
     } else {
-      lines.push(`effect(() => {\n  ${entry.line}\n})`)
+      lines.push(`${effectFn}(() => {\n  ${entry.line}\n})`)
     }
   }
   return lines
@@ -368,22 +369,30 @@ export function addSignalRuntimeImport(params: {
   effectLines: string[]
   emittedCodeParts: string[]
   extraApis?: readonly string[]
+  reactivityAliases?: ReactivityHelperAliases
   vendorPrefix: string
   topImports: string[]
   usedNpmPackages: string[]
 }): void {
   const needed = new Set<string>(params.analyzed.usedReactivityApis)
-  if (params.extraApis) {
-    for (const api of params.extraApis) needed.add(api)
-  }
+  for (const api of params.extraApis ?? []) needed.add(api)
   if (params.effectLines.length > 0) needed.add('effect')
-  const combined = params.emittedCodeParts.join('\n')
-  if (/\bunref\s*\(/.test(combined)) needed.add('unref')
+  const unrefAlias = params.reactivityAliases?.unref ?? 'unref'
+  const unrefRe = new RegExp(`\\b${unrefAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (unrefRe.test(params.emittedCodeParts.join('\n'))) needed.add('unref')
   if (needed.size === 0) return
 
-  const sorted = [...needed].sort().join(', ')
+  const aliases = params.reactivityAliases
+  const frameworkImports = params.analyzed.hygiene?.frameworkImports
+  const specs = [...needed].sort().map((api) => {
+    const alias =
+      aliases && (api === 'unref' || api === 'effect' || api === 'ref' || api === 'watch')
+        ? aliases[api]
+        : (frameworkImports?.get(api) ?? api)
+    return alias !== api ? `${api} as ${alias}` : api
+  })
   params.topImports.push(
-    `import { ${sorted} } from '${params.vendorPrefix}${REACTIVITY_RUNTIME_PACKAGE}.js'`,
+    `import { ${specs.join(', ')} } from '${params.vendorPrefix}${REACTIVITY_RUNTIME_PACKAGE}.js'`,
   )
   params.usedNpmPackages.push(REACTIVITY_RUNTIME_PACKAGE)
 }

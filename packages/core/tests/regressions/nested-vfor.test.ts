@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compileSfc } from '../../src/index.js'
+import * as reactivityRuntime from '../../src/runtime/reactivity.js'
 
 interface MockNode {
   kind: 'text' | 'element' | 'fragment'
@@ -94,8 +95,14 @@ function runGeneratedJs(js: string, selectors: string[]): Map<string, MockNode> 
       return createMockNode('text', text)
     },
   }
-  const runner = new Function('document', js) as (doc: typeof mockDocument) => void
-  runner(mockDocument)
+  const stripped = js.replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+  const keys = Object.keys(reactivityRuntime)
+  const vals = keys.map((k) => (reactivityRuntime as unknown as Record<string, unknown>)[k])
+  const runner = new Function('document', ...keys, stripped) as (
+    doc: typeof mockDocument,
+    ...args: unknown[]
+  ) => void
+  runner(mockDocument, ...vals)
   return elements
 }
 
@@ -225,7 +232,7 @@ function toggleCity() {
     const html = compactHtml(zeroRuntime.html)
     expect(html).toContain('<tr><td>Alice</td><td>Admin</td></tr>')
     expect(html).not.toContain('NYC')
-    expect(zeroRuntime.js).toMatch(/function updateShowCity\(\) \{\s*renderList1\(\)\s*\}/)
+    expect(zeroRuntime.js).toContain('renderList1(__init1)')
 
     const nodes = runGeneratedJs(zeroRuntime.js, [
       '[data-list="reactive-cols-list-1"]',
@@ -303,7 +310,8 @@ function updateAll() {
     expect(html).toContain('<section><span>one</span><span>two</span></section>')
     expect(html).toContain('<li>one</li><li>two</li>')
     expect(html).toContain('<tr><th>0:A</th><td>1</td><th>1:B</th><td>2</td></tr>')
-    expect(res.js).toMatch(/function updateItems\(\) \{[^}]*renderIf1\(\)[^}]*renderIf2\(\)/)
+    expect(res.js).toContain('renderIf1(__init1)')
+    expect(res.js).toContain('renderIf2(__init2)')
 
     const nodes = runGeneratedJs(res.js, [
       '[data-if="if-and-template-for-if-1"]',

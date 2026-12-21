@@ -5,12 +5,14 @@ import { elementMatchesScopedCss } from '../../utils/css-match.js'
 import { isDynamicExpression } from '../../utils/expr.js'
 import { serializeAttributes } from '../../utils/html.js'
 import { resolveStaticSlotNameDirective, tryPrerenderDynamicFor } from '../child-render.js'
+import { inlineDynamicForItemElement } from '../inline/index.js'
 import { nextScopedCounter, registerElementRef, type RenderComponentOptions } from '../context.js'
 import {
   checkDynamicTreeHelpers,
   findDirective,
   parseForDirective,
   stripDirectives,
+  warnIfUnkeyedEditableFor,
 } from '../render-helpers.js'
 import { renderForEntriesHtml } from '../static-render.js'
 import type { SlottedScopeEntry } from './binding-types.js'
@@ -125,8 +127,16 @@ export async function tryRenderSoleSlotDynamicFor(
     parentTag: hostEl.tag.toLowerCase(),
   }
 
-  const prerender = await tryPrerenderDynamicFor(
+  const inlined = await inlineDynamicForItemElement(
     stripped,
+    parsed,
+    provided.parentScope,
+    parentRenderOpts,
+    new Set(),
+  )
+
+  const prerender = await tryPrerenderDynamicFor(
+    inlined,
     parsed,
     provided.parentScope,
     parentRenderOpts,
@@ -142,12 +152,18 @@ export async function tryRenderSoleSlotDynamicFor(
     valueVar: parsed.valuePattern,
     indexVar: parsed.indexVar,
     keyVar: parsed.keyVar,
-    templateNode: stripped,
+    templateNode: inlined,
     staticScope: { ...provided.parentScope },
     prerendered: prerender.ok,
     ...(slottedScopes.length > 0 ? { slottedScopes } : {}),
   })
-  checkDynamicTreeHelpers([stripped], provided.parentBindings)
+  warnIfUnkeyedEditableFor(
+    inlined,
+    opts.pageCtx,
+    provided.parentSfc.filePath,
+    childFor.loc.start.line,
+  )
+  checkDynamicTreeHelpers([inlined], provided.parentBindings)
   return `<${hostEl.tag}${serializeAttributes(attrs)}>${prerender.html}</${hostEl.tag}>`
 }
 

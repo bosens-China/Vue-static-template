@@ -317,7 +317,7 @@ function addItem() { items.value.push('b') }
     })
 
     const res = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
-    expect(res.npmImports).toEqual([])
+    expect(res.npmImports).toEqual(['@vue-static-template/core/reactivity'])
     const { doc } = executeCompiledBundle(res)
     const num = doc.querySelector('[data-ref="num"]')!
     const ul = doc.querySelector('[data-ref="ul"]')!

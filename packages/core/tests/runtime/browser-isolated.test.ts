@@ -120,7 +120,14 @@ function addBonus(step = 1): void {
     expect(res.js).not.toContain('type FilterKind')
     expect(res.js).not.toContain('satisfies')
     expect(res.js).not.toContain('as FilterKind')
-    expect(() => new Function(res.js.replace(/^export /gm, ''))).not.toThrow()
+    expect(
+      () =>
+        new Function(
+          res.js
+            .replace(/^import\s+\{[^}]*\}\s+from\s+['"][^'"]+['"];?\s*$/gm, '')
+            .replace(/^export /gm, ''),
+        ),
+    ).not.toThrow()
   })
 
   it('resolves definePageMeta, async static data, and child components via compilePageBrowser', async () => {

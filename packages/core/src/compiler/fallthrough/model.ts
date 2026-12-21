@@ -215,8 +215,8 @@ export function buildModelValueRhs(
   return rhs
 }
 
-export function buildSignalMemberTrigger(rootRef: string): string {
-  return `{ const __r = ${rootRef}.value; if (Array.isArray(__r)) ${rootRef}.value = [...__r]; else if (__r instanceof Set) ${rootRef}.value = new Set(__r); else if (__r instanceof Map) ${rootRef}.value = new Map(__r); else if (__r && typeof __r === 'object' && Object.getPrototypeOf(__r) === Object.prototype) ${rootRef}.value = { ...__r } }`
+export function buildSignalMemberTrigger(_rootRef: string): string {
+  return ''
 }
 
 export interface InitialNativeModelResult {

@@ -13,13 +13,11 @@ import {
 import { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers } from '../../utils/ast.js'
 import { containsRefValue } from '../../utils/eval/serialize.js'
+import { isWebGlobalCompileError } from '../../utils/eval/web-globals.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
 import type { CompilePageContext } from '../context.js'
 import { resolveStaticAssetValue } from '../assets/index.js'
 import { parseForDirective } from '../fallthrough/html-anchors.js'
-
-const BROWSER_GLOBAL_REF_ERROR_RE =
-  /\b(?:window|document|navigator|location|history|localStorage|sessionStorage|HTMLElement|Element|Node|matchMedia|requestAnimationFrame|getComputedStyle|CustomEvent)\b.*\bis not defined\b/
 
 /**
  * Collect identifiers referenced by compile-time static evaluation contexts:
@@ -231,8 +229,7 @@ export function evaluateStaticConstsWithDemotion(
       ) {
         throw err
       }
-      const msg = err instanceof Error ? err.message : String(err)
-      if (BROWSER_GLOBAL_REF_ERROR_RE.test(msg)) {
+      if (isWebGlobalCompileError(err)) {
         demotedIndices.push(sc.statementIndex)
         demotedNames.add(sc.name)
       } else {

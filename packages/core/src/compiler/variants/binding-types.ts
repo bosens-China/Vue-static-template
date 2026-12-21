@@ -105,6 +105,7 @@ export interface DynamicIfBlock {
   varName: string
   branches: DynamicIfBranch[]
   prerendered?: boolean
+  prerenderedBranchIndex?: number
   slottedScopes?: readonly SlottedScopeEntry[]
 }
 

@@ -198,32 +198,57 @@ function toggleDetail() {
       '/src/pages/playground/index.vue',
     )
 
-    expect(res.js).toContain('function updateDraft()')
-    expect(res.js).toContain('function updateTasks()')
-    expect(res.js).toContain('function updateShowDetail()')
-    expect(res.js).not.toContain('function update()')
+    // Collection ref (`tasks`) auto-selects signal mode with isolated per-binding effects
+    expect(res.js).toContain('renderIf1(__init1)')
+    expect(res.js).toContain('renderList1(__init2)')
+    expect(res.js).toContain('tasks.value.push(draft.value.trim())')
 
-    const draftFn = /function updateDraft\(\) \{([\s\S]*?)\n\}/.exec(res.js)?.[1] ?? ''
-    const tasksFn = /function updateTasks\(\) \{([\s\S]*?)\n\}/.exec(res.js)?.[1] ?? ''
-    const detailFn = /function updateShowDetail\(\) \{([\s\S]*?)\n\}/.exec(res.js)?.[1] ?? ''
+    // Primitive-only refs remain 0 B erased with fine-grained per-ref update functions
+    const erased = await compileSfc(
+      `<script setup lang="ts">
+const draft = ref('')
+const count = ref(2)
+const showDetail = ref(false)
+function bump() {
+  if (!draft.value.trim()) return
+  count.value++
+  draft.value = ''
+}
+function toggleDetail() {
+  showDetail.value = !showDetail.value
+}
+</script>
+<template>
+  <section>
+    <input v-model="draft" type="text" />
+    <p class="preview">{{ draft }}</p>
+    <button @click="bump">添加</button>
+    <span class="count">{{ count }}</span>
+    <button @click="toggleDetail">详情</button>
+    <div v-show="showDetail">详情面板</div>
+    <p v-if="showDetail">已展开</p>
+  </section>
+</template>`,
+      '/src/pages/playground/erased.vue',
+    )
+
+    expect(erased.js).toContain('function updateDraft()')
+    expect(erased.js).toContain('function updateCount()')
+    expect(erased.js).toContain('function updateShowDetail()')
+    expect(erased.js).not.toContain('function update()')
+
+    const draftFn = /function updateDraft\(\) \{([\s\S]*?)\n\}/.exec(erased.js)?.[1] ?? ''
+    const detailFn = /function updateShowDetail\(\) \{([\s\S]*?)\n\}/.exec(erased.js)?.[1] ?? ''
 
     expect(draftFn).toContain('draft')
-    expect(draftFn).not.toContain('renderList1')
     expect(draftFn).not.toContain('renderIf1')
-
-    expect(tasksFn).toContain('renderList1()')
-    expect(tasksFn).toContain('getTaskCount()')
-    expect(tasksFn).not.toContain('renderIf1')
-
     expect(detailFn).toContain('renderIf1()')
     expect(detailFn).toContain('style.display')
-    expect(detailFn).not.toContain('renderList1')
+    expect(erased.js).toMatch(/addEventListener\('input'[\s\S]*?updateDraft\(\)/)
 
-    expect(res.js).toMatch(/addEventListener\('input'[\s\S]*?updateDraft\(\)/)
-
-    const addTaskFn = /function addTask\(\) \{([\s\S]*?)\n\}/.exec(res.js)?.[1] ?? ''
-    expect(addTaskFn).toContain('updateTasks()')
-    expect(addTaskFn).toContain('updateDraft()')
-    expect(addTaskFn).not.toContain('updateShowDetail()')
+    const bumpFn = /function bump\(\) \{([\s\S]*?)\n\}/.exec(erased.js)?.[1] ?? ''
+    expect(bumpFn).toContain('updateCount()')
+    expect(bumpFn).toContain('updateDraft()')
+    expect(bumpFn).not.toContain('updateShowDetail()')
   })
 })

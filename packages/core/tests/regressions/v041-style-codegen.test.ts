@@ -178,11 +178,11 @@ function toggle() {
     const parsed = parseScriptAst(res.js)
     expect(parsed.error).toBeNull()
 
-    expect(res.js).toContain("String((open ? nick : 'N/A') ?? '')")
-    expect(res.js).toContain("String((nick || fallback) ?? '')")
-    expect(res.js).toContain("String((flag && fallback) ?? '')")
-    expect(res.js).toContain("String((htmlA || htmlB) ?? '')")
-    expect(res.js).toContain('Object.entries((extraAttrs || baseAttrs) ?? {})')
+    expect(res.js).toContain("String((unref(open) ? unref(nick) : 'N/A') ?? '')")
+    expect(res.js).toContain("String((unref(nick) || unref(fallback)) ?? '')")
+    expect(res.js).toContain("String((unref(flag) && unref(fallback)) ?? '')")
+    expect(res.js).toContain("String((unref(htmlA) || unref(htmlB)) ?? '')")
+    expect(res.js).toContain('Object.entries((unref(extraAttrs) || unref(baseAttrs)) ?? {})')
 
     const evalTernary = new Function(
       'open',
@@ -226,7 +226,7 @@ function toggle() {
     const parsed = parseScriptAst(res.js)
     expect(parsed.error).toBeNull()
 
-    expect(res.js).toContain("String((open ? item.nick : 'N/A') ?? '')")
+    expect(res.js).toContain("String((unref(open) ? item.nick : 'N/A') ?? '')")
     expect(res.js).toContain("String((item.nick || 'Anonymous') ?? '')")
     expect(res.js).toContain("String((item.html || '<i>empty</i>') ?? '')")
     expect(res.js).toContain('Object.entries((item.attrs || ({"data-fallback":"yes"})) ?? {})')

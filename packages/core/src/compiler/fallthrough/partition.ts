@@ -7,6 +7,7 @@ import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import {
   buildStaticSubstitutions,
   collectPropDerivedNames,
+  getRuntimeExcludedStaticNames,
   tryEvalInitialPropValue,
 } from '../render-helpers.js'
 import type { RenderComponentOptions } from '../static-render.js'
@@ -53,9 +54,7 @@ export function partitionChildProps(
 
   const reactiveVars = opts.analyzed.reactiveVarNames
   const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed)
-  const excludedProps = propDerived
-    ? new Set([...propDerived.propNames, ...propDerived.propDerivedConsts.keys()])
-    : undefined
+  const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
   for (const prop of el.props) {
