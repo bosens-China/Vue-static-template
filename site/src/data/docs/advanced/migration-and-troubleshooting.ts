@@ -196,16 +196,15 @@ export default {
         id: 'reference-samples-primitives',
         heading: '样板 1：纯展示基础组件（0 B JS）',
         paragraphs: [
-          '本文档站自身就使用这套改造后的本地组件（`site/src/components/ui/`）。`UiButton`、`UiBadge`、`UiCard` 和 `UiAlert` 都在构建期展开为 HTML 和作用域 CSS，**不产出任何 JS 文件**。',
+          '本文档站自身即基于官方零 VDOM 组件库 `@vue-static-template/lulu` 构建。`LuButton`、`LuTag`、`LuBadge`、`LuCard` 和 `LuAlert` 都在构建期直接展开为语义化 HTML 和作用域 CSS，**不产出任何 JS 文件**。',
         ],
         demo: {
           id: 'ui-primitives',
-          title: '改造样板：基础展示组件',
+          title: '组件库样板：LuLu Static 基础展示组件',
           description:
-            '展示改造后的按钮、徽章、卡片和提示框；点击右上角可查看 UiButton.vue 源码和 0 B JS 产物。',
+            '展示零运行时按钮、徽章、标签、卡片和提示框；点击右下角可展开查看示例源码和 0 B JS 编译产物。',
           badge: '0 B JS',
-          sourcePath: 'components/ui/UiButton.vue',
-          compileProps: { variant: 'default', size: 'md' },
+          sourcePath: 'components/demos/UiPrimitivesDemo.vue',
           defaultExpanded: false,
         },
       },
@@ -213,16 +212,15 @@ export default {
         id: 'reference-samples-native',
         heading: '样板 2：原生 HTML5 浮层和互斥手风琴（0 B JS）',
         paragraphs: [
-          '气泡浮层和互斥折叠面板改用 HTML5 Popover API 和 `details[name]` 后，点击展开、按 ESC 和点空白处收起都由浏览器原生处理。`useId()` 在构建期分配唯一 ID，多个实例并存也互不冲突。',
+          '`LuPopover` 与 `LuCollapse` 借助 HTML5 Popover API 和 `details[name]` 实现浮层与同组互斥折叠，点击展开、按 ESC 和点空白处收起均由浏览器原生处理，`useId()` 在构建期分配稳定 ID，输出严格为 **0 B JS**。',
         ],
         demo: {
           id: 'ui-native-overlay',
-          title: '改造样板：原生 Popover 和互斥 Accordion',
+          title: '组件库样板：原生 LuPopover 和互斥 LuCollapse',
           description:
-            '直接点击体验零 JS 气泡和互斥折叠；点击右上角查看 UiPopover.vue 源码和编译产物。',
+            '直接点击体验零 JS 气泡浮层和互斥折叠面板；点击右下角查看示例源码和编译产物。',
           badge: '0 B JS · HTML5 原生',
-          sourcePath: 'components/ui/controls/UiPopover.vue',
-          compileProps: { triggerLabel: '打开零 JS Popover', title: '原生 Popover API' },
+          sourcePath: 'components/demos/UiNativeOverlayDemo.vue',
           defaultExpanded: false,
         },
       },
@@ -230,15 +228,14 @@ export default {
         id: 'reference-samples-interactive',
         heading: '样板 3：保留状态的轻响应式控件（轻量 ESM）',
         paragraphs: [
-          '模态弹窗、选项卡和开关这类确实需要维护状态的控件，保留 `ref()`、`computed()` 和 `defineEmits()` 即可。编译器会生成独立的原生 ESM 初始化函数，多实例之间通过 `data-c` 隔离。',
+          '`LuDialog`、`LuTab` 和 `LuSwitch` 这类需要维护交互状态的控件，使用 `ref()`、`computed()`、`useTemplateRef()` 和 `defineEmits()` 编写，编译为独立的原生 ESM 初始化函数并通过 `data-c` 隔离多实例。',
         ],
         demo: {
           id: 'ui-interactive',
-          title: '改造样板：UiDialog、UiTabs 和 UiSwitch',
-          description: '点击操作弹窗、选项卡和开关；点击右上角查看 UiSwitch.vue 的源码和真实产物。',
+          title: '组件库样板：LuDialog、LuTab 和 LuSwitch',
+          description: '点击操作弹窗、选项卡和开关；点击右下角查看示例源码和真实编译产物。',
           badge: '轻量 ESM',
-          sourcePath: 'components/ui/controls/UiSwitch.vue',
-          compileProps: { label: '启用自动保存', checked: true },
+          sourcePath: 'components/demos/UiInteractiveDemo.vue',
           defaultExpanded: false,
         },
       },
@@ -349,9 +346,9 @@ export default {
               '刻意约束：抽成具名函数 `@click="clearQuery"`、`@click="handleAdd"` 或 `@click="select(id)"`',
             ],
             [
-              '动态 `v-if` / `v-for` 块内嵌套导入的子 Vue 组件',
+              '动态 `v-if` / `v-for` 块内嵌套有状态子组件或 `<component :is>`',
               '`NO_COMPONENT_IN_DYNAMIC_BLOCK`',
-              '零 VDOM 不含客户端组件挂载运行时，动态块仅生成原生 HTML/SVG 节点；列表项改用原生 HTML 搭配样式类或 CSS Token，组件显隐改用静态渲染配合 `v-show`',
+              '动态块支持编译期内联展开无状态子组件，但禁止嵌套含 `ref`/`computed`/`watch`/`useXxx` 或命令式脚本的有状态子组件；弹窗等有状态浮层请移至块外复用或配合 `v-show` 控制',
             ],
             [
               '非法 `v-model` 表达式或不支持的组件修饰符',
@@ -375,7 +372,7 @@ export default {
         heading: '构建末段体检告警和常见体积排查',
         paragraphs: [
           '不要在同一个 `.ts` 文件中同时导出依赖 `marked`、`shiki` 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入，将构建期包拖进 `assets/js/vendor/`。`vite build` 末段会自动检测并告警此类裸副作用 `vendor` 导入，将两类函数拆至独立 `.ts` 模块即可消除。',
-          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`。',
+          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`；批量路由漏传必填字段会发出 `[MISSING_REQUIRED_PROP]` 告警（配 `strictProps: true` 升级为报错），开启 `strictStatic` 与 `reportStatic` 可强制守护 0 B 客户端 JS 页面并追踪脚本来源组件链。',
         ],
       },
     ],

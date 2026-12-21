@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vite-plugin-vue-static'
+import LuButton from '@vue-static-template/lulu/LuButton.vue'
+import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
 
 const { label = '点赞计数', initial = 1 } = defineProps<{
   label?: string
@@ -26,77 +28,56 @@ function reset() {
 </script>
 
 <template>
-  <div class="starter-card flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
-    <div class="space-y-1">
-      <p class="text-sm font-semibold text-foreground m-0">{{ label }}</p>
-      <p class="text-xs text-muted-foreground m-0">
-        当前值：<strong class="text-primary">{{ count }}</strong
+  <div class="starter-card">
+    <div class="starter-info">
+      <p class="starter-label">{{ label }}</p>
+      <p class="starter-meta">
+        当前值：<strong class="starter-num">{{ count }}</strong
         >，双倍值：<strong>{{ doubled }}</strong>
       </p>
     </div>
 
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        class="starter-btn starter-btn-ghost px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer"
-        :disabled="isZero"
-        @click="decrement"
-      >
-        - 1
-      </button>
-      <button
-        type="button"
-        class="starter-btn starter-btn-primary px-3.5 py-1.5 rounded-lg text-sm font-semibold cursor-pointer"
-        @click="increment"
-      >
-        + 1
-      </button>
-      <button
-        type="button"
-        class="starter-btn starter-btn-ghost px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer"
-        @click="reset"
-      >
-        重置
-      </button>
-    </div>
+    <LuSpace size="sm">
+      <LuButton size="sm" :disabled="isZero" @click="decrement">- 1</LuButton>
+      <LuButton size="sm" variant="primary" @click="increment">+ 1</LuButton>
+      <LuButton size="sm" variant="ghost" @click="reset">重置</LuButton>
+    </LuSpace>
   </div>
 </template>
 
 <style scoped>
 .starter-card {
-  background-color: hsl(var(--primary-soft) / 0.55);
-  border-color: hsl(var(--primary) / 0.25);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: calc(var(--ui-radius, 6px) + 4px);
+  border: 1px solid var(--vst-soft-border);
+  background-color: var(--vst-soft-bg);
+}
 
-  .starter-btn {
-    transition:
-      opacity 0.15s ease,
-      border-color 0.15s ease;
+.starter-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-  }
+.starter-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-heading, #1e2433);
+}
 
-  .starter-btn-primary {
-    border: none;
-    background-color: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
+.starter-meta {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-gray, #767f90);
+}
 
-    &:hover {
-      opacity: 0.9;
-    }
-  }
-
-  .starter-btn-ghost {
-    border: 1px solid hsl(var(--input));
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-
-    &:hover:not(:disabled) {
-      border-color: hsl(var(--primary));
-      color: hsl(var(--primary));
-    }
-  }
+.starter-num {
+  color: var(--ui-blue);
 }
 </style>

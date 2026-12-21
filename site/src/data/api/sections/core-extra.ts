@@ -148,6 +148,7 @@ export interface StaticAssetResolveOptions {
 
 export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
+  resolveTypeImport?(specifier: string, importer: string): string | null
   readFile(filePath: string): string
   readBinaryFile?(filePath: string): Uint8Array
   resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string
@@ -161,6 +162,25 @@ export interface CompiledAsset {
   baseFileName?: string
 }
 
+export interface RequiredPropsInfo {
+  propNames: string[]
+  requiredPropNames: string[]
+  typeDependencies: string[]
+  callLine?: number
+  callColumn?: number
+}
+
+export function analyzeEntryRequiredProps(
+  source: string,
+  filePath: string,
+  resolver?: StaticDataResolver | null,
+): RequiredPropsInfo
+export function findMissingRequiredProps(
+  requiredPropNames: readonly string[],
+  passedProps: Record<string, unknown> | undefined,
+  implicitProps?: Iterable<string>,
+): string[]
+export function validateEntryRequiredProps(options: ValidateEntryRequiredPropsOptions): CompileDiagnostic[]
 export function createCompilePageCache(): CompilePageCache
 export function createComponentIdentityRegistry(): ComponentIdentityRegistry
 export function formatCode(code: string, parser: FormatParser, format?: FormatOption): Promise<string>`,
@@ -193,6 +213,11 @@ export function formatCode(code: string, parser: FormatParser, format?: FormatOp
           '创建多页构建共享缓存与跨页组件身份注册表',
         ],
         [
+          'analyzeEntryRequiredProps、findMissingRequiredProps 和 validateEntryRequiredProps',
+          'function',
+          '提取并校验入口模板 defineProps 必填字段（支持导入/重导出接口、联合与交叉类型及解构默认值，Node 与 ./browser 双端均导出）',
+        ],
+        [
           'classifyViteImportQuery、parseImportSpecifier、isStaticAssetPath 和 encodeDataUri',
           'function',
           '解析 ?raw / ?url / ?inline 查询后缀、判断静态资源扩展名并编码 Data URI',
@@ -200,7 +225,7 @@ export function formatCode(code: string, parser: FormatParser, format?: FormatOp
         [
           '@vue-static-template/core/reactivity',
           '子路径入口',
-          '零依赖轻信号运行时，导出 ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
+          '零依赖惰性深层 Proxy 轻信号运行时（支持普通 Object、Array、Map 和 Set），导出 ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
         ],
       ],
     },

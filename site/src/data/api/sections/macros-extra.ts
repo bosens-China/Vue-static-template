@@ -13,21 +13,21 @@ function ref<T = undefined>(): Ref<T | undefined>
 function computed<T>(getter: () => T): ComputedRef<T>`,
     },
     paragraphs: [
-      "`ref(initial)` 和 `computed(() => expr)` 须从当前已安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入；`.vue` 内禁止从 `'vue'` 导入运行时符号（仅允许纯 `import type`）。当组件未调用外部 `use*` 组合式函数且未使用 `watch()` 和 `watchEffect()` 时，编译器在构建期擦除导入语句并直接降维为原生 JS（0 B 运行时）。",
-      '若组件使用了外部组合式函数、`watch()` 或 `watchEffect()`，则自动按需切换为单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB）。此时 `ref` 和 `computed` 保留真实 `{ value }` 对象形态，可直接传入组合式函数或在 Vitest 单元测试中运行。',
+      "`ref(initial)` 和 `computed(() => expr)` 须从当前已安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入；`.vue` 内禁止从 `'vue'` 导入运行时符号（仅允许纯 `import type`）。当局部 `ref` 初值与后续写入均为标量基本值且无引用逃逸、`computed` 纯局部可内联时，编译器在构建期擦除导入语句并降维为作用域消歧后的原生 JS（0 B 运行时）。",
+      '当 `ref` 持有普通 Object、Array、`Map` 或 `Set`（含深层属性或集合方法修改）、存在引用逃逸，或组件使用了外部 `useXxx` 组合式函数、`watch()` 与 `watchEffect()` 时，会自动切换至单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。此时 `ref` 和 `computed` 保留真实 `{ value }` 形态（普通对象嵌套 `Ref` 自动解包，数组、`Map` 和 `Set` 内保留显式 `.value`），可直接传入组合式函数或在 Vitest 单元测试中运行。',
     ],
     table: {
-      headers: ['原语', '简单模式（0 B 运行时）', '信号模式（含组合式函数或 watch）'],
+      headers: ['原语', '标量擦除模式（0 B 运行时）', '惰性深层 Proxy 信号模式'],
       rows: [
         [
-          'ref(0)',
-          '降维为 let count = 0 以及按 ref 拆分的 updateCount()',
-          '真实信号 Ref，修改 count.value 自动通知订阅的 DOM effect 与 watch',
+          'ref(value)',
+          '局部标量降维为 let count = 0 与合并连续更新的 updateCount()',
+          '支持标量及 Object / Array / Map / Set 惰性深层 Proxy 追踪，自动通知 DOM effect 与 watch',
         ],
         [
-          'computed(() => count.value * 2)',
+          'computed(() => expr)',
           '降维为普通 getter 函数 const getDouble = () => count * 2',
-          '懒计算缓存 ComputedRef，依赖变化时自动失效重算',
+          '带两层异常恢复的懒计算缓存 ComputedRef，依赖变化时自动失效重算',
         ],
       ],
     },

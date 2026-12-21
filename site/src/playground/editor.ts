@@ -147,7 +147,7 @@ const baseEditorTheme = EditorView.theme({
     padding: '0 14px',
   },
   '.cm-gutters': {
-    borderRight: '1px solid hsl(var(--border))',
+    borderRight: '1px solid var(--ui-border)',
     userSelect: 'none',
   },
   '.cm-lineNumbers .cm-gutterElement': {
@@ -165,26 +165,26 @@ const baseEditorTheme = EditorView.theme({
 const lightTheme = EditorView.theme(
   {
     '&': {
-      backgroundColor: 'hsl(var(--background))',
-      color: 'hsl(var(--foreground))',
+      backgroundColor: 'var(--ui-page-bg)',
+      color: 'var(--ui-heading)',
     },
     '.cm-gutters': {
-      backgroundColor: 'hsl(var(--muted) / 0.35)',
-      color: 'hsl(var(--muted-foreground))',
+      backgroundColor: 'var(--ui-light)',
+      color: 'var(--ui-gray)',
     },
     '.cm-activeLine': {
-      backgroundColor: 'hsl(var(--muted) / 0.45)',
+      backgroundColor: 'color-mix(in srgb, var(--ui-light) 85%, transparent)',
     },
     '.cm-activeLineGutter': {
-      backgroundColor: 'hsl(var(--primary-soft))',
-      color: 'hsl(var(--primary))',
+      backgroundColor: 'var(--ui-list-selected)',
+      color: 'var(--ui-blue)',
     },
     '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: 'hsl(var(--primary))',
+      borderLeftColor: 'var(--ui-blue)',
     },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
       {
-        backgroundColor: 'hsl(var(--primary) / 0.16)',
+        backgroundColor: 'color-mix(in srgb, var(--ui-blue) 18%, transparent)',
       },
   },
   { dark: false },
@@ -195,18 +195,18 @@ const darkTheme = [
   EditorView.theme(
     {
       '&': {
-        backgroundColor: 'hsl(var(--background))',
+        backgroundColor: 'var(--ui-page-bg)',
       },
       '.cm-gutters': {
-        backgroundColor: 'hsl(var(--card))',
-        borderRight: '1px solid hsl(var(--border))',
+        backgroundColor: 'var(--ui-white)',
+        borderRight: '1px solid var(--ui-border)',
       },
       '.cm-activeLine': {
-        backgroundColor: 'rgba(148, 163, 184, 0.08)',
+        backgroundColor: 'rgba(250, 250, 250, 0.04)',
       },
       '.cm-activeLineGutter': {
-        backgroundColor: 'hsl(var(--primary-soft))',
-        color: 'hsl(var(--primary))',
+        backgroundColor: 'var(--ui-list-selected)',
+        color: 'var(--ui-blue)',
       },
     },
     { dark: true },

@@ -15,10 +15,19 @@ const isArchitecture =
 </script>
 
 <template>
-  <figure
-    class="doc-diagram-frame rounded-2xl border border-border bg-card overflow-hidden m-0 shadow-sm"
-  >
+  <figure class="doc-diagram-frame">
     <ArchitectureDiagrams v-if="isArchitecture" :id="id" />
     <WorkflowDiagrams v-else :id="id" />
   </figure>
 </template>
+
+<style scoped>
+.doc-diagram-frame {
+  margin: 0;
+  border-radius: calc(var(--ui-radius, 6px) + 6px);
+  border: 1px solid var(--ui-border, #d0d0d5);
+  background-color: var(--ui-white, #ffffff);
+  overflow: hidden;
+  box-shadow: var(--ui-shadow-sm);
+}
+</style>

@@ -1,7 +1,15 @@
 <script setup lang="ts">
+import '@/styles/playground.css'
 import { computed, definePageMeta, ref, useTemplateRef } from 'vite-plugin-vue-static'
 import { compileSfcBrowser, VueStaticCompileError } from '@vue-static-template/core/browser'
-import { useClipboard } from '@/composables/useClipboard'
+import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
+import LuButton from '@vue-static-template/lulu/LuButton.vue'
+import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
+import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
+import LuSegmented from '@vue-static-template/lulu/LuSegmented.vue'
+import LuTag from '@vue-static-template/lulu/LuTag.vue'
+import { useClipboard } from '@vue-static-template/lulu/composables/useClipboard'
+import type { LuSegmentedOption } from '@vue-static-template/lulu/types'
 import {
   buildDistFilesFromSfc,
   buildPreviewDoc,
@@ -20,14 +28,22 @@ import {
   PLAYGROUND_PRESETS,
   PRESET_TABS,
 } from '@/playground/presets'
-import UiAlert from '@/components/ui/UiAlert.vue'
-import UiBadge from '@/components/ui/UiBadge.vue'
 
 definePageMeta({
   title: '在线游乐场 · Vue Static Template',
   description: '在浏览器内实时编写并编译 Vue 3 SFC，查看运行预览与完整 dist/ 目录产物。',
   lang: 'zh-CN',
 })
+
+const presetOptions: readonly LuSegmentedOption[] = PRESET_TABS.map((item) => ({
+  value: item.id,
+  label: item.chip ? `${item.label} (${item.chip})` : item.label,
+}))
+
+const outputOptions: readonly LuSegmentedOption[] = OUTPUT_TABS.map((item) => ({
+  value: item.id,
+  label: item.label,
+}))
 
 const activePresetId = ref(DEFAULT_PRESET_ID)
 const activePresetSummary = ref(DEFAULT_PRESET_SUMMARY)
@@ -140,253 +156,126 @@ function selectPreset(presetId: string) {
 function resetPreset() {
   selectPreset(activePresetId.value)
 }
-function handlePresetClick(event: Event) {
-  const id = (event.currentTarget as HTMLElement | null)?.dataset.preset
-  if (id) selectPreset(id)
-}
-function handleTabClick(event: Event) {
-  const tab = (event.currentTarget as HTMLElement | null)?.dataset.tab
-  if (!tab) return
+
+function handleTabChange(tab: string) {
   activeTab.value = tab
   resetCopied()
   if (tab === 'dist') selectDistFile(activeFilePath)
 }
+
 function copyActiveOutput() {
   const target =
     currentDistFiles.find((file) => file.path === activeFilePath) ?? currentDistFiles[0]
   copy(target?.code ?? '')
 }
+
 void runCompile()
 </script>
 
 <template>
-  <main class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-5 flex flex-col gap-3">
-    <header
-      class="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border border-border bg-card shadow-sm"
-    >
-      <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-        <div class="flex items-center gap-2 shrink-0">
-          <span class="i-lucide-code-2 text-base text-primary" aria-hidden="true"></span>
-          <h1 class="text-sm sm:text-base font-bold text-foreground tracking-tight m-0">
-            在线游乐场
-          </h1>
-          <UiBadge variant="soft">Playground</UiBadge>
-        </div>
-        <span class="hidden sm:inline-block w-px h-4 bg-border" aria-hidden="true"></span>
-        <div
-          class="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-muted/50 border border-border/60"
-          role="group"
-          aria-label="示例预设"
-        >
-          <button
-            v-for="tab in PRESET_TABS"
-            type="button"
-            class="pg-btn"
-            :data-preset="tab.id"
-            :class="{ 'is-active': activePresetId === tab.id }"
-            :aria-pressed="activePresetId === tab.id ? 'true' : 'false'"
-            @click="handlePresetClick"
-          >
-            <span>{{ tab.label }}</span>
-            <span
-              v-if="tab.chip"
-              class="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-medium bg-primary/10 text-primary"
-              >{{ tab.chip }}</span
-            >
-          </button>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <span v-show="compileState === 'compiling'" class="inline-flex">
-          <UiBadge variant="secondary">{{ statusText }}</UiBadge>
-        </span>
-        <span v-show="compileState === 'ok'" class="inline-flex">
-          <UiBadge variant="soft">{{ statusText }}</UiBadge>
-        </span>
-        <span v-show="compileState === 'error'" class="inline-flex">
-          <UiBadge variant="destructive">{{ statusText }}</UiBadge>
-        </span>
-        <button
-          type="button"
-          class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground text-xs font-medium cursor-pointer"
-          @click="resetPreset"
-        >
-          <span class="i-lucide-rotate-ccw text-xs" aria-hidden="true"></span>
-          <span>重置示例</span>
-        </button>
-      </div>
-    </header>
-
-    <section
-      class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch lg:h-[calc(100vh-11rem)] min-h-[560px]"
-    >
-      <div
-        class="flex flex-col min-h-[460px] lg:min-h-0 lg:h-full rounded-xl border border-border bg-card overflow-hidden shadow-sm"
-      >
-        <div
-          class="px-3.5 py-2 border-b border-border bg-muted/40 flex items-center justify-between gap-2 shrink-0"
-        >
-          <div class="flex items-center gap-2 min-w-0">
-            <span
-              class="i-lucide-file-code-2 text-base text-primary shrink-0"
-              aria-hidden="true"
-            ></span>
-            <span class="text-xs font-mono font-semibold text-foreground shrink-0"
-              >Playground.vue</span
-            >
+  <LuContainer size="xl" padding="md" as="main">
+    <div class="pg-root">
+      <header class="pg-toolbar">
+        <div class="pg-toolbar-left">
+          <div class="pg-title-wrap">
+            <LuIcon name="code" :size="17" />
+            <h1 class="pg-title">在线游乐场</h1>
+            <LuTag variant="primary" size="sm">Playground</LuTag>
           </div>
-          <p class="text-xs text-muted-foreground m-0 truncate">{{ activePresetSummary }}</p>
+          <span class="pg-divider" aria-hidden="true"></span>
+          <LuSegmented
+            size="sm"
+            :options="presetOptions"
+            :modelValue="activePresetId"
+            ariaLabel="示例预设"
+            @change="selectPreset"
+          />
         </div>
-        <div
-          ref="editorHost"
-          class="flex flex-col flex-1 min-h-[420px] lg:min-h-0 overflow-hidden bg-background"
-        ></div>
-      </div>
 
-      <div
-        class="flex flex-col min-h-[460px] lg:min-h-0 lg:h-full rounded-xl border border-border bg-card overflow-hidden shadow-sm"
-      >
-        <div
-          class="px-3.5 py-1.5 border-b border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2 shrink-0"
-        >
-          <div
-            role="tablist"
-            aria-label="编译产物视图"
-            class="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-muted/60 border border-border/60"
-          >
-            <button
-              v-for="tab in OUTPUT_TABS"
-              type="button"
-              role="tab"
-              class="pg-btn py-1"
-              :data-tab="tab.id"
-              :class="{ 'is-active': activeTab === tab.id }"
-              :aria-selected="activeTab === tab.id ? 'true' : 'false'"
-              @click="handleTabClick"
-            >
-              <span>{{ tab.label }}</span>
-              <span
-                v-if="tab.id === 'dist'"
-                v-show="distSummary"
-                class="px-1.5 py-0.5 rounded-full font-mono text-[10px] font-medium bg-primary/10 text-primary"
-                >{{ distSummary }}</span
-              >
-            </button>
+        <div class="pg-toolbar-right">
+          <span v-show="compileState === 'compiling'" class="pg-status-wrap">
+            <LuTag variant="default" size="sm">{{ statusText }}</LuTag>
+          </span>
+          <span v-show="compileState === 'ok'" class="pg-status-wrap">
+            <LuTag variant="primary" size="sm">{{ statusText }}</LuTag>
+          </span>
+          <span v-show="compileState === 'error'" class="pg-status-wrap">
+            <LuTag variant="danger" size="sm">{{ statusText }}</LuTag>
+          </span>
+          <LuButton size="sm" icon="refresh-cw" @click="resetPreset">重置示例</LuButton>
+        </div>
+      </header>
+
+      <section class="pg-grid">
+        <div class="pg-panel">
+          <div class="pg-panel-head">
+            <div class="pg-file-title">
+              <LuIcon name="file-text" :size="14" />
+              <span>Playground.vue</span>
+            </div>
+            <p class="pg-preset-summary">{{ activePresetSummary }}</p>
           </div>
-          <button
-            v-show="activeTab === 'dist'"
-            type="button"
-            class="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground text-xs font-medium cursor-pointer"
-            @click="copyActiveOutput"
-          >
-            <span v-show="!copied" class="i-lucide-copy text-xs" aria-hidden="true"></span>
-            <span
-              v-show="copied"
-              class="i-lucide-check text-xs text-primary"
-              aria-hidden="true"
-            ></span>
-            <span>{{ copyLabel }}</span>
-          </button>
+          <div ref="editorHost" class="pg-editor-host"></div>
         </div>
 
-        <div
-          v-show="compileState === 'error'"
-          role="alert"
-          class="p-3.5 border-b border-destructive/30 bg-destructive/10 space-y-1.5 shrink-0"
-        >
-          <UiBadge variant="destructive"
-            ><span class="font-mono">{{ errorHeader }}</span></UiBadge
-          >
-          <p class="text-xs sm:text-sm leading-relaxed text-foreground m-0">{{ errorMessage }}</p>
-        </div>
+        <div class="pg-panel">
+          <div class="pg-panel-head">
+            <div class="pg-output-tabs">
+              <LuSegmented
+                size="sm"
+                :options="outputOptions"
+                :modelValue="activeTab"
+                ariaLabel="编译产物视图"
+                @change="handleTabChange"
+              />
+              <span v-show="distSummary" class="pg-dist-chip">{{ distSummary }}</span>
+            </div>
+            <span v-show="activeTab === 'dist'">
+              <LuButton size="sm" @click="copyActiveOutput">
+                <span v-show="!copied" class="pg-btn-icon" aria-hidden="true">
+                  <LuIcon name="copy" :size="14" />
+                </span>
+                <span v-show="copied" class="pg-btn-icon" aria-hidden="true">
+                  <LuIcon name="check" :size="14" />
+                </span>
+                <span>{{ copyLabel }}</span>
+              </LuButton>
+            </span>
+          </div>
 
-        <div
-          class="relative flex-1 min-h-[420px] lg:min-h-0 flex flex-col overflow-hidden bg-background"
-        >
-          <iframe
-            ref="previewFrame"
-            title="实时预览"
-            sandbox="allow-scripts"
-            class="w-full flex-1 min-h-[420px] lg:min-h-0 border-0 bg-background"
-            @load="syncIframeTheme"
-          ></iframe>
-          <div
-            v-show="activeTab === 'preview' && compileState === 'error'"
-            class="absolute inset-0 z-10 flex items-center justify-center p-6 bg-background"
-          >
-            <div class="max-w-md w-full">
-              <UiAlert
-                variant="destructive"
+          <div v-show="compileState === 'error'" class="pg-error-bar" role="alert">
+            <LuAlert variant="danger" :title="errorHeader" :description="errorMessage" />
+          </div>
+
+          <div class="pg-output-stage">
+            <iframe
+              ref="previewFrame"
+              title="实时预览"
+              sandbox="allow-scripts"
+              class="pg-iframe"
+              @load="syncIframeTheme"
+            ></iframe>
+
+            <div v-show="activeTab === 'preview' && compileState === 'error'" class="pg-overlay">
+              <LuAlert
+                variant="danger"
                 title="实时预览已暂停"
                 description="修复左侧源码中的编译错误后，此处将自动恢复实时预览。"
               />
             </div>
-          </div>
-          <div
-            v-show="activeTab === 'dist'"
-            class="pg-dist-view absolute inset-0 z-20 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-rows-none md:grid-cols-[212px_minmax(0,1fr)] bg-background overflow-hidden"
-          >
-            <aside
-              aria-label="产物文件目录"
-              class="max-h-40 md:max-h-none border-b md:border-b-0 md:border-r border-border bg-muted/20 p-2 overflow-y-auto"
-            >
-              <div ref="treeHost" class="space-y-0.5"></div>
-            </aside>
-            <div class="flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-              <div
-                class="px-3 py-1.5 border-b border-border/80 bg-muted/25 text-[11px] font-mono text-muted-foreground truncate shrink-0"
-              >
-                {{ activeFileMeta }}
+
+            <div v-show="activeTab === 'dist'" class="pg-dist-view">
+              <aside aria-label="产物文件目录" class="pg-tree-aside">
+                <div ref="treeHost" class="pg-tree-host"></div>
+              </aside>
+              <div class="pg-code-col">
+                <div class="pg-code-meta">{{ activeFileMeta }}</div>
+                <div ref="outputHost" class="pg-output-host"></div>
               </div>
-              <div
-                ref="outputHost"
-                class="flex flex-col flex-1 min-h-0 overflow-hidden bg-background"
-              ></div>
             </div>
           </div>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </div>
+  </LuContainer>
 </template>
-
-<style scoped>
-.pg-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: hsl(var(--muted-foreground));
-  font: 500 12px/1.2 inherit;
-  cursor: pointer;
-  &:hover {
-    color: hsl(var(--foreground));
-    background-color: hsl(var(--muted));
-  }
-  &.is-active {
-    background-color: hsl(var(--background));
-    border-color: hsl(var(--primary) / 0.45);
-    color: hsl(var(--primary));
-    font-weight: 600;
-  }
-}
-.pg-dist-view :deep(.pg-tree-file) {
-  border: 1px solid transparent;
-  background: transparent;
-  color: hsl(var(--muted-foreground));
-  &:hover {
-    background-color: hsl(var(--accent) / 0.65);
-    color: hsl(var(--foreground));
-  }
-  &.is-active {
-    background-color: hsl(var(--primary-soft));
-    border-color: hsl(var(--primary) / 0.35);
-    color: hsl(var(--primary));
-    font-weight: 600;
-  }
-}
-</style>

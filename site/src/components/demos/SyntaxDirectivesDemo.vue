@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef } from 'vite-plugin-vue-static'
+import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
+import LuButton from '@vue-static-template/lulu/LuButton.vue'
+import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
 
 const inputId = useId()
 const draftInput = useTemplateRef('draftInput')
@@ -32,111 +35,123 @@ function toggleDetail() {
 </script>
 
 <template>
-  <div class="syntax-demo space-y-4">
-    <div class="flex flex-wrap items-center gap-2">
-      <label :for="inputId" class="text-sm font-medium text-foreground">新增条目：</label>
+  <div class="syntax-demo">
+    <div class="syntax-row">
+      <label :for="inputId" class="syntax-label">新增条目：</label>
       <input
         :id="inputId"
         ref="draftInput"
         v-model="draft"
         type="text"
         placeholder="输入内容后添加"
-        class="syntax-input flex-1 min-w-[180px] max-w-xs px-3 py-1.5 rounded-lg text-sm"
+        class="syntax-input"
       />
-      <button
-        type="button"
-        class="syntax-primary px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer"
-        @click="addItem"
-      >
-        添加
-      </button>
-      <button
-        type="button"
-        class="syntax-secondary px-3 py-1.5 rounded-lg text-sm font-medium cursor-pointer"
-        @click="focusInput"
-      >
-        聚焦输入框
-      </button>
+      <LuSpace size="sm">
+        <LuButton size="sm" variant="primary" @click="addItem">添加</LuButton>
+        <LuButton size="sm" @click="focusInput">聚焦输入框</LuButton>
+      </LuSpace>
     </div>
 
-    <p class="text-xs font-medium text-primary m-0">{{ summary }}</p>
+    <p class="syntax-summary">{{ summary }}</p>
 
-    <ul class="space-y-1.5 list-disc pl-5 text-sm text-foreground/85 m-0">
+    <ul class="syntax-list">
       <li v-for="item in items">{{ item }}</li>
     </ul>
 
-    <div class="flex flex-wrap gap-2 pt-2 border-t border-border">
-      <button
-        type="button"
-        class="syntax-secondary px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
-        @click="toggleHint"
-      >
-        切换 v-show 提示
-      </button>
-      <button
-        type="button"
-        class="syntax-secondary px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
-        @click="toggleDetail"
-      >
-        切换动态 v-if 面板
-      </button>
+    <div class="syntax-toggles">
+      <LuButton size="sm" @click="toggleHint">切换 v-show 提示</LuButton>
+      <LuButton size="sm" @click="toggleDetail">切换动态 v-if 面板</LuButton>
     </div>
 
-    <p v-show="showHint" class="syntax-banner rounded-lg px-3 py-2 text-xs m-0">
-      v-show 通过 element.style.display 切换显示与隐藏。
-    </p>
+    <div v-show="showHint">
+      <LuAlert variant="info" description="v-show 通过 element.style.display 切换显示与隐藏。" />
+    </div>
 
-    <div v-if="showDetail" class="syntax-panel syntax-panel-open rounded-lg px-3 py-2.5 text-xs">
+    <div v-if="showDetail" class="syntax-panel syntax-panel--open">
       动态 v-if 分支已挂载：点击后按需切换 DOM 节点。
     </div>
-    <div v-else class="syntax-panel rounded-lg px-3 py-2.5 text-xs text-muted-foreground">
+    <div v-else class="syntax-panel">
       动态 v-if 当前处于折叠状态（该初始分支在编译期直接写入 HTML）。
     </div>
   </div>
 </template>
 
 <style scoped>
+.syntax-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.syntax-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.syntax-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ui-heading, #1e2433);
+}
+
 .syntax-input {
-  border: 1px solid hsl(var(--input));
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
-}
+  flex: 1 1 180px;
+  max-width: 280px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--ui-radius, 6px);
+  border: 1px solid var(--ui-border, #d0d0d5);
+  background-color: var(--ui-page-bg, #ffffff);
+  color: var(--ui-heading, #1e2433);
+  font: inherit;
+  font-size: 13.5px;
 
-.syntax-primary {
-  border: none;
-  background-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-
-  &:hover {
-    opacity: 0.9;
+  &:focus {
+    outline: none;
+    border-color: var(--ui-blue);
+    box-shadow: 0 0 0 3px var(--ui-focus-ring);
   }
 }
 
-.syntax-secondary {
-  border: 1px solid hsl(var(--input));
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
-
-  &:hover {
-    border-color: hsl(var(--primary));
-    color: hsl(var(--primary));
-  }
+.syntax-summary {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-blue);
 }
 
-.syntax-banner {
-  border: 1px solid hsl(var(--border));
-  background-color: hsl(var(--secondary));
-  color: hsl(var(--foreground));
+.syntax-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  color: var(--ui-dark, #4c5161);
+}
+
+.syntax-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-light-border, #ededef);
 }
 
 .syntax-panel {
-  border: 1px solid hsl(var(--border));
-  background-color: hsl(var(--muted) / 0.5);
+  padding: 10px 12px;
+  border-radius: var(--ui-radius, 6px);
+  border: 1px solid var(--ui-border, #d0d0d5);
+  background-color: var(--ui-light, #f7f9fa);
+  font-size: 12.5px;
+  color: var(--ui-gray, #767f90);
+}
 
-  &.syntax-panel-open {
-    border-color: hsl(var(--primary) / 0.4);
-    background-color: hsl(var(--primary-soft) / 0.7);
-    color: hsl(var(--foreground));
-  }
+.syntax-panel--open {
+  border-color: var(--vst-soft-border);
+  background-color: var(--vst-soft-bg);
+  color: var(--ui-heading, #1e2433);
 }
 </style>

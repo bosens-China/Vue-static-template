@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vite-plugin-vue-static'
+import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
+import LuDrawer from '@vue-static-template/lulu/LuDrawer.vue'
+import LuLayout from '@vue-static-template/lulu/LuLayout.vue'
+import LuMenu from '@vue-static-template/lulu/LuMenu.vue'
+import LuScrollbar from '@vue-static-template/lulu/LuScrollbar.vue'
+import type { LuMenuGroup } from '@vue-static-template/lulu/types'
 import { docsNavGroups as navGroups } from '@/data/docs'
 
 const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
@@ -10,144 +15,107 @@ const { currentPath = '/docs/introduction', rootPrefix = '../' } = defineProps<{
 const apiHref = `${rootPrefix}api/macros.html`
 const playgroundHref = `${rootPrefix}playground/index.html`
 
-const sidebarOpen = ref(false)
-const menuLabel = computed(() => (sidebarOpen.value ? '收起文档目录' : '文档目录菜单'))
-
-function toggleSidebar() {
-  sidebarOpen.value = !sidebarOpen.value
-}
+const menuGroups: readonly LuMenuGroup[] = [
+  ...navGroups.map((group) => ({
+    title: group.title,
+    items: group.items.map((item) => ({
+      label: item.label,
+      href: `./${item.slug}.html`,
+      active: currentPath === `/docs/${item.slug}`,
+      prerender: 'eager' as const,
+    })),
+  })),
+  {
+    title: '更多',
+    items: [
+      { label: 'API 参考', href: apiHref, icon: 'code', prerender: 'eager' },
+      { label: '在线游乐场', href: playgroundHref, icon: 'terminal' },
+    ],
+  },
+]
 </script>
 
 <template>
-  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
-    <div class="lg:hidden mb-6">
-      <button
-        type="button"
-        :title="menuLabel"
-        :aria-label="menuLabel"
-        class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-foreground cursor-pointer"
-        @click="toggleSidebar"
+  <LuContainer size="xl" padding="md">
+    <div class="docs-mobile-bar">
+      <LuDrawer
+        title="文档目录"
+        placement="left"
+        size="sm"
+        triggerLabel="文档目录"
+        triggerVariant="default"
+        triggerSize="sm"
+        triggerIcon="list"
       >
-        <span class="inline-flex items-center gap-2">
-          <span class="i-lucide-panel-left text-base text-primary" aria-hidden="true"></span>
-          <span>{{ menuLabel }}</span>
-        </span>
-        <span class="i-lucide-chevron-down text-sm text-muted-foreground" aria-hidden="true"></span>
-      </button>
-
-      <div
-        v-show="sidebarOpen"
-        class="mt-2 rounded-xl border border-border bg-card p-4 space-y-5 shadow-sm"
-      >
-        <div v-for="group in navGroups" class="space-y-1">
-          <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-            {{ group.title }}
-          </p>
-          <nav class="flex flex-col gap-0.5 text-sm">
-            <a
-              v-for="item in group.items"
-              :href="'./' + item.slug + '.html'"
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              :class="{ 'sidebar-active': currentPath === '/docs/' + item.slug }"
-            >
-              {{ item.label }}
-            </a>
-          </nav>
-        </div>
-
-        <div class="space-y-1 pt-2 border-t border-border">
-          <nav class="flex flex-col gap-0.5 text-sm">
-            <a :href="apiHref" class="sidebar-link px-3 py-2 rounded-r-lg no-underline">
-              API 参考 →
-            </a>
-            <a
-              :href="playgroundHref"
-              data-no-prerender
-              class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-            >
-              在线游乐场 →
-            </a>
-          </nav>
-        </div>
-      </div>
+        <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="移动端文档目录" />
+      </LuDrawer>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-10 xl:gap-12">
-      <aside
-        class="docs-sidebar hidden lg:block lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto"
-      >
-        <div class="space-y-6 border-r border-border pr-5">
-          <div v-for="group in navGroups" class="space-y-1.5">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              {{ group.title }}
-            </p>
-            <nav class="flex flex-col gap-0.5 text-sm">
-              <a
-                v-for="item in group.items"
-                :href="'./' + item.slug + '.html'"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-                :class="{ 'sidebar-active': currentPath === '/docs/' + item.slug }"
-              >
-                {{ item.label }}
-              </a>
-            </nav>
-          </div>
-
-          <div class="space-y-1.5 pt-2 border-t border-border">
-            <p class="px-3 text-xs font-bold uppercase tracking-wider text-muted-foreground m-0">
-              更多
-            </p>
-            <nav class="flex flex-col gap-0.5 text-sm">
-              <a
-                :href="apiHref"
-                data-prefetch="eager"
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              >
-                API 参考 →
-              </a>
-              <a
-                :href="playgroundHref"
-                data-no-prerender
-                class="sidebar-link px-3 py-2 rounded-r-lg no-underline"
-              >
-                在线游乐场 →
-              </a>
-            </nav>
-          </div>
+    <LuLayout
+      siderWidth="260px"
+      headerOffset="64px"
+      :stickyHeader="false"
+      :bordered="false"
+      :hideSiderOnMobile="true"
+      siderAriaLabel="文档侧边导航"
+    >
+      <template #sider>
+        <div class="site-sidebar-anchor docs-sider-inner">
+          <LuScrollbar axis="y" overscroll="contain" class="docs-sider-scroll">
+            <div class="docs-sider-pad">
+              <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="文档目录" />
+            </div>
+          </LuScrollbar>
         </div>
-      </aside>
+      </template>
 
-      <div class="min-w-0">
+      <div class="docs-content-slot">
         <slot />
       </div>
-    </div>
-  </div>
+    </LuLayout>
+  </LuContainer>
 </template>
 
 <style scoped>
-.docs-sidebar {
-  view-transition-name: site-sidebar;
+.docs-mobile-bar {
+  display: none;
+  position: sticky;
+  top: var(--site-header-height, 64px);
+  z-index: 20;
+  padding: 10px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  background-color: color-mix(in srgb, var(--ui-page-bg, #ffffff) 94%, transparent);
+  backdrop-filter: blur(8px);
 }
 
-.sidebar-link {
-  color: hsl(var(--muted-foreground));
-  border-left: 2px solid transparent;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
+.docs-sider-inner {
+  height: 100%;
+  border-right: 1px solid var(--ui-light-border, #ededef);
+  background-color: var(--ui-page-bg, #ffffff);
+}
 
-  &:hover {
-    color: hsl(var(--primary));
-    background-color: hsl(var(--primary-soft));
+.docs-sider-scroll {
+  height: 100%;
+}
+
+.docs-sider-pad {
+  padding: 24px 18px 36px 0;
+}
+
+.docs-content-slot {
+  padding: 28px 0 48px 36px;
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .docs-mobile-bar {
+    display: flex;
+    align-items: center;
   }
 
-  &.sidebar-active {
-    color: hsl(var(--primary));
-    background-color: hsl(var(--primary-soft));
-    border-left-color: hsl(var(--primary));
-    font-weight: 600;
+  .docs-content-slot {
+    padding: 8px 0 40px;
   }
 }
 </style>

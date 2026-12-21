@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticFilesMap } from 'vite-plugin-vue-static'
-import { apiEntries } from './api/index'
-import { docArticles } from './docs/index'
-import type { DocCodeBlock, DocDiagramId, DocEntry, DocSection } from './doc-types'
+import { apiEntries } from './api/index.js'
+import { docArticles } from './docs/index.js'
+import type { DocCodeBlock, DocDiagramId, DocEntry, DocSection } from './doc-types.js'
 
 const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
   'package-layers': [
@@ -13,10 +13,10 @@ const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
   'compile-pipeline':
     '- **构建期静态编译管线**：Vue 3 SFC 源码（`<script setup lang="ts">` + `<template>` + `<style scoped>`） → 构建期静态分析（静态求值与分支剪枝、追踪 `ref` 依赖生成精准更新，不执行浏览器脚本） → 原生静态产物（语义化缩进可读 HTML、Lightning CSS 压缩 CSS、纯展示 `0 B` 或局部原生 ESM JS）。',
   'layout-a-tree':
-    '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（CSS 默认按 `build.cssCodeSplit: true` 输出单页 `css/pages/<page>.css` 或多页 `css/common-[hash].css` 加 `css/pages/<page>.css`，设为 `false` 时合并为 `css/style-[hash].css`；JS 分层输出至 `js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
+    '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（CSS 默认按 `build.cssCodeSplit: true` 输出单页 `css/pages/<page>.css`，或多页按保序布局前缀分组提取 `css/common-[hash].css`、`css/common-2-[hash].css` 加 `css/pages/<page>.css`，设为 `false` 时合并为 `css/style-[hash].css`；JS 分层输出至 `js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
   'reactivity-modes': [
-    '- **模式 A（0 B 擦除模式）**：仅使用本地 `ref()` 与 `computed()` 时，剥壳为普通 `let`、getter 与精准 DOM 更新函数，0 B 运行时且不生成 vendor 内核。',
-    '- **模式 B（轻信号内核模式）**：调用外部 `use*`、`watch()` 或 `watchEffect()` 时，模板绑定编译为精准 DOM `effect()` 并保留 `.value`，跨页共用单份约 1.5 KB `reactivity-[hash].js` 与 `assets/js/composables/`。',
+    '- **模式 A（0 B 编译期擦除）**：可证明安全的局部标量基本值 `ref()` 与 `computed()`（无引用逃逸）直接剥壳为普通 `let`、getter 与作用域消歧后的精准 DOM 更新函数，0 B 运行时且不生成 vendor 内核。',
+    '- **模式 B（惰性深层 Proxy 信号内核）**：涉及 Object、Array、`Map`、`Set` 深层状态、引用逃逸、调用外部 `useXxx`、`watch()` 或 `watchEffect()` 时，自动切换为单份零依赖惰性深层 `Proxy` 内核（Tree-shaking 后 `gzip` 约 2.5 KB）并跨页共享 `reactivity-[hash].js` 与 `assets/js/composables/`。',
   ].join('\n'),
   'css-cascade': [
     '1. **全局样式**：`index.html` 的 `<link rel="stylesheet">`（公共变量与重置；`build.cssCodeSplit: false` 时自动隔离为 `assets/css/global-[hash].css`）。',
@@ -305,11 +305,18 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   ].join('\n')
 
   const searchIndex = buildSearchIndex(docs, apis)
+  const commandIndex = searchIndex.map((item) => ({
+    id: item.path,
+    title: item.heading || item.pageTitle,
+    subtitle: `${item.group} · ${item.pageTitle}`,
+    group: item.kind === 'api' ? 'API' : item.kind === 'page' ? '工具' : '文档',
+    keywords: `${item.pageTitle} ${item.heading} ${item.group} ${item.content}`.slice(0, 320),
+  }))
 
   return {
     'llms.txt': llmsIndex,
     'llms-full.txt': `${fullParts.join('\n\n---\n\n')}\n`,
-    'assets/search-index.json': JSON.stringify(searchIndex),
+    'assets/command-index.json': JSON.stringify(commandIndex),
     ...docFiles,
   }
 }

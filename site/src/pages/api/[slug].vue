@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import CodeBlock from '@/components/code/CodeBlock.vue'
-import PageToc from '@/components/PageToc.vue'
-import DocPager from '@/components/docs/DocPager.vue'
-import DocTable from '@/components/docs/DocTable.vue'
-import UiAlert from '@/components/ui/UiAlert.vue'
+import '@/styles/article.css'
+import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
+import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
+import LuPager from '@vue-static-template/lulu/LuPager.vue'
+import LuTable from '@vue-static-template/lulu/LuTable.vue'
+import LuTag from '@vue-static-template/lulu/LuTag.vue'
+import LuToc from '@vue-static-template/lulu/LuToc.vue'
+import type { LuPagerLink, LuTocItem } from '@vue-static-template/lulu/types'
 
 interface ApiCodeBlock {
   lang: string
@@ -39,160 +42,121 @@ interface ApiDoc {
   sections: ApiSection[]
 }
 
-interface NavItem {
-  title: string
-  href: string
-}
-
 const {
   article,
   prev = null,
   next = null,
 } = defineProps<{
   article: ApiDoc
-  prev?: NavItem | null
-  next?: NavItem | null
+  prev?: LuPagerLink | null
+  next?: LuPagerLink | null
 }>()
 
 const sectionCountLabel = `${article.sections.length} 项 API 条目`
+const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
+  id: section.id,
+  title: section.heading,
+  level: 2,
+}))
 </script>
 
 <template>
-  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_232px] gap-10 xl:gap-12 items-start">
-    <article class="doc-article min-w-0 w-full max-w-[840px]">
-      <header class="doc-header space-y-4 pb-7 mb-10 border-b border-border">
-        <div class="flex flex-wrap items-center gap-2.5">
-          <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
-            :class="article.badgeClass"
-          >
-            {{ article.group }}
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-border bg-muted/45 text-xs text-muted-foreground"
-          >
-            <span class="i-lucide-code-2 text-xs text-primary" aria-hidden="true"></span>
-            <span>{{ sectionCountLabel }}</span>
-          </span>
+  <div class="api-page-grid">
+    <article class="api-article">
+      <header class="api-header">
+        <div class="api-meta-row">
+          <LuTag variant="primary" size="sm">{{ article.group }}</LuTag>
+          <LuTag variant="default" appearance="outline" size="sm" icon="code">
+            {{ sectionCountLabel }}
+          </LuTag>
         </div>
 
-        <h1
-          class="text-2xl sm:text-4xl font-extrabold tracking-tight text-foreground break-words m-0"
-        >
-          {{ article.title }}
-        </h1>
-
-        <p class="doc-lead text-base sm:text-[17px] leading-relaxed text-muted-foreground m-0">
-          {{ article.summary }}
-        </p>
+        <h1 class="api-h1">{{ article.title }}</h1>
+        <p class="doc-lead">{{ article.summary }}</p>
       </header>
 
-      <div class="space-y-12">
-        <section
-          v-for="section in article.sections"
-          :id="section.id"
-          class="doc-section space-y-5 pt-10 first:pt-0 border-t border-border/65 first:border-t-0 scroll-mt-24"
-        >
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h2
-              class="doc-heading text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0"
-            >
+      <div class="api-sections">
+        <section v-for="section in article.sections" :id="section.id" class="api-section">
+          <div class="api-heading-row">
+            <h2 class="api-heading">
               <span>{{ section.heading }}</span>
               <a
                 :href="'#' + section.id"
                 :aria-label="'跳转到 ' + section.heading"
-                class="doc-anchor ml-1.5 no-underline font-mono font-normal"
+                class="api-anchor"
               >
                 #
               </a>
             </h2>
-            <span
-              v-if="section.badge"
-              class="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/60 text-xs font-medium text-muted-foreground"
-            >
-              {{ section.badge }}
-            </span>
+            <LuTag v-if="section.badge" size="sm">{{ section.badge }}</LuTag>
           </div>
 
-          <CodeBlock
+          <LuCodeBlock
             v-if="section.signature"
             label="类型签名"
             :title="section.signature.title"
-            :content="section.signature.content"
-            :highlightedHtml="section.signature.highlightedHtml"
-            tone="subtle"
+            :lang="section.signature.lang || 'ts'"
+            :code="section.signature.content"
+            :highlightedHtml="section.signature.highlightedHtml ?? ''"
           />
 
-          <div v-if="section.paragraphs.length > 0" class="space-y-3.5">
-            <p
-              v-for="paragraph in section.paragraphs"
-              class="text-[15.5px] leading-7 text-foreground/85 m-0"
-              v-html="paragraph"
-            ></p>
+          <div v-if="section.paragraphs.length > 0" class="api-stack-sm">
+            <p v-for="paragraph in section.paragraphs" class="doc-body-text" v-html="paragraph"></p>
           </div>
 
-          <ul
-            v-if="section.bullets"
-            class="doc-bullets list-none p-0 m-0 space-y-2.5 text-[15px] leading-7 text-foreground/85"
-          >
-            <li v-for="item in section.bullets" class="doc-bullet-item flex items-start gap-2.5">
-              <span class="doc-bullet-dot mt-2.5 shrink-0" aria-hidden="true"></span>
-              <span class="min-w-0" v-html="item"></span>
+          <ul v-if="section.bullets" class="doc-bullet-list">
+            <li v-for="item in section.bullets" class="doc-bullet-item">
+              <span class="doc-bullet-dot" aria-hidden="true"></span>
+              <span v-html="item"></span>
             </li>
           </ul>
 
-          <DocTable
+          <LuTable
             v-if="section.table"
-            :headers="section.table.headers"
-            :rows="section.table.rows"
-          />
+            :columns="section.table.headers.map((label, idx) => ({ key: `c${idx}`, label }))"
+            striped
+          >
+            <template #tbody>
+              <tbody>
+                <tr v-for="row in section.table.rows">
+                  <td v-for="cell in row" v-html="cell"></td>
+                </tr>
+              </tbody>
+            </template>
+          </LuTable>
 
-          <CodeBlock
+          <LuCodeBlock
             v-for="block in section.codes"
             :key="block.title"
             :title="block.title"
             :lang="block.lang"
-            :content="block.content"
-            :highlightedHtml="block.highlightedHtml"
+            :code="block.content"
+            :highlightedHtml="block.highlightedHtml ?? ''"
           />
 
-          <UiAlert
+          <LuAlert
             v-if="section.tip"
-            :variant="section.tip.variant"
+            :variant="
+              section.tip.variant === 'destructive'
+                ? 'danger'
+                : section.tip.variant === 'accent'
+                  ? 'success'
+                  : 'info'
+            "
             :title="section.tip.title"
-            :descriptionHtml="section.tip.bodyHtml"
-          />
+          >
+            <span v-html="section.tip.bodyHtml"></span>
+          </LuAlert>
         </section>
       </div>
 
-      <DocPager :prev="prev" :next="next" />
+      <div class="api-pager-wrap">
+        <LuPager :prev="prev" :next="next" />
+      </div>
     </article>
 
-    <PageToc :items="article.sections" />
+    <div class="api-toc-col">
+      <LuToc :items="tocItems" :activeOffset="104" />
+    </div>
   </div>
 </template>
-
-<style scoped>
-.doc-lead {
-  padding-left: 0.875rem;
-  border-left: 3px solid hsl(var(--primary) / 0.55);
-}
-
-.doc-anchor {
-  color: hsl(var(--primary));
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.doc-heading:hover .doc-anchor,
-.doc-anchor:focus-visible {
-  opacity: 0.85;
-}
-
-.doc-bullet-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background-color: hsl(var(--primary));
-}
-</style>

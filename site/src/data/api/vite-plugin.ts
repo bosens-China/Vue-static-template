@@ -35,12 +35,15 @@ export interface VueStaticPluginOptions {
   navigation?: boolean
   cleanUrls?: boolean
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  strictProps?: boolean
+  strictStatic?: boolean | string[]
+  reportStatic?: boolean
 }`,
       },
       paragraphs: [
         '插件同时提供具名导出 `vueStatic` 和默认导出，仅维护 Vite 8 主线（`peerDependencies: { "vite": "^8.4.0" }`），构建期直接接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）主流程。',
         '业务 JS 和第三方依赖统一遵循 Vite 的 `build.target`（默认 `baseline-widely-available`）、`build.minify`、`resolve.alias`、PostCSS 和任意用户插件。HTML 和业务 JS（含组件初始 props）默认保持轻量排版可读（`format: true`、`build.minify: false`），如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。',
-        '生产构建 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`，并在 PostCSS 阶段按最终输出深度自动重写 `<style>` 与外部 CSS 中的相对 `url(...)`。默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件）；多页站点自动提取全站共同头部前缀（如 UnoCSS、`transitions`、`shared` 与根布局样式）合并为 `assets/css/common-[hash].css`，各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式与多变体统一采用 `shared.css`、`shared-2.css` 和 `<page>-2.css` 等确定性可读命名，零十六进制哈希），每页最多 1～2 个 `<link>`。',
+        '生产构建 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`，并在 PostCSS 阶段按最终输出深度自动重写 `<style>` 与外部 CSS 中的相对 `url(...)`。默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件）；多页站点按保序布局前缀分组提取各布局组的共同头部样式（如 UnoCSS、`transitions`、`shared` 与对应布局样式）合并为 `assets/css/common-[hash].css`、`assets/css/common-2-[hash].css` 等（独立无布局页直接输出单份 `pages/<page>.css`，不截断主布局公共底座），各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式与多变体统一采用 `shared.css`、`shared-2.css` 和 `<page>-2.css` 等确定性可读命名，零十六进制哈希），每页严格保持 1～2 个 `<link>`。',
         '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`（若 `index.html` 含手写 Vite 原生全局 CSS，自动隔离为 `assets/css/global-[hash].css` 避免撞车；此时非 scoped 页面样式会全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 可保留来源分段注释并展开可读。`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）和纯 CSS 原地热更新（无 `full-reload`，生产构建 0 B 注入），`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
       ],
       table: {
@@ -75,6 +78,21 @@ export interface VueStaticPluginOptions {
             'files?',
             'StaticFilesMap | (() => StaticFilesMap | Promise<StaticFilesMap>)',
             '按 { [outputPath]: content } 注册虚拟静态文件（如 llms.txt、单篇 .md、搜索索引 JSON），构建时写入 dist/，开发期自动推断 Content-Type',
+          ],
+          [
+            'strictProps?',
+            'boolean（默认 false）',
+            '设为 true 时，批量路由 .paths.* 漏传 defineProps 必填字段由 [MISSING_REQUIRED_PROP] 告警升级为直接报错中止（0、false、"" 和 null 视为已有效传参）',
+          ],
+          [
+            'strictStatic?',
+            'boolean | string[]（默认 false）',
+            '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出任何可执行客户端 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本）',
+          ],
+          [
+            'reportStatic?',
+            'boolean（默认 false）',
+            '构建时打印每页客户端 JS 与共享 reactivity 内核的页面 -> layout.vue -> 子组件归因链路',
           ],
         ],
       },

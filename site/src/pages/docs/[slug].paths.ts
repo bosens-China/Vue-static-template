@@ -1,12 +1,14 @@
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
-import { compileSfc } from '@vue-static-template/core'
+import { compilePage, type StaticDataResolver } from '@vue-static-template/core'
 import { highlightCode } from '@/utils/highlight'
 import { docArticles } from '@/data/docs'
 import type { DocCodeBlock, DocDemoConfig, DocDiagramId, DocEntry, DocTone } from '@/data/doc-types'
-import { renderInlineMarkdown } from '@/data/llms'
+import { renderInlineMarkdown, stripInlineMarkdown } from '@/data/llms'
 import {
-  buildDistFilesFromSfc,
+  buildDistFilesFromPage,
   buildDistTreeNodes,
   formatDistSummary,
   type DistOutputFile,
@@ -42,6 +44,7 @@ interface ResolvedDocCards {
 interface ResolvedDocStep {
   title: string
   badge?: string
+  description: string
   descriptionHtml: string
 }
 
@@ -88,6 +91,35 @@ interface ResolvedDocSection {
 }
 
 const siteSrcRoot = path.resolve(import.meta.dirname, '../..')
+const siteRoot = path.resolve(siteSrcRoot, '..')
+const siteRequire = createRequire(path.join(siteRoot, 'package.json'))
+
+const demoResolver: StaticDataResolver = {
+  resolveImport(specifier, importer) {
+    if (specifier.startsWith('@/')) {
+      const target = path.resolve(siteSrcRoot, specifier.slice(2))
+      return fs.existsSync(target) ? target : null
+    }
+    if (specifier.startsWith('.')) {
+      const target = path.resolve(path.dirname(importer), specifier)
+      return fs.existsSync(target) ? target : null
+    }
+    if (specifier.startsWith('@vue-static-template/lulu/')) {
+      try {
+        return siteRequire.resolve(specifier)
+      } catch {
+        return null
+      }
+    }
+    return null
+  },
+  readFile(filePath) {
+    return fs.readFileSync(filePath, 'utf-8')
+  },
+  async loadStaticData(filePath) {
+    return (await import(pathToFileURL(filePath).href)) as Record<string, unknown>
+  },
+}
 
 async function highlightBlock(block: DocCodeBlock): Promise<HighlightedCodeBlock> {
   const highlightedHtml = await highlightCode(block.content, block.lang)
@@ -107,17 +139,19 @@ async function buildCompiledDemo(demo: DocDemoConfig): Promise<CompiledDocDemo> 
     .replace(/\.vue$/i, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase()
-  const compiled = await compileSfc(source, absSourcePath, {
+  const compiled = await compilePage({
+    entryFile: absSourcePath,
+    pagePrefix: pageSlug,
+    resolver: demoResolver,
     props: demo.compileProps,
     format: true,
   })
 
-  const rawFiles = buildDistFilesFromSfc({
+  const rawFiles = buildDistFilesFromPage({
     title: demo.title,
-    pageSlug,
     html: compiled.html,
-    css: compiled.css,
-    js: compiled.js,
+    styles: compiled.styles,
+    scripts: compiled.scripts,
   })
 
   const [highlightedCode, outputFiles] = await Promise.all([
@@ -187,6 +221,7 @@ export default async function loadDocPaths() {
                   steps: section.steps.map((step) => ({
                     title: step.title,
                     ...(step.badge ? { badge: step.badge } : {}),
+                    description: stripInlineMarkdown(step.description),
                     descriptionHtml: renderInlineMarkdown(step.description),
                   })),
                 }

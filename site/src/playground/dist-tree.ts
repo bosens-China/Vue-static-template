@@ -254,16 +254,16 @@ export function renderDistTree(options: {
   for (const node of nodes) {
     if (node.kind === 'folder') {
       const row = document.createElement('div')
-      row.className =
-        'flex items-center gap-1.5 py-1 pr-2 text-xs font-mono text-muted-foreground select-none'
+      row.className = 'pg-tree-folder'
       row.style.paddingLeft = `${node.depth * 12 + 8}px`
 
       const icon = document.createElement('span')
-      icon.className = 'i-lucide-folder-open text-xs text-primary/80 shrink-0'
+      icon.className = 'pg-tree-icon pg-tree-icon--folder'
       icon.setAttribute('aria-hidden', 'true')
+      icon.textContent = '▸'
 
       const name = document.createElement('span')
-      name.className = 'truncate'
+      name.className = 'pg-tree-name'
       name.textContent = node.name
 
       row.append(icon, name)
@@ -275,28 +275,27 @@ export function renderDistTree(options: {
     btn.type = 'button'
     btn.dataset.file = node.filePath
     const isActive = node.filePath === activePath
-    btn.className =
-      'pg-tree-file w-full flex items-center justify-between gap-2 py-1.5 pr-2 rounded-md text-xs font-mono cursor-pointer text-left' +
-      (isActive ? ' is-active' : '')
+    btn.className = 'pg-tree-file' + (isActive ? ' is-active' : '')
     btn.style.paddingLeft = `${node.depth * 12 + 8}px`
     btn.setAttribute('aria-current', isActive ? 'true' : 'false')
     btn.addEventListener('click', () => onSelect(node.filePath))
 
     const left = document.createElement('span')
-    left.className = 'inline-flex items-center gap-1.5 min-w-0'
+    left.className = 'pg-tree-left'
 
     const icon = document.createElement('span')
-    icon.className = 'i-lucide-file-code-2 text-xs shrink-0'
+    icon.className = 'pg-tree-icon pg-tree-icon--file'
     icon.setAttribute('aria-hidden', 'true')
+    icon.textContent = node.lang === 'html' ? '◇' : node.lang === 'css' ? '#' : 'ƒ'
 
     const name = document.createElement('span')
-    name.className = 'truncate'
+    name.className = 'pg-tree-name'
     name.textContent = node.name
 
     left.append(icon, name)
 
     const size = document.createElement('span')
-    size.className = 'text-[10px] opacity-75 shrink-0'
+    size.className = 'pg-tree-size'
     size.textContent = node.sizeText
 
     btn.append(left, size)

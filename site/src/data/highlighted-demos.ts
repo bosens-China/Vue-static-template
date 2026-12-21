@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import { compilePage, type StaticDataResolver } from '@vue-static-template/core'
@@ -14,6 +16,8 @@ interface DemoSnippets {
 }
 
 const siteSrcRoot = path.resolve(import.meta.dirname, '..')
+const siteRoot = path.resolve(siteSrcRoot, '..')
+const siteRequire = createRequire(path.join(siteRoot, 'package.json'))
 const snippetsPath = path.resolve(import.meta.dirname, './demo-snippets.json')
 const snippets = JSON.parse(fs.readFileSync(snippetsPath, 'utf-8')) as DemoSnippets
 
@@ -61,6 +65,13 @@ const homeDemoResolver: StaticDataResolver = {
       const target = path.resolve(path.dirname(importer), specifier)
       return fs.existsSync(target) ? target : null
     }
+    if (specifier.startsWith('@vue-static-template/lulu/')) {
+      try {
+        return siteRequire.resolve(specifier)
+      } catch {
+        return null
+      }
+    }
     return null
   },
   readFile(filePath) {
@@ -69,8 +80,8 @@ const homeDemoResolver: StaticDataResolver = {
     }
     return fs.readFileSync(filePath, 'utf-8')
   },
-  async loadStaticData() {
-    return {}
+  async loadStaticData(filePath) {
+    return (await import(pathToFileURL(filePath).href)) as Record<string, unknown>
   },
 }
 

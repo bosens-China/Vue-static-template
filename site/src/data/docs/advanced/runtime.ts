@@ -34,7 +34,7 @@ export const runtimeDocs: DocEntry[] = [
         paragraphs: [
           '根据输入来源，可以直接调用 `compileFile()` 编译磁盘上的 `.vue` 文件，或调用 `compileSource()` 编译内存里的 SFC 源码字符串。',
           '默认不传 `template` 时，返回干净的 HTML 片段和纯内存 `files` 映射（`Record<string, string>`，包含 `assets/css/*` 和 `assets/js/*`）。你可以按需写盘、上传对象存储，或继续送入下一步流水线。',
-          '内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.css`、静态资源、`.ts`、`.mts`、`.mjs`、`.js`、`.cjs` 和 `.json`，以及 `node_modules` 中的 `.vue` 和 `.css` 包）。静态资源和 `?url` 默认编码为 Data URI，也可通过 `resolveAssetUrl` 自定义 CDN 或本地路径。在 `.vue` 模板中用到轻响应式原语或编译期宏时，直接从 `' +
+          '内置的 `createNodeResolver()` 会自动解析 `alias` 和相对路径（支持 `.vue`、`.css`、静态资源、`.ts`、`.mts`、`.mjs`、`.js`、`.cjs` 和 `.json`，以及 `node_modules` 中的零 VDOM `.vue` 和 `.css` 包），并自动检查入口模板 `defineProps` 必填字段（`0`、`false`、`""` 和 `null` 视为已传参，键缺失或 `undefined` 发出 `[MISSING_REQUIRED_PROP]` 告警，传入 `strictProps: true` 可升级为直接抛错中止）。静态资源和 `?url` 默认编码为 Data URI，也可通过 `resolveAssetUrl` 自定义 CDN 或本地路径；用到轻响应式原语或编译期宏时直接从 `' +
             "'@vue-static-template/node'" +
             '` 显式导入即可。',
         ],

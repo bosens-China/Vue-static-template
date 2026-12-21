@@ -193,19 +193,19 @@ function handleAdd() {
 </template>`,
         },
         tip: {
-          title: '按需 0 B 擦除与轻信号切换',
-          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（纯 import type 允许）。响应式原语和宏须单变量独立声明（禁止 const a = ref(0), b = ref(1) 合并声明）；useId、useTemplateRef 和 definePageMeta 仅限 .vue <script setup> 内使用，外部 .ts/.js 运行时导入会在编译与构建期报错。仅用本地 ref 和 computed 保持 0 B 擦除；调用外部 useXxx 组合式函数、watch 或 watchEffect 时共享约 1.5 KB 轻信号内核。",
+          title: '三档按需 0 B 擦除与深层 Proxy 信号切换',
+          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（纯 import type 允许）。原语和宏须单变量独立声明；useId、useTemplateRef 和 definePageMeta 仅限 .vue <script setup> 内使用。无逃逸的局部标量 ref / computed 保持 0 B 擦除；涉及 Object、Array、Map、Set 深层状态、引用逃逸、外部 useXxx 或 watch / watchEffect 时自动共享单份惰性深层 Proxy 内核（Tree-shaking 后 gzip 约 2.5 KB）。",
         },
       },
       {
         id: 'dynamic-conditionals-and-lists',
         heading: '动态 v-if、v-for 和 v-show',
         paragraphs: [
-          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，编译器会在构建期求值初始状态并预渲染首屏 HTML，后续由原生 `DocumentFragment` 增量更新。由于零 VDOM 架构不包含客户端组件挂载与销毁运行时，动态块内仅支持原生 HTML/SVG 元素，嵌套子 Vue 组件会在编译期触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`。',
-          '如果需要频繁切换显示和隐藏，同时保留内部 DOM 状态（如折叠菜单、选项卡面板或子组件显隐），请将内容静态渲染并配合 `v-show` 切换。',
+          '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，若初始状态可静态求值且顶层初始化未改写状态，编译器直接预渲染首屏 HTML 并接管既有节点。动态 `v-if` 分离分支切换与内部局部更新（分支未变时保留同分支 `<input>` 节点与焦点）；带 `:key` 的动态 `v-for` 按键值表复用真实 DOM 行节点与焦点。',
+          '动态 `v-if` 与 `v-for` 支持编译期内联展开无状态子组件（保留 `defineProps` 默认值、`defineEmits`、插槽与 `<style scoped>` 隔离，零额外组件 JS）；有状态子组件与 `<component :is>` 仍会在编译期触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`（有状态浮层请移至循环外复用或配合 `v-show` 控制）。',
         ],
         table: {
-          headers: ['指令场景', '数据来源', '编译产物', '首屏表现'],
+          headers: ['指令场景', '数据来源', '编译产物', '首屏与保活表现'],
           rows: [
             [
               '静态 v-if 和 v-for',
@@ -214,22 +214,22 @@ function handleAdd() {
               '构建期展开，零运行时开销',
             ],
             [
-              '动态 v-if 和 v-for（初始可求值）',
+              '动态 v-if 与带 :key 动态 v-for',
               'ref() 或 computed()',
-              '原生 DocumentFragment 更新函数',
-              '初始态预渲染进 HTML，无首屏闪烁',
+              '分支局部更新与零 VDOM 键值表 DOM 行复用',
+              '初始态预渲染接管，保留输入框焦点与选区',
             ],
             [
               'v-show',
               'ref() 或 computed()',
               '切换元素 style.display',
-              '保留 DOM 状态，适合菜单和面板',
+              '保留 DOM 状态，适合有状态子组件面板显隐',
             ],
           ],
         },
         tip: {
-          title: '动态列表与条件块的推荐写法',
-          body: '动态 v-for 列表项推荐直接使用原生 HTML/SVG 搭配样式类或设计系统 CSS Token（如按钮、标签和卡片类名）复用视觉样式；动态显隐子组件则静态渲染后配合 v-show 控制。依赖 props、常量或静态数据的静态 v-if / v-for 不受此限制，可自由嵌套任意子组件。',
+          title: '可编辑动态列表请始终声明稳定 :key',
+          body: '带输入框的动态 v-for 须绑定稳定唯一的 :key 以复用行节点和焦点（缺省 :key 会触发 [UNKEYED_EDITABLE_V_FOR] 告警并回退整段替换）。动态块内可直接使用无状态纯展示与事件透传子组件，有状态组件请放在块外配合 v-show 控制。',
         },
       },
       {
@@ -344,7 +344,7 @@ function openDrawer() {
         heading: '组合式函数（Composable）和 watch / watchEffect',
         paragraphs: [
           '多个组件需要复用带状态的交互逻辑（如 `useClipboard`、`useDark` 和 `useDialog`）时，可抽成外部 `.ts` 组合式函数并导入。返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则编译器会将其按构建期静态数据求值并在序列化失败时报错提示。',
-          '编译器采用**按需切换**策略：纯静态页和仅用本地 `ref`、`computed` 的组件继续保持 0 B 运行时；一旦组件调用外部 `use*` 组合式函数、`watch()` 或 `watchEffect()`，该组件会自动接入单份共享的轻信号内核（`@vue-static-template/core/reactivity`，压缩后约 1.5 KB、gzip 小于 0.8 KB），模板绑定编译为精准的 DOM `effect(() => ...)`，依然不含 VDOM。',
+          '编译器采用**三档按需切换**策略：纯静态页 0 B JS；局部无逃逸的标量 `ref`、`computed` 组件保持 0 B 运行时；当 `ref` 持有 Object、Array、`Map`、`Set` 深层状态、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch()` 与 `watchEffect()` 时，自动接入单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB），模板绑定编译为精准 DOM `effect(() => ...)`，依然不含 VDOM。',
           "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
         ],
         codes: [
@@ -388,7 +388,7 @@ const label = computed(() => (isDark.value ? '切换为浅色' : '切换为深�
         ],
         tip: {
           title: '为什么不把组合式函数直接内联复制到每个组件？',
-          body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份压缩后约 1.5 KB 的 reactivity-[hash].js，可以避免多组件复用时的代码膨胀，同时让浏览器跨页面强缓存。',
+          body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份 Tree-shaking 后 gzip 约 2.5 KB 的 reactivity-[hash].js，既能支撑对象与集合的深层响应式，又能避免多组件复用时的代码膨胀并跨页强缓存。',
         },
       },
     ],

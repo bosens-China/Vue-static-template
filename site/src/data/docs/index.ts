@@ -1,12 +1,12 @@
-import { buildNavGroups, type DocEntry } from '../doc-types'
-import { migrationAndTroubleshootingDocs } from './advanced/migration-and-troubleshooting'
-import { runtimeDocs } from './advanced/runtime'
-import { toolingDocs } from './advanced/tooling'
-import { aiDocs } from './guide/ai'
-import { buildAndPerfDocs } from './guide/build-and-perf'
-import { gettingStartedDocs } from './guide/getting-started'
-import { sfcSyntaxDocs } from './guide/sfc-syntax'
-import { stylesAndRoutingDocs } from './guide/styles-and-routing'
+import { buildNavGroups, type DocEntry } from '../doc-types.js'
+import { migrationAndTroubleshootingDocs } from './advanced/migration-and-troubleshooting.js'
+import { runtimeDocs } from './advanced/runtime.js'
+import { toolingDocs } from './advanced/tooling.js'
+import { aiDocs } from './guide/ai.js'
+import { buildAndPerfDocs } from './guide/build-and-perf.js'
+import { gettingStartedDocs } from './guide/getting-started.js'
+import { sfcSyntaxDocs } from './guide/sfc-syntax.js'
+import { stylesAndRoutingDocs } from './guide/styles-and-routing.js'
 
 export const docArticles: DocEntry[] = [
   ...gettingStartedDocs,

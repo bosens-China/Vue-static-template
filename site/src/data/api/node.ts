@@ -1,5 +1,5 @@
-import type { DocEntry } from '../doc-types'
-import { nodeExtraSections } from './sections/node-extra'
+import type { DocEntry } from '../doc-types.js'
+import { nodeExtraSections } from './sections/node-extra.js'
 
 export const nodeApiDoc: DocEntry = {
   slug: 'node',
@@ -50,6 +50,8 @@ export interface NodeCompileOptions {
   body?: HtmlSlotInjection | HtmlInjectionItem[]
   resolveImport?: (specifier: string) => string
   format?: FormatOption
+  strictProps?: boolean
+  onWarn?: (message: string, diagnostic: CompileDiagnostic) => void
 }
 
 export interface NodeCompileSourceOptions extends NodeCompileOptions {
@@ -146,6 +148,16 @@ export interface NodeCompileResult {
             'format?',
             'boolean | CodeFormatter（默认 true）',
             '使用内置轻量排版器或自定义回调整理 HTML、CSS 和 JS',
+          ],
+          [
+            'strictProps?',
+            'boolean（默认 false）',
+            '设为 true 时，入口模板漏传 defineProps 必填字段会直接抛出 VueStaticCompileError（[MISSING_REQUIRED_PROP]）；默认 false 发出告警（0、false、"" 和 null 视为已传参）',
+          ],
+          [
+            'onWarn?',
+            '(message: string, diagnostic: CompileDiagnostic) => void',
+            '接收编译期非致命告警（如 [MISSING_REQUIRED_PROP] 和 [UNKEYED_EDITABLE_V_FOR]）；未传时入口必填 Props 缺失默认输出至 console.warn',
           ],
           [
             'filePath?',

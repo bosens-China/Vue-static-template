@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
-import { useClipboard } from '@/composables/useClipboard'
+import LuDemoBlock from '@vue-static-template/lulu/LuDemoBlock.vue'
+import LuScrollbar from '@vue-static-template/lulu/LuScrollbar.vue'
 import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
-import UiBadge from './ui/UiBadge.vue'
-import UiButton from './ui/UiButton.vue'
-import UiCard from './ui/UiCard.vue'
 
 const {
   title,
@@ -31,17 +29,13 @@ const {
 }>()
 
 const hasOutputFiles = outputFiles.length > 0
+const hasCopyableCode = Boolean(code || highlightedCode)
 
-const showCode = ref(defaultExpanded)
 const activeTab = ref('vue')
 const activeFile = ref('index.html')
-const { copied, copy, reset: resetCopied } = useClipboard()
-const vuePanel = useTemplateRef<HTMLDivElement>('vuePanel')
 const distTreeHost = useTemplateRef<HTMLElement>('distTreeHost')
 const distPanelsHost = useTemplateRef<HTMLDivElement>('distPanelsHost')
 
-const toggleLabel = computed(() => (showCode.value ? '收起源码' : '查看源码'))
-const copyLabel = computed(() => (copied.value ? '已复制' : '复制代码'))
 const activeHeaderPath = computed(() =>
   activeTab.value === 'vue' ? sourceName : `dist/${activeFile.value}`,
 )
@@ -60,18 +54,12 @@ function syncActiveFile() {
   }
 }
 
-function toggleCode() {
-  showCode.value = !showCode.value
-}
-
 function selectVue() {
   activeTab.value = 'vue'
-  resetCopied()
 }
 
 function selectDist() {
   activeTab.value = 'dist'
-  resetCopied()
   syncActiveFile()
 }
 
@@ -79,251 +67,291 @@ function handleTreeClick(event: Event) {
   const target = event.target
   if (!(target instanceof Element)) return
   const button = target.closest<HTMLButtonElement>('button[data-file]')
-  const path = button?.dataset.file
-  if (!path) return
-  activeFile.value = path
-  resetCopied()
+  const filePath = button?.dataset.file
+  if (!filePath) return
+  activeFile.value = filePath
   syncActiveFile()
-}
-
-function readCodeText(container: HTMLElement | null): string {
-  const codeEl = container?.querySelector('code, pre') ?? container
-  return codeEl?.textContent ?? ''
-}
-
-function copyCode() {
-  let text = ''
-  if (activeTab.value === 'vue') {
-    text = readCodeText(vuePanel.value)
-  } else {
-    const panels = distPanelsHost.value?.querySelectorAll<HTMLElement>('[data-panel]') ?? []
-    for (const panel of panels) {
-      if (panel.dataset.panel === activeFile.value) {
-        text = readCodeText(panel)
-        break
-      }
-    }
-  }
-  copy(text)
 }
 </script>
 
 <template>
-  <UiCard flush rounded="2xl" class="demo-block overflow-hidden">
-    <header
-      class="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-muted/40"
-    >
-      <div class="space-y-1 min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h3 class="text-base font-bold text-foreground m-0">{{ title }}</h3>
-          <UiBadge v-if="badge" variant="soft">{{ badge }}</UiBadge>
-        </div>
-        <p v-if="description" class="text-xs sm:text-sm text-muted-foreground m-0">
-          {{ description }}
-        </p>
-      </div>
+  <LuDemoBlock
+    :title="title"
+    :description="description"
+    :badge="badge"
+    :copyable="hasCopyableCode"
+    code="1"
+    :defaultExpanded="defaultExpanded"
+  >
+    <slot />
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <UiButton
-          variant="outline"
-          size="sm"
-          :title="toggleLabel"
-          :aria-label="toggleLabel"
-          :aria-expanded="showCode ? 'true' : 'false'"
-          class="demo-icon-btn gap-1.5 px-2.5 rounded-lg text-muted-foreground"
-          :class="{ 'demo-icon-active': showCode }"
-          @click="toggleCode"
+    <template #actions>
+      <div v-if="hasOutputFiles" class="demo-tabs" role="tablist" aria-label="源码与产物视图">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'vue' ? 'true' : 'false'"
+          class="demo-tab-btn"
+          :class="activeTab === 'vue' ? 'is-active' : ''"
+          @click="selectVue"
         >
-          <span class="i-lucide-code-2 text-base" aria-hidden="true"></span>
-          <span class="hidden sm:inline">{{ toggleLabel }}</span>
-        </UiButton>
-        <UiButton
-          variant="outline"
-          size="icon"
-          :title="copyLabel"
-          :aria-label="copyLabel"
-          class="demo-icon-btn demo-copy-btn text-muted-foreground"
-          :class="{ 'demo-icon-active': copied }"
-          @click="copyCode"
+          Vue SFC 源码
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'dist' ? 'true' : 'false'"
+          class="demo-tab-btn"
+          :class="activeTab === 'dist' ? 'is-active' : ''"
+          @click="selectDist"
         >
-          <span v-show="!copied" class="i-lucide-copy text-base" aria-hidden="true"></span>
-          <span v-show="copied" class="i-lucide-check text-base" aria-hidden="true"></span>
-        </UiButton>
+          <span>编译产物 (dist/)</span>
+          <span v-if="distSummary" class="demo-tab-chip">{{ distSummary }}</span>
+        </button>
       </div>
-    </header>
+      <span class="demo-file-label">{{ activeHeaderPath }}</span>
+    </template>
 
-    <div class="p-5 sm:p-6 bg-background/60">
-      <slot />
-    </div>
-
-    <div v-show="showCode" class="border-t border-border bg-muted/30">
-      <div
-        class="px-3 sm:px-4 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2"
-      >
-        <div role="tablist" class="flex flex-wrap items-center gap-1">
-          <UiButton
-            variant="ghost"
-            size="sm"
-            role="tab"
-            :aria-selected="activeTab === 'vue' ? 'true' : 'false'"
-            class="demo-tab-btn"
-            :class="{ 'demo-tab-active': activeTab === 'vue' }"
-            @click="selectVue"
-          >
-            Vue SFC 源码
-          </UiButton>
-          <UiButton
-            v-if="hasOutputFiles"
-            variant="ghost"
-            size="sm"
-            role="tab"
-            :aria-selected="activeTab === 'dist' ? 'true' : 'false'"
-            class="demo-tab-btn gap-1.5"
-            :class="{ 'demo-tab-active': activeTab === 'dist' }"
-            @click="selectDist"
-          >
-            <span>编译产物 (dist/)</span>
-            <span v-if="distSummary" class="demo-chip">{{ distSummary }}</span>
-          </UiButton>
-        </div>
-        <span class="font-mono text-[11px] text-muted-foreground">{{ activeHeaderPath }}</span>
+    <template #code>
+      <div v-show="activeTab === 'vue'" role="tabpanel">
+        <LuScrollbar axis="x" overscroll="auto">
+          <div v-if="highlightedCode" class="demo-shiki-wrap" v-html="highlightedCode"></div>
+          <pre v-else class="demo-raw-code"><code>{{ code }}</code></pre>
+        </LuScrollbar>
       </div>
 
-      <div ref="vuePanel" v-show="activeTab === 'vue'" role="tabpanel">
-        <div v-if="highlightedCode" v-html="highlightedCode"></div>
-        <pre
-          v-else
-          class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-          >{{ code }}</pre>
-      </div>
-
-      <div
-        v-if="hasOutputFiles"
-        v-show="activeTab === 'dist'"
-        role="tabpanel"
-        class="grid grid-cols-1 md:grid-cols-[224px_minmax(0,1fr)]"
-      >
+      <div v-if="hasOutputFiles" v-show="activeTab === 'dist'" role="tabpanel" class="demo-dist">
         <aside
           ref="distTreeHost"
           aria-label="产物文件目录"
-          class="border-b md:border-b-0 md:border-r border-border bg-muted/20 p-2 space-y-0.5 overflow-x-auto"
+          class="demo-dist-tree"
           @click="handleTreeClick"
         >
           <template v-for="node in treeNodes">
             <div
               v-if="node.kind === 'folder'"
-              class="demo-tree-folder flex items-center gap-1.5 py-1 pr-2 text-xs font-mono text-muted-foreground select-none"
-              :style="{ paddingLeft: node.depth * 12 + 8 + 'px' }"
+              class="demo-tree-folder"
+              :style="`padding-left: ${node.depth * 12 + 8}px`"
             >
-              <span
-                class="i-lucide-folder-open text-xs text-primary/80 shrink-0"
-                aria-hidden="true"
-              ></span>
-              <span class="truncate">{{ node.name }}</span>
+              <span class="demo-tree-glyph" aria-hidden="true">▸</span>
+              <span class="demo-tree-name">{{ node.name }}</span>
             </div>
             <button
               v-else
               type="button"
               :data-file="node.filePath"
-              class="demo-tree-file w-full flex items-center justify-between gap-2 py-1.5 pr-2 rounded-md text-xs font-mono cursor-pointer text-left"
-              :style="{ paddingLeft: node.depth * 12 + 8 + 'px' }"
-              :class="{ 'is-active': node.filePath === 'index.html' }"
+              class="demo-tree-file"
+              :class="node.filePath === 'index.html' ? 'is-active' : ''"
+              :style="`padding-left: ${node.depth * 12 + 8}px`"
               :aria-current="node.filePath === 'index.html' ? 'true' : 'false'"
             >
-              <span class="inline-flex items-center gap-1.5 min-w-0">
-                <span class="i-lucide-file-code-2 text-xs shrink-0" aria-hidden="true"></span>
-                <span class="truncate">{{ node.name }}</span>
+              <span class="demo-tree-file-left">
+                <span class="demo-tree-glyph" aria-hidden="true">{{
+                  node.lang === 'html' ? '◇' : node.lang === 'css' ? '#' : 'ƒ'
+                }}</span>
+                <span class="demo-tree-name">{{ node.name }}</span>
               </span>
-              <span class="text-[10px] opacity-75 shrink-0">{{ node.sizeText }}</span>
+              <span class="demo-tree-size">{{ node.sizeText }}</span>
             </button>
           </template>
         </aside>
 
-        <div ref="distPanelsHost" class="min-w-0 overflow-hidden">
+        <div ref="distPanelsHost" class="demo-dist-panels">
           <div
             v-for="file in outputFiles"
             :data-panel="file.path"
             :style="file.path === 'index.html' ? undefined : 'display: none'"
           >
-            <div v-if="file.highlightedHtml" v-html="file.highlightedHtml"></div>
-            <pre
-              v-else
-              class="p-4 text-xs sm:text-sm leading-6 overflow-x-auto font-mono text-foreground m-0"
-              >{{ file.code }}</pre>
+            <LuScrollbar axis="x" overscroll="auto">
+              <div
+                v-if="file.highlightedHtml"
+                class="demo-shiki-wrap"
+                v-html="file.highlightedHtml"
+              ></div>
+              <pre v-else class="demo-raw-code"><code>{{ file.code }}</code></pre>
+            </LuScrollbar>
           </div>
         </div>
       </div>
-    </div>
-  </UiCard>
+    </template>
+  </LuDemoBlock>
 </template>
 
 <style scoped>
-.demo-copy-btn {
-  width: 2rem;
-  height: 2rem;
-}
-
-.demo-icon-btn {
-  &:hover {
-    border-color: hsl(var(--primary));
-    color: hsl(var(--primary));
-  }
-
-  &.demo-icon-active {
-    background-color: hsl(var(--primary-soft));
-    border-color: hsl(var(--primary) / 0.4);
-    color: hsl(var(--primary));
-  }
+.demo-tabs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .demo-tab-btn {
-  height: 1.75rem;
-  padding-inline: 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid transparent;
-  background-color: transparent;
-  color: hsl(var(--muted-foreground));
-
-  &:hover {
-    background-color: hsl(var(--accent) / 0.65);
-    color: hsl(var(--foreground));
-  }
-
-  &.demo-tab-active {
-    background-color: hsl(var(--background));
-    border-color: hsl(var(--border));
-    color: hsl(var(--primary));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  }
-}
-
-.demo-chip {
-  padding: 0 0.375rem;
-  border-radius: 9999px;
-  font-size: 0.625rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  background-color: hsl(var(--primary-soft));
-  color: hsl(var(--primary));
-}
-
-.demo-tree-file {
-  border: 1px solid transparent;
-  background-color: transparent;
-  color: hsl(var(--muted-foreground));
+  border-radius: var(--ui-radius, 6px);
+  background: transparent;
+  color: var(--ui-gray, #767f90);
+  font: 500 12px/1 inherit;
+  cursor: pointer;
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 
   &:hover {
-    background-color: hsl(var(--accent) / 0.65);
-    color: hsl(var(--foreground));
+    color: var(--ui-heading, #1e2433);
+    background-color: var(--ui-light, #f7f9fa);
   }
 
   &.is-active {
-    background-color: hsl(var(--primary-soft));
-    border-color: hsl(var(--primary) / 0.35);
-    color: hsl(var(--primary));
+    background-color: var(--ui-list-selected);
+    border-color: color-mix(in srgb, var(--ui-blue) 32%, transparent);
+    color: var(--ui-blue);
     font-weight: 600;
+  }
+}
+
+.demo-tab-chip {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 10.5px;
+  background-color: color-mix(in srgb, var(--ui-blue) 12%, transparent);
+  color: var(--ui-blue);
+}
+
+.demo-file-label {
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 11px;
+  color: var(--ui-gray, #767f90);
+  margin-left: 6px;
+}
+
+.demo-shiki-wrap {
+  width: max-content;
+  min-width: 100%;
+}
+
+.demo-shiki-wrap :deep(pre.shiki) {
+  margin: 0;
+  padding: 14px 18px 16px;
+  background: transparent !important;
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow: visible;
+}
+
+.demo-raw-code {
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+  padding: 14px 18px 16px;
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ui-dark, #4c5161);
+}
+
+.demo-dist {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.demo-dist-tree {
+  padding: 8px;
+  border-right: 1px solid var(--ui-light-border, #ededef);
+  background-color: color-mix(in srgb, var(--ui-light, #f7f9fa) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.demo-tree-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 0;
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 12px;
+  color: var(--ui-gray, #767f90);
+  user-select: none;
+}
+
+.demo-tree-file {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius, 6px);
+  background: transparent;
+  color: var(--ui-gray, #767f90);
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--ui-list-hover);
+    color: var(--ui-heading, #1e2433);
+  }
+
+  &.is-active {
+    background-color: var(--ui-list-selected);
+    border-color: color-mix(in srgb, var(--ui-blue) 35%, transparent);
+    color: var(--ui-blue);
+    font-weight: 600;
+  }
+}
+
+.demo-tree-file-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.demo-tree-glyph {
+  flex-shrink: 0;
+  width: 12px;
+  text-align: center;
+  color: var(--ui-blue);
+  opacity: 0.85;
+}
+
+.demo-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-tree-size {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+.demo-dist-panels {
+  min-width: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .demo-dist {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-dist-tree {
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-light-border, #ededef);
   }
 }
 </style>

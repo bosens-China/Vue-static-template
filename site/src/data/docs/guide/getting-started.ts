@@ -51,9 +51,9 @@ export const gettingStartedDocs: DocEntry[] = [
             badge: '纯静态 0 B JS',
             tone: 'positive',
             items: [
-              '纯展示页面输出 **0 B JavaScript**，无水合注释（`<!--[-->`）与多余包裹层。',
+              '纯展示页面输出 **0 B JavaScript**（支持 `strictStatic` 门禁校验与 `reportStatic` 归因），无水合注释（`<!--[-->`）与多余包裹层。',
               'HTML 与业务 JS 默认保留清晰缩进与目录，交给后端或第三方打开就能改。',
-              '局部交互按 `ref` 拆成精准原生 DOM 更新，复杂复用按需共享 ~1.5 KB 轻信号内核。',
+              '局部标量交互 0 B 编译期擦除，深层对象/集合与组合式复用按需共享 `gzip` 约 2.5 KB 的惰性深层 `Proxy` 内核。',
             ],
           },
           right: {
@@ -116,7 +116,7 @@ export const gettingStartedDocs: DocEntry[] = [
             ['`dist/*.html` 与 `dist/docs/*.html`', '缩进清晰的语义化 HTML，无水合注释', '会'],
             [
               '`dist/assets/css/common-[hash].css`',
-              '多页站点自动提取的全站共同头部前缀（UnoCSS、`transitions`、`shared` 与根布局样式）',
+              '多页站点按保序布局前缀分组提取的共享头部底座（次级布局组按序输出 `common-2-[hash].css`，独立无布局页不截断主布局公共底座）',
               '多页按需',
             ],
             [

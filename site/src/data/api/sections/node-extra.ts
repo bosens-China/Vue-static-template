@@ -11,6 +11,7 @@ export const nodeExtraSections: DocSection[] = [
       content: `export interface NodeResolverOptions {
   rootDir?: string
   alias?: Record<string, string>
+  rootPrefix?: string
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
 }
 
@@ -31,6 +32,7 @@ export function createNodeResolver(options?: NodeResolverOptions): StaticDataRes
       rows: [
         ['rootDir?', 'string（默认 process.cwd()）', '解析默认 @/ 别名和根相对路径的基准目录'],
         ['alias?', 'Record<string, string>', '自定义路径别名表，目标路径默认相对于 rootDir 解析'],
+        ['rootPrefix?', "string（默认 './'）", '静态数据模块解析相对资源 URL 时的默认根路径前缀'],
         [
           'resolveAssetUrl?',
           "StaticDataResolver['resolveAssetUrl']",

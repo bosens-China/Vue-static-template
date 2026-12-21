@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import CodeBlock from '@/components/code/CodeBlock.vue'
+import '@/styles/article.css'
+import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
+import LuCard from '@vue-static-template/lulu/LuCard.vue'
+import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
+import LuCompare from '@vue-static-template/lulu/LuCompare.vue'
+import LuGrid from '@vue-static-template/lulu/LuGrid.vue'
+import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
+import LuPager from '@vue-static-template/lulu/LuPager.vue'
+import LuSteps from '@vue-static-template/lulu/LuSteps.vue'
+import LuTable from '@vue-static-template/lulu/LuTable.vue'
+import LuTag from '@vue-static-template/lulu/LuTag.vue'
+import LuToc from '@vue-static-template/lulu/LuToc.vue'
+import type { LuIconName, LuPagerLink, LuTocItem } from '@vue-static-template/lulu/types'
 import DemoBlock from '@/components/DemoBlock.vue'
-import PageToc from '@/components/PageToc.vue'
-import DocCards from '@/components/docs/DocCards.vue'
-import DocCompare from '@/components/docs/DocCompare.vue'
 import DocDiagram from '@/components/docs/DocDiagram.vue'
-import DocPager from '@/components/docs/DocPager.vue'
-import DocSteps from '@/components/docs/DocSteps.vue'
-import DocTable from '@/components/docs/DocTable.vue'
-import type { DocDiagramId, DocTone } from '@/data/doc-types'
-import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 import QuickStartCounterDemo from '@/components/demos/QuickStartCounterDemo.vue'
 import SyntaxDirectivesDemo from '@/components/demos/SyntaxDirectivesDemo.vue'
 import UiInteractiveDemo from '@/components/demos/UiInteractiveDemo.vue'
 import UiNativeOverlayDemo from '@/components/demos/UiNativeOverlayDemo.vue'
 import UiPrimitivesDemo from '@/components/demos/UiPrimitivesDemo.vue'
-import UiAlert from '@/components/ui/UiAlert.vue'
+import type { DocDiagramId, DocTone } from '@/data/doc-types'
+import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 
 interface DocCodeBlock {
   lang: string
@@ -46,6 +51,7 @@ interface ResolvedDocCards {
 interface ResolvedDocStep {
   title: string
   badge?: string
+  description: string
   descriptionHtml: string
 }
 
@@ -100,120 +106,149 @@ interface DocArticle {
   sections: DocSection[]
 }
 
-interface NavItem {
-  title: string
-  href: string
-}
-
 const {
   article,
   prev = null,
   next = null,
 } = defineProps<{
   article: DocArticle
-  prev?: NavItem | null
-  next?: NavItem | null
+  prev?: LuPagerLink | null
+  next?: LuPagerLink | null
 }>()
 
+const CARD_ICON_MAP: Record<string, LuIconName> = {
+  'i-lucide-ban': 'alert-circle',
+  'i-lucide-blocks': 'layout-grid',
+  'i-lucide-book-open': 'book-open',
+  'i-lucide-bot': 'zap',
+  'i-lucide-box': 'package',
+  'i-lucide-cloud': 'globe',
+  'i-lucide-component': 'layout-grid',
+  'i-lucide-file-code': 'code',
+  'i-lucide-file-code-2': 'code',
+  'i-lucide-file-text': 'file-text',
+  'i-lucide-folder-open': 'folder',
+  'i-lucide-gauge': 'zap',
+  'i-lucide-hand': 'check-circle',
+  'i-lucide-layers': 'layers',
+  'i-lucide-link': 'link',
+  'i-lucide-list-tree': 'list',
+  'i-lucide-package': 'package',
+  'i-lucide-paintbrush': 'palette',
+  'i-lucide-palette': 'palette',
+  'i-lucide-repeat-1': 'refresh-cw',
+  'i-lucide-rocket': 'zap',
+  'i-lucide-shield-check': 'shield-check',
+  'i-lucide-sparkles': 'star',
+  'i-lucide-zap': 'zap',
+}
+
 const sectionCountLabel = `${article.sections.length} 个主题小节`
+const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
+  id: section.id,
+  title: section.heading,
+  level: 2,
+}))
 </script>
 
 <template>
-  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_232px] gap-10 xl:gap-12 items-start">
-    <article class="doc-article min-w-0 w-full max-w-[840px]">
-      <header class="doc-header space-y-4 pb-7 mb-10 border-b border-border">
-        <div class="flex flex-wrap items-center gap-2.5">
-          <span
-            class="inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold"
-            :class="article.badgeClass"
-          >
-            {{ article.group }}
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-border bg-muted/45 text-xs text-muted-foreground"
-          >
-            <span class="i-lucide-list-tree text-xs text-primary" aria-hidden="true"></span>
-            <span>{{ sectionCountLabel }}</span>
-          </span>
+  <div class="doc-page-grid">
+    <article class="doc-article">
+      <header class="doc-header">
+        <div class="doc-meta-row">
+          <LuTag variant="primary" size="sm">{{ article.group }}</LuTag>
+          <LuTag variant="default" appearance="outline" size="sm" icon="list">
+            {{ sectionCountLabel }}
+          </LuTag>
         </div>
 
-        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-foreground m-0">
-          {{ article.title }}
-        </h1>
-
-        <p class="doc-lead text-base sm:text-[17px] leading-relaxed text-muted-foreground m-0">
-          {{ article.summary }}
-        </p>
+        <h1 class="doc-h1">{{ article.title }}</h1>
+        <p class="doc-lead">{{ article.summary }}</p>
       </header>
 
-      <div class="space-y-12">
-        <section
-          v-for="section in article.sections"
-          :id="section.id"
-          class="doc-section space-y-5 pt-10 first:pt-0 border-t border-border/65 first:border-t-0 scroll-mt-24"
-        >
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h2
-              class="doc-heading text-xl sm:text-2xl font-bold tracking-tight text-foreground m-0"
-            >
+      <div class="doc-sections">
+        <section v-for="section in article.sections" :id="section.id" class="doc-section">
+          <div class="doc-heading-row">
+            <h2 class="doc-heading">
               <span>{{ section.heading }}</span>
               <a
                 :href="'#' + section.id"
                 :aria-label="'跳转到 ' + section.heading"
-                class="doc-anchor ml-1.5 no-underline font-mono font-normal"
+                class="doc-anchor"
               >
                 #
               </a>
             </h2>
-            <span
-              v-if="section.badge"
-              class="inline-flex items-center px-2 py-0.5 rounded-md border border-border bg-muted/60 text-xs font-medium text-muted-foreground"
-            >
-              {{ section.badge }}
-            </span>
+            <LuTag v-if="section.badge" size="sm">{{ section.badge }}</LuTag>
           </div>
 
-          <div v-if="section.paragraphs.length > 0" class="space-y-3.5">
-            <p
-              v-for="paragraph in section.paragraphs"
-              class="text-[15.5px] leading-7 text-foreground/85 m-0"
-              v-html="paragraph"
-            ></p>
+          <div v-if="section.paragraphs.length > 0" class="doc-stack-sm">
+            <p v-for="paragraph in section.paragraphs" class="doc-body-text" v-html="paragraph"></p>
           </div>
 
           <DocDiagram v-if="section.diagram" :id="section.diagram" />
 
-          <DocCards
-            v-if="section.cards"
-            :columns="section.cards.columns"
-            :items="section.cards.items"
-          />
+          <LuGrid v-if="section.cards" :cols="section.cards.columns" :smCols="1" gap="md">
+            <LuCard
+              v-for="item in section.cards.items"
+              :key="item.title"
+              :title="item.title"
+              :icon="CARD_ICON_MAP[item.icon] ?? 'info'"
+              :badge="item.badge ?? ''"
+              hoverable
+              padding="md"
+            >
+              <p class="doc-card-desc" v-html="item.descriptionHtml"></p>
+              <template v-if="item.href" #footer>
+                <a :href="item.href" class="doc-card-link">
+                  <span>{{ item.hrefLabel ?? '查看详情' }}</span>
+                  <LuIcon name="arrow-right" :size="13" />
+                </a>
+              </template>
+            </LuCard>
+          </LuGrid>
 
-          <DocSteps v-if="section.steps" :items="section.steps" />
+          <LuSteps v-if="section.steps" :items="section.steps" direction="vertical" />
 
-          <DocCompare
+          <LuCompare
             v-if="section.compare"
-            :left="section.compare.left"
-            :right="section.compare.right"
-          />
-
-          <ul
-            v-if="section.bullets"
-            class="doc-bullets list-none p-0 m-0 space-y-2.5 text-[15px] leading-7 text-foreground/85"
+            :left="{
+              title: section.compare.left.title,
+              badge: section.compare.left.badge,
+              tone: section.compare.left.tone,
+            }"
+            :right="{
+              title: section.compare.right.title,
+              badge: section.compare.right.badge,
+              tone: section.compare.right.tone,
+            }"
           >
-            <li v-for="item in section.bullets" class="doc-bullet-item flex items-start gap-2.5">
-              <span class="doc-bullet-dot mt-2.5 shrink-0" aria-hidden="true"></span>
-              <span class="min-w-0" v-html="item"></span>
+            <template #left>
+              <ul class="compare-html-list">
+                <li v-for="item in section.compare.left.itemsHtml" v-html="item"></li>
+              </ul>
+            </template>
+            <template #right>
+              <ul class="compare-html-list">
+                <li v-for="item in section.compare.right.itemsHtml" v-html="item"></li>
+              </ul>
+            </template>
+          </LuCompare>
+
+          <ul v-if="section.bullets" class="doc-bullet-list">
+            <li v-for="item in section.bullets" class="doc-bullet-item">
+              <span class="doc-bullet-dot" aria-hidden="true"></span>
+              <span v-html="item"></span>
             </li>
           </ul>
 
-          <CodeBlock
+          <LuCodeBlock
             v-for="block in section.codes"
             :key="block.title"
             :title="block.title"
             :lang="block.lang"
-            :content="block.content"
-            :highlightedHtml="block.highlightedHtml"
+            :code="block.content"
+            :highlightedHtml="block.highlightedHtml ?? ''"
           />
 
           <DemoBlock
@@ -236,49 +271,43 @@ const sectionCountLabel = `${article.sections.length} 个主题小节`
             <UiInteractiveDemo v-else-if="section.demo.id === 'ui-interactive'" />
           </DemoBlock>
 
-          <DocTable
+          <LuTable
             v-if="section.table"
-            :headers="section.table.headers"
-            :rows="section.table.rows"
-          />
+            :columns="section.table.headers.map((label, idx) => ({ key: `c${idx}`, label }))"
+            striped
+          >
+            <template #tbody>
+              <tbody>
+                <tr v-for="row in section.table.rows">
+                  <td v-for="cell in row" v-html="cell"></td>
+                </tr>
+              </tbody>
+            </template>
+          </LuTable>
 
-          <UiAlert
+          <LuAlert
             v-if="section.tip"
-            :variant="section.tip.variant"
+            :variant="
+              section.tip.variant === 'destructive'
+                ? 'danger'
+                : section.tip.variant === 'accent'
+                  ? 'success'
+                  : 'info'
+            "
             :title="section.tip.title"
-            :descriptionHtml="section.tip.bodyHtml"
-          />
+          >
+            <span v-html="section.tip.bodyHtml"></span>
+          </LuAlert>
         </section>
       </div>
 
-      <DocPager :prev="prev" :next="next" />
+      <div class="doc-pager-wrap">
+        <LuPager :prev="prev" :next="next" />
+      </div>
     </article>
 
-    <PageToc :items="article.sections" />
+    <div class="doc-toc-col">
+      <LuToc :items="tocItems" :activeOffset="104" />
+    </div>
   </div>
 </template>
-
-<style scoped>
-.doc-lead {
-  padding-left: 0.875rem;
-  border-left: 3px solid hsl(var(--primary) / 0.55);
-}
-
-.doc-anchor {
-  color: hsl(var(--primary));
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.doc-heading:hover .doc-anchor,
-.doc-anchor:focus-visible {
-  opacity: 0.85;
-}
-
-.doc-bullet-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background-color: hsl(var(--primary));
-}
-</style>

@@ -5,24 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Vue Static Template</title>
-    <script>
-      ;(function () {
-        var saved = null
-        try {
-          saved = localStorage.getItem('vst-theme')
-        } catch {
-          // Ignore storage errors
-        }
-        var mode = saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : 'auto'
-        var prefersDark =
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches
-        var dark = mode === 'dark' || (mode === 'auto' && prefersDark)
-        document.documentElement.classList.toggle('dark', dark)
-        document.documentElement.dataset.themeMode = mode
-        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-      })()
-    </script>
   </head>
-  <body class="bg-background text-foreground antialiased min-h-screen"></body>
+  <body></body>
 </html>

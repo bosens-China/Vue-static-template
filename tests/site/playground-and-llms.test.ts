@@ -6,7 +6,6 @@ import {
   createSiteLlmsFiles,
   renderInlineMarkdown,
   stripInlineMarkdown,
-  type SearchIndexItem,
 } from '../../site/src/data/llms'
 
 describe('site playground buildPreviewDoc', () => {
@@ -125,14 +124,18 @@ describe('site llms stripInlineMarkdown & search index', () => {
     )
   })
 
-  it('indexes code globs intact in generated search-index.json without pairing across bold markers', () => {
+  it('indexes code globs intact in generated command-index.json without pairing across bold markers', () => {
     const files = createSiteLlmsFiles()
-    const rawIndex = files['assets/search-index.json']
+    expect(files['assets/search-index.json']).toBeUndefined()
+    const rawIndex = files['assets/command-index.json']
     expect(typeof rawIndex).toBe('string')
-    const entries = JSON.parse(rawIndex as string) as SearchIndexItem[]
-    const pageMetaEntry = entries.find((item) => item.content.includes('src/pages/**/*.vue'))
+    const entries = JSON.parse(rawIndex as string) as Array<{
+      id: string
+      keywords: string
+    }>
+    const pageMetaEntry = entries.find((item) => item.keywords.includes('src/pages/**/*.vue'))
     expect(pageMetaEntry).toBeDefined()
-    expect(pageMetaEntry!.content).not.toMatch(/\*\*[^/ ]+\*\*/)
+    expect(pageMetaEntry!.keywords).not.toMatch(/\*\*[^/ ]+\*\*/)
   })
 })
 

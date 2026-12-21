@@ -1,5 +1,5 @@
-import type { DocEntry } from '../doc-types'
-import { coreExtraSections } from './sections/core-extra'
+import type { DocEntry } from '../doc-types.js'
+import { coreExtraSections } from './sections/core-extra.js'
 
 export const coreApiDoc: DocEntry = {
   slug: 'core',

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import './diagrams.css'
+import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
+import LuTag from '@vue-static-template/lulu/LuTag.vue'
 import type { DocDiagramId } from '@/data/doc-types'
 
 const { id } = defineProps<{
@@ -15,8 +18,8 @@ const cascadeLayers = [
   {
     order: '02',
     name: 'UnoCSS 原子样式',
-    source: 'unocss/vite 自动扫描源码与展开 HTML',
-    output: '并入 common-[hash].css / pages/<page>.css',
+    source: '启用 unocss/vite 时扫描源码与展开 HTML（自动跳过 <pre>/<code> 代码体）',
+    output: '并入 common-[hash].css 或页面 CSS',
   },
   {
     order: '03',
@@ -27,7 +30,7 @@ const cascadeLayers = [
   {
     order: '04',
     name: '外到内布局 CSS',
-    source: '各层 layout.vue 的共享导入与组件样式（推荐根布局放公共 Token）',
+    source: '各层 layout.vue 的共享导入与组件样式（如根布局导入组件库 tokens.css）',
     output: '稳定进入 common-[hash].css 跨页复用',
   },
   {
@@ -40,230 +43,146 @@ const cascadeLayers = [
 </script>
 
 <template>
-  <div v-if="id === 'reactivity-modes'" class="diagram-canvas p-5 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        编译期按需双模式切换
-      </span>
-      <span class="text-[11px] font-mono text-primary">按组件粒度自动判断 · 全程无 VDOM</span>
+  <div v-if="id === 'reactivity-modes'" class="wf-canvas">
+    <div class="wf-head">
+      <span class="wf-kicker">编译期按需双模式切换</span>
+      <span class="wf-accent">按组件粒度自动判断 · 全程无 VDOM</span>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div
-        class="rounded-xl border border-emerald-300/80 dark:border-emerald-800/80 bg-background p-4 space-y-3"
-      >
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span
-              class="i-lucide-zap text-base text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            ></span>
-            <span class="text-sm font-bold text-foreground">模式 A：0 B 擦除模式</span>
-          </div>
-          <span
-            class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200"
-          >
-            0 B 运行时
+    <div class="wf-grid-2">
+      <div class="wf-box wf-box--emerald">
+        <div class="wf-box-head">
+          <span class="wf-title">
+            <LuIcon name="zap" :size="15" />
+            模式 A：0 B 编译期擦除
           </span>
+          <LuTag variant="primary" size="sm">0 B 运行时</LuTag>
         </div>
-        <div class="space-y-1.5 text-xs text-muted-foreground">
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">触发条件：</strong>仅使用本地
-            <code class="doc-inline-code">ref()</code> 与
-            <code class="doc-inline-code">computed()</code>
-          </div>
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">编译结果：</strong>剥壳为普通
-            <code class="doc-inline-code">let</code> + getter + 精准 DOM 更新函数
-          </div>
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">依赖产物：</strong>不引入任何响应式库，不生成 vendor
-            内核
-          </div>
+        <div class="wf-item">
+          <strong>触发条件：</strong>局部标量基本值 <code class="doc-inline-code">ref()</code> /
+          <code class="doc-inline-code">computed()</code> 且无引用逃逸
         </div>
+        <div class="wf-item">
+          <strong>编译结果：</strong>剥壳为普通 <code class="doc-inline-code">let</code> + getter +
+          作用域消歧的精准 DOM 更新函数
+        </div>
+        <div class="wf-item"><strong>依赖产物：</strong>不引入任何响应式库，不生成 vendor 内核</div>
       </div>
 
-      <div
-        class="rounded-xl border border-sky-300/80 dark:border-sky-800/80 bg-background p-4 space-y-3"
-      >
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span
-              class="i-lucide-activity text-base text-sky-600 dark:text-sky-400"
-              aria-hidden="true"
-            ></span>
-            <span class="text-sm font-bold text-foreground">模式 B：轻信号内核模式</span>
-          </div>
-          <span
-            class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200"
-          >
-            ~1.5 KB 共享
+      <div class="wf-box wf-box--info">
+        <div class="wf-box-head">
+          <span class="wf-title">
+            <LuIcon name="refresh-cw" :size="15" />
+            模式 B：惰性深层 Proxy 内核
           </span>
+          <LuTag variant="default" appearance="outline" size="sm">gzip ~2.5 KB 共享</LuTag>
         </div>
-        <div class="space-y-1.5 text-xs text-muted-foreground">
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">触发条件：</strong>调用外部
-            <code class="doc-inline-code">use*</code>、<code class="doc-inline-code">watch()</code>
-            或 <code class="doc-inline-code">watchEffect()</code>
-          </div>
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">编译结果：</strong>模板绑定编译为精准 DOM
-            <code class="doc-inline-code">effect()</code>，保留
-            <code class="doc-inline-code">.value</code>
-          </div>
-          <div class="rounded-lg bg-muted/45 px-3 py-2">
-            <strong class="text-foreground">依赖产物：</strong>跨页共用单份
-            <code class="doc-inline-code">reactivity-[hash].js</code> 与
-            <code class="doc-inline-code">composables/</code>
-          </div>
+        <div class="wf-item">
+          <strong>触发条件：</strong>持有 Object / Array / Map / Set 深层状态、引用逃逸、调用外部
+          <code class="doc-inline-code">useXxx</code> 或
+          <code class="doc-inline-code">watch()</code> /
+          <code class="doc-inline-code">watchEffect()</code>
+        </div>
+        <div class="wf-item">
+          <strong>编译结果：</strong>惰性深层 <code class="doc-inline-code">Proxy</code> 追踪与精准
+          DOM <code class="doc-inline-code">effect()</code>
+        </div>
+        <div class="wf-item">
+          <strong>依赖产物：</strong>跨页共用单份
+          <code class="doc-inline-code">reactivity-[hash].js</code> 与
+          <code class="doc-inline-code">composables/</code>
         </div>
       </div>
     </div>
   </div>
 
-  <div v-else-if="id === 'css-cascade'" class="diagram-canvas p-5 sm:p-6 space-y-3">
-    <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
-      <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        CSS 层叠加载顺序（自上而下，后者优先级更高）
-      </span>
-      <span class="text-[11px] font-mono text-primary"
-        >每页最多 1～2 个 link · Lightning CSS 压缩</span
-      >
+  <div v-else-if="id === 'css-cascade'" class="wf-canvas">
+    <div class="wf-head">
+      <span class="wf-kicker">CSS 层叠加载顺序（自上而下，后者优先级更高）</span>
+      <span class="wf-accent">每页最多 1～2 个 link · Lightning CSS 压缩</span>
     </div>
 
-    <div class="space-y-2">
-      <div
-        v-for="layer in cascadeLayers"
-        class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-border bg-background px-4 py-2.5"
-      >
-        <div class="flex items-center gap-3 min-w-0">
-          <span
-            class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-[11px] font-mono font-bold text-primary shrink-0"
-          >
-            {{ layer.order }}
-          </span>
-          <div class="min-w-0">
-            <span class="text-sm font-semibold text-foreground">{{ layer.name }}</span>
-            <span class="hidden sm:inline text-muted-foreground mx-1.5">·</span>
-            <span class="block sm:inline text-xs text-muted-foreground">{{ layer.source }}</span>
+    <div class="wf-layers">
+      <div v-for="layer in cascadeLayers" class="wf-layer-row">
+        <div class="wf-layer-left">
+          <span class="wf-order">{{ layer.order }}</span>
+          <div class="wf-layer-text">
+            <strong>{{ layer.name }}</strong>
+            <span>{{ layer.source }}</span>
           </div>
         </div>
-        <code
-          class="text-[11px] font-mono text-foreground/80 bg-muted/55 px-2 py-0.5 rounded-md shrink-0 self-start sm:self-auto"
-        >
-          {{ layer.output }}
-        </code>
+        <code class="wf-chip">{{ layer.output }}</code>
       </div>
     </div>
   </div>
 
-  <div v-else-if="id === 'nested-layouts'" class="diagram-canvas p-5 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        嵌套 layout.vue 包裹关系与静态 Props 注入
-      </span>
-      <span class="text-[11px] font-mono text-primary">由外到内静态展开 · 0 B 路由脚本</span>
+  <div v-else-if="id === 'nested-layouts'" class="wf-canvas">
+    <div class="wf-head">
+      <span class="wf-kicker">嵌套 layout.vue 包裹关系与静态 Props 注入</span>
+      <span class="wf-accent">由外到内静态展开 · 0 B 路由脚本</span>
     </div>
 
-    <div
-      class="rounded-xl border-2 border-dashed border-border bg-background/80 p-3.5 sm:p-4 space-y-3"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span class="font-mono font-bold text-foreground">src/pages/layout.vue</span>
-        <span class="text-muted-foreground">全站顶栏、搜索与页脚</span>
+    <div class="wf-nest wf-nest--outer">
+      <div class="wf-nest-head">
+        <code>src/pages/layout.vue</code>
+        <span>全站顶栏、搜索与页脚</span>
       </div>
-
-      <div
-        class="rounded-xl border border-sky-300/80 dark:border-sky-800/80 bg-sky-50/40 dark:bg-sky-950/25 p-3.5 sm:p-4 space-y-3"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-mono font-bold text-sky-700 dark:text-sky-300"
-            >src/pages/docs/layout.vue</span
-          >
-          <span class="text-muted-foreground">文档侧边栏与移动端目录</span>
+      <div class="wf-nest wf-nest--mid">
+        <div class="wf-nest-head">
+          <code>src/pages/docs/layout.vue</code>
+          <span>文档侧边栏与移动端抽屉</span>
         </div>
-
-        <div
-          class="rounded-xl border border-emerald-300/80 dark:border-emerald-800/80 bg-emerald-50/60 dark:bg-emerald-950/35 p-3.5 flex flex-wrap items-center justify-between gap-2"
-        >
-          <div class="flex items-center gap-2">
-            <span class="i-lucide-file-text text-base text-primary" aria-hidden="true"></span>
-            <span class="font-mono text-xs font-bold text-foreground"
-              >src/pages/docs/[slug].vue</span
-            >
+        <div class="wf-nest wf-nest--inner">
+          <div class="wf-nest-head">
+            <span class="wf-title">
+              <LuIcon name="file-text" :size="14" />
+              <code>src/pages/docs/[slug].vue</code>
+            </span>
+            <span>经 .paths.ts 批量展开的具体文档页</span>
           </div>
-          <span class="text-xs text-muted-foreground">经 .paths.ts 批量展开的具体文档页</span>
         </div>
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span class="font-semibold text-foreground">每层自动注入静态 props：</span>
+    <div class="wf-props-row">
+      <strong>每层自动注入静态 props：</strong>
       <code class="doc-inline-code">currentPath</code>
       <code class="doc-inline-code">pageTitle</code>
       <code class="doc-inline-code">rootPrefix</code>
     </div>
   </div>
 
-  <div v-else-if="id === 'islands-architecture'" class="diagram-canvas p-5 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        静态外壳 + 轻量交互孤岛（页面拆分示意）
-      </span>
-      <span class="text-[11px] font-mono text-primary">状态只留在叶子组件</span>
+  <div v-else-if="id === 'islands-architecture'" class="wf-canvas">
+    <div class="wf-head">
+      <span class="wf-kicker">静态外壳 + 轻量交互孤岛（页面拆分示意）</span>
+      <span class="wf-accent">状态只留在叶子组件</span>
     </div>
 
-    <div class="rounded-xl border border-border bg-background p-4 space-y-3">
-      <div
-        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/35 px-3.5 py-2.5"
-      >
-        <span class="text-xs font-medium text-muted-foreground"
-          >Header 导航骨架（纯静态 · 0 B JS）</span
-        >
-        <span
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-primary/50 bg-emerald-50 dark:bg-emerald-950/60 text-xs font-mono font-semibold text-primary"
-        >
-          <span class="i-lucide-zap text-xs" aria-hidden="true"></span>
-          ThemeToggle（轻量 ESM）
-        </span>
+    <div class="wf-box">
+      <div class="wf-island-bar">
+        <span>Header 导航骨架（纯静态 · 0 B JS）</span>
+        <LuTag variant="primary" size="sm" icon="zap">ThemeToggle（轻量 ESM）</LuTag>
       </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="sm:col-span-2 rounded-lg border border-border/80 bg-muted/25 p-3.5 space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold text-foreground">文章正文 / 产品方案卡片</span>
-            <span class="text-[11px] font-mono text-muted-foreground">0 B JS</span>
+      <div class="wf-island-grid">
+        <div class="wf-item wf-item--wide">
+          <div class="wf-box-head">
+            <strong>文章正文 / 产品方案卡片</strong>
+            <code>0 B JS</code>
           </div>
-          <p class="text-xs text-muted-foreground m-0">
+          <p class="wf-desc">
             标题、说明文本、特性列表与弹窗触发（原生 <code class="doc-inline-code">popover</code> /
             <code class="doc-inline-code">&lt;details&gt;</code>）均在构建期展开。
           </p>
         </div>
-        <div
-          class="rounded-lg border border-primary/50 bg-emerald-50/60 dark:bg-emerald-950/35 p-3.5 space-y-1.5"
-        >
-          <div class="flex items-center gap-1.5 text-xs font-bold text-primary">
-            <span class="i-lucide-toggle-right text-sm" aria-hidden="true"></span>
-            <span>BillingToggle</span>
-          </div>
-          <p class="text-xs text-muted-foreground m-0">
-            局部交互孤岛：仅此处产出独立 ESM，页面其余区域零运行时。
-          </p>
+        <div class="wf-box wf-box--emerald">
+          <span class="wf-title">
+            <LuIcon name="sliders" :size="14" />
+            BillingToggle
+          </span>
+          <p class="wf-desc">局部交互孤岛：仅此处产出独立 ESM，页面其余区域零运行时。</p>
         </div>
       </div>
-
-      <div
-        class="rounded-lg border border-border/80 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground"
-      >
-        Footer 版权与外链（纯静态 · 0 B JS）
-      </div>
+      <div class="wf-island-bar">Footer 版权与外链（纯静态 · 0 B JS）</div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.diagram-canvas {
-  background-image: radial-gradient(hsl(var(--border) / 0.7) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
-</style>
