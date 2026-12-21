@@ -1,0 +1,216 @@
+import path from 'node:path'
+import { normalizeFsPath } from '../../path-utils.js'
+import type { CachedPageCompilation } from '../../types.js'
+import { getPageEntryScripts } from '../build-bundle.js'
+import { collectTransitiveJsPreloads } from '../post-process.js'
+import {
+  findExecutableHtmlScripts,
+  inspectEmittedVueChunk,
+  isReactivityVendorChunk,
+  type InspectedChunk,
+  type VueSourceHints,
+} from './chunk-reasons.js'
+
+export { isReactivityVendorChunk } from './chunk-reasons.js'
+
+export interface ComponentJsAttribution {
+  componentChain: string[]
+  component: string
+  chunkFileName: string
+  reasons: string[]
+  pullsReactivityRuntime: boolean
+}
+
+export interface PageClientJsReport {
+  htmlFileName: string
+  routePath: string
+  pagePrefix: string
+  entryVueFile: string
+  hasClientJs: boolean
+  usesReactivityRuntime: boolean
+  entryScripts: string[]
+  preloadScripts: string[]
+  reactivityChunks: string[]
+  totalJsBytes: number
+  attributions: ComponentJsAttribution[]
+}
+
+export interface SiteClientJsAnalysis {
+  pages: PageClientJsReport[]
+  staticPageCount: number
+  clientJsPageCount: number
+  reactivityPageCount: number
+}
+
+function toRelPath(root: string, absFile: string): string {
+  const rel = path.relative(root, absFile)
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return normalizeFsPath(rel)
+  return normalizeFsPath(absFile)
+}
+
+export function analyzeSiteClientJs(params: {
+  compiledList: readonly CachedPageCompilation[]
+  sharedBatchScripts: ReadonlyMap<string, string>
+  emittedScriptMap: ReadonlyMap<string, string>
+  emittedVendorFiles: ReadonlySet<string>
+  actualScriptByLogical: ReadonlyMap<string, string>
+  chunkImportsByFile: ReadonlyMap<string, readonly string[]>
+  localModuleByFile: ReadonlyMap<string, string>
+  root: string
+  renderedHtmlPages?: ReadonlyArray<{ htmlFileName: string; finalHtml: string }>
+}): SiteClientJsAnalysis {
+  const {
+    compiledList,
+    sharedBatchScripts,
+    emittedScriptMap,
+    emittedVendorFiles,
+    actualScriptByLogical,
+    chunkImportsByFile,
+    localModuleByFile,
+    root,
+    renderedHtmlPages,
+  } = params
+
+  const localSourceByChunk = new Map<string, string>()
+  for (const [logical, absSource] of localModuleByFile) {
+    const actual = actualScriptByLogical.get(logical) ?? logical
+    localSourceByChunk.set(actual, toRelPath(root, absSource))
+  }
+
+  const compAbsSourceByChunk = new Map<string, string>()
+  for (const { result } of compiledList) {
+    for (const script of result.scripts) {
+      if (!script.sourceFile || !script.fileName.startsWith('assets/js/components/')) continue
+      const actual = actualScriptByLogical.get(script.fileName) ?? script.fileName
+      compAbsSourceByChunk.set(actual, script.sourceFile)
+    }
+  }
+
+  const htmlByFile = new Map<string, string>()
+  for (const item of renderedHtmlPages ?? []) htmlByFile.set(item.htmlFileName, item.finalHtml)
+
+  const vueCache = new Map<string, VueSourceHints>()
+  const chunkCache = new Map<string, InspectedChunk>()
+  const getInspected = (chunkFile: string, absVue: string | undefined): InspectedChunk => {
+    const key = `${chunkFile}::${absVue ? normalizeFsPath(absVue) : ''}`
+    let res = chunkCache.get(key)
+    if (!res) {
+      res = inspectEmittedVueChunk({
+        chunkFileName: chunkFile,
+        code: emittedScriptMap.get(chunkFile) ?? '',
+        absVueFile: absVue,
+        chunkImportsByFile,
+        localSourceByChunk,
+        vueCache,
+      })
+      chunkCache.set(key, res)
+    }
+    return res
+  }
+
+  const pages: PageClientJsReport[] = compiledList.map(({ route, result }) => {
+    const entryVueRel = toRelPath(root, route.entryFile)
+    const sharedLogical = sharedBatchScripts.get(route.htmlFileName)
+    const logicalEntries = sharedLogical
+      ? [sharedLogical]
+      : getPageEntryScripts(result.scripts, route.pagePrefix)
+    const entryScripts = logicalEntries
+      .map((f) => actualScriptByLogical.get(f) ?? f)
+      .filter((f) => emittedScriptMap.has(f))
+    const preloadScripts = collectTransitiveJsPreloads(
+      entryScripts,
+      emittedScriptMap,
+      emittedVendorFiles,
+      chunkImportsByFile,
+    )
+    const allChunks = [...entryScripts, ...preloadScripts]
+    const reactivityChunks = allChunks.filter(isReactivityVendorChunk)
+    const totalJsBytes = allChunks.reduce(
+      (sum, f) => sum + Buffer.byteLength(emittedScriptMap.get(f) ?? '', 'utf-8'),
+      0,
+    )
+
+    const attributions: ComponentJsAttribution[] = []
+    const seenAttrKey = new Set<string>()
+
+    const walkCompChain = (
+      chunkFile: string,
+      absVue: string | undefined,
+      chainPrefix: string[],
+      pathChunks: Set<string>,
+    ): void => {
+      if (pathChunks.has(chunkFile) || !emittedScriptMap.has(chunkFile)) return
+      const nextSet = new Set(pathChunks)
+      nextSet.add(chunkFile)
+      const vueRel = absVue ? toRelPath(root, absVue) : chunkFile
+      const chain =
+        chainPrefix[chainPrefix.length - 1] === vueRel ? chainPrefix : [...chainPrefix, vueRel]
+      const inspected = getInspected(chunkFile, absVue)
+
+      if (!inspected.isForwardingOnly || inspected.childCompChunks.length === 0) {
+        const dedupKey = `${chain.join('->')}::${chunkFile}`
+        if (!seenAttrKey.has(dedupKey)) {
+          seenAttrKey.add(dedupKey)
+          attributions.push({
+            componentChain: chain,
+            component: vueRel,
+            chunkFileName: chunkFile,
+            reasons: inspected.reasons,
+            pullsReactivityRuntime: inspected.pullsReactivityRuntime,
+          })
+        }
+      }
+      for (const childChunk of inspected.childCompChunks) {
+        walkCompChain(childChunk, compAbsSourceByChunk.get(childChunk), chain, nextSet)
+      }
+    }
+
+    for (const entryChunk of entryScripts) {
+      const entryAbs = entryChunk.startsWith('assets/js/components/')
+        ? compAbsSourceByChunk.get(entryChunk)
+        : route.entryFile
+      const initialPrefix =
+        entryAbs &&
+        normalizeFsPath(path.resolve(entryAbs)) !== normalizeFsPath(path.resolve(route.entryFile))
+          ? [entryVueRel]
+          : []
+      walkCompChain(entryChunk, entryAbs, initialPrefix, new Set())
+    }
+
+    if (allChunks.length === 0) {
+      const finalHtml = htmlByFile.get(route.htmlFileName)
+      const extraScripts = finalHtml ? findExecutableHtmlScripts(finalHtml) : []
+      if (extraScripts.length > 0) {
+        attributions.push({
+          componentChain: [route.htmlFileName],
+          component: route.htmlFileName,
+          chunkFileName: extraScripts[0]!,
+          reasons: ['raw <script> tag in HTML document'],
+          pullsReactivityRuntime: false,
+        })
+      }
+    }
+
+    const hasClientJs = allChunks.length > 0 || attributions.length > 0
+    return {
+      htmlFileName: route.htmlFileName,
+      routePath: route.routePath,
+      pagePrefix: route.pagePrefix,
+      entryVueFile: entryVueRel,
+      hasClientJs,
+      usesReactivityRuntime: reactivityChunks.length > 0,
+      entryScripts,
+      preloadScripts,
+      reactivityChunks,
+      totalJsBytes,
+      attributions,
+    }
+  })
+
+  return {
+    pages,
+    staticPageCount: pages.filter((p) => !p.hasClientJs).length,
+    clientJsPageCount: pages.filter((p) => p.hasClientJs).length,
+    reactivityPageCount: pages.filter((p) => p.usesReactivityRuntime).length,
+  }
+}

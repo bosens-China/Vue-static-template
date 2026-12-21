@@ -288,4 +288,65 @@ import AlphaBasic from '../components/alpha/basic.vue'
     expect(devB.result.styles[0]!.fileName).toBe('assets/css/components/shared-2.css')
     expect(devB.result.styles[0]!.fileName).not.toBe(devA.result.styles[0]!.fileName)
   })
+
+  it('preserves authored numeric suffixes on Step-2.vue and theme-1.css without stripping -N.css', () => {
+    const pageA: CachedPageCompilation = {
+      route: {
+        entryFile: '/proj/src/pages/a.vue',
+        htmlFileName: 'a.html',
+        pagePrefix: 'a',
+        routePath: '/a',
+        layouts: [],
+      },
+      result: {
+        html: '<div>a</div>',
+        styles: [
+          {
+            fileName: 'assets/css/shared/theme.css',
+            code: ':root { --t: 0; }',
+            sourceFile: '/proj/src/styles/theme.css',
+          },
+          {
+            fileName: 'assets/css/components/step.css',
+            code: '.step { color: red; }',
+            sourceFile: '/proj/src/components/Step.vue',
+          },
+        ],
+        scripts: [],
+        npmImports: [],
+        usedFiles: [],
+      },
+    }
+    const pageB: CachedPageCompilation = {
+      route: {
+        entryFile: '/proj/src/pages/b.vue',
+        htmlFileName: 'b.html',
+        pagePrefix: 'b',
+        routePath: '/b',
+        layouts: [],
+      },
+      result: {
+        html: '<div>b</div>',
+        styles: [
+          {
+            fileName: 'assets/css/shared/theme-1.css',
+            code: ':root { --t: 1; }',
+            sourceFile: '/proj/src/styles/theme-1.css',
+          },
+          {
+            fileName: 'assets/css/components/step-2.css',
+            code: '.step-2 { color: blue; }',
+            sourceFile: '/proj/src/components/Step-2.vue',
+          },
+        ],
+        scripts: [],
+        npmImports: [],
+        usedFiles: [],
+      },
+    }
+
+    resolveDevComponentStyleVariants(pageB, [pageA])
+    expect(pageB.result.styles[0]!.fileName).toBe('assets/css/shared/theme-1.css')
+    expect(pageB.result.styles[1]!.fileName).toBe('assets/css/components/step-2.css')
+  })
 })

@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractOxcModuleMetadata, type CompiledAsset } from '@vue-static-template/core'
-import { normalizePath, parseSync, type UserConfig, type ViteDevServer } from 'vite'
+import { normalizePath, parseSync, type Alias, type UserConfig, type ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
 import { decodeDevPathname, normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
@@ -58,7 +58,14 @@ export function isReactivityModuleId(
 ): boolean {
   if (VITE_ASSET_QUERY_RE.test(moduleId)) return false
   const cleanId = cleanModuleId(moduleId)
-  if (cleanId === cleanModuleId(getReactivityRuntimePath())) return true
+  const runtimeEntry = cleanModuleId(getReactivityRuntimePath())
+  if (cleanId === runtimeEntry) return true
+  if (
+    path.posix.dirname(cleanId) === path.posix.dirname(runtimeEntry) &&
+    /^reactivity-[A-Za-z0-9_-]+\.js$/.test(path.posix.basename(cleanId))
+  ) {
+    return true
+  }
   const known = knownVendorByPath.get(cleanId)
   return known === 'reactivity' || known === REACTIVITY_PKG
 }
@@ -270,9 +277,11 @@ export function createBuildRolldownConfig(params: {
   knownVendorByPath: ReadonlyMap<string, string>
   localModuleNameByPath: Map<string, string>
   isCssCodeSplit?: () => boolean
+  getRootDir?: () => string | undefined
+  getAliases?: () => readonly Alias[] | undefined
 }): UserConfig {
   const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
-  const { localModuleNameByPath, isCssCodeSplit } = params
+  const { localModuleNameByPath, isCssCodeSplit, getRootDir, getAliases } = params
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
   const componentVirtualPrefix = `${virtualPrefix}assets/js/components/`
@@ -341,6 +350,8 @@ export function createBuildRolldownConfig(params: {
               knownVendorByPath,
               isReactivityModuleId,
               REACTIVITY_PKG,
+              getRootDir?.(),
+              getAliases?.(),
             ),
         },
         {
@@ -348,7 +359,14 @@ export function createBuildRolldownConfig(params: {
           priority: 5,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (id) => resolveTransitiveLocalUtilChunk(id, virtualPrefix, localModuleNameByPath),
+          name: (id) =>
+            resolveTransitiveLocalUtilChunk(
+              id,
+              virtualPrefix,
+              localModuleNameByPath,
+              getRootDir?.(),
+              getAliases?.(),
+            ),
         },
       ],
     }

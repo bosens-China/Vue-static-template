@@ -233,7 +233,11 @@ function trigger() {
     expect(html).toContain('<h2>Resolved Via RegExp</h2>')
     expect(html).toContain('<span class="mail-badge">Resolved Via RegExp</span>')
     expect(files).toContain('assets/js/utils/shout.js')
-    expect(files.filter((f) => f.startsWith('assets/js/vendor/'))).toEqual([])
+    expect(
+      files.filter(
+        (f) => f.startsWith('assets/js/vendor/') && !/^assets\/js\/vendor\/reactivity-/.test(f),
+      ),
+    ).toEqual([])
   })
 
   it('resolves non-hoisted transitive .vue deps from pnpm-symlinked node_modules packages while keeping symlinked JS external', () => {

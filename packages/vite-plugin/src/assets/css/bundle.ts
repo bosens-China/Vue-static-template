@@ -28,7 +28,7 @@ export interface EmitBundledSiteCssParams {
   resolveImport?: StaticDataResolver['resolveImport']
 }
 
-function resolveBucketOutputFileName(
+export function resolveBucketOutputFileName(
   bucket: CssBundleBucket,
   source: string,
   hashStrategy: AssetHashStrategy,

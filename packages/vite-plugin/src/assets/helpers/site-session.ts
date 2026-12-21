@@ -1,11 +1,15 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import {
   createCompilePageCache,
   createComponentIdentityRegistry,
   type CompilePageCache,
   type ComponentIdentityRegistry,
+  type RequiredPropsInfo,
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import { isRunnableDevEnvironment, type ResolvedConfig, type ViteDevServer } from 'vite'
+import { extractSfcBlockSnapshot, type SfcBlockSnapshot } from '../../dev/hmr.js'
 import { normalizeFsPath } from '../../path-utils.js'
 import { createSharedModuleRunner, type SharedModuleRunner } from '../../resolver.js'
 import type { CachedPageCompilation, PageRoute, StaticFileEntry } from '../../types.js'
@@ -14,7 +18,7 @@ import { invalidateDevVendorModules, loadDevVendorModule } from '../vendor.js'
 import { resolveDevComponentStyleVariants } from './component-styles.js'
 import { resolveDevComponentScriptVariants } from './component-variants.js'
 import { emitCompileWarnings } from './dev-css.js'
-import type { EmittedStaticAsset } from './static-assets.js'
+import { clearNearestPackageInfoCache, type EmittedStaticAsset } from './static-assets.js'
 
 export { viteCompilerRuntime } from '../../dev/runtime.js'
 
@@ -47,8 +51,10 @@ export class SiteCompileSession {
   readonly knownVendorByPath = new Map<string, string>()
   readonly localModuleNameByPath = new Map<string, string>()
   readonly emittedWarnings = new Set<string>()
+  readonly requiredPropsCache = new Map<string, RequiredPropsInfo>()
   readonly emittedStaticAssets = new Map<string, EmittedStaticAsset>()
   readonly devCssDeps = new Set<string>()
+  readonly devSfcSnapshots = new Map<string, SfcBlockSnapshot>()
   readonly compileCache: CompilePageCache = createCompilePageCache()
 
   buildState: PreparedBuildState | null = null
@@ -160,6 +166,20 @@ export class SiteCompileSession {
       if (!targetPages) {
         invalidateDevVendorModules(compiled, pagesMap.values(), devServer, this.virtualPrefix)
       }
+      for (const file of [
+        compiled.route.entryFile,
+        ...compiled.route.layouts,
+        ...compiled.result.usedFiles,
+      ]) {
+        if (!file.endsWith('.vue')) continue
+        const norm = normalizeFsPath(path.resolve(file))
+        if (this.devSfcSnapshots.has(norm)) continue
+        try {
+          this.devSfcSnapshots.set(norm, extractSfcBlockSnapshot(fs.readFileSync(file, 'utf-8')))
+        } catch {
+          // Ignore transient unreadable files during dev
+        }
+      }
     }
     emitCompileWarnings(compiled.result.warnings, this.emittedWarnings, resolvedConfig)
     pagesMap.set(compiled.route.htmlFileName, compiled)
@@ -182,14 +202,17 @@ export class SiteCompileSession {
     this.cachedPages.clear()
     this.moduleCache.clear()
     this.emittedWarnings.clear()
+    this.requiredPropsCache.clear()
     this.emittedStaticAssets.clear()
     this.devCssDeps.clear()
+    this.devSfcSnapshots.clear()
     this.compileCache.clear()
     this.identityRegistry?.clear()
   }
 
   resetForBuild(): void {
     this.resetSharedCaches()
+    clearNearestPackageInfoCache()
     this.knownVendorByPath.clear()
     this.localModuleNameByPath.clear()
     this.buildState = null
@@ -209,10 +232,45 @@ export class SiteCompileSession {
     this.resetResolver()
     this.cachedPages.clear()
     this.emittedWarnings.clear()
+    this.requiredPropsCache.clear()
     this.emittedStaticAssets.clear()
     this.devCssDeps.clear()
+    this.devSfcSnapshots.clear()
     this.compileCache.clear()
     this.identityRegistry?.clear()
+    this.invalidateVirtualModules(server)
+  }
+
+  evictDevFile(normalizedFile: string): void {
+    this.resetResolver()
+    this.devSfcSnapshots.delete(normalizedFile)
+    this.emittedWarnings.clear()
+    this.requiredPropsCache.delete(normalizedFile)
+    for (const [key, info] of Array.from(this.requiredPropsCache.entries())) {
+      if (
+        normalizeFsPath(path.resolve(key)) === normalizedFile ||
+        info.typeDependencies.some((dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile)
+      ) {
+        this.requiredPropsCache.delete(key)
+      }
+    }
+    this.compileCache.clear()
+  }
+
+  evictDevPages(
+    routeHtmlFileNames: Iterable<string>,
+    changedFile?: string,
+    server?: DevModuleGraphLike,
+  ): void {
+    if (changedFile) {
+      this.evictDevFile(changedFile)
+    } else {
+      this.resetResolver()
+      this.compileCache.clear()
+    }
+    for (const htmlFileName of routeHtmlFileNames) {
+      this.cachedPages.delete(htmlFileName)
+    }
     this.invalidateVirtualModules(server)
   }
 

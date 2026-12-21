@@ -36,7 +36,15 @@ export interface VueStaticPluginOptions {
   cleanUrls?: boolean
   /** Generate virtual static files (`{ [outputPath]: content }`) emitted in build and served in dev. */
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  /** Throw `VueStaticCompileError` (`MISSING_REQUIRED_PROP`) when an entry/batch page is missing required props. Defaults to `false` (emit warning). */
+  strictProps?: boolean
+  /** Enforce zero client-side `<script>` output on all pages (`true`) or pages matching glob/path patterns (e.g. `['minimal-*.html', 'email/**']`), failing the build with `[STRICT_STATIC_VIOLATION]`. */
+  strictStatic?: boolean | readonly string[]
+  /** Log a per-page client-JS and shared-reactivity runtime attribution summary during `vite build`. Defaults to `false`. */
+  reportStatic?: boolean
 }
+
+export type VueStaticOptions = VueStaticPluginOptions
 
 export interface DynamicPagePathEntry {
   params: Record<string, string>

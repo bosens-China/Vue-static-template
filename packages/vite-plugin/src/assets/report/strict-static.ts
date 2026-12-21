@@ -1,0 +1,179 @@
+import type { ResolvedConfig } from 'vite'
+import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
+import {
+  analyzeSiteClientJs,
+  type PageClientJsReport,
+  type SiteClientJsAnalysis,
+} from './client-js.js'
+
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return '0 B'
+  if (bytes < 1024) return `${bytes} B`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+function globToRegExp(glob: string): RegExp {
+  let regex = '^'
+  let i = 0
+  while (i < glob.length) {
+    if (glob.startsWith('/**/', i)) {
+      regex += '(?:\\/|\\/.+\\/)'
+      i += 4
+      continue
+    }
+    if (i === 0 && glob.startsWith('**/', i)) {
+      regex += '(?:.+\\/)?'
+      i += 3
+      continue
+    }
+    if (glob.slice(i) === '/**') {
+      regex += '(?:\\/.*)?'
+      i += 3
+      continue
+    }
+    if (glob.startsWith('**', i)) {
+      regex += '.*'
+      i += 2
+      continue
+    }
+    const ch = glob[i]!
+    if (ch === '*') {
+      regex += '[^/]*'
+    } else if (ch === '?') {
+      regex += '[^/]'
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      regex += `\\${ch}`
+    } else {
+      regex += ch
+    }
+    i++
+  }
+  regex += '$'
+  return new RegExp(regex)
+}
+
+export function matchesStrictStaticPattern(
+  page: Pick<PageClientJsReport, 'htmlFileName' | 'routePath' | 'pagePrefix'>,
+  rawPattern: string,
+): boolean {
+  const trimmed = rawPattern.trim().replace(/\\/g, '/').replace(/^\.\//, '')
+  if (!trimmed) return false
+  if (trimmed === '/') return page.routePath === '/' || page.htmlFileName === 'index.html'
+
+  const normalized = trimmed.endsWith('/') ? `${trimmed.slice(0, -1)}/**` : trimmed
+  const stripped = normalized.replace(/^\/+/, '')
+  const reFull = globToRegExp(normalized)
+  const reStripped = globToRegExp(stripped)
+
+  const candidates = [
+    page.htmlFileName,
+    page.routePath,
+    page.routePath.replace(/^\/+/, ''),
+    page.pagePrefix,
+    `${page.pagePrefix}.html`,
+  ]
+  return candidates.some((c) => c.length > 0 && (reFull.test(c) || reStripped.test(c)))
+}
+
+export function findStrictStaticViolations(
+  analysis: SiteClientJsAnalysis,
+  strictStatic: VueStaticPluginOptions['strictStatic'],
+): PageClientJsReport[] {
+  if (!strictStatic) return []
+  if (strictStatic === true) {
+    return analysis.pages.filter((page) => page.hasClientJs)
+  }
+  if (strictStatic.length === 0) return []
+  return analysis.pages.filter(
+    (page) =>
+      page.hasClientJs && strictStatic.some((pattern) => matchesStrictStaticPattern(page, pattern)),
+  )
+}
+
+function formatPageAttributionLines(page: PageClientJsReport): string[] {
+  const runtimeTag = page.usesReactivityRuntime
+    ? ', shared reactivity runtime'
+    : ', zero shared runtime'
+  const lines = [
+    `  - ${page.htmlFileName} (route "${page.routePath}", ${formatBytes(page.totalJsBytes)} JS${runtimeTag}):`,
+  ]
+  for (const attr of page.attributions) {
+    const chain = attr.componentChain.join(' -> ')
+    const reasonText = attr.reasons.join(', ')
+    const kernelSuffix = attr.pullsReactivityRuntime ? ' [pulls shared reactivity runtime]' : ''
+    lines.push(`      * ${chain} [${attr.chunkFileName}]: ${reasonText}${kernelSuffix}`)
+  }
+  return lines
+}
+
+export function formatClientJsReportMessage(analysis: SiteClientJsAnalysis): string {
+  const lines = [
+    `[vite-plugin-vue-static] Page client-JS attribution: ${analysis.staticPageCount} static (0 B JS), ${analysis.clientJsPageCount} interactive (${analysis.reactivityPageCount} with shared reactivity runtime)`,
+  ]
+  for (const page of analysis.pages) {
+    if (!page.hasClientJs) {
+      lines.push(`  - ${page.htmlFileName} (route "${page.routePath}"): 0 B JS`)
+    } else {
+      lines.push(...formatPageAttributionLines(page))
+    }
+  }
+  return lines.join('\n')
+}
+
+export function formatStrictStaticViolationMessage(
+  violations: readonly PageClientJsReport[],
+  strictStatic: true | readonly string[],
+): string {
+  const scopeLabel =
+    strictStatic === true
+      ? '`strictStatic: true`'
+      : `\`strictStatic: ${JSON.stringify(strictStatic)}\``
+  const noun = violations.length === 1 ? 'page' : 'pages'
+  const lines = [
+    `[vite-plugin-vue-static] [STRICT_STATIC_VIOLATION] Client-side JavaScript was emitted on ${violations.length} ${noun} matched by ${scopeLabel}:`,
+  ]
+  for (const page of violations) {
+    lines.push(...formatPageAttributionLines(page))
+  }
+  return lines.join('\n')
+}
+
+export function reportAndEnforceClientJs(params: {
+  compiledList: readonly CachedPageCompilation[]
+  sharedBatchScripts: ReadonlyMap<string, string>
+  emittedScriptMap: ReadonlyMap<string, string>
+  emittedVendorFiles: ReadonlySet<string>
+  actualScriptByLogical: ReadonlyMap<string, string>
+  chunkImportsByFile: ReadonlyMap<string, readonly string[]>
+  localModuleByFile: ReadonlyMap<string, string>
+  renderedHtmlPages: ReadonlyArray<{ htmlFileName: string; finalHtml: string }>
+  resolvedConfig: ResolvedConfig
+  strictStatic?: VueStaticPluginOptions['strictStatic']
+  reportStatic?: boolean
+}): SiteClientJsAnalysis | null {
+  const { strictStatic, reportStatic, resolvedConfig } = params
+  if (!strictStatic && !reportStatic) return null
+
+  const analysis = analyzeSiteClientJs({
+    compiledList: params.compiledList,
+    sharedBatchScripts: params.sharedBatchScripts,
+    emittedScriptMap: params.emittedScriptMap,
+    emittedVendorFiles: params.emittedVendorFiles,
+    actualScriptByLogical: params.actualScriptByLogical,
+    chunkImportsByFile: params.chunkImportsByFile,
+    localModuleByFile: params.localModuleByFile,
+    root: resolvedConfig.root,
+    renderedHtmlPages: params.renderedHtmlPages,
+  })
+
+  if (reportStatic) {
+    resolvedConfig.logger.info(formatClientJsReportMessage(analysis))
+  }
+
+  const violations = findStrictStaticViolations(analysis, strictStatic)
+  if (violations.length > 0 && strictStatic) {
+    throw new Error(formatStrictStaticViolationMessage(violations, strictStatic))
+  }
+
+  return analysis
+}

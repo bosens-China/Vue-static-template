@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { build, createServer } from 'vite'
 import { vueStatic } from '../../src/index.js'
@@ -103,8 +104,9 @@ function add() {
     expect(reactivityVendors).toHaveLength(1)
 
     const reactivityCode = read(dist, reactivityVendors[0]!)
-    // Tiny minified runtime (< 2 KB uncompressed)
-    expect(reactivityCode.length).toBeLessThan(2048)
+    // Lightweight minified deep-reactive runtime (< 10 KB raw, < 3.5 KB gzip)
+    expect(reactivityCode.length).toBeLessThan(10 * 1024)
+    expect(zlib.gzipSync(reactivityCode).length).toBeLessThan(3584)
 
     const composableCode = read(dist, 'assets/js/composables/use-counter.js')
     expect(composableCode).toContain('useCounter')

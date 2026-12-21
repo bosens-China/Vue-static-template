@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { encodeDataUri, type StaticAssetResolveOptions } from '@vue-static-template/core'
-import type { ResolvedConfig } from 'vite'
+import type { Alias, ResolvedConfig } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { AssetHashStrategy } from '../../types.js'
 import { applyContentHash, resolveLayoutAssetFileName } from '../post-process.js'
@@ -73,7 +73,150 @@ const LOCAL_SCRIPT_EXT_RE = /\.[cm]?[jt]s$/i
 const VITE_ASSET_QUERY_RE = /[?&](?:raw|url|inline)\b/
 const VITE_RAW_QUERY_RE = /[?&]raw\b/
 const NODE_MODULES_PKG_RE =
-  /node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
+  /(?:^|[/\\])node_modules[/\\](?:\.pnpm[/\\][^/\\]+[/\\]node_modules[/\\])?((?:@[^/\\]+[/\\])?[^/\\]+)/
+
+const nearestPkgInfoCache = new Map<string, { dir: string; name: string } | null>()
+
+export function clearNearestPackageInfoCache(): void {
+  nearestPkgInfoCache.clear()
+}
+
+function isInsideOrEqualDir(parentDir: string, targetPath: string): boolean {
+  const rel = normalizeFsPath(path.relative(parentDir, targetPath))
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+function findNearestPackageInfo(absPath: string): { dir: string; name: string } | null {
+  if (nearestPkgInfoCache.size > 2048) nearestPkgInfoCache.clear()
+  const visited: string[] = []
+  let dir = path.dirname(absPath)
+  while (true) {
+    if (nearestPkgInfoCache.has(dir)) {
+      const cached = nearestPkgInfoCache.get(dir) ?? null
+      for (const v of visited) nearestPkgInfoCache.set(v, cached)
+      return cached
+    }
+    visited.push(dir)
+    const pkgJson = path.join(dir, 'package.json')
+    if (fs.existsSync(pkgJson)) {
+      let name: string | null = null
+      try {
+        const parsed = JSON.parse(fs.readFileSync(pkgJson, 'utf-8')) as { name?: unknown }
+        if (typeof parsed.name === 'string' && parsed.name.trim().length > 0) {
+          name = parsed.name.trim()
+        }
+      } catch {
+        name = null
+      }
+      if (name) {
+        const found = { dir, name }
+        for (const v of visited) nearestPkgInfoCache.set(v, found)
+        return found
+      }
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) {
+      for (const v of visited) nearestPkgInfoCache.set(v, null)
+      return null
+    }
+    dir = parent
+  }
+}
+
+function isMatchedByUserAliasDir(
+  absSource: string,
+  absRoot: string,
+  aliases?: readonly Alias[],
+): boolean {
+  for (const entry of aliases ?? []) {
+    if (typeof entry.find !== 'string' || !entry.find || entry.find === '@' || entry.find === '@/')
+      continue
+    const targetDir = path.isAbsolute(entry.replacement)
+      ? path.resolve(entry.replacement)
+      : path.resolve(absRoot, entry.replacement)
+    if (isInsideOrEqualDir(targetDir, absSource)) return true
+  }
+  return false
+}
+
+export function classifyExternalPackageModule(
+  sourcePath: string,
+  logicalFileName: string,
+  rootDir?: string,
+  aliases?: readonly Alias[],
+  isExternalHint?: boolean,
+): { pkgName: string; vendorChunkName: string } | null {
+  const cleanSource = sourcePath.split('?')[0] ?? sourcePath
+  const stem = path.posix.basename(logicalFileName.replace(/\\/g, '/'), '.js') || 'helper'
+  const normRaw = cleanSource.replace(/\\/g, '/')
+  const nmRaw = NODE_MODULES_PKG_RE.exec(normRaw)
+  if (nmRaw?.[1]) {
+    const pkgName = nmRaw[1].replace(/\\/g, '/')
+    return { pkgName, vendorChunkName: `${pkgName}/${stem}` }
+  }
+  if (!rootDir) return null
+
+  const absSource = path.resolve(cleanSource)
+  const nmAbs = NODE_MODULES_PKG_RE.exec(normalizeFsPath(absSource))
+  if (nmAbs?.[1]) {
+    const pkgName = nmAbs[1].replace(/\\/g, '/')
+    return { pkgName, vendorChunkName: `${pkgName}/${stem}` }
+  }
+
+  const absRoot = path.resolve(rootDir)
+  if (isInsideOrEqualDir(absRoot, absSource)) return null
+  if (isMatchedByUserAliasDir(absSource, absRoot, aliases)) return null
+
+  const pkgInfo = findNearestPackageInfo(absSource)
+  if (pkgInfo?.name && !isInsideOrEqualDir(pkgInfo.dir, absRoot)) {
+    return { pkgName: pkgInfo.name, vendorChunkName: `${pkgInfo.name}/${stem}` }
+  }
+  if (isExternalHint) {
+    return { pkgName: 'external', vendorChunkName: `external/${stem}` }
+  }
+  return null
+}
+
+export function isExternalPackageModulePath(
+  sourcePath: string,
+  rootDir?: string,
+  aliases?: readonly Alias[],
+): boolean {
+  return classifyExternalPackageModule(sourcePath, 'module.js', rootDir, aliases) !== null
+}
+
+export function registerExternalModuleVendorChunk(params: {
+  rawSourcePath: string
+  preferredLogicalFile: string
+  sourceKey: string
+  rootDir?: string
+  aliases?: readonly Alias[]
+  isExternalHint?: boolean
+  knownVendorByPath?: Map<string, string>
+  usedVendorNames: Map<string, string>
+}): boolean {
+  const { rawSourcePath, preferredLogicalFile, sourceKey, knownVendorByPath, usedVendorNames } =
+    params
+  if (!knownVendorByPath) return false
+  const extPkg = classifyExternalPackageModule(
+    rawSourcePath,
+    preferredLogicalFile,
+    params.rootDir,
+    params.aliases,
+    params.isExternalHint,
+  )
+  if (!extPkg) return false
+  const cleanAbs = normalizeFsPath(path.resolve(rawSourcePath.split('?')[0] ?? rawSourcePath))
+  let vendorName = extPkg.vendorChunkName
+  let vSuffix = 2
+  while (usedVendorNames.has(vendorName) && usedVendorNames.get(vendorName) !== cleanAbs) {
+    vendorName = `${extPkg.vendorChunkName}-${vSuffix++}`
+  }
+  usedVendorNames.set(vendorName, cleanAbs)
+  knownVendorByPath.set(cleanAbs, vendorName)
+  knownVendorByPath.set(sourceKey, vendorName)
+  return true
+}
 
 export function resolveVendorChunkName(
   moduleId: string,
@@ -81,6 +224,8 @@ export function resolveVendorChunkName(
   knownVendorByPath: ReadonlyMap<string, string>,
   isReactivity: (id: string, known: ReadonlyMap<string, string>) => boolean,
   reactivityPkg: string,
+  rootDir?: string,
+  aliases?: readonly Alias[],
 ): string | null {
   if (moduleId.startsWith(virtualPrefix)) return null
   if (moduleId.includes('__vite-browser-external')) return 'browser-external'
@@ -100,6 +245,8 @@ export function resolveVendorChunkName(
     const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
     if (dir && cleanId.startsWith(dir)) return `${groupName}${suffix}`
   }
+  const extPkg = classifyExternalPackageModule(cleanId, 'index.js', rootDir, aliases)
+  if (extPkg) return `${extPkg.pkgName}${suffix}`
   return null
 }
 
@@ -107,6 +254,8 @@ export function resolveTransitiveLocalUtilChunk(
   moduleId: string,
   virtualPrefix: string,
   localModuleNameByPath: Map<string, string>,
+  rootDir?: string,
+  aliases?: readonly Alias[],
 ): string | null {
   if (
     moduleId.startsWith(virtualPrefix) ||
@@ -116,7 +265,13 @@ export function resolveTransitiveLocalUtilChunk(
     return null
   }
   const cleanId = normalizeFsPath(moduleId.split('?')[0] ?? moduleId)
-  if (cleanId.includes('/node_modules/') || !LOCAL_SCRIPT_EXT_RE.test(cleanId)) return null
+  if (
+    cleanId.includes('/node_modules/') ||
+    !LOCAL_SCRIPT_EXT_RE.test(cleanId) ||
+    isExternalPackageModulePath(cleanId, rootDir, aliases)
+  ) {
+    return null
+  }
   const resolved = normalizeFsPath(path.resolve(cleanId))
   const existing = localModuleNameByPath.get(cleanId) ?? localModuleNameByPath.get(resolved)
   if (existing) return existing

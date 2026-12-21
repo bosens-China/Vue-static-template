@@ -1,34 +1,89 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { formatCode, type FormatOption } from '@vue-static-template/core'
+import { Parser } from 'htmlparser2'
 import type { ResolvedConfig } from 'vite'
 import type { CachedPageCompilation, UnoContextLike, UnoPluginApiLike } from '../types.js'
+import { isExternalPackageModulePath } from './helpers/static-assets.js'
 
 export interface UnoSourceInput {
   id: string
   code: string
 }
 
-const PRE_BLOCK_RE = /(<pre\b[^>]*>)[\s\S]*?(<\/pre>)/gi
-const UNO_SOURCE_EXT_RE = /\.(?:vue|[cm]?[jt]s|html?)$/i
+const RUNTIME_SCRIPT_EXT_RE = /\.[cm]?[jt]s$/i
 
-function stripPreBodiesForHtml(source: UnoSourceInput): string {
+/**
+ * Strip inner text and example markup inside `<pre>` and `<code>` elements using a streaming
+ * HTML parser so nested `<pre>` / `<code>` code examples never leak false utility tokens into
+ * `uno.css`, while preserving utility attributes on `<pre class="...">` and `<code class="...">`.
+ */
+export function stripCodeBodiesForHtml(html: string): string {
+  let out = ''
+  let cursor = 0
+  const stack: Array<'pre' | 'code'> = []
+  let atEof = false
+  const parser: Parser = new Parser(
+    {
+      onopentag(name) {
+        if (name !== 'pre' && name !== 'code') return
+        const end = parser.endIndex + 1
+        if (stack.length === 0) {
+          out += html.slice(cursor, end)
+          cursor = end
+        } else if (stack.length === 1 && stack[0] === 'pre' && name === 'code') {
+          out += html.slice(parser.startIndex, end)
+        }
+        stack.push(name)
+      },
+      onclosetag(name, isImplied) {
+        if (name !== 'pre' && name !== 'code') return
+        const idx = stack.lastIndexOf(name)
+        if (idx === -1) return
+        const wasDirectCodeInPre =
+          stack.length === 2 && stack[0] === 'pre' && stack[1] === 'code' && name === 'code'
+        stack.splice(idx, 1)
+        if (isImplied) {
+          if (stack.length === 0) cursor = atEof ? html.length : parser.startIndex
+          return
+        }
+        const end = parser.endIndex + 1
+        if (stack.length === 0) {
+          out += html.slice(parser.startIndex, end)
+          cursor = end
+        } else if (wasDirectCodeInPre) {
+          out += html.slice(parser.startIndex, end)
+        }
+      },
+    },
+    { lowerCaseTags: true },
+  )
+  parser.write(html)
+  atEof = true
+  parser.end()
+  if (stack.length === 0) {
+    out += html.slice(cursor)
+  }
+  return out
+}
+
+function prepareSourceForUnoExtraction(source: UnoSourceInput): string {
   if (!source.id.endsWith('.html')) {
     return source.code
   }
-  return source.code.replace(PRE_BLOCK_RE, '$1$2')
+  return stripCodeBodiesForHtml(source.code)
 }
 
 export function collectUnoSources(
-  usedFiles: Iterable<string>,
+  runtimeLocalFiles: Iterable<string>,
   htmlPages: { fileName: string; html: string }[],
   scripts: { fileName: string; code: string }[],
   root: string,
 ): UnoSourceInput[] {
   const sources: UnoSourceInput[] = []
 
-  for (const file of usedFiles) {
-    if (!UNO_SOURCE_EXT_RE.test(file)) continue
+  for (const file of runtimeLocalFiles) {
+    if (!RUNTIME_SCRIPT_EXT_RE.test(file)) continue
     try {
       sources.push({ id: file, code: fs.readFileSync(file, 'utf-8') })
     } catch {
@@ -76,7 +131,7 @@ export async function generateUnoCss(
   const applyExtractors = unoCtx.uno.applyExtractors?.bind(unoCtx.uno)
 
   for (const source of sources) {
-    const scanCode = stripPreBodiesForHtml(source)
+    const scanCode = prepareSourceForUnoExtraction(source)
     if (applyExtractors) {
       await applyExtractors(scanCode, source.id, tokens)
     } else {
@@ -114,21 +169,25 @@ export async function generateSiteUnoCss(
   root: string,
   extraScripts?: Iterable<{ fileName: string; code: string }>,
 ): Promise<string> {
-  const usedFiles = new Set<string>()
+  const runtimeLocalFiles = new Set<string>()
   const htmlPages: { fileName: string; html: string }[] = []
   const scripts: { fileName: string; code: string }[] = []
 
   for (const entry of pages) {
-    for (const f of entry.result.usedFiles) usedFiles.add(f)
     htmlPages.push({ fileName: entry.route.htmlFileName, html: entry.result.html })
     if (!extraScripts) {
       scripts.push(...entry.result.scripts)
+      for (const mod of entry.result.localModules ?? []) {
+        if (!isExternalPackageModulePath(mod.sourcePath, root)) {
+          runtimeLocalFiles.add(mod.sourcePath)
+        }
+      }
     }
   }
   if (extraScripts) {
     for (const script of extraScripts) scripts.push(script)
   }
 
-  const sources = collectUnoSources(usedFiles, htmlPages, scripts, root)
+  const sources = collectUnoSources(runtimeLocalFiles, htmlPages, scripts, root)
   return generateUnoCss(unoCtx, sources, false)
 }

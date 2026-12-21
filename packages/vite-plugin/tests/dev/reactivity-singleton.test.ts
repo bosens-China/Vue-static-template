@@ -247,7 +247,15 @@ describe('reactivity runtime singleton across dev optimizeDeps and production bu
         .pathname
 
       const canonicalRuntimeCode = await fetchText(`${origin}${canonicalReactivityUrl}`)
-      expect(canonicalRuntimeCode).toContain('activeSub')
+      let resolvedRuntimeImpl = canonicalRuntimeCode
+      if (!resolvedRuntimeImpl.includes('activeSub')) {
+        const innerSpecs = extractImportSpecifiers(canonicalRuntimeCode)
+        if (innerSpecs.length === 1) {
+          const innerUrl = new URL(innerSpecs[0]!, `${origin}${canonicalReactivityUrl}`).href
+          resolvedRuntimeImpl = await fetchText(innerUrl)
+        }
+      }
+      expect(resolvedRuntimeImpl).toContain('activeSub')
 
       // 2. Fetch vendor barrels for both node_modules libraries (triggers Vite optimizeDeps)
       const coreVendorUrl = `${origin}/__vue-static/assets/js/vendor/ext-core-lib.js`

@@ -31,8 +31,7 @@ function allocateSharedStyleBySource(
   const existingName = sharedBySource.get(sourceKey)
   if (existingName) return existingName
 
-  const cleanBase = baseFileName.replace(/-\d+\.css$/, '.css')
-  let candidate = cleanBase
+  let candidate = baseFileName
   let suffix = 2
   while (stylesByFile.has(candidate)) {
     const claimed = stylesByFile.get(candidate)
@@ -40,7 +39,7 @@ function allocateSharedStyleBySource(
       sharedBySource.set(sourceKey, candidate)
       return candidate
     }
-    candidate = cleanBase.replace(/\.css$/, `-${suffix++}.css`)
+    candidate = baseFileName.replace(/\.css$/, `-${suffix++}.css`)
   }
   stylesByFile.set(candidate, entry)
   sharedBySource.set(sourceKey, candidate)
@@ -144,7 +143,7 @@ export function resolveDevComponentStyleVariants(
         sharedBySource.set(normalizeFsPath(style.sourceFile), style.fileName)
         continue
       }
-      const baseName = style.fileName.replace(/-\d+\.css$/, '.css')
+      const baseName = style.baseFileName ?? style.fileName
       let variants = variantByBaseAndCode.get(baseName)
       if (!variants) {
         variants = new Map()
@@ -160,16 +159,23 @@ export function resolveDevComponentStyleVariants(
   let remapped = false
   const updatedStyles = compiled.result.styles.map((style) => {
     if (style.code.trim().length === 0 || style.fileName === pageCssFile) return style
+    const origBase = style.baseFileName ?? style.fileName
     const assigned = allocateStyleFileName(
-      style.fileName,
+      origBase,
       { code: style.code, sourceFile: style.sourceFile },
       stylesByFile,
       variantByBaseAndCode,
       sharedBySource,
     )
-    if (assigned !== style.fileName) {
+    const nextBase = assigned !== origBase ? origBase : undefined
+    if (assigned !== style.fileName || nextBase !== style.baseFileName) {
       remapped = true
-      return { ...style, fileName: assigned }
+      return {
+        fileName: assigned,
+        code: style.code,
+        ...(style.sourceFile ? { sourceFile: style.sourceFile } : {}),
+        ...(nextBase ? { baseFileName: nextBase } : {}),
+      }
     }
     return style
   })

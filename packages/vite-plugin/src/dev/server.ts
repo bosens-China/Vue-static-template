@@ -166,6 +166,7 @@ export async function transformDevIndexHtml(params: {
   navigation: VueStaticPluginOptions['navigation']
   getRoutes: () => Promise<PageRoute[]>
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
+  cachedPages?: ReadonlyMap<string, CachedPageCompilation>
 }): Promise<string> {
   const {
     html,
@@ -176,6 +177,7 @@ export async function transformDevIndexHtml(params: {
     navigation,
     getRoutes,
     compileRoute,
+    cachedPages,
   } = params
   const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
   const devBasePrefix = devBase.slice(1)
@@ -189,8 +191,11 @@ export async function transformDevIndexHtml(params: {
     routes[0]
   if (!route) return stripVueStaticScript(html)
 
-  const compiled = await compileRoute(route)
-  await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, server)
+  const existing = cachedPages?.get(route.htmlFileName)
+  const compiled = existing ?? (await compileRoute(route))
+  if (!existing) {
+    await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, server)
+  }
 
   const styleHrefs: string[] = []
   if (findUnoContext(resolvedConfig)) styleHrefs.push(`${devPrefixHref}${UNO_CSS_FILE}`)

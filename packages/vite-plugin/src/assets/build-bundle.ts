@@ -25,6 +25,7 @@ import {
   collectTransitiveJsPreloads,
   deduplicateBatchEntryScripts,
   minifyVendorChunk,
+  registerChunkLogicalMappings,
   stripRolldownVirtualComments,
 } from './post-process.js'
 import { recompileCollidingRoutes } from './helpers/component-styles.js'
@@ -32,6 +33,7 @@ import { deduplicateComponentScriptVariants } from './helpers/component-variants
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-files.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
+import { reportAndEnforceClientJs } from './report/strict-static.js'
 import { rewriteVendorImportsToBare } from './vendor.js'
 
 export const UNO_CSS_FILE = 'assets/css/uno.css'
@@ -48,6 +50,7 @@ export interface OutputBundleItem {
   source?: string | Uint8Array
   code?: string
   facadeModuleId?: string | null
+  moduleIds?: string[]
   imports?: string[]
   viteMetadata?: {
     importedCss?: Set<string>
@@ -77,6 +80,8 @@ export interface EmitSiteBundleParams {
   navigation: boolean | undefined
   virtualPrefix: string
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  strictStatic?: boolean | readonly string[]
+  reportStatic?: boolean
   buildState: PreparedBuildState
   emittedStaticAssets?: ReadonlyMap<string, EmittedStaticAsset>
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
@@ -109,6 +114,7 @@ export async function prepareBuildState(params: {
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
   identityRegistry?: ComponentIdentityRegistry
   loadModule?: ModuleLoader
+  knownVendorByPath?: Map<string, string>
 }): Promise<PreparedBuildState> {
   const routes = await scanPages(
     params.root,
@@ -131,8 +137,14 @@ export async function prepareBuildState(params: {
 
   deduplicateComponentScriptVariants(compiledList)
   const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)
-  const { rawScripts, localModuleByFile, localModuleNameByPath } =
-    collectDeduplicatedLocalModules(compiledList)
+  const { rawScripts, localModuleByFile, localModuleNameByPath } = collectDeduplicatedLocalModules(
+    compiledList,
+    {
+      rootDir: params.root,
+      aliases: params.aliases,
+      knownVendorByPath: params.knownVendorByPath,
+    },
+  )
   const entryScripts = new Set<string>()
   const npmImportSet = new Set<string>()
 
@@ -164,19 +176,8 @@ export async function prepareBuildState(params: {
 }
 
 export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void> {
-  const {
-    emitter,
-    bundle,
-    resolvedConfig,
-    pagesDirOption,
-    explicitBase,
-    formatOption,
-    hashStrategy,
-    navigation,
-    virtualPrefix,
-    files,
-    buildState,
-  } = params
+  const { emitter, bundle, resolvedConfig, pagesDirOption, explicitBase, formatOption } = params
+  const { hashStrategy, navigation, virtualPrefix, files, buildState } = params
 
   try {
     const htmlAsset = bundle['index.html']
@@ -217,9 +218,14 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       if (isBusinessChunk) {
         chunkImportsByFile.set(key, item.imports ?? [])
         recordChunkImportedCss(key, item)
-        if (facade.startsWith(virtualPrefix)) {
-          actualScriptByLogical.set(facade.slice(virtualPrefix.length), key)
-        }
+        registerChunkLogicalMappings({
+          chunkFileName: key,
+          facadeModuleId: facade,
+          moduleIds: item.moduleIds,
+          virtualPrefix,
+          localModuleByFile: buildState.localModuleByFile,
+          actualScriptByLogical,
+        })
         chunkTasks.push(
           (async () => {
             const cleaned = stripRolldownVirtualComments(item.code ?? '')
@@ -366,6 +372,19 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       resolvedConfig,
       chunkImportsByFile,
       localModuleByFile: buildState.localModuleByFile,
+    })
+    reportAndEnforceClientJs({
+      compiledList,
+      sharedBatchScripts,
+      emittedScriptMap,
+      emittedVendorFiles,
+      actualScriptByLogical,
+      chunkImportsByFile,
+      localModuleByFile: buildState.localModuleByFile,
+      renderedHtmlPages,
+      resolvedConfig,
+      strictStatic: params.strictStatic,
+      reportStatic: params.reportStatic,
     })
   } finally {
     await params.closeModuleRunner?.()

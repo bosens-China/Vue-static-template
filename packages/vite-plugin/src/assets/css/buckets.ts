@@ -1,4 +1,5 @@
 import type { CachedPageCompilation } from '../../types.js'
+import { planCommonPrefixGroups } from './prefix-groups.js'
 import type { CssLayerKind, CssSegment } from './segments.js'
 
 export interface CssBundleBucket {
@@ -72,18 +73,6 @@ function planSiteWideSingleCss(
   }
 }
 
-function computeCommonPrefixLength(allSeqs: readonly CssSegment[][]): number {
-  const firstSeq = allSeqs[0]!
-  let lcpLen = firstSeq.length
-  for (let i = 1; i < allSeqs.length && lcpLen > 0; i++) {
-    const seq = allSeqs[i]!
-    let k = 0
-    while (k < lcpLen && k < seq.length && firstSeq[k]!.id === seq[k]!.id) k++
-    lcpLen = k
-  }
-  return lcpLen
-}
-
 export function planSiteCssBuckets(params: {
   compiledList: readonly CachedPageCompilation[]
   pageSegments: ReadonlyMap<string, CssSegment[]>
@@ -114,24 +103,33 @@ export function planSiteCssBuckets(params: {
     }
   }
 
-  const allSeqs = compiledList.map((c) => pageSegments.get(c.route.htmlFileName) ?? [])
-  const lcpLen = computeCommonPrefixLength(allSeqs)
+  const commonGroups = planCommonPrefixGroups(compiledList, pageSegments)
   const buckets: CssBundleBucket[] = []
   const allocatedNames = new Set<string>()
-  const hasCommon = lcpLen > 0
-  if (hasCommon) {
+  const assignedCommonByPage = new Map<string, { bucketIdx: number; prefixLength: number }>()
+
+  for (const group of commonGroups) {
+    const bucketIdx = buckets.length
     buckets.push({
-      logicalFileName: 'assets/css/common.css',
+      logicalFileName: group.logicalFileName,
       kind: 'common',
-      segments: allSeqs[0]!.slice(0, lcpLen),
+      segments: group.segments,
     })
-    allocatedNames.add('assets/css/common.css')
+    allocatedNames.add(group.logicalFileName)
+    for (const htmlFileName of group.memberPages) {
+      assignedCommonByPage.set(htmlFileName, {
+        bucketIdx,
+        prefixLength: group.prefixLength,
+      })
+    }
   }
 
   const remainderGroups = new Map<string, RemainderGroup>()
   for (const compiled of compiledList) {
-    pageBucketIndices.set(compiled.route.htmlFileName, hasCommon ? [0] : [])
-    const rem = (pageSegments.get(compiled.route.htmlFileName) ?? []).slice(lcpLen)
+    const assigned = assignedCommonByPage.get(compiled.route.htmlFileName)
+    pageBucketIndices.set(compiled.route.htmlFileName, assigned ? [assigned.bucketIdx] : [])
+    const prefixLen = assigned ? assigned.prefixLength : 0
+    const rem = (pageSegments.get(compiled.route.htmlFileName) ?? []).slice(prefixLen)
     if (rem.length === 0) continue
     const key = rem.map((s) => s.id).join('\0')
     const existing = remainderGroups.get(key)

@@ -9,9 +9,11 @@ import {
   VENDOR_JS_DIR,
 } from './assets/build-bundle.js'
 import { handleDevHotUpdate, type HmrStagingContext } from './assets/helpers/dev-css.js'
+import { handleDevFileUnlink } from './dev/hmr.js'
 import { createSiteCompileSession, viteCompilerRuntime } from './assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
 import { assertNoExternalCompileOnlyMacroImports } from './assets/post-process.js'
+import { checkViteRouteRequiredProps } from './assets/report/entry-props.js'
 import { loadStaticFileEntries } from './assets/static-files.js'
 import {
   createBuildRolldownConfig,
@@ -101,11 +103,20 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     route: PageRoute,
     staging?: HmrStagingContext,
   ): Promise<CachedPageCompilation> => {
+    const resolver = getResolver()
+    const entryWarnings = checkViteRouteRequiredProps({
+      route,
+      resolvedConfig,
+      resolver,
+      strictProps: options.strictProps,
+      emittedWarnings: session.emittedWarnings,
+      requiredPropsCache: session.requiredPropsCache,
+    })
     const rootPrefix = computeRootPrefix(route.htmlFileName, explicitBase)
     const result = await compilePage({
       entryFile: route.entryFile,
       props: route.props,
-      resolver: getResolver(),
+      resolver,
       format: false,
       layouts: route.layouts,
       pagePrefix: route.pagePrefix,
@@ -119,6 +130,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       compileCache: session.compileCache,
       runtime: viteCompilerRuntime,
     })
+    if (entryWarnings.length > 0) {
+      result.warnings = [...entryWarnings, ...(result.warnings ?? [])]
+    }
     return session.recordCompiledPage({
       compiled: { route, result },
       resolvedConfig,
@@ -144,6 +158,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           knownVendorByPath: session.knownVendorByPath,
           localModuleNameByPath: session.localModuleNameByPath,
           isCssCodeSplit: () => (resolvedCssCodeSplit ?? userConfig.build?.cssCodeSplit) !== false,
+          getRootDir: () => resolvedConfig?.root,
+          getAliases: () => resolvedConfig?.resolve.alias,
         }),
         appType,
         optimizeDeps,
@@ -170,6 +186,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           compileRoute: (route) => compileRoute(route),
           identityRegistry: session.identityRegistry ?? undefined,
           loadModule,
+          knownVendorByPath: session.knownVendorByPath,
         })
         session.applyBuildState(state)
 
@@ -192,7 +209,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     configureServer(server) {
       devServer = server
-      const onPageStructureChange = (changedFile: string): void => {
+      const onFileAdded = (changedFile: string): void => {
         if (isPageStructureFile(normalizeFsPath(path.resolve(changedFile)), getPagesRoot())) {
           session.invalidateDev(server)
           server.ws.send({ type: 'full-reload' })
@@ -200,8 +217,16 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           session.resetResolver()
         }
       }
-      server.watcher.on('add', onPageStructureChange)
-      server.watcher.on('unlink', onPageStructureChange)
+      server.watcher.on('add', onFileAdded)
+      server.watcher.on('unlink', (changedFile: string) =>
+        handleDevFileUnlink({
+          changedFile,
+          resolvedConfig,
+          pagesRoot: getPagesRoot(),
+          session,
+          server,
+        }),
+      )
 
       return attachDevServerMiddlewares({
         server,
@@ -283,6 +308,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           navigation: options.navigation,
           getRoutes,
           compileRoute: (route) => compileRoute(route),
+          cachedPages: session.cachedPages,
         })
       },
     },
@@ -303,6 +329,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           navigation: options.navigation,
           virtualPrefix: VIRTUAL_PREFIX,
           files: options.files,
+          strictStatic: options.strictStatic,
+          reportStatic: options.reportStatic,
           buildState: session.buildState,
           emittedStaticAssets: session.emittedStaticAssets,
           resolveAssetUrl: resolver.resolveAssetUrl,
@@ -322,10 +350,12 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 export default vueStatic
 export * from './reactivity/index.js'
 export {
+  VueStaticCompileError,
   definePageMeta,
   useId,
   useTemplateRef,
   type CodeFormatter,
+  type CompileDiagnostic,
   type FormatOption,
   type FormatParser,
   type PageMeta,
@@ -336,5 +366,6 @@ export type {
   StaticFileEntry,
   StaticFilesMap,
   StaticFileValue,
+  VueStaticOptions,
   VueStaticPluginOptions,
 } from './types.js'

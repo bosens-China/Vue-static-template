@@ -1,10 +1,11 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
 import { extractOxcModuleMetadata, findCompileOnlyMacroImports } from '@vue-static-template/core'
-import { minify, parseSync } from 'vite'
+import { minify, parseSync, type Alias } from 'vite'
 import { normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation } from '../types.js'
 import { viteCompilerRuntime } from './helpers/site-session.js'
+import { registerExternalModuleVendorChunk } from './helpers/static-assets.js'
 
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|svg|webp|avif|ico)$/i
 const FONT_EXT_RE = /\.(?:woff2?|ttf|otf)$/i
@@ -130,7 +131,13 @@ export function deduplicateBatchEntryScripts(
       for (const { item, origName, origCode } of members) {
         const rebasedCode = rebaseRelativeJsImports(origCode, origName, sharedFileName)
         item.result.scripts = item.result.scripts.map((script) =>
-          script.fileName === origName ? { fileName: sharedFileName, code: rebasedCode } : script,
+          script.fileName === origName
+            ? {
+                fileName: sharedFileName,
+                code: rebasedCode,
+                ...(script.sourceFile ? { sourceFile: script.sourceFile } : {}),
+              }
+            : script,
         )
         sharedScriptByPage.set(item.route.htmlFileName, sharedFileName)
       }
@@ -251,7 +258,14 @@ export function collectTransitiveJsPreloads(
   return preloads
 }
 
-export function collectDeduplicatedLocalModules(compiledList: readonly CachedPageCompilation[]): {
+export function collectDeduplicatedLocalModules(
+  compiledList: readonly CachedPageCompilation[],
+  options?: {
+    rootDir?: string
+    aliases?: readonly Alias[]
+    knownVendorByPath?: Map<string, string>
+  },
+): {
   rawScripts: Map<string, string>
   localModuleByFile: Map<string, string>
   localModuleNameByPath: Map<string, string>
@@ -260,8 +274,9 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
   const localModuleByFile = new Map<string, string>()
   const localModuleNameByPath = new Map<string, string>()
   const sourceToLogicalFile = new Map<string, string>()
+  const usedVendorNames = new Map<string, string>()
 
-  const allocate = (preferred: string, rawSourcePath: string): string => {
+  const allocate = (preferred: string, rawSourcePath: string, isExternalHint?: boolean): string => {
     const sourceKey = normalizeFsPath(rawSourcePath)
     const existing = sourceToLogicalFile.get(sourceKey)
     if (existing) return existing
@@ -275,14 +290,26 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
     }
     sourceToLogicalFile.set(sourceKey, candidate)
     localModuleByFile.set(candidate, rawSourcePath)
-    localModuleNameByPath.set(sourceKey, candidate.replace(/\.js$/, ''))
+    const routedToVendor = registerExternalModuleVendorChunk({
+      rawSourcePath,
+      preferredLogicalFile: preferred,
+      sourceKey,
+      rootDir: options?.rootDir,
+      aliases: options?.aliases,
+      isExternalHint,
+      knownVendorByPath: options?.knownVendorByPath,
+      usedVendorNames,
+    })
+    if (!routedToVendor) {
+      localModuleNameByPath.set(sourceKey, candidate.replace(/\.js$/, ''))
+    }
     return candidate
   }
 
   for (const compiled of compiledList) {
     const pageRemaps = new Map<string, string>()
     for (const mod of compiled.result.localModules ?? []) {
-      const assigned = allocate(mod.fileName, mod.sourcePath)
+      const assigned = allocate(mod.fileName, mod.sourcePath, mod.isExternalPackage)
       if (assigned !== mod.fileName) pageRemaps.set(mod.fileName, assigned)
     }
     for (const script of compiled.result.scripts) {
@@ -303,6 +330,42 @@ export function collectDeduplicatedLocalModules(compiledList: readonly CachedPag
   }
 
   return { rawScripts, localModuleByFile, localModuleNameByPath }
+}
+
+export function registerChunkLogicalMappings(params: {
+  chunkFileName: string
+  facadeModuleId?: string | null
+  moduleIds?: readonly string[]
+  virtualPrefix: string
+  localModuleByFile: ReadonlyMap<string, string>
+  actualScriptByLogical: Map<string, string>
+}): void {
+  const { chunkFileName, facadeModuleId, moduleIds, virtualPrefix, localModuleByFile } = params
+  const { actualScriptByLogical } = params
+  if (facadeModuleId?.startsWith(virtualPrefix)) {
+    actualScriptByLogical.set(facadeModuleId.slice(virtualPrefix.length), chunkFileName)
+  }
+  if (!moduleIds || moduleIds.length === 0) return
+
+  let localBySource: Map<string, string> | null = null
+  for (const modId of moduleIds) {
+    if (modId.startsWith(virtualPrefix)) {
+      const logical = modId.slice(virtualPrefix.length)
+      if (!actualScriptByLogical.has(logical)) actualScriptByLogical.set(logical, chunkFileName)
+      continue
+    }
+    if (!localBySource) {
+      localBySource = new Map()
+      for (const [logical, absSrc] of localModuleByFile) {
+        localBySource.set(normalizeFsPath(path.resolve(absSrc)), logical)
+      }
+    }
+    const cleanMod = normalizeFsPath(path.resolve(modId.split('?')[0] ?? modId))
+    const logicalLocal = localBySource.get(cleanMod)
+    if (logicalLocal && !actualScriptByLogical.has(logicalLocal)) {
+      actualScriptByLogical.set(logicalLocal, chunkFileName)
+    }
+  }
 }
 
 /** Reject runtime imports of `.vue`-only compile-time macros in external `.ts`/`.js` browser modules. */
