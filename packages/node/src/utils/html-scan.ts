@@ -30,6 +30,7 @@ export interface HtmlShellScanResult {
   bodyTag: ScannedElementTag | null
   titleTag: ScannedSpan | null
   metaTags: ScannedElementTag[]
+  canonicalLinkTag: ScannedElementTag | null
   vueStaticScripts: ScannedSpan[]
   outletComment: ScannedSpan | null
   emptyAppDiv: { openStart: number; openEnd: number; closeStart: number; closeEnd: number } | null
@@ -154,6 +155,7 @@ export function scanHtmlShell(shellHtml: string): HtmlShellScanResult {
     bodyTag: null,
     titleTag: null,
     metaTags: [],
+    canonicalLinkTag: null,
     vueStaticScripts: [],
     outletComment: null,
     emptyAppDiv: null,
@@ -244,6 +246,20 @@ export function scanHtmlShell(shellHtml: string): HtmlShellScanResult {
           result.bodyTag = tag
         } else if (!inForeign && !inBody && !inTemplate && lowerName === 'meta') {
           result.metaTags.push(tag)
+        } else if (
+          !result.canonicalLinkTag &&
+          !inForeign &&
+          !inBody &&
+          !inTemplate &&
+          lowerName === 'link' &&
+          tag.attrs.some(
+            (a) =>
+              a.lowerName === 'rel' &&
+              typeof a.value === 'string' &&
+              a.value.toLowerCase().split(/\s+/).includes('canonical'),
+          )
+        ) {
+          result.canonicalLinkTag = tag
         }
 
         const frame: OpenElementFrame = {

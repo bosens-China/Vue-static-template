@@ -36,12 +36,24 @@ function escapeScriptContent(js: string): string {
   return js.replace(/<\/script/gi, '<\\/script')
 }
 
+const VALID_HTML_ATTR_NAME_RE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/
+
 function serializeAttrs(attrs?: AttrRecord): string {
   if (!attrs) return ''
   const parts: string[] = []
   for (const [name, value] of Object.entries(attrs)) {
     if (value === undefined || value === false) continue
-    parts.push(value === true ? name : `${name}="${escapeAttr(value)}"`)
+    if (!VALID_HTML_ATTR_NAME_RE.test(name)) {
+      throw new Error(`Invalid HTML attribute name "${name}".`)
+    }
+    if (value === true) {
+      parts.push(name)
+      continue
+    }
+    if (typeof value !== 'string') {
+      throw new TypeError(`Expected string or boolean value for HTML attribute "${name}".`)
+    }
+    parts.push(`${name}="${escapeAttr(value)}"`)
   }
   return parts.length > 0 ? ` ${parts.join(' ')}` : ''
 }
@@ -266,6 +278,29 @@ export function injectHtmlShell(shellHtml: string, params: HtmlShellInjectOption
   for (const rendered of newMetaTags.values()) {
     if (scanned.headTag?.closeStart !== undefined) beforeHeadClose.push(`  ${rendered}`)
     else documentPrefix.push(rendered)
+  }
+
+  if (params.meta?.canonical) {
+    const canonicalTag = `<link rel="canonical" href="${escapeAttr(params.meta.canonical)}" />`
+    if (scanned.canonicalLinkTag) {
+      s.overwrite(
+        scanned.canonicalLinkTag.openStart,
+        scanned.canonicalLinkTag.openEnd,
+        canonicalTag,
+      )
+    } else if (scanned.headTag?.closeStart !== undefined) {
+      beforeHeadClose.push(`  ${canonicalTag}`)
+    } else {
+      documentPrefix.push(canonicalTag)
+    }
+  }
+
+  for (const link of params.meta?.links ?? []) {
+    const attrs = serializeAttrs(link)
+    if (!attrs) continue
+    const linkTag = `<link${attrs} />`
+    if (scanned.headTag?.closeStart !== undefined) beforeHeadClose.push(`  ${linkTag}`)
+    else documentPrefix.push(linkTag)
   }
 
   for (const href of dedupeNonEmpty(params.styleHrefs)) {

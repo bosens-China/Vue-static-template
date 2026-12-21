@@ -2,6 +2,7 @@ import type {
   CompileDiagnostic,
   CompiledAsset,
   FormatOption,
+  PageContext,
   PageMeta,
   StaticDataResolver,
 } from '@vue-static-template/core'
@@ -89,6 +90,12 @@ export interface NodeCompileOptions {
   routePath?: string
   /** Path prefix for asset URLs injected into HTML and `rootPrefix` prop. Defaults to `'./'`. */
   rootPrefix?: string
+  /** Use clean directory-style URLs (`/about/` instead of `/about.html`) when resolving `href()`. */
+  cleanUrls?: boolean
+  /** Known directory index routes (e.g. `new Set(['/docs'])`) for `href()` resolution. */
+  indexRoutes?: ReadonlySet<string>
+  /** Partial page context merged into `usePage()` during compilation. */
+  pageContext?: Partial<PageContext>
   /** Page metadata override merged on top of `definePageMeta()`. */
   metaOverride?: PageMeta
   /** Custom output CSS file name for the entry page. */

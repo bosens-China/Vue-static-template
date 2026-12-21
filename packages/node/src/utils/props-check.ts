@@ -5,9 +5,11 @@ import {
   findMissingRequiredProps,
   validateEntryRequiredProps,
   type CompileDiagnostic,
+  type PageMeta,
   type RequiredPropsInfo,
   type StaticDataResolver,
 } from '@vue-static-template/core'
+import type { NodeCompileOptions } from '../types.js'
 
 export interface CheckNodeEntryPropsParams {
   absEntry: string
@@ -114,6 +116,35 @@ export function mergeNodeCompileWarnings(
   }
   const combined = [...entryDiagnostics, ...(compiledWarnings ?? [])]
   return combined.length > 0 ? combined : undefined
+}
+
+export function mergeMetaOverrides(base?: PageMeta, overrides?: PageMeta): PageMeta | undefined {
+  if (!base && !overrides) return undefined
+  const merged: PageMeta = { ...base, ...overrides }
+  if (base?.meta || overrides?.meta) merged.meta = { ...base?.meta, ...overrides?.meta }
+  if (base?.links && overrides?.links) merged.links = [...base.links, ...overrides.links]
+  else if (overrides?.links ?? base?.links)
+    merged.links = [...(overrides?.links ?? base?.links ?? [])]
+  return merged
+}
+
+export function mergeCompileOptions<T extends NodeCompileOptions>(
+  base: NodeCompileOptions,
+  overrides?: T,
+): T {
+  if (!overrides) return { ...base } as T
+  const merged: NodeCompileOptions = { ...base, ...overrides }
+  if (base.props || overrides.props) merged.props = { ...base.props, ...overrides.props }
+  if (base.alias || overrides.alias) merged.alias = { ...base.alias, ...overrides.alias }
+  if (base.htmlAttrs || overrides.htmlAttrs) {
+    merged.htmlAttrs = { ...base.htmlAttrs, ...overrides.htmlAttrs }
+  }
+  if (base.pageContext || overrides.pageContext) {
+    merged.pageContext = { ...base.pageContext, ...overrides.pageContext }
+  }
+  const metaOverride = mergeMetaOverrides(base.metaOverride, overrides.metaOverride)
+  if (metaOverride) merged.metaOverride = metaOverride
+  return merged as T
 }
 
 export function resolvePageEntryScripts(

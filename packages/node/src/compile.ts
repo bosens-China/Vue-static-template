@@ -6,7 +6,6 @@ import {
   formatCode,
   type CompilePageCache,
   type CompiledAsset,
-  type PageMeta,
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import { createDefaultHtmlShell, injectHtmlShell } from './html-shell.js'
@@ -26,6 +25,7 @@ import {
 } from './rewrite-imports.js'
 import {
   checkNodeEntryRequiredProps,
+  mergeCompileOptions,
   mergeNodeCompileWarnings,
   resolvePageEntryScripts,
 } from './utils/props-check.js'
@@ -65,31 +65,6 @@ function resolveTemplate(
   const content = fs.readFileSync(absPath, 'utf-8')
   caches?.files.set(absPath, content)
   return { shellHtml: content, templateFile: absPath }
-}
-
-function mergeMetaOverrides(base?: PageMeta, overrides?: PageMeta): PageMeta | undefined {
-  if (!base && !overrides) return undefined
-  const merged: PageMeta = { ...base, ...overrides }
-  if (base?.meta || overrides?.meta) {
-    merged.meta = { ...base?.meta, ...overrides?.meta }
-  }
-  return merged
-}
-
-function mergeCompileOptions<T extends NodeCompileOptions>(
-  base: NodeCompileOptions,
-  overrides?: T,
-): T {
-  if (!overrides) return { ...base } as T
-  const merged: NodeCompileOptions = { ...base, ...overrides }
-  if (base.props || overrides.props) merged.props = { ...base.props, ...overrides.props }
-  if (base.alias || overrides.alias) merged.alias = { ...base.alias, ...overrides.alias }
-  if (base.htmlAttrs || overrides.htmlAttrs) {
-    merged.htmlAttrs = { ...base.htmlAttrs, ...overrides.htmlAttrs }
-  }
-  const metaOverride = mergeMetaOverrides(base.metaOverride, overrides.metaOverride)
-  if (metaOverride) merged.metaOverride = metaOverride
-  return merged as T
 }
 
 function wrapResolverForCompile(
@@ -205,6 +180,9 @@ async function compileInternal(
         styleFileName: options.styleFileName,
         scriptFileName: options.scriptFileName,
         rootPrefix,
+        cleanUrls: options.cleanUrls,
+        indexRoutes: options.indexRoutes,
+        pageContext: options.pageContext,
         compileCache:
           inlineSource === undefined ? getCompileCacheForResolver(caches, baseResolver) : undefined,
       })
