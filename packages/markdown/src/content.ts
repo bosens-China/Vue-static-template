@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
-import { resolvePageHref } from '@vue-static-template/core'
+import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
 import { parseMarkdownFrontmatter } from './frontmatter.js'
 import { renderMarkdownBody } from './render.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
@@ -99,9 +99,7 @@ function collectFilesRecursive(
   return out
 }
 
-export async function getPages<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
->(
+export async function getPages<Frontmatter extends object = Record<string, unknown>>(
   globPattern = '**/*.md',
   options: GetPagesOptions = {},
 ): Promise<MarkdownPageEntry<Frontmatter>[]> {
@@ -121,6 +119,17 @@ export async function getPages<
   const headingIds = options.headingIds ?? activeContext?.headingIds ?? true
   const matcher = globToRegExp(globPattern)
   const files = collectFilesRecursive(pagesRoot, lowerHandledExts)
+  const indexRoutes = new Set<string>()
+  for (const filePath of files) {
+    const rel = path.relative(pagesRoot, filePath).replace(/\\/g, '/')
+    const segs = rel.split('/').filter((seg) => !ROUTE_GROUP_RE.test(seg))
+    const name = segs[segs.length - 1] ?? ''
+    const lowerName = name.toLowerCase()
+    const ext = handledExts.find((e) => lowerName.endsWith(e.toLowerCase())) ?? '.md'
+    const slug = name.slice(0, -ext.length)
+    const dirs = segs.slice(0, -1)
+    if (slug === 'index' && dirs.length > 0) indexRoutes.add(`/${dirs.join('/')}`)
+  }
   const out: MarkdownPageEntry<Frontmatter>[] = []
 
   for (const filePath of files) {
@@ -163,11 +172,12 @@ export async function getPages<
     const resolvedPath = resolvePageHref(logicalRoute, undefined, {
       rootPrefix: explicitBase ?? '/',
       cleanUrls,
+      indexRoutes,
     })
 
     out.push({
       path: resolvedPath,
-      route: logicalRoute,
+      route: logicalRoute as HrefStaticRoutePattern,
       slug,
       frontmatter: parsed.frontmatter as Frontmatter,
       excerpt,

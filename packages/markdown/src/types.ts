@@ -1,4 +1,4 @@
-import type { PageMeta } from '@vue-static-template/core'
+import type { HrefStaticRoutePattern, PageMeta } from '@vue-static-template/core'
 import type { ContentHeading } from 'vite-plugin-vue-static'
 
 export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
@@ -28,11 +28,9 @@ export interface ParsedFrontmatterResult {
   layout?: boolean
 }
 
-export interface MarkdownPageEntry<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
-> {
+export interface MarkdownPageEntry<Frontmatter extends object = Record<string, unknown>> {
   path: string
-  route: string
+  route: HrefStaticRoutePattern
   slug: string
   frontmatter: Frontmatter
   excerpt: string
