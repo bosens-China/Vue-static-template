@@ -247,7 +247,7 @@ const { active, toggle } = useGoodType()
 
     const compiler = createCompiler({ rootDir })
     await expect(compiler.compile('src/pages/bad.vue')).rejects.toThrow(
-      /COMPILE_TIME_ONLY_MACRO_IMPORT/,
+      /EXTERNAL_COMPILE_ONLY_MACRO/,
     )
     // Repeated call with compiler cache still rejects cleanly
     await expect(compiler.compile('src/pages/bad.vue')).rejects.toThrow(
@@ -256,6 +256,18 @@ const { active, toggle } = useGoodType()
 
     const goodRes = await compiler.compile('src/pages/good.vue')
     expect(goodRes.files['assets/js/composables/use-good-type.js']).toBeDefined()
+
+    let caught: unknown
+    try {
+      await compiler.compile('src/pages/bad.vue')
+    } catch (err) {
+      caught = err
+    }
+    const diag = (caught as { diagnostic: { line?: number; column?: number; frame?: string } })
+      .diagnostic
+    expect(diag.line).toBe(1)
+    expect(diag.column).toBe(28)
+    expect(diag.frame).toContain('import { ref, useId } from "@vue-static-template/node"')
   })
 
   it('forwards resolveAssetUrl in NodeCompileOptions without reusing the default unhooked cached resolver', async () => {

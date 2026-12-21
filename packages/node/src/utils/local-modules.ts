@@ -260,7 +260,7 @@ export function compileLocalModulesForNode(
       })
     }
 
-    assertNoCompileTimeOnlyMacroImports(entry.imports, mod.sourcePath)
+    assertNoCompileTimeOnlyMacroImports(entry.imports, mod.sourcePath, entry.js)
 
     const replacements: SpanReplacement[] = []
     const modDeps: string[] = []

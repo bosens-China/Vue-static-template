@@ -93,9 +93,17 @@ export function toLocalModuleFileName(
   return candidate
 }
 
+function offsetToLineColumn(source: string, offset: number): { line: number; column: number } {
+  const clamped = Math.max(0, Math.min(offset, source.length))
+  const before = source.slice(0, clamped)
+  const line = before.split('\n').length
+  return { line, column: clamped - (before.lastIndexOf('\n') + 1) + 1 }
+}
+
 export function assertNoCompileTimeOnlyMacroImports(
   imports: readonly ScannedStaticImport[],
   sourcePath: string,
+  source?: string,
 ): void {
   const banned = findCompileOnlyMacroImports(imports)
   if (banned.length === 0) return
@@ -105,11 +113,19 @@ export function assertNoCompileTimeOnlyMacroImports(
       FRAMEWORK_MACRO_SOURCES.has(imp.source) &&
       imp.named.some((name) => COMPILE_TIME_ONLY_SYMBOLS.has(name)),
   )
-  throw new VueStaticCompileError({
-    code: 'COMPILE_TIME_ONLY_MACRO_IMPORT',
-    file: sourcePath,
-    message: `Compile-time macro(s) ${banned.map((m) => `\`${m}\``).join(', ')} imported from \`${offending?.source ?? REACTIVITY_RUNTIME_PACKAGE}\` can only be used inside \`.vue\` \`<script setup lang="ts">\` blocks, not in external \`.ts\`/\`.js\` modules.`,
-  })
+  const loc =
+    offending && source !== undefined ? offsetToLineColumn(source, offending.sourceStart) : null
+  const names = banned.map((m) => `\`${m}\``).join(', ')
+  throw new VueStaticCompileError(
+    {
+      code: 'EXTERNAL_COMPILE_ONLY_MACRO',
+      severity: 'error',
+      file: sourcePath,
+      ...(loc ?? {}),
+      message: `Compile-time macro(s) ${names} imported from \`${offending?.source ?? REACTIVITY_RUNTIME_PACKAGE}\` can only be used inside \`.vue\` \`<script setup lang="ts">\` blocks, not in external \`.ts\`/\`.js\` modules.`,
+    },
+    source,
+  )
 }
 
 export function isPureReactivityBrowserImport(

@@ -177,7 +177,7 @@ async function ping() {
 
     await expectCompileErrorCode('src/pages/syntax.vue', 'LOCAL_MODULE_SYNTAX_ERROR')
     await expectCompileErrorCode('src/pages/css.vue', 'UNSUPPORTED_LOCAL_CSS_IMPORT')
-    await expectCompileErrorCode('src/pages/macro.vue', 'COMPILE_TIME_ONLY_MACRO_IMPORT')
+    await expectCompileErrorCode('src/pages/macro.vue', 'EXTERNAL_COMPILE_ONLY_MACRO')
     await expectCompileErrorCode('src/pages/missing-at.vue', 'LOCAL_MODULE_NOT_FOUND')
     await expectCompileErrorCode('src/pages/missing-hash.vue', 'LOCAL_MODULE_NOT_FOUND')
     await expectCompileErrorCode('src/pages/missing-rel.vue', 'LOCAL_MODULE_NOT_FOUND')
