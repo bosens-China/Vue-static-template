@@ -1,6 +1,6 @@
 {
   "name": "@vue-static-template/eslint-plugin",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Standalone zero-overhead ESLint Flat Config plugin for Vue Static Template, powered directly by @vue-static-template/core diagnostics (no eslint-plugin-vue bundling).",
   "type": "module",
   "author": "yliu",
