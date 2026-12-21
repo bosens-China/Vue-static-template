@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { VueStaticCompileError } from '@vue-static-template/core'
 import type { Alias } from 'vite'
 import {
   assertValidRouteSegmentBrackets,
@@ -8,9 +9,10 @@ import {
   loadPathsEntries,
   substituteRouteParams,
 } from './assets/paths-loader.js'
+import { buildExtensionMap, findContentExtension } from './extensions/index.js'
 import { decodeDevPathname, normalizeFsPath } from './path-utils.js'
 import type { ModuleLoader } from './resolver.js'
-import type { PageRoute } from './types.js'
+import type { ContentExtension, PageRoute } from './types.js'
 
 const ROUTE_GROUP_RE = /^\(.+\)$/
 const LAYOUT_FILE = 'layout.vue'
@@ -29,7 +31,17 @@ function buildRoute(
   outputSegments: string[],
   layouts: string[],
   cleanUrls: boolean,
-  extra?: Pick<PageRoute, 'props' | 'meta' | 'pathsFile' | 'styleFileName' | 'batchSlug'>,
+  extra?: Pick<
+    PageRoute,
+    | 'props'
+    | 'meta'
+    | 'frontmatter'
+    | 'pathsFile'
+    | 'styleFileName'
+    | 'batchSlug'
+    | 'routePattern'
+    | 'params'
+  >,
 ): PageRoute {
   for (const seg of outputSegments) {
     if (seg.includes('[') || seg.includes(']')) {
@@ -57,9 +69,12 @@ function buildRoute(
     htmlFileName,
     pagePrefix,
     routePath,
+    ...(extra?.routePattern !== undefined ? { routePattern: extra.routePattern } : {}),
+    ...(extra?.params ? { params: extra.params } : {}),
     layouts,
     ...(extra?.props ? { props: extra.props } : {}),
     ...(extra?.meta ? { meta: extra.meta } : {}),
+    ...(extra?.frontmatter ? { frontmatter: extra.frontmatter } : {}),
     ...(extra?.pathsFile ? { pathsFile: extra.pathsFile } : {}),
     ...(extra?.styleFileName ? { styleFileName: extra.styleFileName } : {}),
     ...(extra?.batchSlug ? { batchSlug: extra.batchSlug } : {}),
@@ -69,10 +84,12 @@ function buildRoute(
 async function walkPagesDir(
   dir: string,
   root: string,
+  pagesRoot: string,
   ancestorLayouts: string[],
   urlSegments: string[],
   routes: PageRoute[],
   cleanUrls: boolean,
+  extMap: ReadonlyMap<string, ContentExtension>,
   aliases?: readonly Alias[],
   loadModule?: ModuleLoader,
 ): Promise<void> {
@@ -85,20 +102,59 @@ async function walkPagesDir(
   const nextLayouts = hasLayout ? [...ancestorLayouts, layoutPath] : ancestorLayouts
 
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.vue') || entry.name === LAYOUT_FILE) {
+    if (!entry.isFile() || entry.name === LAYOUT_FILE) continue
+    const isVue = entry.name.endsWith('.vue')
+    const extMatch = isVue ? null : findContentExtension(entry.name, extMap)
+    if (!isVue && !extMatch) continue
+
+    const entryFile = path.join(dir, entry.name)
+    const stem = isVue ? entry.name.slice(0, -4) : entry.name.slice(0, -extMatch!.ext.length)
+    const rawSegments = [...urlSegments, stem]
+    const routePattern =
+      stem === 'index'
+        ? urlSegments.length === 0
+          ? '/'
+          : `/${urlSegments.join('/')}/`
+        : `/${rawSegments.join('/')}`
+
+    if (extMatch) {
+      const invalidSeg = rawSegments.find((seg) => seg.includes('[') || seg.includes(']'))
+      if (invalidSeg) {
+        throw new VueStaticCompileError({
+          code: 'INVALID_ROUTE_SEGMENT',
+          file: entryFile,
+          message: `Dynamic route segment "${invalidSeg}" is not supported for content extension file "${normalizeFsPath(path.relative(root, entryFile))}". Use a static filename or a .vue dynamic page with a companion .paths.ts file.`,
+        })
+      }
+      const inspection = extMatch.handler.inspectPage?.({
+        filePath: entryFile,
+        source: fs.readFileSync(entryFile, 'utf-8'),
+        root,
+        pagesRoot,
+      })
+      routes.push(
+        buildRoute(
+          entryFile,
+          rawSegments,
+          inspection?.layout === false ? [] : nextLayouts,
+          cleanUrls,
+          {
+            routePattern,
+            meta: inspection?.meta,
+            frontmatter: inspection?.frontmatter,
+          },
+        ),
+      )
       continue
     }
 
-    const entryFile = path.join(dir, entry.name)
-    const stem = entry.name.slice(0, -4)
-    const rawSegments = [...urlSegments, stem]
     for (const seg of rawSegments) {
       assertValidRouteSegmentBrackets(seg, entryFile)
     }
     const isDynamic = rawSegments.some((segment) => hasDynamicParam(segment))
 
     if (!isDynamic) {
-      routes.push(buildRoute(entryFile, rawSegments, nextLayouts, cleanUrls))
+      routes.push(buildRoute(entryFile, rawSegments, nextLayouts, cleanUrls, { routePattern }))
       continue
     }
 
@@ -117,6 +173,8 @@ async function walkPagesDir(
       const resolvedSegments = substituteRouteParams(rawSegments, item.params, entryFile)
       routes.push(
         buildRoute(entryFile, resolvedSegments, nextLayouts, cleanUrls, {
+          routePattern,
+          params: item.params,
           props: item.props,
           meta: item.meta,
           pathsFile,
@@ -139,10 +197,12 @@ async function walkPagesDir(
     await walkPagesDir(
       nextDir,
       root,
+      pagesRoot,
       nextLayouts,
       nextSegments,
       routes,
       cleanUrls,
+      extMap,
       aliases,
       loadModule,
     )
@@ -155,6 +215,7 @@ export async function scanPages(
   cleanUrls = false,
   aliases?: readonly Alias[],
   loadModule?: ModuleLoader,
+  extensions?: readonly ContentExtension[],
 ): Promise<PageRoute[]> {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
@@ -166,12 +227,24 @@ export async function scanPages(
     )
   }
 
+  const extMap = buildExtensionMap(extensions)
   const routes: PageRoute[] = []
-  await walkPagesDir(pagesRoot, root, [], [], routes, cleanUrls, aliases, loadModule)
+  await walkPagesDir(
+    pagesRoot,
+    root,
+    pagesRoot,
+    [],
+    [],
+    routes,
+    cleanUrls,
+    extMap,
+    aliases,
+    loadModule,
+  )
 
   if (routes.length === 0) {
     throw new Error(
-      `No page .vue files found in "${pagesDirOption}" (layout.vue files only wrap pages). Add at least one page such as src/pages/index.vue.`,
+      `No page files found in "${pagesDirOption}" (layout.vue files only wrap pages). Add at least one page such as src/pages/index.vue.`,
     )
   }
 
@@ -179,9 +252,11 @@ export async function scanPages(
   for (const route of routes) {
     const existing = seenHtml.get(route.htmlFileName)
     if (existing) {
-      throw new Error(
-        `Route output conflict: "${existing}" and "${route.entryFile}" both map to "${route.htmlFileName}". Check (group) directories, filenames, or .paths params.`,
-      )
+      throw new VueStaticCompileError({
+        code: 'ROUTE_CONFLICT',
+        file: route.entryFile,
+        message: `Route output conflict: "${existing}" and "${route.entryFile}" both map to "${route.htmlFileName}". Check (group) directories, filenames, or .paths params.`,
+      })
     }
     seenHtml.set(route.htmlFileName, route.entryFile)
   }
@@ -269,57 +344,8 @@ export function matchDevRoute(rawUrl: string, routes: PageRoute[]): PageRoute | 
   return null
 }
 
-export function isPageStructureFile(absFile: string, pagesRoot: string): boolean {
-  const normFile = normalizeFsPath(path.resolve(absFile))
-  const normRoot = normalizeFsPath(path.resolve(pagesRoot)).replace(/\/+$/, '')
-  return (
-    normFile.startsWith(`${normRoot}/`) &&
-    (normFile.endsWith('.vue') ||
-      /\.paths\.(?:ts|js|json)$/.test(normFile) ||
-      /\.mts$|\.ts$/.test(normFile))
-  )
-}
-
-export function resolveRelativeVirtualId(
-  id: string,
-  importer: string,
-  virtualPrefix: string,
-): string | null {
-  const importerRel = importer.slice(virtualPrefix.length)
-  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(importerRel), id))
-  return !resolved.startsWith('..') && resolved.endsWith('.js')
-    ? `${virtualPrefix}${resolved}`
-    : null
-}
-
-export function isTrackedDevFile(
-  normalizedFile: string,
-  root: string,
-  pagesRoot: string,
-  cachedPages: Iterable<{ route: PageRoute; result: { usedFiles: string[] } }>,
-  extraTrackedFiles?: ReadonlySet<string>,
-): boolean {
-  const normFile = normalizeFsPath(path.resolve(normalizedFile))
-  const normPagesRoot = normalizeFsPath(path.resolve(pagesRoot)).replace(/\/+$/, '')
-  if (
-    normFile.startsWith(`${normPagesRoot}/`) ||
-    normFile === normalizeFsPath(path.resolve(root, 'index.html'))
-  ) {
-    return true
-  }
-  if (extraTrackedFiles) {
-    for (const f of extraTrackedFiles) {
-      if (normalizeFsPath(path.resolve(f)) === normFile) return true
-    }
-  }
-  for (const entry of cachedPages) {
-    if (
-      (entry.route.pathsFile !== undefined &&
-        normalizeFsPath(path.resolve(entry.route.pathsFile)) === normFile) ||
-      entry.result.usedFiles.some((f) => normalizeFsPath(path.resolve(f)) === normFile)
-    ) {
-      return true
-    }
-  }
-  return false
-}
+export {
+  isPageStructureFile,
+  isTrackedDevFile,
+  resolveRelativeVirtualId,
+} from './routing/dev-match.js'

@@ -1,4 +1,6 @@
+import { VueStaticCompileError, enrichCompileDiagnostic } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
+import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
 import {
   analyzeSiteClientJs,
@@ -150,9 +152,18 @@ export function reportAndEnforceClientJs(params: {
   resolvedConfig: ResolvedConfig
   strictStatic?: VueStaticPluginOptions['strictStatic']
   reportStatic?: boolean
+  pluginOptions?: VueStaticPluginOptions
 }): SiteClientJsAnalysis | null {
-  const { strictStatic, reportStatic, resolvedConfig } = params
-  if (!strictStatic && !reportStatic) return null
+  const { strictStatic, reportStatic, resolvedConfig, pluginOptions } = params
+  const effectiveOptions: VueStaticPluginOptions = pluginOptions ?? { strictStatic, reportStatic }
+  const configuredRule = effectiveOptions.diagnostics?.rules?.STRICT_STATIC_VIOLATION
+  const effectiveStrictStatic =
+    strictStatic ?? (configuredRule === 'error' || configuredRule === 'warn' ? true : undefined)
+  const severity = resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', {
+    ...effectiveOptions,
+    strictStatic: effectiveStrictStatic,
+  })
+  if (!effectiveStrictStatic && !reportStatic) return null
 
   const analysis = analyzeSiteClientJs({
     compiledList: params.compiledList,
@@ -170,9 +181,21 @@ export function reportAndEnforceClientJs(params: {
     resolvedConfig.logger.info(formatClientJsReportMessage(analysis))
   }
 
-  const violations = findStrictStaticViolations(analysis, strictStatic)
-  if (violations.length > 0 && strictStatic) {
-    throw new Error(formatStrictStaticViolationMessage(violations, strictStatic))
+  const violations = findStrictStaticViolations(analysis, effectiveStrictStatic)
+  if (violations.length > 0 && effectiveStrictStatic && severity !== 'off') {
+    const message = formatStrictStaticViolationMessage(violations, effectiveStrictStatic)
+    const first = violations[0]!
+    const diag = enrichCompileDiagnostic({
+      code: 'STRICT_STATIC_VIOLATION',
+      severity,
+      file: first.htmlFileName,
+      message,
+    })
+    effectiveOptions.onDiagnostic?.(diag)
+    if (severity === 'error') {
+      throw new VueStaticCompileError(diag)
+    }
+    resolvedConfig.logger.warn(message)
   }
 
   return analysis

@@ -1,6 +1,12 @@
 import path from 'node:path'
-import { extractOxcModuleMetadata } from '@vue-static-template/core'
+import {
+  VueStaticCompileError,
+  enrichCompileDiagnostic,
+  extractOxcModuleMetadata,
+} from '@vue-static-template/core'
 import { parseSync, type ResolvedConfig } from 'vite'
+import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
+import type { VueStaticPluginOptions } from '../../types.js'
 
 export interface SideEffectVendorImportHit {
   importerFileName: string
@@ -142,7 +148,14 @@ export function reportSideEffectVendorWarnings(params: {
   chunkImportsByFile?: ReadonlyMap<string, readonly string[]>
   localModuleByFile?: ReadonlyMap<string, string>
   actualScriptByLogical?: ReadonlyMap<string, string>
+  pluginOptions?: VueStaticPluginOptions
 }): void {
+  const severity = resolveDiagnosticSeverity(
+    'BARE_SIDE_EFFECT_VENDOR',
+    'warn',
+    params.pluginOptions,
+  )
+  if (severity === 'off') return
   const hits = analyzeSideEffectVendorImports(params.emittedScriptMap, params.chunkImportsByFile, {
     localModuleByFile: params.localModuleByFile,
     actualScriptByLogical: params.actualScriptByLogical,
@@ -150,6 +163,15 @@ export function reportSideEffectVendorWarnings(params: {
   })
   const message = formatSideEffectVendorWarningMessage(hits)
   if (message) {
+    const first = hits[0]!
+    const diag = enrichCompileDiagnostic({
+      code: 'BARE_SIDE_EFFECT_VENDOR',
+      severity,
+      file: first.sourcePath ?? first.importerFileName,
+      message,
+    })
+    params.pluginOptions?.onDiagnostic?.(diag)
+    if (severity === 'error') throw new VueStaticCompileError(diag)
     params.resolvedConfig.logger.warn(message)
   }
 }

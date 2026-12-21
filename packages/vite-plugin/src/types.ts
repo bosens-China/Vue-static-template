@@ -1,4 +1,84 @@
-import type { CompilePageResult, FormatOption, PageMeta } from '@vue-static-template/core'
+import type {
+  CompileDiagnostic,
+  CompilePageResult,
+  DiagnosticSeverity,
+  FormatOption,
+  PageMeta,
+  StaticDataResolver,
+} from '@vue-static-template/core'
+
+export interface VueStaticDiagnosticsOptions {
+  /** Override severity (`'error' | 'warn' | 'off'`) for policy and audit diagnostic codes. */
+  rules?: Record<string, DiagnosticSeverity>
+}
+
+export interface VueStaticMetaDefaults {
+  /** Default `<html lang>` when a page does not specify `definePageMeta({ lang })`. */
+  lang?: string
+  /** Title template applied to non-empty page titles (e.g. `'%s - My Blog'` or `(title) => ...`). */
+  titleTemplate?: string | ((title: string) => string)
+}
+
+export interface ContentHeading {
+  depth: number
+  text: string
+  id: string
+}
+
+export interface ContentExtensionConfigContext {
+  root: string
+  pagesDir: string
+  cleanUrls: boolean
+  explicitBase: string | null
+}
+
+export interface ContentPageInspection {
+  layout?: boolean
+  meta?: PageMeta
+  frontmatter?: Record<string, unknown>
+  warnings?: CompileDiagnostic[]
+}
+
+export interface ContentTransformContext {
+  filePath: string
+  source: string
+  root: string
+  pagesRoot: string
+  routePath: string
+  htmlFileName: string
+  rootPrefix: string
+  cleanUrls: boolean
+  explicitBase: string | null
+  resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImport?: StaticDataResolver['resolveImport']
+}
+
+export interface ContentTransformResult {
+  html: string
+  meta?: PageMeta
+  frontmatter?: Record<string, unknown>
+  layout?: boolean
+  headings?: ContentHeading[]
+  excerpt?: string
+  usedFiles?: string[]
+  warnings?: CompileDiagnostic[]
+}
+
+export interface ContentExtension {
+  name: string
+  extensions: readonly string[]
+  configure?(ctx: ContentExtensionConfigContext): void
+  runWithContext?<T>(ctx: ContentExtensionConfigContext, fn: () => T): T
+  inspectPage?(ctx: {
+    filePath: string
+    source: string
+    root: string
+    pagesRoot: string
+  }): ContentPageInspection
+  transformPage(
+    ctx: ContentTransformContext,
+  ): Promise<ContentTransformResult> | ContentTransformResult
+}
 
 export type StaticFileValue =
   | string
@@ -36,12 +116,24 @@ export interface VueStaticPluginOptions {
   cleanUrls?: boolean
   /** Generate virtual static files (`{ [outputPath]: content }`) emitted in build and served in dev. */
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  /** Public site origin (e.g. `'https://example.com'`) used to compute `usePage().url`. */
+  site?: string
+  /** Site-wide SEO defaults applied when a page omits `lang` or sets `title`. */
+  metaDefaults?: VueStaticMetaDefaults
+  /** Automatically write `<root>/.vue-static/routes.d.ts` for type-safe `href()`. Defaults to `true`. */
+  writeRoutesDts?: boolean
+  /** Official or custom content page extensions (e.g. `@vue-static-template/markdown`). */
+  extensions?: readonly ContentExtension[]
   /** Throw `VueStaticCompileError` (`MISSING_REQUIRED_PROP`) when an entry/batch page is missing required props. Defaults to `false` (emit warning). */
   strictProps?: boolean
   /** Enforce zero client-side `<script>` output on all pages (`true`) or pages matching glob/path patterns (e.g. `['minimal-*.html', 'email/**']`), failing the build with `[STRICT_STATIC_VIOLATION]`. */
   strictStatic?: boolean | readonly string[]
   /** Log a per-page client-JS and shared-reactivity runtime attribution summary during `vite build`. Defaults to `false`. */
   reportStatic?: boolean
+  /** Configure severities for policy and audit diagnostics (e.g. `MISSING_REQUIRED_PROP`, `STRICT_STATIC_VIOLATION`, `LARGE_INLINE_DATA`, `BROKEN_STATIC_LINK`). */
+  diagnostics?: VueStaticDiagnosticsOptions
+  /** Callback invoked whenever a structured compile or build diagnostic is emitted. */
+  onDiagnostic?: (diagnostic: CompileDiagnostic) => void
 }
 
 export type VueStaticOptions = VueStaticPluginOptions
@@ -57,9 +149,12 @@ export interface PageRoute {
   htmlFileName: string
   pagePrefix: string
   routePath: string
+  routePattern?: string
+  params?: Record<string, string>
   layouts: string[]
   props?: Record<string, unknown>
   meta?: PageMeta
+  frontmatter?: Record<string, unknown>
   pathsFile?: string
   styleFileName?: string
   batchSlug?: string

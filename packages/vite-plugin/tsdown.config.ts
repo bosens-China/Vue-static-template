@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: 'src/index.ts',
     reactivity: 'src/reactivity/index.ts',
+    cli: 'src/cli/index.ts',
   },
   format: 'esm',
   platform: 'node',

@@ -1,7 +1,6 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
-import { extractOxcModuleMetadata, findCompileOnlyMacroImports } from '@vue-static-template/core'
-import { minify, parseSync, type Alias } from 'vite'
+import { minify, type Alias } from 'vite'
 import { normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation } from '../types.js'
 import { viteCompilerRuntime } from './helpers/site-session.js'
@@ -368,31 +367,4 @@ export function registerChunkLogicalMappings(params: {
   }
 }
 
-/** Reject runtime imports of `.vue`-only compile-time macros in external `.ts`/`.js` browser modules. */
-export function assertNoExternalCompileOnlyMacroImports(
-  code: string,
-  id: string,
-  root?: string,
-): void {
-  const cleanId = id.split('?')[0] ?? id
-  const ext = path.extname(cleanId).toLowerCase()
-  const lang = ext === '.tsx' ? 'tsx' : ext === '.jsx' ? 'jsx' : ext.includes('ts') ? 'ts' : 'js'
-  const res = parseSync(cleanId || 'module.ts', code, {
-    lang,
-    sourceType: 'module',
-    preserveParens: false,
-  })
-  if (res.errors.length > 0) return
-
-  const forbidden = findCompileOnlyMacroImports(extractOxcModuleMetadata(code, res.module).imports)
-  if (forbidden.length === 0) return
-
-  const displayPath = root
-    ? normalizeFsPath(path.relative(root, cleanId))
-    : normalizeFsPath(cleanId)
-  const names = forbidden.map((n) => `\`${n}\``).join(', ')
-  throw new Error(
-    `[vite-plugin-vue-static] Compile-time macro ${names} cannot be imported in non-.vue module "${displayPath}". ` +
-      `\`useId\`, \`useTemplateRef\`, and \`definePageMeta\` only work inside .vue <script setup> blocks; pass resolved IDs or element refs into external composables instead.`,
-  )
-}
+export { assertNoExternalCompileOnlyMacroImports } from '../diagnostics/macro-guard.js'

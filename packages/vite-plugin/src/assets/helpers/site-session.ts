@@ -12,7 +12,12 @@ import { isRunnableDevEnvironment, type ResolvedConfig, type ViteDevServer } fro
 import { extractSfcBlockSnapshot, type SfcBlockSnapshot } from '../../dev/hmr.js'
 import { normalizeFsPath } from '../../path-utils.js'
 import { createSharedModuleRunner, type SharedModuleRunner } from '../../resolver.js'
-import type { CachedPageCompilation, PageRoute, StaticFileEntry } from '../../types.js'
+import type {
+  CachedPageCompilation,
+  PageRoute,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from '../../types.js'
 import type { PreparedBuildState } from '../build-bundle.js'
 import { invalidateDevVendorModules, loadDevVendorModule } from '../vendor.js'
 import { resolveDevComponentStyleVariants } from './component-styles.js'
@@ -33,6 +38,7 @@ export interface RecordCompiledPageParams {
   resolvedConfig: ResolvedConfig
   devServer?: ViteDevServer
   targetPages?: Map<string, CachedPageCompilation>
+  pluginOptions?: VueStaticPluginOptions
 }
 
 export interface DevModuleGraphLike {
@@ -181,7 +187,12 @@ export class SiteCompileSession {
         }
       }
     }
-    emitCompileWarnings(compiled.result.warnings, this.emittedWarnings, resolvedConfig)
+    emitCompileWarnings(
+      compiled.result.warnings,
+      this.emittedWarnings,
+      resolvedConfig,
+      params.pluginOptions,
+    )
     pagesMap.set(compiled.route.htmlFileName, compiled)
     return compiled
   }
@@ -288,6 +299,9 @@ export class SiteCompileSession {
     relName: string,
     command: 'build' | 'serve',
   ): string | { code: string; moduleType: 'js' } | null {
+    if (relName === '__empty__.js') {
+      return { code: '', moduleType: 'js' as const }
+    }
     if (command === 'build' && this.buildState) {
       const code = this.buildState.virtualScripts.get(relName)
       return code !== undefined ? { code, moduleType: 'js' as const } : null

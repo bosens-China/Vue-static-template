@@ -16,8 +16,10 @@ import type { ModuleLoader } from '../resolver.js'
 import type {
   AssetHashStrategy,
   CachedPageCompilation,
+  ContentExtension,
   PageRoute,
   StaticFilesMap,
+  VueStaticPluginOptions,
 } from '../types.js'
 import { emitBundledSiteCss } from './css/bundle.js'
 import {
@@ -82,6 +84,7 @@ export interface EmitSiteBundleParams {
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
   strictStatic?: boolean | readonly string[]
   reportStatic?: boolean
+  pluginOptions?: VueStaticPluginOptions
   buildState: PreparedBuildState
   emittedStaticAssets?: ReadonlyMap<string, EmittedStaticAsset>
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
@@ -115,6 +118,7 @@ export async function prepareBuildState(params: {
   identityRegistry?: ComponentIdentityRegistry
   loadModule?: ModuleLoader
   knownVendorByPath?: Map<string, string>
+  extensions?: readonly ContentExtension[]
 }): Promise<PreparedBuildState> {
   const routes = await scanPages(
     params.root,
@@ -122,6 +126,7 @@ export async function prepareBuildState(params: {
     params.cleanUrls,
     params.aliases,
     params.loadModule,
+    params.extensions,
   )
   const compiledList: CachedPageCompilation[] = []
   for (const route of routes) {
@@ -181,11 +186,10 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
   try {
     const htmlAsset = bundle['index.html']
-    const viteProcessedHtml =
-      htmlAsset && htmlAsset.type === 'asset' && typeof htmlAsset.source === 'string'
+    const sourceHtml =
+      htmlAsset?.type === 'asset' && typeof htmlAsset.source === 'string'
         ? htmlAsset.source
-        : null
-    const sourceHtml = viteProcessedHtml ?? createFallbackHtmlShell()
+        : createFallbackHtmlShell()
 
     const { routes, compiledList, sharedBatchScripts } = buildState
     const enableTransitions = shouldEnableTransitions(routes, navigation)
@@ -197,27 +201,27 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const emittedVendorFiles = new Set<string>()
     const businessScriptsForUno: Array<{ fileName: string; code: string }> = []
 
-    const recordChunkImportedCss = (key: string, item: OutputBundleItem): void => {
-      const importedCss = item.viteMetadata?.importedCss
-      if (importedCss && importedCss.size > 0) {
-        chunkImportedCssByFile.set(key, Array.from(importedCss))
-      }
-    }
-
     const chunkTasks: Array<Promise<void>> = []
     for (const [key, item] of Object.entries(bundle)) {
       if (key === 'index.html' || item.type !== 'chunk') continue
       const facade = item.facadeModuleId ?? ''
       const isBusinessChunk =
         facade.startsWith(virtualPrefix) ||
-        key.startsWith('assets/js/pages/') ||
-        key.startsWith('assets/js/components/') ||
-        key.startsWith('assets/js/composables/') ||
-        key.startsWith('assets/js/utils/')
+        /^assets\/js\/(?:pages|components|composables|utils)\//.test(key)
+      if (
+        facade === `${virtualPrefix}__empty__.js` ||
+        (!isBusinessChunk && (facade.endsWith('index.html') || !(item.code ?? '').trim()))
+      ) {
+        delete bundle[key]
+        delete bundle[`${key}.map`]
+        continue
+      }
+
+      chunkImportsByFile.set(key, item.imports ?? [])
+      const importedCss = item.viteMetadata?.importedCss
+      if (importedCss?.size) chunkImportedCssByFile.set(key, Array.from(importedCss))
 
       if (isBusinessChunk) {
-        chunkImportsByFile.set(key, item.imports ?? [])
-        recordChunkImportedCss(key, item)
         registerChunkLogicalMappings({
           chunkFileName: key,
           facadeModuleId: facade,
@@ -238,14 +242,6 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
         continue
       }
 
-      const isHtmlProxy = facade.endsWith('index.html')
-      if (isHtmlProxy || (item.code ?? '').trim().length === 0) {
-        delete bundle[key]
-        continue
-      }
-
-      chunkImportsByFile.set(key, item.imports ?? [])
-      recordChunkImportedCss(key, item)
       emittedVendorFiles.add(key)
       chunkTasks.push(
         (async () => {
@@ -365,24 +361,21 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       delete bundle['index.html']
     }
 
-    reportBuildInlineDataWarnings({
+    const commonReport = {
       emittedScriptMap,
       actualScriptByLogical,
       compiledList,
       resolvedConfig,
       chunkImportsByFile,
       localModuleByFile: buildState.localModuleByFile,
-    })
+      pluginOptions: params.pluginOptions,
+    }
+    reportBuildInlineDataWarnings(commonReport)
     reportAndEnforceClientJs({
-      compiledList,
+      ...commonReport,
       sharedBatchScripts,
-      emittedScriptMap,
       emittedVendorFiles,
-      actualScriptByLogical,
-      chunkImportsByFile,
-      localModuleByFile: buildState.localModuleByFile,
       renderedHtmlPages,
-      resolvedConfig,
       strictStatic: params.strictStatic,
       reportStatic: params.reportStatic,
     })

@@ -15,6 +15,7 @@ export interface HtmlShellAnalysis {
   htmlTag: { attrInsertPos: number; langAttr?: AttrSpan } | null
   titleSpan: { start: number; end: number } | null
   metaTags: Array<{ start: number; end: number; nameAttr?: string; propertyAttr?: string }>
+  canonicalLinkSpan: { start: number; end: number } | null
   headLinkHrefs: AttrSpan[]
   stylesheetHrefs: string[]
   hasSpeculationRules: boolean
@@ -44,6 +45,7 @@ export function analyzeHtmlShell(html: string): HtmlShellAnalysis {
     htmlTag: null,
     titleSpan: null,
     metaTags: [],
+    canonicalLinkSpan: null,
     headLinkHrefs: [],
     stylesheetHrefs: [],
     hasSpeculationRules: false,
@@ -106,13 +108,14 @@ export function analyzeHtmlShell(html: string): HtmlShellAnalysis {
               propertyAttr: attribs.property,
             })
           } else if (name === 'link') {
+            const relTokens = (attribs.rel ?? '').toLowerCase().split(/\s+/)
+            const isCanonical = relTokens.includes('canonical')
+            if (!inBody && !analysis.canonicalLinkSpan && isCanonical) {
+              analysis.canonicalLinkSpan = { start: openStart, end: openEnd }
+            }
             const hrefSpan = attrSpans.get('href')
-            if (hrefSpan && inHead) analysis.headLinkHrefs.push(hrefSpan)
-            if (
-              !inBody &&
-              (attribs.rel ?? '').toLowerCase().split(/\s+/).includes('stylesheet') &&
-              attribs.href
-            ) {
+            if (hrefSpan && inHead && !isCanonical) analysis.headLinkHrefs.push(hrefSpan)
+            if (!inBody && relTokens.includes('stylesheet') && attribs.href) {
               analysis.stylesheetHrefs.push(attribs.href)
             }
           } else if (name === 'script' && scriptType === 'speculationrules') {

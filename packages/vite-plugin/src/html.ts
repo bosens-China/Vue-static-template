@@ -37,6 +37,7 @@ export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">\n${JSO
   .map((line) => `  ${line}`)
   .join('\n')}\n</script>`
 
+const VALID_HTML_ATTR_NAME_RE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/
 const escapeHtmlText = (t: string) =>
   t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const escapeHtmlAttr = (v: string) => escapeHtmlText(v).replace(/"/g, '&quot;')
@@ -96,6 +97,36 @@ function applyMetaEdits(
   for (const tag of newMetaTags.values()) {
     if (info.headCloseStart !== null) headAdditions.push(`  ${tag}`)
     else prependAdditions.push(tag)
+  }
+
+  if (meta.canonical) {
+    const canonicalTag = `<link rel="canonical" href="${escapeHtmlUrlAttr(meta.canonical)}" />`
+    if (info.canonicalLinkSpan) {
+      s.overwrite(info.canonicalLinkSpan.start, info.canonicalLinkSpan.end, canonicalTag)
+    } else if (info.headCloseStart !== null) {
+      headAdditions.push(`  ${canonicalTag}`)
+    } else {
+      prependAdditions.push(canonicalTag)
+    }
+  }
+
+  for (const link of meta.links ?? []) {
+    const attrs = Object.entries(link)
+      .filter(([, val]) => val !== undefined)
+      .map(([k, val]) => {
+        if (!VALID_HTML_ATTR_NAME_RE.test(k)) {
+          throw new Error(`Invalid attribute name "${k}" in meta.links.`)
+        }
+        if (typeof val !== 'string') {
+          throw new TypeError(`Expected string value for attribute "${k}" in meta.links.`)
+        }
+        return `${k}="${escapeHtmlAttr(val)}"`
+      })
+      .join(' ')
+    if (!attrs) continue
+    const linkTag = `<link ${attrs} />`
+    if (info.headCloseStart !== null) headAdditions.push(`  ${linkTag}`)
+    else prependAdditions.push(linkTag)
   }
 }
 
@@ -174,7 +205,11 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
   applyMetaEdits(info, s, params.meta, headAdditions, prependAdditions)
 
   if (params.resolveHeadHref) {
+    const canonicalSpan = info.canonicalLinkSpan
     for (const span of info.headLinkHrefs) {
+      if (canonicalSpan && span.start >= canonicalSpan.start && span.end <= canonicalSpan.end) {
+        continue
+      }
       if (!isRewritableShellHref(span.value)) continue
       const cleanPath = span.value.replace(/^(?:\.\/|\/)+/, '')
       if (!cleanPath) continue

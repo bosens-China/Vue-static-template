@@ -13,7 +13,7 @@ import type { SiteCompileSession } from '../assets/helpers/site-session.js'
 import { findUnoContext } from '../assets/unocss.js'
 import { isPageStructureFile, isTrackedDevFile } from '../pages.js'
 import { normalizeFsPath } from '../path-utils.js'
-import type { CachedPageCompilation, PageRoute } from '../types.js'
+import type { CachedPageCompilation, ContentExtension, PageRoute } from '../types.js'
 
 export interface SfcBlockSnapshot {
   nonStyleKey: string
@@ -274,13 +274,14 @@ export function handleDevFileUnlink(params: {
   pagesRoot: string
   session: SiteCompileSession
   server: ViteDevServer
+  extensions?: readonly ContentExtension[]
+  onPageStructureChange?: () => void
 }): void {
-  const { changedFile, resolvedConfig, pagesRoot, session, server } = params
+  const { changedFile, resolvedConfig, pagesRoot, session, server, extensions } = params
   const normalizedFile = normalizeFsPath(path.resolve(changedFile))
-  if (
-    isPageStructureFile(normalizedFile, pagesRoot) ||
-    isTrackedInSsrEnvironment(server, changedFile)
-  ) {
+  const isStructure = isPageStructureFile(normalizedFile, pagesRoot, extensions)
+  if (isStructure || isTrackedInSsrEnvironment(server, changedFile)) {
+    if (isStructure) params.onPageStructureChange?.()
     session.invalidateDev(server)
     server.ws.send({ type: 'full-reload' })
     return
@@ -315,4 +316,45 @@ export function handleDevFileUnlink(params: {
   } else {
     session.evictDevFile(normalizedFile)
   }
+}
+
+export function attachDevFileWatchers(params: {
+  server: ViteDevServer
+  resolvedConfig: ResolvedConfig
+  getPagesRoot: () => string
+  session: SiteCompileSession
+  extensions?: readonly ContentExtension[]
+  onPageStructureChange: () => void
+  onFileAdded: (p: {
+    changedFile: string
+    pagesRoot: string
+    session: SiteCompileSession
+    server: ViteDevServer
+    extensions?: readonly ContentExtension[]
+    onPageStructureChange?: () => void
+  }) => void
+}): void {
+  const { server, resolvedConfig, getPagesRoot, session, extensions, onPageStructureChange } =
+    params
+  server.watcher.on('add', (changedFile: string) =>
+    params.onFileAdded({
+      changedFile,
+      pagesRoot: getPagesRoot(),
+      session,
+      server,
+      extensions,
+      onPageStructureChange,
+    }),
+  )
+  server.watcher.on('unlink', (changedFile: string) =>
+    handleDevFileUnlink({
+      changedFile,
+      resolvedConfig,
+      pagesRoot: getPagesRoot(),
+      session,
+      server,
+      extensions,
+      onPageStructureChange,
+    }),
+  )
 }

@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { extractOxcModuleMetadata, type CompiledAsset } from '@vue-static-template/core'
@@ -21,14 +22,9 @@ const BROWSER_FRAMEWORK_IDS = new Set([
   '@vue-static-template/core',
   '@vue-static-template/node',
 ])
-
 export const FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE = [
-  REACTIVITY_PKG,
-  'vite-plugin-vue-static/reactivity',
-  '@vue-static-template/node/reactivity',
-  'vite-plugin-vue-static',
-  '@vue-static-template/core',
-  '@vue-static-template/node',
+  ...DIRECT_REACTIVITY_IDS,
+  ...BROWSER_FRAMEWORK_IDS,
 ] as const
 
 export function createOptimizeDepsConfig(
@@ -284,11 +280,8 @@ export function createBuildRolldownConfig(params: {
   const { localModuleNameByPath, isCssCodeSplit, getRootDir, getAliases } = params
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
-  const componentVirtualPrefix = `${virtualPrefix}assets/js/components/`
   const entryPattern = hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
-  const vendorPattern =
-    hashStrategy === 'none' ? `${vendorJsDir}/[name].js` : `${vendorJsDir}/[name]-[hash].js`
-
+  const vendorPattern = `${vendorJsDir}/[name]${hashStrategy === 'none' ? '' : '-[hash]'}.js`
   const output: NonNullable<
     Exclude<NonNullable<UserConfig['build']>['rolldownOptions'], undefined>['output']
   > = {}
@@ -319,7 +312,7 @@ export function createBuildRolldownConfig(params: {
           minSize: 0,
           includeDependenciesRecursively: false,
           name: (id) =>
-            id.startsWith(componentVirtualPrefix)
+            id.startsWith(`${virtualPrefix}assets/js/components/`)
               ? id.slice(virtualPrefix.length).replace(/\.js$/, '')
               : null,
         },
@@ -372,11 +365,20 @@ export function createBuildRolldownConfig(params: {
     }
   }
 
+  const rootDir = path.resolve(userConfig.root ?? process.cwd())
+  const input =
+    userConfig.build?.rolldownOptions?.input ??
+    userConfig.build?.rollupOptions?.input ??
+    (!fs.existsSync(path.join(rootDir, 'index.html'))
+      ? { '__vue-static-empty': `${virtualPrefix}__empty__.js` }
+      : undefined)
+
   return {
     build: {
       minify: userConfig.build?.minify ?? false,
       cssMinify: userConfig.build?.cssMinify ?? true,
       rolldownOptions: {
+        ...(input !== undefined ? { input } : {}),
         preserveEntrySignatures:
           userConfig.build?.rolldownOptions?.preserveEntrySignatures ?? 'allow-extension',
         output,

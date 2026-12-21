@@ -1,5 +1,7 @@
+import { VueStaticCompileError, enrichCompileDiagnostic } from '@vue-static-template/core'
 import { parseSync, type ResolvedConfig } from 'vite'
-import type { CachedPageCompilation } from '../../types.js'
+import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
+import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
 import { reportSideEffectVendorWarnings } from './side-effect-vendor.js'
 
 export {
@@ -284,11 +286,25 @@ export function reportBuildInlineDataWarnings(params: {
   thresholdBytes?: number
   chunkImportsByFile?: ReadonlyMap<string, readonly string[]>
   localModuleByFile?: ReadonlyMap<string, string>
+  pluginOptions?: VueStaticPluginOptions
 }): void {
-  const analysis = analyzeBuildInlineData(params)
-  const message = formatInlineDataWarningMessage(analysis)
-  if (message) {
-    params.resolvedConfig.logger.warn(message)
+  const severity = resolveDiagnosticSeverity('LARGE_INLINE_DATA', 'warn', params.pluginOptions)
+  if (severity !== 'off') {
+    const analysis = analyzeBuildInlineData(params)
+    const message = formatInlineDataWarningMessage(analysis)
+    if (message) {
+      const targetFile =
+        analysis.largeChunks[0]?.fileName ?? analysis.duplicateVariants[0]?.baseFileName ?? 'dist'
+      const diag = enrichCompileDiagnostic({
+        code: 'LARGE_INLINE_DATA',
+        severity,
+        file: targetFile,
+        message,
+      })
+      params.pluginOptions?.onDiagnostic?.(diag)
+      if (severity === 'error') throw new VueStaticCompileError(diag)
+      params.resolvedConfig.logger.warn(message)
+    }
   }
   reportSideEffectVendorWarnings({
     emittedScriptMap: params.emittedScriptMap,
@@ -296,5 +312,6 @@ export function reportBuildInlineDataWarnings(params: {
     chunkImportsByFile: params.chunkImportsByFile,
     localModuleByFile: params.localModuleByFile,
     actualScriptByLogical: params.actualScriptByLogical,
+    pluginOptions: params.pluginOptions,
   })
 }

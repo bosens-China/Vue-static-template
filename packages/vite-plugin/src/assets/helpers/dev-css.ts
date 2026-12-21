@@ -1,11 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { CompileDiagnostic, StaticDataResolver } from '@vue-static-template/core'
+import {
+  VueStaticCompileError,
+  enrichCompileDiagnostic,
+  formatCompileDiagnostic,
+  type CompileDiagnostic,
+  type StaticDataResolver,
+} from '@vue-static-template/core'
 import postcss from 'postcss'
 import type { ResolvedConfig, ViteDevServer } from 'vite'
+import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import { appendBeforeBodyClose, createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
 import { decodeDevPathname, normalizeFsPath } from '../../path-utils.js'
-import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from '../../types.js'
 import { parseCssImportParams } from '../css/at-rules.js'
 import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
 import { preprocessCssWithUrlRewrite } from './css-urls.js'
@@ -137,14 +144,21 @@ export function emitCompileWarnings(
   warnings: readonly CompileDiagnostic[] | undefined,
   emitted: Set<string>,
   resolvedConfig: ResolvedConfig,
+  pluginOptions?: VueStaticPluginOptions,
 ): void {
   if (!warnings || warnings.length === 0) return
   for (const w of warnings) {
+    const severity = resolveDiagnosticSeverity(w.code, 'warn', pluginOptions)
+    if (severity === 'off') continue
     const key = `${w.code}:${w.file}:${w.line ?? ''}:${w.message}`
-    if (emitted.has(key)) continue
+    if (severity === 'warn' && emitted.has(key)) continue
     emitted.add(key)
-    const loc = w.line !== undefined ? `:${w.line}` : ''
-    resolvedConfig.logger.warn(`[vite-plugin-vue-static] [${w.code}] ${w.file}${loc}\n${w.message}`)
+    const enriched = enrichCompileDiagnostic({ ...w, severity })
+    pluginOptions?.onDiagnostic?.(enriched)
+    if (severity === 'error') {
+      throw new VueStaticCompileError(enriched)
+    }
+    resolvedConfig.logger.warn(`[vite-plugin-vue-static] ${formatCompileDiagnostic(enriched)}`)
   }
 }
 

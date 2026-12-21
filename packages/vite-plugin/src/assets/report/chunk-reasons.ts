@@ -287,7 +287,7 @@ export function inspectEmittedVueChunk(params: {
   ) {
     reasons.push('`watch`')
   }
-  for (const api of ['isRef', 'unref', 'toValue'] as const) {
+  for (const api of ['shallowRef', 'nextTick', 'isRef', 'unref', 'toValue'] as const) {
     if (importedReactivitySymbols.has(api) && hints.frameworkApis.has(api)) {
       reasons.push(`\`${api}\``)
     }
