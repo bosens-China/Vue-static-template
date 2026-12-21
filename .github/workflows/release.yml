@@ -80,43 +80,32 @@ jobs:
           mkdir -p .release-tarballs
           pnpm --filter @vue-static-template/core pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter @vue-static-template/node pack --pack-destination "$PWD/.release-tarballs"
+          pnpm --filter @vue-static-template/eslint-plugin pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter vite-plugin-vue-static pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter @vue-static-template/markdown pack --pack-destination "$PWD/.release-tarballs"
+          pnpm --filter create-vue-static pack --pack-destination "$PWD/.release-tarballs"
           ls -la .release-tarballs
 
       - name: Publish packages with npm OIDC Trusted Publishing
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
-          CORE_TGZ=$(ls .release-tarballs/vue-static-template-core-*.tgz)
-          NODE_TGZ=$(ls .release-tarballs/vue-static-template-node-*.tgz)
-          PLUGIN_TGZ=$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)
-          MARKDOWN_TGZ=$(ls .release-tarballs/vue-static-template-markdown-*.tgz)
-          if [ "$DRY_RUN" = "true" ]; then
-            npm publish "$CORE_TGZ" --access public --dry-run
-            npm publish "$NODE_TGZ" --access public --dry-run
-            npm publish "$PLUGIN_TGZ" --access public --dry-run
-            npm publish "$MARKDOWN_TGZ" --access public --dry-run
-          else
-            PKG_VER=$(node -p "require('./packages/core/package.json').version")
-            if npm view "@vue-static-template/core@$PKG_VER" version >/dev/null 2>&1; then
-              echo "Skipping already-published @vue-static-template/core@$PKG_VER"
+          set -euo pipefail
+          PKG_VER=$(node -p "require('./packages/core/package.json').version")
+          publish_pkg() {
+            local name="$1" tgz="$2"
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish "$tgz" --access public --dry-run
+            elif npm view "$name@$PKG_VER" version >/dev/null 2>&1; then
+              echo "Skipping already-published $name@$PKG_VER"
             else
-              npm publish "$CORE_TGZ" --access public
+              npm publish "$tgz" --access public
             fi
-            if npm view "@vue-static-template/node@$PKG_VER" version >/dev/null 2>&1; then
-              echo "Skipping already-published @vue-static-template/node@$PKG_VER"
-            else
-              npm publish "$NODE_TGZ" --access public
-            fi
-            if npm view "vite-plugin-vue-static@$PKG_VER" version >/dev/null 2>&1; then
-              echo "Skipping already-published vite-plugin-vue-static@$PKG_VER"
-            else
-              npm publish "$PLUGIN_TGZ" --access public
-            fi
-            if npm view "@vue-static-template/markdown@$PKG_VER" version >/dev/null 2>&1; then
-              echo "Skipping already-published @vue-static-template/markdown@$PKG_VER"
-            else
-              npm publish "$MARKDOWN_TGZ" --access public
-            fi
-          fi
+          }
+          # Dependency order: core -> node -> eslint-plugin -> vite-plugin -> markdown -> create-vue-static
+          publish_pkg "@vue-static-template/core" "$(ls .release-tarballs/vue-static-template-core-*.tgz)"
+          publish_pkg "@vue-static-template/node" "$(ls .release-tarballs/vue-static-template-node-*.tgz)"
+          publish_pkg "@vue-static-template/eslint-plugin" "$(ls .release-tarballs/vue-static-template-eslint-plugin-*.tgz)"
+          publish_pkg "vite-plugin-vue-static" "$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)"
+          publish_pkg "@vue-static-template/markdown" "$(ls .release-tarballs/vue-static-template-markdown-*.tgz)"
+          publish_pkg "create-vue-static" "$(ls .release-tarballs/create-vue-static-*.tgz)"
