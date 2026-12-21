@@ -7,3 +7,4 @@ coverage/
 .env
 .env.*
 .vue-static-mod-*.mjs
+.vue-static/
