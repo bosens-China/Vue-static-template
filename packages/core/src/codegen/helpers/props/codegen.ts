@@ -87,11 +87,6 @@ export function addBindingReferencedIds(
   }
 }
 
-/**
- * Transitively expand referenced identifiers across `propDerivedConsts` so that
- * chained prop-derived constants (e.g. `safePageSize` -> `totalPages` -> `ref`)
- * and any static values or local util imports they depend on are emitted in child JS.
- */
 export function expandPropDerivedReferencedIds(
   propDerivedConsts: ReadonlyMap<string, string>,
   out: Set<string>,
@@ -181,7 +176,8 @@ export function buildChildInitAndSyncLines(params: {
   childInits.forEach((child, index) => {
     const entries: string[] = []
     for (const rp of child.runtimeProps) {
-      entries.push(`${formatPropKeyExpr(rp.key)}: ${rp.expr}`)
+      const k = formatPropKeyExpr(rp.key)
+      entries.push(k === rp.expr ? k : `${k}: ${rp.expr}`)
     }
     const handlersByCallback = new Map<string, string[]>()
     for (const cb of child.eventCallbacks) {
@@ -263,6 +259,7 @@ export function buildSignalPropPreamble(params: {
   propSignalMap: ReadonlyMap<string, string>
   takenNames: ReadonlySet<string>
   refFnName?: string
+  implicitRootPrefixParam?: string | null
 }): { propsParamName: string; preambleCode: string } {
   const {
     analyzed,
@@ -316,6 +313,10 @@ export function buildSignalPropPreamble(params: {
       pendingStatic.push(cbName)
     }
   }
+  const impRp = params.implicitRootPrefixParam
+  if (impRp && !seenDeclared.has('rootPrefix')) {
+    pendingStatic.push(impRp === 'rootPrefix' ? `rootPrefix = './'` : `rootPrefix: ${impRp} = './'`)
+  }
   flushStatic()
 
   return { propsParamName, preambleCode: lines.join('\n') }
@@ -326,6 +327,7 @@ export function buildChildSecondParam(params: {
   runtimePropNames: ReadonlySet<string>
   useSignalPropBox: boolean
   propsParamName: string
+  implicitRootPrefixParam?: string | null
 }): string {
   const { analyzed, runtimePropNames, useSignalPropBox, propsParamName } = params
   if (useSignalPropBox) return `, ${propsParamName} = {}`
@@ -350,6 +352,10 @@ export function buildChildSecondParam(params: {
       seen.add(cbName)
       entries.push(cbName)
     }
+  }
+  const impRp = params.implicitRootPrefixParam
+  if (impRp && !seen.has('rootPrefix')) {
+    entries.push(impRp === 'rootPrefix' ? `rootPrefix = './'` : `rootPrefix: ${impRp} = './'`)
   }
   return entries.length > 0 ? `, { ${entries.join(', ')} } = {}` : ''
 }

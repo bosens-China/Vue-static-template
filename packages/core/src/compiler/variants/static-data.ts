@@ -11,7 +11,7 @@ import {
   type TemplateElementNode,
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
-import { extractFreeIdentifiers } from '../../utils/ast.js'
+import { extractFreeIdentifiers, offsetToLineCol } from '../../utils/ast.js'
 import { containsRefValue } from '../../utils/eval/serialize.js'
 import { isWebGlobalCompileError } from '../../utils/eval/web-globals.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
@@ -124,6 +124,7 @@ export async function loadNeededStaticData(
         dataImp.cleanSpecifier ?? dataImp.specifier,
         dataImp.assetMode,
         filePath,
+        dataImp.statementIndex,
       )
       for (const b of dataImp.bindings) {
         if (b.importedName === 'default') baseScope[b.localName] = value
@@ -139,11 +140,18 @@ export async function loadNeededStaticData(
       continue
     }
 
+    const stmtLoc = (statementIndex: number): { line?: number; column?: number } => {
+      const stmt = sfc.scriptAst?.body[statementIndex]
+      if (!stmt || !sfc.scriptContent) return {}
+      const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+      return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+    }
     if (!ctx.resolver) {
       throw new VueStaticCompileError({
         code: 'RESOLVER_REQUIRED',
         message: `Static data import \`${dataImp.specifier}\` requires a \`resolver\` option in \`compilePage()\`.`,
         file: filePath,
+        ...stmtLoc(dataImp.statementIndex),
       })
     }
     const resolved = ctx.resolver.resolveImport(dataImp.specifier, filePath)
@@ -152,6 +160,7 @@ export async function loadNeededStaticData(
         code: 'STATIC_DATA_NOT_FOUND',
         message: `Cannot find static data module \`${dataImp.specifier}\` imported from ${filePath}.`,
         file: filePath,
+        ...stmtLoc(dataImp.statementIndex),
       })
     }
     const mod = await ctx.loadStaticDataModule(resolved)
@@ -179,6 +188,7 @@ export function evaluateStaticConstsWithDemotion(
   scope: Record<string, unknown>,
   filePath: string,
   skipNames?: ReadonlySet<string>,
+  sfc?: ParsedSfc,
 ): AnalyzedScript {
   if (analyzed.staticConsts.length === 0) return analyzed
 
@@ -219,10 +229,19 @@ export function evaluateStaticConstsWithDemotion(
           (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
         )
         const subject = offendingCall ? `\`${offendingCall}()\`` : `\`${sc.name}\``
+        const stmt = sfc?.scriptAst?.body[sc.statementIndex]
+        const loc =
+          stmt && sfc?.scriptContent
+            ? (() => {
+                const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+                return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+              })()
+            : {}
         throw new VueStaticCompileError({
           code: 'NON_SERIALIZABLE_STATIC_VALUE',
           message: `Compile-time evaluation of ${subject} returned a reactive \`Ref\`/\`ComputedRef\`. ${COMPOSABLE_NAMING_HINT}`,
           file: filePath,
+          ...loc,
         })
       }
       scope[sc.name] = value

@@ -147,6 +147,57 @@ export function rewriteAllEmitCalls(root: Node, ms: MagicString, emitVarName: st
 }
 
 /**
+ * Rewrite `$emit('evt', ...)` / `<emitVar>('evt', ...)` calls inside a template
+ * event expression into `onEvt?.(...)`, skipping locally shadowed callees.
+ */
+export function rewriteEmitCallInExpr(
+  expr: string,
+  emitVarName: string | null,
+  localVars: ReadonlySet<string> = new Set(),
+): string {
+  if (!expr.includes('$emit') && !(emitVarName && expr.includes(emitVarName))) return expr
+  let parsed: ReturnType<typeof parseJsExpression>
+  try {
+    parsed = parseJsExpression(expr)
+  } catch {
+    return expr
+  }
+  const shift = parsed.offsetShift
+  const analysis = analyzeAstScope(parsed.expr)
+  const patches: Array<{ start: number; end: number; replacement: string }> = []
+  walkScopedRuntimeAst(
+    parsed.expr,
+    (node, _parent, _key, scope) => {
+      if (
+        node.type === 'CallExpression' &&
+        node.callee.type === 'Identifier' &&
+        node.arguments.length >= 1
+      ) {
+        const name = node.callee.name
+        const isEmit = name === '$emit' || (emitVarName !== null && name === emitVarName)
+        if (!isEmit || localVars.has(name) || scope.find_owner(name) !== null) return undefined
+        const evtName = getStringLiteralValue(node.arguments[0])
+        if (evtName === null) return undefined
+        const cbName = toEmitCallbackName(evtName)
+        const start = node.start - shift
+        if (node.arguments.length === 1) {
+          patches.push({ start, end: node.end - shift, replacement: `${cbName}?.()` })
+          return false
+        }
+        patches.push({ start, end: node.arguments[1]!.start - shift, replacement: `${cbName}?.(` })
+      }
+      return undefined
+    },
+    analysis,
+  )
+  if (patches.length === 0) return expr
+  patches.sort((a, b) => b.start - a.start)
+  let out = expr
+  for (const p of patches) out = out.slice(0, p.start) + p.replacement + out.slice(p.end)
+  return out
+}
+
+/**
  * Fast syntax self-check on generated component JavaScript using the active
  * `CompilerRuntime` parser (Node oxc-parser / Browser Babel), preventing
  * malformed output from silently leaking to Rolldown or the browser.
@@ -156,13 +207,16 @@ export function assertValidGeneratedJs(code: string, filePath: string): void {
   const error = checkScriptSyntaxCached(code, false)
   if (!error) return
   const { line, column } = offsetToLineCol(code, error.offset)
-  throw new VueStaticCompileError({
-    code: 'CODEGEN_SYNTAX_ERROR',
-    message: `Generated JavaScript contains a syntax error: ${error.message}`,
-    file: filePath,
-    line,
-    column,
-  })
+  throw new VueStaticCompileError(
+    {
+      code: 'CODEGEN_SYNTAX_ERROR',
+      message: `Generated JavaScript contains a syntax error: ${error.message}`,
+      file: filePath,
+      line,
+      column,
+    },
+    code,
+  )
 }
 
 export function findOuterExprSpan(

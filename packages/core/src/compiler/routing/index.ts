@@ -1,5 +1,17 @@
 import type { CompilePageOptions, PageContext, PageMeta } from '../../types.js'
-import { buildBrowserHrefHelperCode, resolvePageHref, type HrefResolveOptions } from './href.js'
+import {
+  buildBrowserHrefBindingLine,
+  buildBrowserHrefHelperCode,
+  buildBrowserHrefHelperWithPrefixParam,
+  resolvePageHref,
+  type HrefResolveOptions,
+} from './href.js'
+export {
+  collectNarrowedUsePageAccess,
+  formatNarrowedPageLiteral,
+  planRootPrefixForwarding,
+  resolveRootPrefixAndChunks,
+} from './page-narrow.js'
 
 export { buildBrowserHrefHelperCode, resolvePageHref, type HrefResolveOptions }
 
@@ -24,6 +36,12 @@ export function buildDefaultPageContext(
   }
 }
 
+/**
+ * Push the browser `href()` helper into module-level `helperLines`. Root pages bake the
+ * prefix in as a literal. Non-root components receive `rootPrefix` only as an `init*()`
+ * parameter, so they get a prefix-taking module helper plus a returned init-body binding
+ * line (`const href = …`) that the caller must emit after the parameter/prop preamble.
+ */
 export function maybePushHrefHelper(params: {
   helperLines: string[]
   browserReferencedIds: ReadonlySet<string>
@@ -31,10 +49,17 @@ export function maybePushHrefHelper(params: {
   usesMacroHref?: boolean
   hasHrefProp?: boolean
   options: HrefResolveOptions
-}): void {
+  rootPrefixParam?: string
+  allocateHelperName: () => string
+}): string | null {
   const shadowedByUser =
     !params.usesMacroHref && (params.declaredNames.has('href') || Boolean(params.hasHrefProp))
-  if (params.browserReferencedIds.has('href') && !shadowedByUser) {
+  if (!params.browserReferencedIds.has('href') || shadowedByUser) return null
+  if (!params.rootPrefixParam) {
     params.helperLines.push(buildBrowserHrefHelperCode('href', params.options))
+    return null
   }
+  const helperName = params.allocateHelperName()
+  params.helperLines.push(buildBrowserHrefHelperWithPrefixParam(helperName, params.options))
+  return buildBrowserHrefBindingLine(helperName, params.rootPrefixParam)
 }

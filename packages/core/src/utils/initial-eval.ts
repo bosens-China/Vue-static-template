@@ -242,15 +242,48 @@ export function applyInitialDynamicAttr(
   }
 }
 
-export function collectPropDerivedNames(analyzed: AnalyzedScript): {
+/**
+ * `const rootPrefix = page.rootPrefix` aliases of a top-level `const page = usePage()`.
+ * In non-root components `rootPrefix` arrives per instance via `initXxx(root, { rootPrefix })`,
+ * so these aliases behave like runtime props rather than build-time constants.
+ */
+export function collectRootPrefixAliasNames(analyzed: AnalyzedScript): Set<string> {
+  const aliases = new Set<string>()
+  const pageIds = new Set<string>()
+  for (const d of analyzed.usePageDecls) {
+    const id = d.patternSrc.trim()
+    if (/^[A-Za-z_$][\w$]*$/.test(id)) pageIds.add(id)
+  }
+  if (pageIds.size === 0) return aliases
+  for (const sc of analyzed.staticConsts) {
+    const m = /^([A-Za-z_$][\w$]*)\.rootPrefix$/.exec(sc.initExpr.trim())
+    if (m && pageIds.has(m[1]!)) aliases.add(sc.name)
+  }
+  return aliases
+}
+
+/**
+ * Collect props and static consts derived from them. With `includeRootPrefixAliases`
+ * (non-root components only), `usePage().rootPrefix` aliases are seeded as runtime inputs
+ * so derived consts (e.g. `${rootPrefix}assets/index.json`) stay symbolic and the
+ * component JS is shared across directory depths instead of forking per `rootPrefix`.
+ */
+export function collectPropDerivedNames(
+  analyzed: AnalyzedScript,
+  includeRootPrefixAliases = false,
+): {
   propNames: Set<string>
   propDerivedConsts: Map<string, string>
 } {
   const propNames = new Set(analyzed.props.map((p) => p.localName))
+  if (includeRootPrefixAliases) {
+    for (const alias of collectRootPrefixAliasNames(analyzed)) propNames.add(alias)
+  }
   const propDerivedConsts = new Map<string, string>()
   const tracked = new Set(propNames)
 
   for (const sc of analyzed.staticConsts) {
+    if (propNames.has(sc.name)) continue
     const ids = extractFreeIdentifiers(sc.initExpr)
     for (const id of ids) {
       if (tracked.has(id)) {

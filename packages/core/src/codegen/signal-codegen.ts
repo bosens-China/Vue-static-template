@@ -5,6 +5,7 @@ import type { ParsedSfc } from '../sfc/parse.js'
 import {
   analyzeAstScope,
   isNonReferenceKeyPosition,
+  normalizeEventHandlerExpr,
   parseJsExpression,
   parseScriptAst,
   walkScopedRuntimeAst,
@@ -17,7 +18,11 @@ import {
 } from '../utils/expr.js'
 import { buildComputedRenameMap } from './dom-helpers.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
-import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
+import {
+  rewriteAllEmitCalls,
+  rewriteBrowserImportStatement,
+  rewriteEmitCallInExpr,
+} from './helpers/shared-transform.js'
 import {
   formatTemplateRefInitializer,
   getStaticTemplateRefNames,
@@ -76,15 +81,16 @@ export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSet
 }
 
 export function rewriteTemplateExpr(
-  expr: string,
+  rawExpr: string,
   analyzed: AnalyzedScript,
   staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string> = EMPTY_SET,
   isEventHandler: boolean | 'callback' = false,
 ): string {
+  const expr = isEventHandler ? normalizeEventHandlerExpr(rawExpr) : rawExpr
   const meta = getCachedTemplateExprMeta(analyzed)
   if (!analyzed.useSignalRuntime) {
-    return rewriteExpressionForRuntime(
+    const rewritten = rewriteExpressionForRuntime(
       expr,
       meta.computedNames,
       meta.templateRefNames,
@@ -92,6 +98,9 @@ export function rewriteTemplateExpr(
       localVars,
       meta.computedRenames,
     )
+    return isEventHandler
+      ? rewriteEmitCallInExpr(rewritten, analyzed.emitVarName, localVars)
+      : rewritten
   }
 
   const staticRewritten = rewriteExpressionForRuntime(
@@ -101,7 +110,7 @@ export function rewriteTemplateExpr(
     staticSubs,
     localVars,
   )
-  return rewriteSignalExpr(
+  const signalRewritten = rewriteSignalExpr(
     staticRewritten,
     meta.unwrapNames,
     meta.objectVars,
@@ -111,6 +120,9 @@ export function rewriteTemplateExpr(
     meta.knownSignalBoxes,
     meta.unrefFnName,
   )
+  return isEventHandler
+    ? rewriteEmitCallInExpr(signalRewritten, analyzed.emitVarName, localVars)
+    : signalRewritten
 }
 
 export function rewriteSignalExpr(

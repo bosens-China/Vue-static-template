@@ -1,5 +1,16 @@
 import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { parseScriptAst } from '../utils/ast.js'
+import { toCamelCase } from '../utils/html.js'
+import {
+  findDisallowedInstanceGlobals,
+  validateTemplateForDirective,
+  validateTemplateModelDirective,
+} from './macro-decl/early-checks.js'
+import {
+  extractArrowPatternBindings,
+  parseTemplateForScope,
+  validateTemplateEmitExpression,
+} from './macro-decl/emit-events.js'
 import {
   NODE_TYPES,
   getModifierName,
@@ -69,22 +80,79 @@ export function validateTemplate(
     throw err
   }
 
-  const visitNodes = (nodes: TemplateChildNode[]): void => {
-    for (const node of nodes) {
-      if (node.type === NODE_TYPES.ELEMENT) {
-        validateElement(node)
-        visitNodes(node.children)
+  let emitVarName: string | null = null
+  if (sfc.scriptAst) {
+    for (const stmt of sfc.scriptAst.body) {
+      if (
+        stmt.type === 'VariableDeclaration' &&
+        stmt.declarations.length === 1 &&
+        stmt.declarations[0]!.id.type === 'Identifier' &&
+        stmt.declarations[0]!.init?.type === 'CallExpression' &&
+        stmt.declarations[0]!.init.callee.type === 'Identifier' &&
+        stmt.declarations[0]!.init.callee.name === 'defineEmits'
+      ) {
+        emitVarName = stmt.declarations[0]!.id.name
       }
     }
   }
 
-  const validateElement = (el: TemplateElementNode): void => {
+  const checkNonEventExpr = (
+    rawExpr: string,
+    localVars: ReadonlySet<string>,
+    loc: AstLoc,
+  ): void => {
+    for (const bad of findDisallowedInstanceGlobals(rawExpr)) {
+      raise(
+        'STATIC_EVAL_ERROR',
+        `Vue instance property \`${bad}\` is not supported in templates.`,
+        loc,
+      )
+    }
+    validateTemplateEmitExpression({
+      rawExpr,
+      sfc,
+      emitVarName,
+      localVars,
+      allowEmitCalls: false,
+      raise: (code, msg) => raise(code, msg, loc),
+    })
+  }
+
+  const visitNodes = (nodes: TemplateChildNode[], locals: ReadonlySet<string>): void => {
+    for (const node of nodes) {
+      if (node.type === NODE_TYPES.INTERPOLATION) {
+        checkNonEventExpr(node.content.content, locals, node.loc)
+      } else if (node.type === NODE_TYPES.ELEMENT) {
+        const childLocals = validateElement(node, locals)
+        visitNodes(node.children, childLocals)
+      }
+    }
+  }
+
+  const validateElement = (
+    el: TemplateElementNode,
+    parentLocals: ReadonlySet<string>,
+  ): ReadonlySet<string> => {
     const tagLower = el.tag.toLowerCase()
     if (tagLower in BANNED_BUILTIN_COMPONENTS) {
       const code = tagLower === 'component' ? 'NO_DYNAMIC_COMPONENT' : 'NO_BUILTIN_COMPONENT'
       raise(code, BANNED_BUILTIN_COMPONENTS[tagLower]!, el.loc)
     }
 
+    let elLocals = parentLocals
+    for (const prop of el.props) {
+      if (prop.type === NODE_TYPES.DIRECTIVE && prop.name === 'for' && prop.exp?.content) {
+        const parsedFor = parseTemplateForScope(prop.exp.content)
+        if (parsedFor) {
+          checkNonEventExpr(parsedFor.sourceExpr, parentLocals, prop.loc)
+          if (parsedFor.bindings.size > 0) {
+            elLocals = new Set([...elLocals, ...parsedFor.bindings])
+          }
+        }
+      }
+    }
+
+    let childLocals = elLocals
     for (const prop of el.props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE) {
         if (prop.name === 'slot') {
@@ -97,11 +165,28 @@ export function validateTemplate(
         continue
       }
 
-      validateDirective(prop)
+      if (prop.name === 'slot' && prop.exp?.content) {
+        const slotVars = extractArrowPatternBindings(prop.exp.content)
+        if (slotVars.size > 0) childLocals = new Set([...childLocals, ...slotVars])
+      }
+
+      if (prop.name === 'model') {
+        validateTemplateModelDirective(prop, el.tag, (code, msg) => raise(code, msg, prop.loc))
+        if (prop.exp?.content) checkNonEventExpr(prop.exp.content, elLocals, prop.loc)
+      } else if (prop.name === 'for') {
+        validateTemplateForDirective(prop, (code, msg) => raise(code, msg, prop.loc))
+      } else if (prop.name !== 'on' && prop.name !== 'slot') {
+        const exprText =
+          prop.exp?.content ||
+          (prop.name === 'bind' && prop.arg?.isStatic ? toCamelCase(prop.arg.content) : '')
+        if (exprText) checkNonEventExpr(exprText, elLocals, prop.loc)
+      }
+      validateDirective(prop, elLocals)
     }
+    return childLocals
   }
 
-  const validateDirective = (dir: TemplateDirectiveNode): void => {
+  const validateDirective = (dir: TemplateDirectiveNode, localVars: ReadonlySet<string>): void => {
     const rawName = dir.rawName ?? `v-${dir.name}`
 
     if (dir.name === 'text') {
@@ -208,11 +293,16 @@ export function validateTemplate(
         return
       }
 
-      validateEventExpression(dir.exp.content.trim(), eventName, dir.loc)
+      validateEventExpression(dir.exp.content.trim(), eventName, dir.loc, localVars)
     }
   }
 
-  const validateEventExpression = (expText: string, eventName: string, loc: AstLoc): void => {
+  const validateEventExpression = (
+    expText: string,
+    eventName: string,
+    loc: AstLoc,
+    localVars: ReadonlySet<string>,
+  ): void => {
     const parsed = parseScriptAst(expText, false)
     if (parsed.error) {
       raise(
@@ -262,11 +352,29 @@ export function validateTemplate(
     }
 
     if (expr.type === 'Identifier' || expr.type === 'MemberExpression') {
+      validateTemplateEmitExpression({
+        rawExpr: expText,
+        sfc,
+        emitVarName,
+        localVars,
+        allowEmitCalls: true,
+        eventName,
+        raise: (code, msg) => raise(code, msg, loc),
+      })
       return
     }
 
     if (expr.type === 'CallExpression') {
       if (expr.callee.type === 'Identifier' || expr.callee.type === 'MemberExpression') {
+        validateTemplateEmitExpression({
+          rawExpr: expText,
+          sfc,
+          emitVarName,
+          localVars,
+          allowEmitCalls: true,
+          eventName,
+          raise: (code, msg) => raise(code, msg, loc),
+        })
         return
       }
       raise(
@@ -284,5 +392,5 @@ export function validateTemplate(
     )
   }
 
-  visitNodes(sfc.templateAst.children)
+  visitNodes(sfc.templateAst.children, new Set())
 }

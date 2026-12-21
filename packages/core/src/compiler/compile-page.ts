@@ -212,7 +212,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
             indexRoutes: ctx.indexRoutes,
           })
       }
-      const demoted = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath)
+      const demoted = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath, undefined, sfc)
       const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
       const effective = {
         ...demoted,

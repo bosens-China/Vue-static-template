@@ -90,9 +90,7 @@ export interface PageMeta {
   links?: ReadonlyArray<Record<string, string>>
 }
 
-export interface PageContext<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
-> {
+export interface PageContext<Frontmatter extends object = Record<string, unknown>> {
   pathname: string
   route: string
   params: Record<string, string>
@@ -104,9 +102,13 @@ export interface PageContext<
   frontmatter: Frontmatter
 }
 
-export interface VueStaticRouteRegistry {
-  readonly _brand?: 'VueStaticRouteRegistry'
+declare global {
+  interface VueStaticRouteRegistry {
+    readonly _brand?: 'VueStaticRouteRegistry'
+  }
 }
+
+export type VueStaticRouteRegistry = globalThis.VueStaticRouteRegistry
 
 export interface ComponentIdentity {
   filePath: string

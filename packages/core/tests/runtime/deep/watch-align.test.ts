@@ -178,7 +178,7 @@ describe('watch Vue 3.5 semantic alignment: batching, flush, deep, nextTick, and
     stopCirc()
   })
 
-  it('runs onCleanup registered inside once: true callbacks on stop() (including immediate and throwing callbacks)', async () => {
+  it('runs onCleanup registered inside once: true callbacks when the single run completes/stops (including immediate, throwing, and manual stop)', async () => {
     const num = ref(0)
     const cleanup1 = vi.fn()
     const stop1 = watch(
@@ -191,16 +191,13 @@ describe('watch Vue 3.5 semantic alignment: batching, flush, deep, nextTick, and
 
     num.value = 1
     await nextTick()
-    expect(cleanup1).not.toHaveBeenCalled()
+    expect(cleanup1).toHaveBeenCalledTimes(1)
 
+    // Calling stop again after automatic once cleanup is a no-op
     stop1()
     expect(cleanup1).toHaveBeenCalledTimes(1)
 
-    // Calling stop again is a no-op
-    stop1()
-    expect(cleanup1).toHaveBeenCalledTimes(1)
-
-    // once + immediate + onCleanup
+    // once + immediate + onCleanup runs cleanup immediately after the initial run completes
     const cleanup2 = vi.fn()
     const stop2 = watch(
       num,
@@ -209,13 +206,14 @@ describe('watch Vue 3.5 semantic alignment: batching, flush, deep, nextTick, and
       },
       { once: true, immediate: true },
     )
+    expect(cleanup2).toHaveBeenCalledTimes(1)
     num.value = 2
     await nextTick()
-    expect(cleanup2).not.toHaveBeenCalled()
+    expect(cleanup2).toHaveBeenCalledTimes(1)
     stop2()
     expect(cleanup2).toHaveBeenCalledTimes(1)
 
-    // once + callback throw still disarms watcher and cleans up
+    // once + callback throw still disarms watcher and runs cleanup once
     const cleanup3 = vi.fn()
     const calls = vi.fn()
     const stop3 = watch(
@@ -231,10 +229,36 @@ describe('watch Vue 3.5 semantic alignment: batching, flush, deep, nextTick, and
       num.value = 3
     }).toThrow('once-boom')
     expect(calls).toHaveBeenCalledTimes(1)
+    expect(cleanup3).toHaveBeenCalledTimes(1)
     num.value = 4
     expect(calls).toHaveBeenCalledTimes(1)
     stop3()
     expect(cleanup3).toHaveBeenCalledTimes(1)
+
+    // Manual stop() inside once callback (before or after onCleanup) cleans up exactly once
+    const cleanup4 = vi.fn()
+    const stop4 = watch(
+      num,
+      (_v, _ov, onCleanup) => {
+        onCleanup(cleanup4)
+        stop4()
+      },
+      { once: true, flush: 'sync' },
+    )
+    num.value = 5
+    expect(cleanup4).toHaveBeenCalledTimes(1)
+
+    const cleanup5 = vi.fn()
+    const stop5 = watch(
+      num,
+      (_v, _ov, onCleanup) => {
+        stop5()
+        onCleanup(cleanup5)
+      },
+      { once: true, flush: 'sync' },
+    )
+    num.value = 6
+    expect(cleanup5).toHaveBeenCalledTimes(1)
   })
 
   it('cancels pending queued microtask watchers when stop() is called before flush', async () => {

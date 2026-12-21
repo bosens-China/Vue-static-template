@@ -240,6 +240,7 @@ export function emitFineGrainedAttrsAndDirectives(
         !state.ctx.analyzed.useSignalRuntime
           ? { refUpdateFnMap: state.refUpdateFnMap, mutatedRefsOut: state.ctx.mutatedRefs }
           : undefined,
+        state.ctx.analyzed.emitVarName,
       )
       listenerLines.push(`${indent}if (${varName}) ${stmt}`)
     }

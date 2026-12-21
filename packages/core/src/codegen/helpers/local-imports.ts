@@ -1,3 +1,4 @@
+import { formatNarrowedPageLiteral } from '../../compiler/routing/index.js'
 import {
   isComposableName,
   type AnalyzedScript,
@@ -188,6 +189,9 @@ export function collectStaticAndPropDerivedChunks(params: {
   propSignalMap: ReadonlyMap<string, string>
   staticScope: Record<string, unknown>
   filePath: string
+  narrowedUsePage?: ReadonlyMap<string, ReadonlySet<string>>
+  rootPrefixAliasConsts?: ReadonlySet<string>
+  dynamicRootPrefixParam?: string | null
   formatPropDerivedInitExpr: (
     raw: string,
     useBox: boolean,
@@ -219,6 +223,10 @@ export function collectStaticAndPropDerivedChunks(params: {
 
   const staticValueChunks: string[] = []
   const propDerivedChunks: string[] = []
+  // Chunks reading the dynamic `rootPrefix` init param must run after the signal prop-box
+  // preamble (`const { rootPrefix } = __props`) yet before prop-derived consts that may use them.
+  const rootPrefixChunks: string[] = []
+  const dynamicRootPrefix = params.dynamicRootPrefixParam ?? null
   for (const name of staticVarNames) {
     if (
       !browserReferencedIds.has(name) ||
@@ -231,13 +239,22 @@ export function collectStaticAndPropDerivedChunks(params: {
       propDerivedChunks.push(
         `const ${name} = ${formatPropDerivedInitExpr(propDerivedConsts.get(name)!, useSignalPropBox, propSignalMap)}`,
       )
+    } else if (dynamicRootPrefix && params.rootPrefixAliasConsts?.has(name)) {
+      if (name !== dynamicRootPrefix) {
+        rootPrefixChunks.push(`const ${name} = ${dynamicRootPrefix}`)
+      }
     } else if (name in staticScope) {
-      staticValueChunks.push(
-        `const ${name} = ${serializeStaticVarOrThrow(name, staticScope[name], filePath)}`,
-      )
+      const accessed = params.narrowedUsePage?.get(name)
+      const narrowed = accessed
+        ? formatNarrowedPageLiteral(accessed, staticScope[name], dynamicRootPrefix)
+        : null
+      const chunk = `const ${name} = ${narrowed ?? serializeStaticVarOrThrow(name, staticScope[name], filePath)}`
+      const readsRootPrefix = narrowed !== null && dynamicRootPrefix && accessed?.has('rootPrefix')
+      if (readsRootPrefix) rootPrefixChunks.push(chunk)
+      else staticValueChunks.push(chunk)
     }
   }
-  return { staticValueChunks, propDerivedChunks }
+  return { staticValueChunks, propDerivedChunks: [...rootPrefixChunks, ...propDerivedChunks] }
 }
 
 export function assembleComponentModuleCode(params: {
@@ -261,4 +278,86 @@ export function assembleComponentModuleCode(params: {
     .join('\n')
   const fnBlock = `export function init${params.componentPascalName}(${params.queryRoot}${params.secondParam}) {\n  if (!${params.queryRoot}) return\n\n${indented}\n}`
   return [importsText, helpersText, fnBlock].filter(Boolean).join('\n\n')
+}
+
+export function appendComponentBodyTail(
+  bodyChunks: string[],
+  params: {
+    queryLines: readonly string[]
+    childHandleDecls: readonly string[]
+    stateInitLines: readonly string[]
+    transformedScript: string
+    dynamicFnLines: readonly string[]
+    useSignalRuntime: boolean
+    signalEffectLines: readonly string[]
+    updateFunctions?: ReadonlyArray<{ name: string; lines: readonly string[] }>
+    updateInitLines?: readonly string[]
+    listenerLines: readonly string[]
+    childInitLines: readonly string[]
+    childSyncLines: readonly string[]
+    returnBlock?: string
+  },
+): void {
+  if (params.queryLines.length > 0) bodyChunks.push(params.queryLines.join('\n'))
+  if (params.childHandleDecls.length > 0) bodyChunks.push(params.childHandleDecls.join('\n'))
+  if (params.stateInitLines.length > 0) bodyChunks.push(params.stateInitLines.join('\n'))
+  if (params.transformedScript) bodyChunks.push(params.transformedScript)
+  if (params.dynamicFnLines.length > 0) bodyChunks.push(params.dynamicFnLines.join('\n\n'))
+  if (params.useSignalRuntime) {
+    if (params.signalEffectLines.length > 0) bodyChunks.push(params.signalEffectLines.join('\n'))
+  } else if (params.updateFunctions && params.updateFunctions.length > 0) {
+    for (const fn of params.updateFunctions) {
+      bodyChunks.push(`function ${fn.name}() {\n${fn.lines.map((l) => `  ${l}`).join('\n')}\n}`)
+    }
+    if (params.updateInitLines && params.updateInitLines.length > 0) {
+      bodyChunks.push(params.updateInitLines.join('\n'))
+    }
+  }
+  if (params.listenerLines.length > 0) bodyChunks.push(params.listenerLines.join('\n'))
+  if (params.childInitLines.length > 0) bodyChunks.push(params.childInitLines.join('\n'))
+  if (params.childSyncLines.length > 0) bodyChunks.push(params.childSyncLines.join('\n'))
+  if (params.returnBlock) bodyChunks.push(params.returnBlock)
+}
+
+export function dispatchUserScriptTransform<TCommon extends Record<string, unknown>, TSig, TErase>(
+  useSignalRuntime: boolean,
+  common: TCommon,
+  sigExtra: TSig,
+  eraseExtra: TErase,
+  runSignal: (args: TCommon & TSig) => string,
+  runErased: (args: TCommon & TErase) => string,
+): string {
+  return useSignalRuntime
+    ? runSignal({ ...common, ...sigExtra })
+    : runErased({ ...common, ...eraseExtra })
+}
+
+export function buildAllTakenNames(
+  ...sets: ReadonlyArray<ReadonlySet<string> | Iterable<string>>
+): Set<string> {
+  const out = new Set<string>()
+  for (const s of sets) for (const item of s) out.add(item)
+  return out
+}
+
+export function assembleAndAssertCode(params: {
+  isRoot: boolean
+  componentPascalName: string
+  queryRoot: string
+  secondParam: string
+  topImports: readonly string[]
+  helperLines: readonly string[]
+  bodyChunks: readonly string[]
+  usedNpmPackages: readonly string[]
+  needsRootPrefix: boolean
+  filePath: string
+  assertValid: (code: string, filePath: string) => void
+}): { code: string; usedNpmPackages: string[]; needsRootPrefix?: boolean } {
+  const code = assembleComponentModuleCode(params)
+  params.assertValid(code, params.filePath)
+  return {
+    code,
+    usedNpmPackages: [...new Set(params.usedNpmPackages)],
+    ...(params.needsRootPrefix ? { needsRootPrefix: true } : {}),
+  }
 }

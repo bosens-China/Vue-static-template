@@ -11,6 +11,7 @@ import {
   analyzeAstScope,
   getStringLiteralValue,
   isNonReferenceKeyPosition,
+  normalizeEventHandlerExpr,
   parseJsExpression,
   stripTsExpressionForEval,
   walkScopedRuntimeAst,
@@ -134,7 +135,7 @@ export function rewriteChildExpression(
   localVars: ReadonlySet<string>,
   isEvent = false,
 ): string {
-  let stripped = rawExpr.trim()
+  let stripped = isEvent ? normalizeEventHandlerExpr(rawExpr) : rawExpr.trim()
   if (!stripped) return stripped
   let parsed: ReturnType<typeof parseJsExpression>
   try {

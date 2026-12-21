@@ -1,6 +1,6 @@
 import type { ImportDeclaration } from 'oxc-parser'
 import type { ScannedStaticImport } from './runtime/adapter.js'
-import type { PageContext, PageMeta, VueStaticRouteRegistry } from './types.js'
+import type { PageContext, PageMeta } from './types.js'
 import type { TemplateRef } from './runtime/reactivity.js'
 export {
   computed,
@@ -162,16 +162,22 @@ export function useId(): string {
 }
 
 export function usePage<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+  Frontmatter extends object = Record<string, unknown>,
 >(): PageContext<Frontmatter> {
   throw compileTimeOnlyError('usePage')
 }
 
-type RegisteredRouteMap = VueStaticRouteRegistry extends {
-  routes: infer M extends Record<string, Record<string, string | number>>
+type RegisteredRouteMap = globalThis.VueStaticRouteRegistry extends {
+  routes: infer M extends Record<string, object>
 }
   ? M
   : never
+
+type IsEmptyParams<P> = [keyof P] extends [never]
+  ? true
+  : [P[keyof P]] extends [never]
+    ? true
+    : false
 
 type WithSuffix<R extends string> = R | `${R}?${string}` | `${R}#${string}`
 
@@ -187,10 +193,20 @@ export type HrefRoutePattern = [RegisteredRouteMap] extends [never]
   ? string
   : WithSuffix<Extract<keyof RegisteredRouteMap, string>>
 
+export type HrefStaticRoutePattern = [RegisteredRouteMap] extends [never]
+  ? string
+  : {
+      [K in Extract<keyof RegisteredRouteMap, string>]: IsEmptyParams<
+        RegisteredRouteMap[K]
+      > extends true
+        ? K
+        : never
+    }[Extract<keyof RegisteredRouteMap, string>]
+
 export type HrefParamsTuple<R extends string> = [RegisteredRouteMap] extends [never]
   ? [params?: Record<string, string | number>]
   : BaseRouteOf<R> extends keyof RegisteredRouteMap
-    ? [keyof RegisteredRouteMap[BaseRouteOf<R>]] extends [never]
+    ? IsEmptyParams<RegisteredRouteMap[BaseRouteOf<R>]> extends true
       ? []
       : [params: RegisteredRouteMap[BaseRouteOf<R>]]
     : [params?: Record<string, string | number>]

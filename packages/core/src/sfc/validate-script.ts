@@ -1,13 +1,18 @@
 import type { Node } from 'oxc-parser'
-import {
-  ALLOWED_COMPILE_TIME_SYMBOLS,
-  FRAMEWORK_MACRO_SOURCES,
-  getImportedSpecifierName,
-} from '../macros.js'
 import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { getStringLiteralValue, offsetToLineCol, unwrapTsExpr, walkAst } from '../utils/ast.js'
+import { analyzeAstScope, walkScopedRuntimeAst } from '../utils/ast.js'
 import type { ParsedSfc } from './parse.js'
 import { validateDefinePageMetaCall } from './page-meta/validate.js'
+import {
+  EXTRA_BANNED_VUE_APIS,
+  collectUserBoundCalls,
+  validateComputedAndTemplateRefCall,
+  validateDefinePropsBinding,
+  validateEarlyImportDeclaration,
+  validateEmitUsageInScript,
+} from './macro-decl/early-checks.js'
+import { isEmitEventDeclared } from './macro-decl/emit-events.js'
 
 const SINGLE_DECLARATOR_MACROS = new Set([
   'ref',
@@ -56,7 +61,8 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
   defineExpose:
     'Unsupported `defineExpose()`. Communicate via props and `defineEmits()`, or use `useTemplateRef()` for DOM access.',
   defineModel:
-    'Unsupported `defineModel()`. Use `defineProps` together with `defineEmits` instead.',
+    "Unsupported `defineModel()`. Replace with `const { modelValue = '' } = defineProps<{ modelValue?: string }>()` and `const emit = defineEmits<{ 'update:modelValue': [value: string] }>()`.",
+  ...EXTRA_BANNED_VUE_APIS,
 }
 
 export function validateScript(
@@ -92,6 +98,7 @@ export function validateScript(
   }
 
   const validUsePageCalls = new Set<Node>()
+  let emitVarName: string | null = null
   for (const stmt of sfc.scriptAst.body) {
     if (
       stmt.type === 'VariableDeclaration' &&
@@ -100,6 +107,15 @@ export function validateScript(
     ) {
       const decl = stmt.declarations[0]!
       const init = unwrapTsExpr(decl.init)
+      validateDefinePropsBinding(decl, raise)
+      if (
+        decl.id.type === 'Identifier' &&
+        init?.type === 'CallExpression' &&
+        init.callee.type === 'Identifier' &&
+        init.callee.name === 'defineEmits'
+      ) {
+        emitVarName = decl.id.name
+      }
       if (
         decl.id.type === 'Identifier' &&
         init?.type === 'CallExpression' &&
@@ -112,6 +128,7 @@ export function validateScript(
     }
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length > 1) {
       for (const decl of stmt.declarations) {
+        validateDefinePropsBinding(decl, raise)
         const init = unwrapTsExpr(decl.init)
         if (
           init?.type === 'CallExpression' &&
@@ -162,31 +179,25 @@ export function validateScript(
             (spec) => spec.type !== 'ImportSpecifier' || spec.importKind !== 'type',
           )
         if (hasRuntimeSpecifier) {
+          const runtimeNames = stmt.specifiers
+            .filter((spec) => spec.type !== 'ImportSpecifier' || spec.importKind !== 'type')
+            .map((spec) => `\`${spec.local.name}\``)
+          const label = runtimeNames.length > 0 ? ` (${runtimeNames.join(', ')})` : ''
           raise(
             'UNSUPPORTED_VUE_IMPORT',
-            "Importing runtime APIs from `'vue'` is not supported. Import reactive primitives and macros from `'vite-plugin-vue-static'`, `'@vue-static-template/node'`, or `'@vue-static-template/core'` instead.",
+            `Importing runtime bindings${label} from \`'vue'\` is not supported in \`.vue\` files.`,
             stmt,
           )
         }
-      } else if (FRAMEWORK_MACRO_SOURCES.has(sourcePkg)) {
-        for (const spec of stmt.specifiers) {
-          if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
-            const importedName = getImportedSpecifierName(spec.imported)
-            if (
-              ALLOWED_COMPILE_TIME_SYMBOLS.has(importedName) &&
-              spec.local.name !== importedName
-            ) {
-              raise(
-                'NO_ALIASED_MACRO_IMPORT',
-                `Aliased compile-time import \`${importedName} as ${spec.local.name}\` is not supported. Import \`${importedName}\` directly without an alias.`,
-                spec,
-              )
-            }
-          }
-        }
+      } else {
+        validateEarlyImportDeclaration(stmt, raise)
       }
     }
   }
+
+  const isBannedCallName = (name: string): boolean =>
+    BANNED_LIFECYCLES.has(name) || Object.hasOwn(BANNED_REACTIVITY_APIS, name)
+  const userBoundCalls = collectUserBoundCalls(sfc.scriptAst, isBannedCallName)
 
   walkAst(sfc.scriptAst, (node) => {
     if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
@@ -225,6 +236,10 @@ export function validateScript(
         }
       }
 
+      if (name === 'computed' || name === 'useTemplateRef') {
+        validateComputedAndTemplateRefCall(name, node, raise)
+      }
+
       if (name === 'definePageMeta') {
         validateDefinePageMetaCall(node, raise)
       }
@@ -255,6 +270,8 @@ export function validateScript(
         }
       }
 
+      if (userBoundCalls.has(node)) return undefined
+
       if (BANNED_LIFECYCLES.has(name)) {
         raise(
           'NO_LIFECYCLE_HOOK',
@@ -263,9 +280,30 @@ export function validateScript(
         )
       }
 
-      if (name in BANNED_REACTIVITY_APIS) {
+      if (Object.hasOwn(BANNED_REACTIVITY_APIS, name)) {
         raise('BANNED_VUE_API', BANNED_REACTIVITY_APIS[name]!, node)
       }
     }
   })
+
+  if (emitVarName) {
+    const scopeAnalysis = analyzeAstScope(sfc.scriptAst)
+    const rootScope = scopeAnalysis.rootScope
+    const targetEmit = emitVarName
+    for (const stmt of sfc.scriptAst.body) {
+      if (stmt.type === 'ImportDeclaration') continue
+      walkScopedRuntimeAst(
+        stmt,
+        (node, parent, key, scope) => {
+          const owner = scope.find_owner(targetEmit)
+          const shadowed = owner !== null && owner !== rootScope
+          validateEmitUsageInScript(node, parent, key, targetEmit, shadowed, raise, (evt) =>
+            isEmitEventDeclared(sfc, evt),
+          )
+          return undefined
+        },
+        scopeAnalysis,
+      )
+    }
+  }
 }

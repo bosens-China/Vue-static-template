@@ -39,6 +39,7 @@ export function compileRenderedScript(
   const reactiveRuntimePropNames = collectReactiveRuntimePropNames(pruned, runtimePropNames)
   let js = ''
   let usedNpmPackages: string[] = []
+  let needsRootPrefix = false
   if (hasInteraction) {
     const localModuleImportMap = ctx.resolveLocalBrowserImports(pruned, filePath, jsFileName)
     const jsRes = ctx.withRuntime(() =>
@@ -63,9 +64,17 @@ export function compileRenderedScript(
     )
     js = jsRes.code
     usedNpmPackages = jsRes.usedNpmPackages
+    needsRootPrefix = Boolean(jsRes.needsRootPrefix)
     for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
   }
-  return { js, hasInteraction, usedNpmPackages, runtimePropNames, reactiveRuntimePropNames }
+  return {
+    js,
+    hasInteraction,
+    usedNpmPackages,
+    runtimePropNames,
+    reactiveRuntimePropNames,
+    ...(needsRootPrefix ? { needsRootPrefix } : {}),
+  }
 }
 
 export function createRawHtmlRenderedStage(

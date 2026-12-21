@@ -58,12 +58,27 @@ import {
   type CheckSfcOptions,
   type CheckSfcResult,
 } from './diagnostics/index.js'
+import {
+  buildReactivityReport,
+  inspectSfcReactivity as inspectSfcReactivityCore,
+  type ErasedReactiveBinding,
+  type InspectSfcReactivityOptions,
+  type ReactivityMode,
+  type ReactivityReason,
+  type ReactivityReport,
+} from './diagnostics/reactivity-report.js'
 export {
+  buildReactivityReport,
   enrichCompileDiagnostic,
   formatCompileDiagnostic,
   generateCodeFrame,
   type CheckSfcOptions,
   type CheckSfcResult,
+  type ErasedReactiveBinding,
+  type InspectSfcReactivityOptions,
+  type ReactivityMode,
+  type ReactivityReason,
+  type ReactivityReport,
 }
 export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
 export {
@@ -118,6 +133,7 @@ export {
   type ComputedRef,
   type HrefParamsTuple,
   type HrefRoutePattern,
+  type HrefStaticRoutePattern,
   type MaybeRef,
   type MaybeRefOrGetter,
   type OnCleanup,
@@ -148,6 +164,13 @@ export function compileSfc(
 
 export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSfcResult {
   return checkSfcCore(source, { ...options, runtime: options.runtime ?? nodeRuntime })
+}
+
+export function inspectSfcReactivity(
+  source: string,
+  options: InspectSfcReactivityOptions = {},
+): ReactivityReport {
+  return inspectSfcReactivityCore(source, { ...options, runtime: options.runtime ?? nodeRuntime })
 }
 
 export function validateSfc(source: string, filePath: string): void {

@@ -8,7 +8,11 @@ import {
   type TemplatePropNode,
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
-import { parseJsExpression, stripTsExpressionForEval } from '../../utils/ast.js'
+import {
+  normalizeEventHandlerExpr,
+  parseJsExpression,
+  stripTsExpressionForEval,
+} from '../../utils/ast.js'
 import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { mergeClassStrings, mergeStyleStrings, toCamelCase } from '../../utils/html.js'
 import type { CompilePageContext } from '../context.js'
@@ -215,7 +219,7 @@ export function partitionInlinedCallSiteProps(params: {
       const evtName = prop.arg.content
       const camelEvt = toCamelCase(evtName)
       if (declaredEmits.has(evtName) || declaredEmits.has(camelEvt) || childAnalyzed.emitVarName) {
-        emitHandlers.set(camelEvt, stripTsExprSafe(prop.exp.content))
+        emitHandlers.set(camelEvt, stripTsExprSafe(normalizeEventHandlerExpr(prop.exp.content)))
       }
       if (!declaredEmits.has(evtName) && !declaredEmits.has(camelEvt)) {
         fallthroughProps.push({ ...prop })

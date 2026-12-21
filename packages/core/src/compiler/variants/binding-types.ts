@@ -35,6 +35,7 @@ export interface InternalCompileResult {
   usedNpmPackages: string[]
   runtimePropNames: Set<string>
   reactiveRuntimePropNames: Set<string>
+  needsRootPrefix?: boolean
   pageMeta?: PageMeta
 }
 
@@ -135,6 +136,7 @@ export interface ChildInitCall {
   instanceId: string
   runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean }>
   eventCallbacks: ChildEventCallback[]
+  needsRootPrefix?: boolean
 }
 
 export interface ComponentRenderBindings {

@@ -1,10 +1,14 @@
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { buildModelValueRhs } from '../compiler/fallthrough/model.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import { parseJsExpression } from '../utils/ast.js'
+import { normalizeEventHandlerExpr, parseJsExpression } from '../utils/ast.js'
 import { computedGetterName, rewriteExpressionForRuntime } from '../utils/expr.js'
 import type { IdentifierAllocator } from './helpers/hygiene/index.js'
-import { collectAssignedRefsInExpr, wrapNullishFallback } from './helpers/shared-transform.js'
+import {
+  collectAssignedRefsInExpr,
+  rewriteEmitCallInExpr,
+  wrapNullishFallback,
+} from './helpers/shared-transform.js'
 
 export function formatAttrSelectorLiteral(attrName: string, attrValue: string): string {
   const escapedCssVal = attrValue
@@ -51,14 +55,15 @@ export function buildEventListenerStatement(
     refUpdateFnMap: ReadonlyMap<string, string>
     mutatedRefsOut?: Set<string>
   },
+  emitVarName: string | null = null,
 ): string {
+  handlerExpr = normalizeEventHandlerExpr(handlerExpr)
   let safeEventParam = eventParamName
   if (localVars.has(safeEventParam)) {
     let idx = 1
     while (localVars.has(`__evt${idx}`) || handlerExpr.includes(`__evt${idx}`)) idx++
     safeEventParam = `__evt${idx}`
   }
-
   const hasPrevent = modifiers.includes('prevent')
   const hasStop = modifiers.includes('stop')
   const hasOnce = modifiers.includes('once')
@@ -88,13 +93,17 @@ export function buildEventListenerStatement(
       computedGetterMap,
       new Map([['$event', safeEventParam]]),
     )
-    const finalCall = rewriteExpressionForRuntime(
-      handlerExpr,
-      computedNames,
-      templateRefNames,
-      staticSubs,
+    const finalCall = rewriteEmitCallInExpr(
+      rewriteExpressionForRuntime(
+        handlerExpr,
+        computedNames,
+        templateRefNames,
+        staticSubs,
+        localVars,
+        renames,
+      ),
+      emitVarName,
       localVars,
-      renames,
     )
     bodyLines.push(finalCall)
     if (refUpdateOptions && refUpdateOptions.refUpdateFnMap.size > 0) {

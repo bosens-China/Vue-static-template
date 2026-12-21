@@ -71,6 +71,7 @@ export function resolveSignalPropBoxPreamble(params: {
   childHandleMap: ReadonlyMap<number, string>
   hygieneAllUsed: ReadonlySet<string>
   refFnName: string
+  implicitRootPrefixParam?: string | null
 }): { propsParamName: string; signalPreambleCode: string } {
   if (!params.useSignalPropBox) {
     return { propsParamName: '__props', signalPreambleCode: '' }
@@ -89,6 +90,7 @@ export function resolveSignalPropBoxPreamble(params: {
     propSignalMap: params.propSignalMap,
     takenNames,
     refFnName: params.refFnName,
+    implicitRootPrefixParam: params.implicitRootPrefixParam,
   })
   return { propsParamName: built.propsParamName, signalPreambleCode: built.preambleCode }
 }

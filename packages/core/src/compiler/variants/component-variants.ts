@@ -124,6 +124,7 @@ export function finalizeChildCompiledOutput(params: {
         childCompiled.reactiveRuntimePropNames,
       ),
       eventCallbacks,
+      ...(childCompiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
     })
     let outHtml = childCompiled.html
     if (!childInstanceId) {

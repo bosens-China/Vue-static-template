@@ -139,10 +139,20 @@ export function loadImportedStyles(
   for (const imp of analyzed.styleImports) {
     const resolved = ctx.resolver.resolveImport(imp.specifier, filePath)
     if (!resolved) {
+      const sfc = ctx.loadAndParseSfc(filePath).sfc
+      const stmt = sfc.scriptAst?.body[imp.statementIndex]
+      const loc =
+        stmt && sfc.scriptContent
+          ? (() => {
+              const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+              return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+            })()
+          : {}
       throw new VueStaticCompileError({
         code: 'STYLE_IMPORT_NOT_FOUND',
         message: `Cannot find CSS file \`${imp.specifier}\` imported from ${filePath}.`,
         file: filePath,
+        ...loc,
       })
     }
     const css = ctx.resolver.readFile(resolved)
@@ -159,6 +169,7 @@ export function resolveStaticAssetValue(
   cleanSpecifier: string,
   mode: ImportAssetMode,
   filePath: string,
+  statementIndex?: number,
 ): string {
   if (!ctx.resolver) {
     throw new VueStaticCompileError({
@@ -170,10 +181,21 @@ export function resolveStaticAssetValue(
 
   const resolved = ctx.resolver.resolveImport(cleanSpecifier, filePath)
   if (!resolved) {
+    const loc =
+      statementIndex !== undefined
+        ? (() => {
+            const sfc = ctx.loadAndParseSfc(filePath).sfc
+            const stmt = sfc.scriptAst?.body[statementIndex]
+            if (!stmt || !sfc.scriptContent) return {}
+            const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+            return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+          })()
+        : {}
     throw new VueStaticCompileError({
       code: 'STATIC_ASSET_NOT_FOUND',
       message: `Cannot find static asset \`${specifier}\` imported from ${filePath}.`,
       file: filePath,
+      ...loc,
     })
   }
 

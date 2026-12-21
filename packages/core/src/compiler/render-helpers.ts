@@ -87,7 +87,7 @@ export function getRuntimeExcludedStaticNames(
   if (isRoot) {
     return shared && shared.size > 0 ? new Set(shared) : undefined
   }
-  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed)
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, true)
   return new Set([...propNames, ...propDerivedConsts.keys(), ...(shared ?? [])])
 }
 

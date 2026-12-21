@@ -2,7 +2,12 @@ import { NODE_TYPES, type TemplateElementNode, type TemplatePropNode } from '../
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import { VueStaticCompileError } from '../../types.js'
 import { toCamelCase, toEmitCallbackName, toKebabCase } from '../../utils/html.js'
-import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
+import {
+  evaluateStaticExpression,
+  isDynamicExpression,
+  rewriteExpressionForRuntime,
+} from '../../utils/expr.js'
+import { normalizeEventHandlerExpr, parseJsExpression } from '../../utils/ast.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import {
   buildStaticSubstitutions,
@@ -53,7 +58,7 @@ export function partitionChildProps(
   const fallthroughProps: TemplatePropNode[] = []
 
   const reactiveVars = opts.analyzed.reactiveVarNames
-  const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed)
+  const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed, true)
   const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
@@ -144,12 +149,10 @@ export function partitionChildProps(
       ) {
         eventCallbacks.push({
           callbackName,
-          handlerExpr: rewriteTemplateExpr(
+          handlerExpr: buildComponentEventCallback(
             prop.exp.content.trim(),
             opts.analyzed,
             staticSubs,
-            new Set(),
-            'callback',
           ),
         })
       } else {
@@ -254,4 +257,47 @@ export function partitionChildProps(
     eventCallbacks,
     fallthroughLayers: nextLayers.length > 0 ? nextLayers : undefined,
   }
+}
+
+const EVENT_ARGS = '__args'
+const EMPTY_NAMES: ReadonlySet<string> = new Set()
+const EVENT_ARG_RENAMES: ReadonlyMap<string, string> = new Map([['$event', `${EVENT_ARGS}[0]`]])
+
+function isHandlerReference(raw: string): boolean {
+  try {
+    const { expr } = parseJsExpression(raw)
+    return expr.type === 'Identifier' || expr.type === 'MemberExpression'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Compile a component `@event` binding into the callback passed to the child.
+ * Handler references (`handle`, `obj.handle`) are forwarded as-is; inline
+ * calls (`handle(5)`, `emit('close', $event)`) must run on emit, not at init,
+ * so they are wrapped like native listeners with `$event` bound to the first
+ * emitted argument (matching Vue's inline component handler semantics).
+ */
+function buildComponentEventCallback(
+  raw: string,
+  analyzed: AnalyzedScript,
+  staticSubs: ReadonlyMap<string, unknown>,
+): string {
+  const clean = normalizeEventHandlerExpr(raw)
+  if (isHandlerReference(clean)) {
+    return rewriteTemplateExpr(clean, analyzed, staticSubs, EMPTY_NAMES, 'callback')
+  }
+  const withArgs = clean.includes('$event')
+    ? rewriteExpressionForRuntime(
+        clean,
+        EMPTY_NAMES,
+        EMPTY_NAMES,
+        new Map(),
+        EMPTY_NAMES,
+        EVENT_ARG_RENAMES,
+      )
+    : clean
+  const body = rewriteTemplateExpr(withArgs, analyzed, staticSubs, new Set([EVENT_ARGS]), true)
+  return `(...${EVENT_ARGS}) => { ${body} }`
 }

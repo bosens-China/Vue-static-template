@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest'
+import { checkSfc, compilePage, nodeRuntime } from '../../src/index.js'
+import { createMemoryResolver } from '../helpers.js'
+import { mountCompiledPage } from '../reliability/helpers/compile-runner.js'
+
+describe('Wave 2 AI-first hardening checks', () => {
+  it('rewrites template emit() and $emit() calls across static, v-if, and v-for in erased and signal modes', async () => {
+    const childErased = `<script setup lang="ts">
+const emit = defineEmits<{ close: [id: number]; ping: [] }>()
+</script>
+<template>
+  <button class="b1" @click="emit('close', 7)">Close</button>
+  <button class="b2" @click="$emit('ping')">Ping</button>
+</template>`
+
+    const childSignal = `<script setup lang="ts">
+import { ref, watchEffect } from '@vue-static-template/core'
+const emit = defineEmits<{ close: [id: number]; ping: [] }>()
+const show = ref(true)
+const items = ref([1, 2])
+watchEffect(() => {})
+</script>
+<template>
+  <div v-if="show">
+    <button class="s1" v-for="n in items" :key="n" @click="emit('close', n)">{{ n }}</button>
+    <button class="s2" @click="$emit('ping')">Ping</button>
+  </div>
+</template>`
+
+    const pageSfc = `<script setup lang="ts">
+import { ref } from '@vue-static-template/core'
+import ErasedChild from '../components/ErasedChild.vue'
+import SignalChild from '../components/SignalChild.vue'
+const log = ref('')
+function onClose(id: number) {
+  log.value += 'c:' + id + ','
+}
+function onPing() {
+  log.value += 'p,'
+}
+</script>
+<template>
+  <ErasedChild @close="onClose" @ping="onPing" />
+  <SignalChild @close="onClose" @ping="onPing" />
+  <p class="log">{{ log }}</p>
+</template>`
+
+    const { doc } = await mountCompiledPage({
+      '/src/components/ErasedChild.vue': childErased,
+      '/src/components/SignalChild.vue': childSignal,
+      '/src/pages/index.vue': pageSfc,
+    })
+
+    doc.querySelector('.b1')!.click()
+    doc.querySelector('.b2')!.click()
+    doc.querySelector('.s1')!.click()
+    doc.querySelector('.s2')!.click()
+    expect(doc.querySelector('.log')!.textContent).toBe('c:7,p,c:1,p,')
+  })
+
+  it('rejects CSS v-bind(), writable computed({ get, set }), dynamic emit(), and top LLM blind spots in checkSfc()', () => {
+    expect(
+      checkSfc(
+        `<template><p>x</p></template><style scoped>.a { color: v-bind(c); }</style>`,
+      ).errors.map((e) => e.code),
+    ).toContain('NO_CSS_V_BIND')
+
+    // Commented v-bind() inside CSS must be allowed
+    expect(
+      checkSfc(
+        `<template><p>x</p></template><style scoped>/* v-bind(c) */ .a { color: red; }</style>`,
+      ).ok,
+    ).toBe(true)
+
+    expect(
+      checkSfc(
+        `<script setup lang="ts">import { computed } from '@vue-static-template/core'\nconst x = computed({ get: () => 1, set: () => {} })</script><template>{{ x }}</template>`,
+      ).errors.map((e) => e.code),
+    ).toContain('INVALID_COMPUTED')
+
+    expect(
+      checkSfc(
+        `<script setup lang="ts">const emit = defineEmits<{ a: [] }>()\nfunction go(n: string) { emit(n) }</script><template><button @click="go('a')">x</button></template>`,
+      ).errors.map((e) => e.code),
+    ).toContain('INVALID_DEFINE_EMITS')
+
+    expect(
+      checkSfc(
+        `<script setup lang="ts">const props = defineProps<{ a: string }>()</script><template>{{ props.a }}</template>`,
+      ).errors.map((e) => e.code),
+    ).toContain('INVALID_DEFINE_PROPS')
+
+    expect(
+      checkSfc(
+        `<script setup lang="ts">useSlots()</script><template><p>x</p></template>`,
+      ).errors.map((e) => e.code),
+    ).toContain('BANNED_VUE_API')
+
+    expect(
+      checkSfc(
+        `<script setup lang="ts">import { getPages } from '@vue-static-template/markdown'</script><template><p>x</p></template>`,
+      ).errors.map((e) => e.code),
+    ).toContain('UNSUPPORTED_VUE_IMPORT')
+
+    expect(
+      checkSfc(`<template><p>{{ $slots.default }}</p></template>`).errors.map((e) => e.code),
+    ).toContain('STATIC_EVAL_ERROR')
+    expect(
+      checkSfc(`<template><div v-for="broken">x</div></template>`).errors.map((e) => e.code),
+    ).toContain('INVALID_V_FOR')
+    expect(
+      checkSfc(`<template><input v-model.custom="x" /></template>`).errors.map((e) => e.code),
+    ).toContain('UNSUPPORTED_V_MODEL_MODIFIER')
+  })
+
+  it('narrows page.rootPrefix and collapses layout + child JS to 1 shared file across directory depths', async () => {
+    const files = {
+      '/src/components/SiteSearch.vue': `<script setup lang="ts">
+import { ref, usePage } from '@vue-static-template/core'
+const page = usePage()
+import SearchBox from './SearchBox.vue'
+const rootPrefix = page.rootPrefix
+const indexUrl = \`\${rootPrefix}assets/index.json\`
+const lastUrl = ref('')
+function go() {
+  lastUrl.value = rootPrefix + 'docs/intro.html'
+}
+</script>
+<template><button class="go" @click="go">{{ lastUrl }}</button><SearchBox :indexUrl="indexUrl" /></template>`,
+      '/src/components/SearchBox.vue': `<script setup lang="ts">
+import { ref } from '@vue-static-template/core'
+const { indexUrl } = defineProps<{ indexUrl: string }>()
+const url = ref('')
+function load() {
+  url.value = indexUrl
+}
+</script>
+<template><button class="load" @click="load">{{ url }}</button></template>`,
+      '/src/pages/layout.vue': `<script setup lang="ts">
+import SiteSearch from '../components/SiteSearch.vue'
+</script>
+<template><header><SiteSearch /></header><main><slot /></main></template>`,
+      '/src/pages/index.vue': `<template><h1>Home</h1></template>`,
+      '/src/pages/docs/intro.vue': `<template><h1>Intro</h1></template>`,
+    }
+    const resolver = createMemoryResolver(files)
+    const rootRes = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      layouts: ['/src/pages/layout.vue'],
+      rootPrefix: './',
+      pageContext: {
+        pathname: '/',
+        route: '/',
+        params: {},
+        rootPrefix: './',
+        base: '/',
+        meta: { title: 'Home', description: 'SECRET_HOME_DESC' },
+        frontmatter: {},
+      },
+      resolver,
+      format: false,
+      runtime: nodeRuntime,
+    })
+    const nestedRes = await compilePage({
+      entryFile: '/src/pages/docs/intro.vue',
+      layouts: ['/src/pages/layout.vue'],
+      rootPrefix: '../',
+      pageContext: {
+        pathname: '/docs/intro',
+        route: '/docs/intro',
+        params: {},
+        rootPrefix: '../',
+        base: '/',
+        meta: { title: 'Intro', description: 'SECRET_INTRO_DESC' },
+        frontmatter: {},
+      },
+      resolver,
+      format: false,
+      runtime: nodeRuntime,
+    })
+
+    const rootSearch = rootRes.scripts.find((s) => s.fileName.includes('site-search'))!
+    const nestedSearch = nestedRes.scripts.find((s) => s.fileName.includes('site-search'))!
+    const rootLayout = rootRes.scripts.find((s) => s.fileName.includes('layout'))!
+    const nestedLayout = nestedRes.scripts.find((s) => s.fileName.includes('layout'))!
+    expect(rootSearch.code).toBe(nestedSearch.code)
+    expect(rootLayout.code).toBe(nestedLayout.code)
+    expect(rootSearch.code).not.toContain('SECRET_HOME_DESC')
+    expect(nestedSearch.code).not.toContain('SECRET_INTRO_DESC')
+    expect(rootLayout.code).toContain('{ rootPrefix }')
+    // rootPrefix-derived consts forwarded to children stay symbolic instead of forking per depth
+    expect(rootSearch.code).toContain('`${rootPrefix}assets/index.json`')
+    expect(rootSearch.code).not.toContain('"./assets/index.json"')
+  })
+})

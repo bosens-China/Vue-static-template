@@ -339,8 +339,33 @@ export function unwrapTsExpr(node: Node | null | undefined): Node | null {
   return cur ?? null
 }
 
+/** Static string value of a `'str'` literal or an interpolation-free `` `str` `` template literal. */
 export function getStringLiteralValue(node: Node | null | undefined): string | null {
-  return node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null
+  if (node?.type === 'Literal') return typeof node.value === 'string' ? node.value : null
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? null
+  }
+  return null
+}
+
+/**
+ * Strip an optional trailing semicolon from a validated single-statement
+ * `@event` handler (e.g. `handle($event);` or `emit('a');`) so downstream
+ * expression parsers (`parseJsExpression`) always receive a pure expression.
+ */
+export function normalizeEventHandlerExpr(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed.includes(';')) return trimmed
+  const parsed = parseScriptAst(trimmed, false)
+  if (
+    !parsed.error &&
+    parsed.program.body.length === 1 &&
+    parsed.program.body[0]!.type === 'ExpressionStatement'
+  ) {
+    const expr = parsed.program.body[0]!.expression
+    return trimmed.slice(expr.start, expr.end).trim()
+  }
+  return trimmed.replace(/;+\s*$/, '').trim()
 }
 
 export function stripTsExpressionForEval(expr: string, astExpr: Expression): string {

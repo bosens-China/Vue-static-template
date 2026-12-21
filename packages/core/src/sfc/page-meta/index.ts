@@ -13,8 +13,10 @@ import {
 } from '../../utils/expr.js'
 import type { AnalyzedScript } from '../analyze-script.js'
 
-const DISALLOWED_PAGE_META_GLOBALS = new Set([
-  ...BROWSER_SIDE_EFFECT_GLOBALS,
+// Kept separate from `BROWSER_SIDE_EFFECT_GLOBALS` (read lazily at call time):
+// spreading it at module load breaks when `utils/expr` is still initializing
+// inside the `utils/expr -> pruning -> analyze-script -> page-meta` import cycle.
+const DISALLOWED_PAGE_META_RUNTIME_GLOBALS = new Set([
   'process',
   'global',
   'globalThis',
@@ -129,7 +131,9 @@ function evalPageMetaStringField(
   }
 
   for (const id of extractFreeIdentifiers(field.expr)) {
-    if (DISALLOWED_PAGE_META_GLOBALS.has(id) && !(id in staticScope)) {
+    const disallowed =
+      BROWSER_SIDE_EFFECT_GLOBALS.has(id) || DISALLOWED_PAGE_META_RUNTIME_GLOBALS.has(id)
+    if (disallowed && !(id in staticScope)) {
       throw new VueStaticCompileError({
         code: 'INVALID_PAGE_META',
         message: `\`definePageMeta({ ${label} })\` cannot reference runtime global \`${id}\`. Use a static string literal, template literal, or build-time constant.`,

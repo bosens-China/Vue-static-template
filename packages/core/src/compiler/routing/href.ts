@@ -67,16 +67,43 @@ export function resolvePageHref(
   return `${prefix}${isDirIndex ? `${rel}/index.html` : `${rel}.html`}${suffix}`
 }
 
+/** Browser `href(target, params)` helper with the page's root prefix baked in as a literal. */
 export function buildBrowserHrefHelperCode(fnName: string, options: HrefResolveOptions): string {
   const prefixRaw = options.rootPrefix ?? './'
   const prefixLit = JSON.stringify(prefixRaw.endsWith('/') ? prefixRaw : `${prefixRaw}/`)
+  return renderBrowserHrefHelper(`${fnName}(target, params)`, '', prefixLit, options)
+}
+
+/**
+ * Module-level `fnName(rootPrefix, target, params)` helper for non-root components, whose root
+ * prefix is only known per `init*()` call. The caller binds `href` inside the init body (see
+ * {@link buildBrowserHrefBindingLine}), so the helper never reads init-scoped variables.
+ */
+export function buildBrowserHrefHelperWithPrefixParam(
+  fnName: string,
+  options: Omit<HrefResolveOptions, 'rootPrefix'>,
+): string {
+  const prefixInit = `const __rp = String(rp).endsWith('/') ? String(rp) : String(rp) + '/';\n  `
+  return renderBrowserHrefHelper(`${fnName}(rp, target, params)`, prefixInit, '__rp', options)
+}
+
+export function buildBrowserHrefBindingLine(helperFnName: string, rootPrefixVar: string): string {
+  return `const href = (target, params) => ${helperFnName}(${rootPrefixVar}, target, params)`
+}
+
+function renderBrowserHrefHelper(
+  signature: string,
+  prefixInit: string,
+  prefixLit: string,
+  options: Omit<HrefResolveOptions, 'rootPrefix'>,
+): string {
   const cleanUrlsLit = options.cleanUrls ? 'true' : 'false'
   const indexList = options.indexRoutes ? [...options.indexRoutes].sort() : []
   const indexInit =
     indexList.length > 0 ? `const __idx = new Set(${JSON.stringify(indexList)});\n  ` : ''
   const isDirCheck = indexList.length > 0 ? `hadSlash || __idx.has('/' + rel)` : `hadSlash`
-  return `function ${fnName}(target, params) {
-  ${indexInit}const s = String(target).trim();
+  return `function ${signature} {
+  ${prefixInit}${indexInit}const s = String(target).trim();
   const q = s.indexOf('?');
   const h = s.indexOf('#');
   const cut = q === -1 ? h : h === -1 ? q : Math.min(q, h);

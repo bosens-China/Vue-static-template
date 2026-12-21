@@ -227,6 +227,14 @@ export function watch(
     runCleanup()
   }
 
+  const registerCleanup: OnCleanup = (cb) => {
+    if (stopped) {
+      cb()
+      return
+    }
+    onCleanup(cb)
+  }
+
   function invokeCallback(value: unknown, prevValue: unknown): void {
     runCleanup()
     if (options?.once) {
@@ -234,9 +242,15 @@ export function watch(
       cancelWatcherJob(job)
       stopSub(sub)
     }
-    runUntracked(() => {
-      ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, onCleanup)
-    })
+    try {
+      runUntracked(() => {
+        ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, registerCleanup)
+      })
+    } finally {
+      if (options?.once) {
+        stop()
+      }
+    }
   }
 
   function evaluate(): void {

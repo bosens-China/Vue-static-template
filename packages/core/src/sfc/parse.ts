@@ -206,6 +206,24 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
         source,
       )
     }
+    const strippedComments = style.content.replace(/\/\*[\s\S]*?\*\//g, (m) =>
+      m.replace(/[^\n]/g, ' '),
+    )
+    const vBindMatch = /\bv-bind\s*\(/.exec(strippedComments)
+    if (vBindMatch) {
+      const pos = offsetToLineCol(style.content, vBindMatch.index)
+      throw new VueStaticCompileError(
+        {
+          code: 'NO_CSS_V_BIND',
+          message:
+            'CSS `v-bind(...)` is not supported because styles are compiled statically. Bind a CSS custom property via `:style="{ \'--color\': color }"` and read `var(--color)` in `<style>`.',
+          file: filePath,
+          line: style.loc.start.line - 1 + pos.line,
+          column: pos.column,
+        },
+        source,
+      )
+    }
     styles.push({
       content: style.content,
       scoped: Boolean(style.scoped),

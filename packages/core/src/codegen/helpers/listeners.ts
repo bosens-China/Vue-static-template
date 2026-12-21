@@ -25,6 +25,7 @@ export function buildListenerLines(
   resolveElVar: (name: string) => string,
   useSignalRuntime = false,
   computedGetterMap?: ReadonlyMap<string, string>,
+  emitVarName: string | null = null,
 ): string[] {
   const lines: string[] = []
   for (const mb of bindings.modelBindings) {
@@ -67,6 +68,7 @@ export function buildListenerLines(
       'event',
       computedGetterMap,
       !useSignalRuntime ? { refUpdateFnMap } : undefined,
+      emitVarName,
     )
     lines.push(`if (${el}) ${stmt}`)
   }
@@ -382,6 +384,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
           !analyzed.useSignalRuntime && refUpdateFnMap
             ? { refUpdateFnMap, mutatedRefsOut: mutatedRefs }
             : undefined,
+          analyzed.emitVarName,
         )}`,
       )
     }
