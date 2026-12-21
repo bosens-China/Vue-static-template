@@ -1,4 +1,5 @@
 import type { DocEntry } from '../doc-types'
+import { vitePluginExtraSections } from './sections/vite-plugin-extra.js'
 
 export const vitePluginApiDoc: DocEntry = {
   slug: 'vite-plugin',
@@ -28,6 +29,15 @@ export type StaticFileValue =
 
 export type StaticFilesMap = Record<string, StaticFileValue>
 
+export interface VueStaticDiagnosticsOptions {
+  rules?: Record<string, DiagnosticSeverity>
+}
+
+export interface VueStaticMetaDefaults {
+  lang?: string
+  titleTemplate?: string | ((title: string) => string)
+}
+
 export interface VueStaticPluginOptions {
   pagesDir?: string
   format?: FormatOption
@@ -35,9 +45,15 @@ export interface VueStaticPluginOptions {
   navigation?: boolean
   cleanUrls?: boolean
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  site?: string
+  metaDefaults?: VueStaticMetaDefaults
+  writeRoutesDts?: boolean
+  extensions?: readonly ContentExtension[]
   strictProps?: boolean
-  strictStatic?: boolean | string[]
+  strictStatic?: boolean | readonly string[]
   reportStatic?: boolean
+  diagnostics?: VueStaticDiagnosticsOptions
+  onDiagnostic?: (diagnostic: CompileDiagnostic) => void
 }`,
       },
       paragraphs: [
@@ -79,6 +95,22 @@ export interface VueStaticPluginOptions {
             'StaticFilesMap | (() => StaticFilesMap | Promise<StaticFilesMap>)',
             '按 { [outputPath]: content } 注册虚拟静态文件（如 llms.txt、单篇 .md、搜索索引 JSON），构建时写入 dist/，开发期自动推断 Content-Type',
           ],
+          ['site?', 'string', "站点公开源地址（如 'https://example.com'），用于计算 usePage().url"],
+          [
+            'metaDefaults?',
+            'VueStaticMetaDefaults',
+            '全站默认 SEO 配置（lang 与 titleTemplate，如 "%s - My Blog" 或回调函数）',
+          ],
+          [
+            'writeRoutesDts?',
+            'boolean（默认 true）',
+            '自动生成 <root>/.vue-static/routes.d.ts，为 href() 提供路由和参数类型检查',
+          ],
+          [
+            'extensions?',
+            'readonly ContentExtension[]',
+            '接入官方或自定义内容页面扩展（如 @vue-static-template/markdown 的 markdown()）',
+          ],
           [
             'strictProps?',
             'boolean（默认 false）',
@@ -86,13 +118,23 @@ export interface VueStaticPluginOptions {
           ],
           [
             'strictStatic?',
-            'boolean | string[]（默认 false）',
+            'boolean | readonly string[]（默认 false）',
             '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出任何可执行客户端 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本）',
           ],
           [
             'reportStatic?',
             'boolean（默认 false）',
             '构建时打印每页客户端 JS 与共享 reactivity 内核的页面 -> layout.vue -> 子组件归因链路',
+          ],
+          [
+            'diagnostics?',
+            'VueStaticDiagnosticsOptions',
+            "按错误码覆写策略与审计诊断级别（'error' | 'warn' | 'off'）",
+          ],
+          [
+            'onDiagnostic?',
+            '(diagnostic: CompileDiagnostic) => void',
+            '每当产出结构化编译或构建诊断时触发的统一回调',
           ],
         ],
       },
@@ -202,47 +244,6 @@ export default function loadDocPaths(): DynamicPagePathEntry[] {
 }`,
       },
     },
-    {
-      id: 'vite8-native-capabilities',
-      heading: 'Vite 8 版本策略与原生能力清单',
-      badge: 'vite >= 8.4.0',
-      paragraphs: [
-        '`vite-plugin-vue-static` 仅维护 **Vite 8** 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等后续 8.x 版本），不堆叠旧版兼容兜底逻辑。',
-        '插件直接复用以下 6 项 Vite 8（Rolldown、Oxc 和 Lightning CSS）原生能力，减少重复解析并保持构建管线简洁：',
-      ],
-      table: {
-        headers: ['Vite 8 原生能力', '插件内用途与收益'],
-        rows: [
-          [
-            'Rolldown `output.codeSplitting.groups` 和 `OutputChunk.imports`',
-            '拆分第三方 `vendor` 并在 `generateBundle` 零二次解析生成 `<link rel="modulepreload">` 与裸副作用 `vendor` 预筛选',
-          ],
-          [
-            'Vite 顶层原生 Oxc `parseSync` 和 `minify`',
-            '无 reviver 快速获取 AST 与 `res.module` / `res.errors` 元数据，并直接压缩第三方 `vendor` 产物',
-          ],
-          [
-            'Rolldown 原生 Hook Filters',
-            '在 `load` 和 `transform` 上通过 `filter: { id }` 于 Rust 侧短路过滤，跳过无关模块的 JS 回调开销',
-          ],
-          [
-            '`OutputChunk.viteMetadata.importedCss`',
-            '自动收集外部 `.ts` 模块和第三方 `vendor` 导入的 CSS，并按页面依赖补齐样式表',
-          ],
-          [
-            'Environment API 单实例 `ModuleRunner`',
-            '开发和构建期复用 `RunnableDevEnvironment.runner.import`，统一加载 `.paths.ts`、`.ts` 静态端点和静态数据模块',
-          ],
-          [
-            '`preprocessCSS` 和 Lightning CSS',
-            '原生复用 PostCSS 管线以及 `build.cssMinify`、`build.cssTarget` 和 `css.lightningcss` 配置',
-          ],
-        ],
-      },
-      tip: {
-        title: '产物格式化：默认轻量排版，可按需接入 Oxfmt',
-        body: 'HTML 和业务 JS 默认使用零依赖内置轻量排版器（format: true）。如需 Prettier 兼容风格且接近 30 倍提速的产物格式化，可在 format 回调中调用 oxfmt 的 format(`output.${parser}`, code, options)（详见文档指南“代码格式化”一章）。',
-      },
-    },
+    ...vitePluginExtraSections,
   ],
 }

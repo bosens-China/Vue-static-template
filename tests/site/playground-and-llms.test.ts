@@ -66,6 +66,7 @@ function inc() {
       ref: (v: number) => { value: number }
       computed: (fn: () => number) => { readonly value: number }
       watch: (src: { value: number }, cb: (v: number) => void) => () => void
+      nextTick: () => Promise<void>
     }
     const n = runtimeMod.ref(2)
     const c = runtimeMod.computed(() => n.value * 3)
@@ -76,6 +77,7 @@ function inc() {
     expect(c.value).toBe(6)
     n.value = 5
     expect(c.value).toBe(15)
+    await runtimeMod.nextTick()
     expect(observed).toBe(5)
     stop()
   })

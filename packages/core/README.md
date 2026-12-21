@@ -15,14 +15,15 @@ pnpm add @vue-static-template/core
 ## 适用场景和入口
 
 - **`@vue-static-template/core`（Node.js 入口）**：
-  - `compileSfc()` 和 `compilePage()`：面向构建工具插件、自定义渲染管线和上层封装的纯编译 API。
+  - `compileSfc()`、`compilePage()`、`checkSfc()` 和 `validateSfc()`：面向构建工具插件、自定义渲染管线和上层封装的纯编译与非抛出多错误诊断 API。
   - `createCompilePageCache()` 和 `createComponentIdentityRegistry()`：提供跨页编译缓存和组件身份去重注册表。
+  - `resolvePageHref()` 和 `buildBrowserHrefHelperCode()`：纯路由链接解析引擎（支持 `cleanUrls`、`rootPrefix`、显式 `base` 和索引路由）。
   - `analyzeEntryRequiredProps()`、`findMissingRequiredProps()` 和 `validateEntryRequiredProps()`：基于 `defineProps`（含导入/重导出接口、联合与交叉类型及解构默认值）提取并校验入口必填 Props。
   - `formatCode()`、`nodeRuntime` 和 `VueStaticCompileError`：提供轻量排版器、Node.js 编译运行时和编译诊断错误类型。
 - **`@vue-static-template/core/browser`（浏览器安全入口）**：
-  - 零 `node:*` 和原生二进制依赖，提供 `compileSfcBrowser()`、`compilePageBrowser()` 和 `browserRuntime`，适用于在线游乐场和边缘环境。
+  - 零 `node:*` 和原生二进制依赖，提供 `compileSfcBrowser()`、`compilePageBrowser()`、`checkSfc()` 和 `browserRuntime`，适用于在线游乐场和边缘环境。
 - **`@vue-static-template/core/reactivity`（惰性深层 `Proxy` 轻信号运行时）**：
-  - 零外部依赖、单文件压缩后约 7 KB（`gzip` 约 2.8 KB，Vite 按需 Tree-shaking 后约 2.5 KB）的轻响应式内核，导出 `ref`（支持普通 Object、Array、`Map` 和 `Set` 惰性深层追踪）、`computed`（含两层异常恢复）、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`，供未擦除组件与 `useXxx` 组合式函数在浏览器和单元测试中共用单份实例。
+  - 零外部依赖的轻响应式内核，导出 `ref`（支持普通 Object、Array、`Map` 和 `Set` 惰性深层追踪）、`shallowRef`（跳过深层代理）、`computed`（含两层异常恢复）、`watch`（支持 `deep: boolean | number`、`flush: 'post' | 'sync'` 和默认微任务批处理）、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`，供未擦除组件与 `useXxx` 组合式函数在浏览器和单元测试中共用单份实例。
 - **`@vue-static-template/core/client`（全局宏与资源类型声明）**：
   - 在 `env.d.ts` 中添加 `/// <reference types="@vue-static-template/core/client" />`，即可补齐 Vue 全局宏、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和静态资源模块的类型提示。
 

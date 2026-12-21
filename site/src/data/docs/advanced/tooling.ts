@@ -15,7 +15,7 @@ export const toolingDocs: DocEntry[] = [
         heading: '客户端类型声明（src/env.d.ts）和显式导入',
         paragraphs: [
           'Vue 3 原生的 3 个编译器宏（`defineProps`、`defineEmits` 和 `defineSlots`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 3 个全局宏，以及 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和图片、字体等常见静态资源模块。',
-          "其余 8 个轻响应式原语（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 3 个编译期专用宏（`useTemplateRef`、`useId` 和 `definePageMeta`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出 8 个原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅 3 个编译期宏在 `.vue` 之外直接调用会抛出异常，8 个原语均可在 `.ts` 组合式函数与单测中直接运行。",
+          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
         ],
         codes: [
           {
@@ -69,17 +69,9 @@ export default defineConfig({
       imports: [
         {
           'vite-plugin-vue-static': [
-            'ref',
-            'computed',
-            'watch',
-            'watchEffect',
-            'effect',
-            'isRef',
-            'unref',
-            'toValue',
-            'useTemplateRef',
-            'useId',
-            'definePageMeta',
+            'ref', 'shallowRef', 'computed', 'watch', 'watchEffect',
+            'effect', 'nextTick', 'isRef', 'unref', 'toValue',
+            'useTemplateRef', 'useId', 'usePage', 'href', 'definePageMeta',
           ],
         },
       ],
@@ -94,7 +86,7 @@ export default defineConfig({
           },
         ],
         tip: {
-          title: '不要把 defineProps 等 3 个宏写进 imports',
+          title: '不要把 Vue 原生全局宏写进 imports',
           body: 'defineProps、defineEmits 和 defineSlots 是 Vue 3 原生全局宏，Volar、eslint-plugin-vue 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
         },
       },

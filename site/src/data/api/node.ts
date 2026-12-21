@@ -74,7 +74,7 @@ export interface NodeCompileResult {
       paragraphs: [
         '`compileFile()` 按文件路径编译 `.vue` 入口，`compileSource()` 直接编译内存中的 SFC 字符串。两者均不依赖 Vite，也不强制写入磁盘，结果统一以 `NodeCompileResult` 返回。',
         "不传 `template` 或设为 `false` 时，`html` 和 `body` 均为干净的 HTML 片段，`files` 中包含外部 `assets/css/*` 和 `assets/js/*`。传入 `template` 后，编译器会组装完整 HTML 文档并写入 `files[htmlFileName]`（默认 `'index.html'`）。",
-        '本包同时重导出 8 个轻响应式原语、3 个编译期宏和静态资源辅助工具，并暴露 `@vue-static-template/node/client`（用于 `env.d.ts` 全局宏、`.vue`、`.css` 和静态资源类型）与 `@vue-static-template/node/reactivity` 子路径入口。',
+        '本包同时重导出轻响应式原语（含 `shallowRef` 和 `nextTick`）、编译期专用宏（含 `usePage` 和 `href`）和静态资源辅助工具，并暴露 `@vue-static-template/node/client`（用于 `env.d.ts` 全局宏、`.vue`、`.css` 和静态资源类型）与 `@vue-static-template/node/reactivity` 子路径入口。',
         '浏览器脚本默认保留标准裸 ESM 依赖（如 `import { debounce } from \'lodash-es\'`），传入 `resolveImport` 可改写为 CDN 链接或自定义路径。产物可直接搭配 `<script type="importmap">`，或交由 `tsdown`、`Rolldown`、`esbuild` 和 `Vite` 打包。',
       ],
       bullets: [

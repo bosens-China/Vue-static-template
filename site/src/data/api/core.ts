@@ -27,6 +27,10 @@ interface CompilePageOptions {
   pagePrefix?: string
   routePath?: string
   rootPrefix?: string
+  cleanUrls?: boolean
+  indexRoutes?: ReadonlySet<string>
+  pageContext?: Partial<PageContext>
+  rawHtml?: string
   styleFileName?: string
   scriptFileName?: string
   metaOverride?: PageMeta
@@ -68,6 +72,22 @@ interface CompilePageResult {
             'rootPrefix?',
             'string',
             "相对根路径前缀（如 './'、'../' 或 Vite base），注入布局和页面",
+          ],
+          ['cleanUrls?', 'boolean', '默认 false；用于编译期 href() 解析是否生成无后缀目录链接'],
+          [
+            'indexRoutes?',
+            'ReadonlySet<string>',
+            '无尾斜杠的目录索引路由集合（如 "/playground"），供 href() 正确拼接',
+          ],
+          [
+            'pageContext?',
+            'Partial<PageContext>',
+            '覆写或补充 usePage() 返回的页面上下文（含 site、url 和 frontmatter）',
+          ],
+          [
+            'rawHtml?',
+            'string',
+            '直接传入已预渲染的 HTML 正文（如内容扩展产出的 Markdown HTML），仍参与外层 layout.vue 嵌套',
           ],
           [
             'styleFileName?',

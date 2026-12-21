@@ -50,14 +50,19 @@ export const browserRuntime: CompilerRuntime`,
           '整理 HTML、CSS 和 JS 输出；支持传入可选 format 参数关闭或接入自定义回调',
         ],
         ['browserRuntime', 'CompilerRuntime', '默认绑定的浏览器端编译器运行时实例'],
+        [
+          'checkSfc',
+          'function',
+          '非抛出式单次聚合校验脚本与模板诊断（Node.js 和 Browser 入口均导出）',
+        ],
         ['VueStaticCompileError', 'class', '与 Node.js 入口一致的结构化英文编译异常类'],
         [
-          'ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
+          'ref、shallowRef、computed、watch、watchEffect、effect、nextTick、isRef、unref 和 toValue',
           'function（轻响应式原语）',
           '与 @vue-static-template/core/reactivity 一致，可在浏览器与单元测试中直接运行',
         ],
         [
-          'useTemplateRef、useId 和 definePageMeta',
+          'useTemplateRef、useId、usePage、href 和 definePageMeta',
           'function（编译期专用宏）',
           '仅在 .vue 中编译期擦除；在普通运行时直接调用会抛出异常',
         ],
@@ -133,6 +138,13 @@ export interface CompilerRuntime {
   file: string
   line?: number
   column?: number
+  endLine?: number
+  endColumn?: number
+  severity?: 'error' | 'warn'
+  hint?: string
+  frame?: string
+  docsUrl?: string
+  related?: DiagnosticLocation[]
 }
 
 export class VueStaticCompileError extends Error {
@@ -181,8 +193,26 @@ export function findMissingRequiredProps(
   implicitProps?: Iterable<string>,
 ): string[]
 export function validateEntryRequiredProps(options: ValidateEntryRequiredPropsOptions): CompileDiagnostic[]
+export function resolvePageHref(
+  target: string,
+  params?: Record<string, string | number>,
+  options?: HrefResolveOptions,
+): string
+export function generateCodeFrame(
+  source: string,
+  line?: number,
+  column?: number,
+  contextLines?: number,
+): string | undefined
+export function enrichCompileDiagnostic(
+  diagnostic: CompileDiagnostic,
+  source?: string,
+): CompileDiagnostic
+export function formatCompileDiagnostic(diagnostic: CompileDiagnostic): string
 export function createCompilePageCache(): CompilePageCache
-export function createComponentIdentityRegistry(): ComponentIdentityRegistry
+export function createComponentIdentityRegistry(
+  options?: ComponentIdentityRegistryOptions,
+): ComponentIdentityRegistry
 export function formatCode(code: string, parser: FormatParser, format?: FormatOption): Promise<string>`,
     },
     paragraphs: [
@@ -210,7 +240,12 @@ export function formatCode(code: string, parser: FormatParser, format?: FormatOp
         [
           'createCompilePageCache 和 createComponentIdentityRegistry',
           'function',
-          '创建多页构建共享缓存与跨页组件身份注册表',
+          '创建多页构建共享缓存与跨页组件身份注册表（支持传入 { rootDir } 生成稳定相对路径消歧名）',
+        ],
+        [
+          'resolvePageHref、generateCodeFrame、enrichCompileDiagnostic 和 formatCompileDiagnostic',
+          'function',
+          '解析站内链接路径，以及生成诊断代码片段、补充 hint/docsUrl 与格式化终端错误文本',
         ],
         [
           'analyzeEntryRequiredProps、findMissingRequiredProps 和 validateEntryRequiredProps',
@@ -225,7 +260,7 @@ export function formatCode(code: string, parser: FormatParser, format?: FormatOp
         [
           '@vue-static-template/core/reactivity',
           '子路径入口',
-          '零依赖惰性深层 Proxy 轻信号运行时（支持普通 Object、Array、Map 和 Set），导出 ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
+          '零依赖惰性深层 Proxy 轻信号运行时（支持普通 Object、Array、Map 和 Set），导出 ref、shallowRef、computed、watch、watchEffect、effect、nextTick、isRef、unref 和 toValue',
         ],
       ],
     },

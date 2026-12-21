@@ -278,6 +278,33 @@ export default defineConfig({
           },
         ],
       },
+      {
+        id: 'use-page-href-and-markdown',
+        heading: 'usePage()、href()、definePaths() 和 Markdown 页面',
+        paragraphs: [
+          '在页面或 `layout.vue` 中可调用编译期宏 `usePage()` 读取 `pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta` 和 `frontmatter`（纯静态页保持 0 B JS）；使用 `href(route, params?)` 可自动适配页面深度、`cleanUrls` 和显式 `base`，并由自动生成的 `.vue-static/routes.d.ts` 提供路由路径与参数类型检查。',
+          '编写 `[slug].paths.ts` 时推荐与页面组件共享具名扁平 `interface` 并搭配 `definePaths<Props, Params>()`，同时兼容 `tsc` 和 `strictProps` 校验。如需在 `src/pages/` 下直接编写 `.md` 页面，可按需安装可选官方包 `@vue-static-template/markdown`，通过 `vueStatic({ extensions: [markdown()] })` 接入，并使用 `@vue-static-template/markdown/content` 的 `getPages()` 在构建期查询文章元信息。',
+        ],
+        codes: [
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：启用 SEO 默认项与官方 Markdown 扩展',
+            content: `import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+import { markdown } from '@vue-static-template/markdown'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      site: 'https://example.com',
+      metaDefaults: { lang: 'zh-CN', titleTemplate: '%s - My Blog' },
+      extensions: [markdown()],
+    }),
+  ],
+})`,
+          },
+        ],
+      },
     ],
   },
 ]

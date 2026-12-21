@@ -1,0 +1,161 @@
+import type { DocEntry } from '../doc-types.js'
+
+export const markdownApiDoc: DocEntry = {
+  slug: 'markdown',
+  group: '官方内容扩展 API',
+  badgeClass:
+    'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
+  title: '@vue-static-template/markdown',
+  summary:
+    '可选官方 Markdown 内容扩展包（独立依赖 marked 和 yaml，不绑定在核心编译器或 Vite 插件内）。通过 extensions: [markdown()] 接入 .md 页面、嵌套 layout.vue、YAML Frontmatter、标题锚点、相对链接和资源重写，以及构建期元信息查询 getPages()。',
+  sections: [
+    {
+      id: 'markdown-extension',
+      heading: 'markdown(options?)',
+      badge: 'ContentExtension',
+      signature: {
+        lang: 'ts',
+        title: '@vue-static-template/markdown',
+        content: `export function markdown(options?: MarkdownExtensionOptions): ContentExtension
+
+export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
+
+export type MarkdownHighlightFn = (code: string, lang: string) => string | Promise<string>
+
+export interface MarkdownExtensionOptions {
+  frontmatter?: boolean
+  gfm?: boolean
+  headingIds?: boolean
+  html?: MarkdownHtmlPolicy
+  highlight?: false | MarkdownHighlightFn
+  extensions?: readonly string[]
+}`,
+      },
+      paragraphs: [
+        '在 `vite.config.ts` 中传入 `vueStatic({ extensions: [markdown()] })` 即可让 `src/pages/` 下的 `.md` 文件直接参与约定式路由、嵌套 `layout.vue` 包裹和 `vue-static check --full` 检查。',
+        'YAML Frontmatter 中的 `title`、`description`、`lang`、`canonical`、`meta` 和 `links` 会自动映射为 `PageMeta`；设为 `layout: false` 时跳过所有祖先布局输出独立 HTML；未写 `title` 时自动回退为正文第一个 `# H1` 标题。',
+        '默认启用 `' +
+          "`'sanitize'`" +
+          '` 策略：自动移除高危标签（`script`、`iframe`、`object`、`embed`、`style`、`noscript`、`base`、`meta`、`applet`、`frame`、`frameset`、`animate`、`set`、`animateMotion`、`animateTransform`）、事件属性、`srcdoc` 和危险 URL 协议（先解码 HTML 实体再拦截 `javascript:`、`vbscript:`、`data:text/html`、`data:image/svg+xml` 和 `data:application/xhtml+xml`）。即使设为 `' +
+          "`'escape'`" +
+          '` 或 `false`，仍会拦截 Markdown 链接和图片语法里的危险协议。',
+      ],
+      table: {
+        headers: ['选项', '类型和默认值', '说明'],
+        rows: [
+          [
+            'frontmatter?',
+            'boolean（默认 true）',
+            '解析顶部 YAML Frontmatter 并映射 PageMeta 与 usePage().frontmatter',
+          ],
+          [
+            'gfm?',
+            'boolean（默认 true）',
+            '启用 GitHub Flavored Markdown（表格、删除线和任务列表）',
+          ],
+          [
+            'headingIds?',
+            'boolean（默认 true）',
+            '为标题生成确定性 Unicode id 属性并提取 headings 列表',
+          ],
+          [
+            'html?',
+            "'sanitize' | 'escape' | 'allow' | boolean（默认 'sanitize'）",
+            "控制正文内原始 HTML 策略；'escape' 和 false 会转义原始 HTML，'allow' 和 true 原样保留",
+          ],
+          [
+            'highlight?',
+            'false | MarkdownHighlightFn（默认 false）',
+            '可选同步或异步代码高亮回调（如接入 Shiki），返回渲染后的 HTML 字符串',
+          ],
+          [
+            'extensions?',
+            "readonly string[]（默认 ['.md']）",
+            "指定由该扩展接管的文件扩展名列表（如 ['.md', '.mdx']）",
+          ],
+        ],
+      },
+      code: {
+        lang: 'ts',
+        title: 'vite.config.ts：接入官方 Markdown 扩展',
+        content: `import { markdown } from '@vue-static-template/markdown'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      cleanUrls: true,
+      extensions: [
+        markdown({
+          html: 'sanitize',
+          headingIds: true,
+        }),
+      ],
+    }),
+  ],
+})`,
+      },
+      tip: {
+        title: '路由冲突与静态资源安全边界',
+        body: '同一路由下若同时存在 foo.md 和 foo.vue，构建与 vue-static check 会报 ROUTE_CONFLICT。相对图片和媒体路径仅允许解析到项目根目录内的静态资源文件（通过 realpath 校验并拦截路径穿越和非媒体文件）。',
+      },
+    },
+    {
+      id: 'get-pages',
+      heading: 'getPages(globPattern?, options?)',
+      badge: 'Build-time Content Query',
+      signature: {
+        lang: 'ts',
+        title: '@vue-static-template/markdown/content',
+        content: `export function getPages<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+>(
+  globPattern?: string,
+  options?: GetPagesOptions,
+): Promise<MarkdownPageEntry<Frontmatter>[]>
+
+export interface MarkdownPageEntry<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+> {
+  path: string
+  route: string
+  slug: string
+  frontmatter: Frontmatter
+  excerpt: string
+  headings: ContentHeading[]
+}
+
+export interface GetPagesOptions {
+  root?: string
+  pagesDir?: string
+  cleanUrls?: boolean
+  base?: string | null
+  frontmatter?: boolean
+  gfm?: boolean
+  headingIds?: boolean
+}`,
+      },
+      paragraphs: [
+        '从 `@vue-static-template/markdown/content`（或主入口）导入的构建期内容索引查询函数，适合在 `src/data/*.ts` 数据模块或 `.paths.ts` 中聚合文章列表、标签归档和目录导航。',
+        '返回值仅包含元信息（`path`、`route`、`slug`、`frontmatter`、`excerpt` 和 `headings`），默认不返回全文 HTML 或 Markdown 正文，避免把整站文章体积内联进列表页脚本。',
+        "支持前导 `./` 或 `/` 的 glob 写法（如 `getPages('./blog/**/*.md')`），在 Vite 构建和开发期内通过共享上下文自动继承 `markdown()` 的自定义 `extensions`、`frontmatter`、`gfm`、`headingIds`、`html`、`cleanUrls` 和 `base` 配置。",
+      ],
+      code: {
+        lang: 'ts',
+        title: 'src/data/articles.ts：查询博客文章元信息',
+        content: `import { getPages } from '@vue-static-template/markdown/content'
+
+interface PostMeta extends Record<string, unknown> {
+  title?: string
+  date?: string
+  tags?: string[]
+}
+
+const posts = await getPages<PostMeta>('./blog/**/*.md')
+
+export default posts.sort((a, b) => (b.frontmatter.date ?? '').localeCompare(a.frontmatter.date ?? ''))`,
+      },
+    },
+  ],
+}

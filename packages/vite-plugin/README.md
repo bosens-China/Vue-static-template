@@ -51,7 +51,7 @@ export default defineConfig({
 
 ## 核心特性
 
-- `src/pages/` 约定式多页路由、多层嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 加 `.paths.{ts,js,json}` 批量渲染，以及 `src/pages/*.ts` 文件端点和 `files` 虚拟文件。
+- `src/pages/` 约定式多页路由、多层嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 加 `.paths.{ts,js,json}` 批量渲染（配套 `definePaths<Props, Params>()`）、构建期上下文 `usePage()`、类型安全相对/子路径链接 `href()` 与 `.vue-static/routes.d.ts` 自动生成、SEO 全局配置（`site` 和 `metaDefaults`）、`extensions?: ContentExtension[]`（搭配官方独立包 `@vue-static-template/markdown` 直接编写 `.md` 页面），以及 `src/pages/*.ts` 文件端点和 `files` 虚拟文件。
 - 全面接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）管线：直接遵循 `build.target`、`build.cssCodeSplit`、`build.cssMinify`、PostCSS、`index.html` 全局样式、`unocss/vite` 和任意用户 Vite 插件；多页 `cssCodeSplit: true`（默认）下按保序布局前缀分组提取 `assets/css/common-[hash].css`（多套布局组按序输出 `common-2-[hash].css` 等，独立无布局页直接输出单份 `assets/css/pages/<page>.css`，每页严格 `<= 2` 个 `<link>`）；自动重写 CSS 中的相对 `url(...)` 资源，并支持 `<script setup>` 共享 CSS 导入以及 `?raw`、`?url`、`?inline` 和图片、字体导入。
 - 自动遵循 Vite `resolve.alias`，支持引入 `node_modules` 中遵循本框架零 VDOM SFC 子集的 `.vue` 源码组件包和 `.css` 样式包（不引入 `vue` 运行时包，也不兼容依赖 VDOM `h()` / 生命周期 / `<Teleport>` 的传统运行时 Vue UI 库）。
 - 页面客户端 JS 归因与交付门禁：支持通过 `reportStatic: true` 追踪每页产出业务脚本与引入 `vendor/reactivity-[hash].js` 的 `页面 -> layout.vue -> 子组件` 链路及原因；支持通过 `strictStatic`（`true` 或路径匹配数组）强制守护 0 B 客户端 JS（自动忽略非脚本 `<script type="speculationrules">`）；同时为 `[param].paths.*` 批量路由提供必填 Props 缺失校验（`[MISSING_REQUIRED_PROP]` 与 `strictProps: true`）。
@@ -91,6 +91,21 @@ export default defineConfig({
     }),
   ],
 })
+```
+
+## 诊断配置与 `vue-static check`
+
+插件内置 `diagnostics.rules` 与 `onDiagnostic` 回调，可按规则码覆写策略告警级别（`'error' | 'warn' | 'off'`），错误与告警默认携带代码片段（`frame`）、修复建议（`hint`）与文档链接（`docsUrl`）。同时提供无需写入 `dist/` 的独立校验命令：
+
+```bash
+# 快速语法、外部宏、动态路由伴生文件与静态路由冲突检查
+pnpm exec vue-static check
+
+# 全量内存检查（含 .paths.*、必填 Props、strictStatic 和静态链接/资源校验）
+pnpm exec vue-static check --full
+
+# 输出结构化 JSON（便于 CI 和 AI 编程助手自动修复）
+pnpm exec vue-static check --full --format json
 ```
 
 ## License

@@ -10,6 +10,8 @@ export const macrosExtraSections: DocSection[] = [
       title: '轻响应式原语',
       content: `function ref<T>(value: T): Ref<T>
 function ref<T = undefined>(): Ref<T | undefined>
+function shallowRef<T>(value: T): ShallowRef<T>
+function shallowRef<T = undefined>(): ShallowRef<T | undefined>
 function computed<T>(getter: () => T): ComputedRef<T>`,
     },
     paragraphs: [
@@ -51,7 +53,7 @@ function handleReset() {
     },
     tip: {
       title: '注意事项',
-      body: '仅支持只读计算函数 computed(() => ...)，不支持可写 computed({ get, set })、reactive() 和 shallowRef()。',
+      body: '仅支持只读计算函数 computed(() => ...)，不支持可写 computed({ get, set }) 和 reactive()；大型只读对象或列表可使用 shallowRef()。',
     },
   },
   {
@@ -66,14 +68,18 @@ function handleReset() {
   cb: WatchCallback<T, T | undefined>,
   options?: WatchOptions,
 ): WatchStopHandle
-function watchEffect(fn: (onCleanup: OnCleanup) => void): WatchStopHandle
+function watchEffect(
+  fn: (onCleanup: OnCleanup) => void,
+  options?: WatchEffectOptions,
+): WatchStopHandle
+function nextTick<T = void, R = void>(fn?: () => R | PromiseLike<R>): Promise<Awaited<R>>
 function isRef<T = unknown>(value: unknown): value is Ref<T>
 function unref<T>(value: MaybeRef<T>): T
 function toValue<T>(source: MaybeRefOrGetter<T>): T`,
     },
     paragraphs: [
       '用于编写跨组件复用的 `use*` 组合式函数，或在组件内响应状态变化并执行副作用（如同步 `localStorage`、更新 `document.documentElement.classList` 或发起防抖请求）。',
-      '`watch()` 支持单个 `Ref`、`ComputedRef`、getter 函数以及多源数组，支持 `{ immediate, once }` 选项与 `onCleanup` 清理回调，且回调内部默认不追踪额外依赖。`watchEffect()` 立即运行并自动追踪依赖，再次触发或调用返回句柄停止前会先执行 `onCleanup`。',
+      "`watch()` 支持单个 `Ref`、`ShallowRef`、`ComputedRef`、getter 函数以及多源数组，支持 `{ immediate, once, deep, flush }` 选项与 `onCleanup` 清理回调，默认通过微任务队列合并同轮连续写入（DOM `effect()` 保持同步更新，确保 0 B 擦除档与信号档一致），回调内部默认不追踪额外依赖。`watchEffect()` 首次同步收集依赖、后续默认按 `flush: 'post'` 微任务批处理（禁止语义不一致的 `flush: 'pre'`，编译期报 `UNSUPPORTED_WATCH_FLUSH`），再次触发或调用返回句柄停止前会先执行 `onCleanup`。`nextTick()` 等待当前待执行的侦听队列清空。",
       "通过 `import { useDark } from '@/composables/useDark'` 导入的本地或别名组合式函数不会在 Node.js 构建期执行。Vite 构建时会跨页去重并输出至 `assets/js/composables/<name>.js`，全站仅共享一份 `assets/js/vendor/reactivity-[hash].js`。无论项目本地组合式函数还是零 VDOM `.vue` 组件库内的 `.ts`/`.js` 组合式函数，都应从 `@vue-static-template/core/reactivity`（或当前框架安装包）导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
     ],
     table: {
@@ -82,12 +88,17 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
         [
           'watch(source, cb, opts?)',
           '侦听单源、getter 或多源数组变化',
-          '支持 immediate、once 和 onCleanup，返回 stop() 句柄',
+          '支持 immediate、once、deep（boolean | number）、flush（post | sync）和 onCleanup，返回 stop() 句柄',
         ],
         [
-          'watchEffect(fn)',
-          '立即运行并自动追踪依赖',
-          '每次重跑或停止前自动执行上一次 onCleanup 注册的清理函数',
+          'watchEffect(fn, opts?)',
+          '首次同步追踪依赖，后续微任务批处理',
+          '支持 flush（post | sync），每次重跑或停止前自动执行上一次 onCleanup 注册的清理函数',
+        ],
+        [
+          'nextTick(fn?)',
+          '等待本轮微任务侦听队列执行完成',
+          'DOM effect() 保持同步更新，nextTick() 适合等待异步 watch 副作用完成',
         ],
         [
           'isRef、unref 和 toValue',
@@ -165,6 +176,72 @@ function openDialog() {
   <dialog ref="dialog" :aria-labelledby="titleId">
     <h3 :id="titleId">确认操作</h3>
   </dialog>
+</template>`,
+    },
+  },
+  {
+    id: 'use-page-and-href',
+    heading: 'usePage() 和 href()',
+    badge: '编译期专用宏',
+    signature: {
+      lang: 'ts',
+      title: '构建期页面上下文与类型安全链接',
+      content: `function usePage<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+>(): PageContext<Frontmatter>
+
+interface PageContext<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+> {
+  pathname: string
+  route: string
+  params: Record<string, string>
+  rootPrefix: string
+  base: string
+  site?: string
+  url?: string
+  meta?: PageMeta
+  frontmatter: Frontmatter
+}
+
+function href(
+  route: HrefRoutePattern,
+  params?: Record<string, string | number>,
+): string`,
+    },
+    paragraphs: [
+      '`usePage()` 在构建期展开当前页面的完整上下文（包含当前路由、动态参数、`rootPrefix`、插件配置的 `site`/`url`、`meta` 和内容扩展注入的 `frontmatter`），纯静态页面保持 0 B JS。',
+      '`href(route, params?)` 结合当前页面 `rootPrefix` 和 `cleanUrls` 自动解析站内链接。静态参数在编译期折叠为 0 B 字符串字面量，动态参数按需注入轻量浏览器辅助函数，并由 `.vue-static/routes.d.ts` 提供路由路径和参数类型检查。',
+    ],
+    table: {
+      headers: ['宏或字段', '类型', '说明'],
+      rows: [
+        ['page.pathname / route', 'string', '当前页面的实际路径与逻辑路由模式'],
+        ['page.params', 'Record<string, string>', '动态批量路由 [param] 的键值映射'],
+        ['page.rootPrefix / base', 'string', '相对根目录前缀与 Vite base 配置'],
+        ['page.site / url', 'string | undefined', '插件配置 site 时自动计算的绝对规范 URL'],
+        ['page.frontmatter', 'Frontmatter', '由内容扩展（如 Markdown）注入的 Frontmatter 数据'],
+        [
+          'href(route, params?)',
+          'string',
+          '按 rootPrefix 与 cleanUrls 解析目标链接，静态参数 0 B 折叠',
+        ],
+      ],
+    },
+    code: {
+      lang: 'vue',
+      title: '示例：在布局或页面中使用 usePage() 和 href()',
+      content: `<script setup lang="ts">
+import { href, usePage } from 'vite-plugin-vue-static'
+
+const page = usePage<{ title?: string }>()
+</script>
+
+<template>
+  <header>
+    <a :href="href('/')">首页</a>
+    <span>{{ page.frontmatter.title ?? page.pathname }}</span>
+  </header>
 </template>`,
     },
   },

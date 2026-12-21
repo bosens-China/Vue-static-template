@@ -35,6 +35,11 @@ export const gettingStartedDocs: DocEntry[] = [
               '纯编译内核和浏览器端编译（`./browser`）',
               '零文件系统读写与 HTML 壳组装；支持自定义 `StaticDataResolver` 与 `CompilerRuntime`',
             ],
+            [
+              '`@vue-static-template/markdown`',
+              '可选 · 官方 Markdown 内容扩展',
+              '独立依赖 `marked` 和 `yaml`；通过 `extensions: [markdown()]` 接入 `.md` 页面与 `getPages()` 查询',
+            ],
           ],
         },
       },

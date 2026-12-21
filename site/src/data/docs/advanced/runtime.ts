@@ -239,7 +239,7 @@ const result = await compilePage({ entryFile: '/index.vue', resolver })`,
         heading: '浏览器内实时编译（@vue-static-template/core/browser）',
         paragraphs: [
           '内核专门提供了 `@vue-static-template/core/browser` 入口。整条编译路径不引入 `node:*` 模块或原生 `oxc-*` 二进制，打包后可直接在浏览器或 Web Worker 中运行。',
-          '该入口导出 `compileSfc`（别名 `compileSfcBrowser`）、`compilePage`（别名 `compilePageBrowser`）、`formatCode`、`browserRuntime`、`VueStaticCompileError`，以及完整的 8 个轻响应式原语（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）和 3 个编译期专用宏（`useTemplateRef`、`useId` 和 `definePageMeta`）。',
+          '该入口导出 `compileSfc`（别名 `compileSfcBrowser`）、`compilePage`（别名 `compilePageBrowser`）、`formatCode`、`browserRuntime`、`VueStaticCompileError`，以及完整的轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）和编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）。',
           '本站的在线游乐场（`/playground/`）就是直接引入 `@vue-static-template/core/browser`，在浏览器本地实时编译你输入的 SFC，即时渲染运行预览并展示产物代码。',
         ],
         code: {

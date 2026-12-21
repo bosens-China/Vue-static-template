@@ -8,7 +8,7 @@ export const macrosApiDoc: DocEntry = {
     'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
   title: '编译宏、原语和内置 Props',
   summary:
-    '区分 3 个 Vue 3 原生全局宏、8 个轻响应式原语和 3 个编译期专用宏，涵盖显式导入、client.d.ts 资源类型、可选 unplugin-auto-import 以及布局自动注入的静态 props。',
+    '区分 Vue 3 原生全局宏、轻响应式原语和编译期专用宏，涵盖显式导入、client.d.ts 资源类型、可选 unplugin-auto-import 以及布局自动注入的静态 props。',
   sections: [
     {
       id: 'client-types',
@@ -20,15 +20,19 @@ export const macrosApiDoc: DocEntry = {
         content: `// 1. 在 <script setup lang="ts"> 中按需显式导入原语和编译期宏
 import {
   ref,
+  shallowRef,
   computed,
   watch,
   watchEffect,
   effect,
+  nextTick,
   isRef,
   unref,
   toValue,
   useTemplateRef,
   useId,
+  usePage,
+  href,
   definePageMeta,
 } from 'vite-plugin-vue-static'
 // 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 '@vue-static-template/core/reactivity'
@@ -42,26 +46,26 @@ import {
       },
       paragraphs: [
         '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、`eslint-plugin-vue` 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
-        "**8 个轻响应式原语**（`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref` 和 `toValue`）与 **3 个编译期专用宏**（`useTemplateRef`、`useId` 和 `definePageMeta`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含 8 个原语及 `Ref`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
-        '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。上述 8 个原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行；`useTemplateRef`、`useId` 和 `definePageMeta` 仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。',
+        "**轻响应式原语**（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与**编译期专用宏**（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含轻响应式原语及 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
+        '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或使用 `shallowRef`、`nextTick`、外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。上述轻响应式原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行；编译期专用宏仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。',
         '偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置导出清单并生成 `src/auto-imports.d.ts`。',
       ],
       table: {
         headers: ['分类或类型', '符号与定义', '导入方式和说明'],
         rows: [
           [
-            'Vue 原生全局宏（3 个）',
+            'Vue 原生全局宏',
             'defineProps、defineEmits 和 defineSlots',
             '保持全局免导入，由 client.d.ts、Volar 和 eslint-plugin-vue 原生识别',
           ],
           [
-            '轻响应式原语（8 个）',
-            'ref、computed、watch、watchEffect、effect、isRef、unref 和 toValue',
-            '显式导入；局部无逃逸标量 ref/computed 为 0 B 擦除，深层对象/集合 ref、组合式函数和 watch 按需共享 gzip 约 2.5 KB 惰性深层 Proxy 内核，支持在 .ts 和单测中运行',
+            '轻响应式原语',
+            'ref、shallowRef、computed、watch、watchEffect、effect、nextTick、isRef、unref 和 toValue',
+            '显式导入；局部无逃逸标量 ref/computed 为 0 B 擦除，深层对象/集合 ref、shallowRef、nextTick、组合式函数和 watch 按需共享 gzip 约 2.5 KB 惰性深层 Proxy 内核，支持在 .ts 和单测中运行',
           ],
           [
-            '编译期专用宏（3 个）',
-            'useTemplateRef、useId 和 definePageMeta',
+            '编译期专用宏',
+            'useTemplateRef、useId、usePage、href 和 definePageMeta',
             '显式导入并在构建期擦除；仅可在 .vue 中使用，在普通运行时直接调用会抛出异常',
           ],
           [
@@ -75,9 +79,9 @@ import {
             '编写通用组合式函数与侦听回调时使用的完整辅助类型',
           ],
           [
-            'TemplateRef<T> 和 PageMeta',
-            '{ readonly value: T } / { title?, description?, lang?, meta? }',
-            'DOM 模板引用与页面元数据宏类型',
+            'TemplateRef<T>、PageContext 和 PageMeta',
+            '{ readonly value: T } / PageContext<Frontmatter> / { title?, description?, lang?, canonical?, meta?, links? }',
+            'DOM 模板引用、构建期页面上下文与页面元数据宏类型',
           ],
         ],
       },
@@ -174,7 +178,9 @@ interface PageMeta {
   title?: string
   description?: string
   lang?: string
+  canonical?: string
   meta?: Record<string, string>
+  links?: ReadonlyArray<Record<string, string>>
 }`,
       },
       paragraphs: [
@@ -187,7 +193,13 @@ interface PageMeta {
           ['title?', 'string', '替换 <title> 标签，并注入祖先 layout.vue 的 pageTitle'],
           ['description?', 'string', '写入 <meta name="description" content="...">'],
           ['lang?', 'string', '设置 <html lang="..."> 语言属性'],
+          ['canonical?', 'string', '生成 <link rel="canonical" href="..."> 标签'],
           ['meta?', 'Record<string, string>', '生成自定义 <meta>（如 og:title 和 og:type）'],
+          [
+            'links?',
+            'ReadonlyArray<Record<string, string>>',
+            '生成自定义 <link> 标签（如 alternate 和 hreflang）',
+          ],
         ],
       },
       code: {
