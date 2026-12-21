@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/bosens-China/Vue-static-template/compare/v0.12.0...v0.13.0) (2026-12-21)
+
+
+### Features
+
+* **core:** align watch batching and deep traversal, add shallowRef/nextTick/usePage/href/checkSfc, and support rawHtml pages ([0c83759](https://github.com/bosens-China/Vue-static-template/commit/0c83759d6dc446e3df137bb3a6ba23e45c33df0c))
+* **markdown:** add official @vue-static-template/markdown content extension package ([ed67daf](https://github.com/bosens-China/Vue-static-template/commit/ed67daf02f97d6ab1ce1a8e9e246d0600fec2856))
+* **node:** forward routing options, support canonical and validated meta links, and sync reactivity exports ([7574062](https://github.com/bosens-China/Vue-static-template/commit/75740629c9e41686fa02345e544facd3ee029cc5))
+* **vite-plugin:** add vue-static check CLI, typed routing/SEO helpers, diagnostics rules, and content extension hooks ([e91c6ff](https://github.com/bosens-China/Vue-static-template/commit/e91c6ff408887f62283eb9e04a77a232a6c11486))
+
 ## [0.12.0](https://github.com/bosens-China/Vue-static-template/compare/v0.11.2...v0.12.0) (2026-12-21)
 
 
