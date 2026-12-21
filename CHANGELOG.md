@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0](https://github.com/bosens-China/Vue-static-template/compare/v0.11.2...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* **core:** support deep Proxy ref, provable scalar erasure, dynamic DOM preservation, stateless inlining, and required props analysis ([24be64c](https://github.com/bosens-China/Vue-static-template/commit/24be64cbda6a5893a283144b69e19de46ca3ec1c))
+* **node:** add entry required props validation, declaration type resolution, and package-root detection ([61a1124](https://github.com/bosens-China/Vue-static-template/commit/61a112422ebd5d29b11e21d50e16e52bb91c951d))
+* **vite-plugin:** add multi-layout common CSS grouping, static JS diagnostics, required props check, and tiered dev HMR eviction ([a7584ed](https://github.com/bosens-China/Vue-static-template/commit/a7584ed34f7ec0f0c68b10d7a0b91e770c0d1db4))
+
 ## [0.11.2](https://github.com/bosens-China/Vue-static-template/compare/v0.11.1...v0.11.2) (2026-12-20)
 
 
