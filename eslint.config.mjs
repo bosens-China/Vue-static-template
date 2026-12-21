@@ -1,6 +1,7 @@
 import js from '@eslint/js'
 import globals from 'globals'
 import pluginVue from 'eslint-plugin-vue'
+import vueStatic from '@vue-static-template/eslint-plugin'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
@@ -32,6 +33,17 @@ export default tseslint.config(
     rules: {
       'vue/prefer-import-from-vue': 'off',
     },
+  },
+  {
+    // Dogfood the thin-bridge plugin on the docs site only: rules delegate to `@vue-static-template/core`.
+    files: ['site/src/**/*.vue'],
+    plugins: { 'vue-static': vueStatic },
+    rules: { 'vue-static/valid-sfc': 'error' },
+  },
+  {
+    files: ['site/src/**/*.{ts,mts,js,mjs}'],
+    plugins: { 'vue-static': vueStatic },
+    rules: { 'vue-static/no-external-compile-macro': 'error' },
   },
   {
     rules: {

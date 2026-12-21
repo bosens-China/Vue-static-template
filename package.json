@@ -29,6 +29,7 @@
   "devDependencies": {
     "@eslint/js": "^9.22.0",
     "@types/node": "^22.13.10",
+    "@vue-static-template/eslint-plugin": "workspace:*",
     "eslint": "^9.22.0",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",

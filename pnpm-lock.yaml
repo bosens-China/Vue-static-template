@@ -14,6 +14,9 @@ importers:
       '@types/node':
         specifier: ^22.13.10
         version: 22.20.8
+      '@vue-static-template/eslint-plugin':
+        specifier: workspace:*
+        version: link:packages/eslint-plugin
       eslint:
         specifier: ^9.22.0
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -90,6 +93,46 @@ importers:
       '@types/node':
         specifier: ^22.13.10
         version: 22.20.8
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/create-vue-static:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.20.8
+      '@vue-static-template/core':
+        specifier: workspace:*
+        version: link:../core
+      '@vue-static-template/eslint-plugin':
+        specifier: workspace:*
+        version: link:../eslint-plugin
+      eslint:
+        specifier: ^9.22.0
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/eslint-plugin:
+    dependencies:
+      '@vue-static-template/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.13.10
+        version: 22.20.8
+      eslint:
+        specifier: ^9.22.0
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
       typescript:
         specifier: ^5.8.2
         version: 5.9.3
