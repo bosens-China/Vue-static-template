@@ -3,7 +3,6 @@ import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
 import LuDrawer from '@vue-static-template/lulu/LuDrawer.vue'
 import LuLayout from '@vue-static-template/lulu/LuLayout.vue'
 import LuMenu from '@vue-static-template/lulu/LuMenu.vue'
-import LuScrollbar from '@vue-static-template/lulu/LuScrollbar.vue'
 import type { LuMenuGroup } from '@vue-static-template/lulu/types'
 import { docsNavGroups as navGroups } from '@/data/docs'
 
@@ -52,20 +51,18 @@ const menuGroups: readonly LuMenuGroup[] = [
     </div>
 
     <LuLayout
+      class="docs-layout"
       siderWidth="260px"
       headerOffset="64px"
       :stickyHeader="false"
       :bordered="false"
       :hideSiderOnMobile="true"
+      siderPersistKey="vst-docs"
       siderAriaLabel="文档侧边导航"
     >
       <template #sider>
-        <div class="site-sidebar-anchor docs-sider-inner">
-          <LuScrollbar axis="y" overscroll="contain" class="docs-sider-scroll">
-            <div class="docs-sider-pad">
-              <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="文档目录" />
-            </div>
-          </LuScrollbar>
+        <div class="docs-sider-pad">
+          <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="文档目录" />
         </div>
       </template>
 
@@ -89,14 +86,9 @@ const menuGroups: readonly LuMenuGroup[] = [
   backdrop-filter: blur(8px);
 }
 
-.docs-sider-inner {
-  height: 100%;
+.docs-layout :deep(.lu-layout-sider) {
   border-right: 1px solid var(--ui-light-border, #ededef);
   background-color: var(--ui-page-bg, #ffffff);
-}
-
-.docs-sider-scroll {
-  height: 100%;
 }
 
 .docs-sider-pad {

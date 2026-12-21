@@ -34,128 +34,128 @@ const navItems: readonly LuMenuItem[] = [
 </script>
 
 <template>
-  <LuLayout :stickyHeader="true" :bordered="true" minHeight="100vh">
+  <LuLayout
+    :stickyHeader="true"
+    :bordered="true"
+    minHeight="100vh"
+    headerTransitionName="site-header"
+  >
     <template #header>
-      <div class="site-header-anchor">
-        <LuContainer size="xl" padding="md">
-          <div class="site-header-inner">
-            <a :href="homeHref" class="site-brand">
-              <svg
-                class="site-brand-logo"
-                viewBox="0 0 64 64"
-                width="32"
-                height="32"
-                fill="none"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient
-                    id="vst-logo-bg"
-                    x1="6"
-                    y1="4"
-                    x2="58"
-                    y2="60"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop offset="0%" stop-color="#1e293b" />
-                    <stop offset="100%" stop-color="#0f172a" />
-                  </linearGradient>
-                  <linearGradient
-                    id="vst-logo-v-outer"
-                    x1="16"
-                    y1="17"
-                    x2="48"
-                    y2="48"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop offset="0%" stop-color="#10b981" />
-                    <stop offset="100%" stop-color="#059669" />
-                  </linearGradient>
-                  <linearGradient
-                    id="vst-logo-v-inner"
-                    x1="22.5"
-                    y1="17"
-                    x2="41.5"
-                    y2="35.5"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop offset="0%" stop-color="#6ee7b7" />
-                    <stop offset="100%" stop-color="#34d399" />
-                  </linearGradient>
-                </defs>
-                <rect
-                  x="2"
-                  y="2"
-                  width="60"
-                  height="60"
-                  rx="14"
-                  fill="url(#vst-logo-bg)"
-                  stroke="#334155"
-                  stroke-width="1.5"
-                />
-                <path
-                  d="M14 27.5L8.5 34L14 40.5"
-                  stroke="#cbd5e1"
-                  stroke-width="3.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M50 27.5L55.5 34L50 40.5"
-                  stroke="#cbd5e1"
-                  stroke-width="3.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path d="M16 17L32 48L48 17H41.5L32 35.5L22.5 17Z" fill="url(#vst-logo-v-outer)" />
-                <path
-                  d="M22.5 17L32 35.5L41.5 17H36L32 24.8L28 17Z"
-                  fill="url(#vst-logo-v-inner)"
-                />
-              </svg>
-              <span class="site-brand-name">Vue Static Template</span>
-              <span class="site-brand-badge">
-                <LuTag variant="primary" size="sm">Vue 3</LuTag>
-              </span>
-            </a>
-
-            <div class="site-header-right">
-              <div class="site-nav-desktop">
-                <LuMenu mode="horizontal" :items="navItems" ariaLabel="主导航" />
-              </div>
-
-              <SiteSearch :rootPrefix="rootPrefix" />
-
-              <LuButton
-                size="sm"
-                icon="github"
-                iconOnly
-                variant="default"
-                :href="githubHref"
-                target="_blank"
-                ariaLabel="访问 GitHub 仓库"
-              />
-
-              <ThemeToggle />
-
-              <div class="site-nav-mobile">
-                <LuDrawer
-                  title="站点导航"
-                  placement="right"
-                  size="sm"
-                  triggerVariant="default"
-                  triggerSize="sm"
-                  triggerIcon="menu"
-                  triggerIconOnly
-                  triggerAriaLabel="打开导航菜单"
+      <LuContainer size="xl" padding="md">
+        <div class="site-header-inner">
+          <a :href="homeHref" class="site-brand">
+            <svg
+              class="site-brand-logo"
+              viewBox="0 0 64 64"
+              width="32"
+              height="32"
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient
+                  id="vst-logo-bg"
+                  x1="6"
+                  y1="4"
+                  x2="58"
+                  y2="60"
+                  gradientUnits="userSpaceOnUse"
                 >
-                  <LuMenu mode="vertical" :items="navItems" ariaLabel="移动端导航" />
-                </LuDrawer>
-              </div>
+                  <stop offset="0%" stop-color="#1e293b" />
+                  <stop offset="100%" stop-color="#0f172a" />
+                </linearGradient>
+                <linearGradient
+                  id="vst-logo-v-outer"
+                  x1="16"
+                  y1="17"
+                  x2="48"
+                  y2="48"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stop-color="#10b981" />
+                  <stop offset="100%" stop-color="#059669" />
+                </linearGradient>
+                <linearGradient
+                  id="vst-logo-v-inner"
+                  x1="22.5"
+                  y1="17"
+                  x2="41.5"
+                  y2="35.5"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stop-color="#6ee7b7" />
+                  <stop offset="100%" stop-color="#34d399" />
+                </linearGradient>
+              </defs>
+              <rect
+                x="2"
+                y="2"
+                width="60"
+                height="60"
+                rx="14"
+                fill="url(#vst-logo-bg)"
+                stroke="#334155"
+                stroke-width="1.5"
+              />
+              <path
+                d="M14 27.5L8.5 34L14 40.5"
+                stroke="#cbd5e1"
+                stroke-width="3.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M50 27.5L55.5 34L50 40.5"
+                stroke="#cbd5e1"
+                stroke-width="3.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path d="M16 17L32 48L48 17H41.5L32 35.5L22.5 17Z" fill="url(#vst-logo-v-outer)" />
+              <path d="M22.5 17L32 35.5L41.5 17H36L32 24.8L28 17Z" fill="url(#vst-logo-v-inner)" />
+            </svg>
+            <span class="site-brand-name">Vue Static Template</span>
+            <span class="site-brand-badge">
+              <LuTag variant="primary" size="sm">Vue 3</LuTag>
+            </span>
+          </a>
+
+          <div class="site-header-right">
+            <div class="site-nav-desktop">
+              <LuMenu mode="horizontal" :items="navItems" ariaLabel="主导航" />
+            </div>
+
+            <SiteSearch :rootPrefix="rootPrefix" />
+
+            <LuButton
+              size="sm"
+              icon="github"
+              iconOnly
+              variant="default"
+              :href="githubHref"
+              target="_blank"
+              ariaLabel="访问 GitHub 仓库"
+            />
+
+            <ThemeToggle />
+
+            <div class="site-nav-mobile">
+              <LuDrawer
+                title="站点导航"
+                placement="right"
+                size="sm"
+                triggerVariant="default"
+                triggerSize="sm"
+                triggerIcon="menu"
+                triggerIconOnly
+                triggerAriaLabel="打开导航菜单"
+              >
+                <LuMenu mode="vertical" :items="navItems" ariaLabel="移动端导航" />
+              </LuDrawer>
             </div>
           </div>
-        </LuContainer>
-      </div>
+        </div>
+      </LuContainer>
     </template>
 
     <slot />

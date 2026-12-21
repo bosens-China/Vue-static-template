@@ -174,15 +174,6 @@ html.dark pre.shiki,
   background-color: var(--ui-code-bg, #0e0e11);
 }
 
-/* View transition names for smooth MPA navigation */
-.site-header-anchor {
-  view-transition-name: site-header;
-}
-
-.site-sidebar-anchor {
-  view-transition-name: site-sidebar;
-}
-
 /* Shared article layout helpers */
 .doc-body-text {
   font-size: 15.5px;
