@@ -1,0 +1,164 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  checkSfc,
+  findCompileOnlyMacroImports,
+  scanModuleMetadata,
+} from '@vue-static-template/core'
+import vueStaticEslint from '@vue-static-template/eslint-plugin'
+import { Linter } from 'eslint'
+import { afterEach, describe, expect, it } from 'vitest'
+import { version as cliVersion } from '../package.json'
+import { scaffoldProject, toValidPackageName, type TemplateName } from '../src/index.js'
+
+const tempDirs: string[] = []
+
+function makeTempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function collectFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) collectFiles(full, out)
+    else if (entry.isFile()) out.push(full)
+  }
+  return out.sort()
+}
+
+function assertGeneratedProjectValid(root: string, template: TemplateName): void {
+  const requiredFiles = [
+    'AGENTS.md',
+    'eslint.config.mjs',
+    'tsconfig.json',
+    'src/env.d.ts',
+    '.gitignore',
+    'package.json',
+    'vite.config.ts',
+    'index.html',
+    'src/pages/layout.vue',
+    'src/pages/index.vue',
+  ]
+  for (const rel of requiredFiles) {
+    expect(fs.existsSync(path.join(root, rel)), `${template} missing ${rel}`).toBe(true)
+  }
+
+  const tsconfig = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf-8')) as {
+    include: string[]
+  }
+  expect(tsconfig.include).toContain('.vue-static/**/*.d.ts')
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf-8')) as {
+    scripts: Record<string, string>
+    devDependencies: Record<string, string>
+  }
+  expect(pkg.scripts.check).toBe('vue-static check --full')
+  expect(pkg.scripts.lint).toBe('eslint .')
+  expect(pkg.scripts.typecheck).toBe('tsc -p tsconfig.json --noEmit')
+  expect(pkg.devDependencies['@vue-static-template/eslint-plugin']).toBe(`^${cliVersion}`)
+  expect(pkg.devDependencies['vite-plugin-vue-static']).toBe(`^${cliVersion}`)
+  if (template === 'blog') {
+    expect(pkg.devDependencies['@vue-static-template/markdown']).toBe(`^${cliVersion}`)
+  }
+
+  const linter = new Linter()
+  const files = collectFiles(root)
+  const vueFiles = files.filter((f) => f.endsWith('.vue'))
+  const scriptFiles = files.filter((f) => /\.[cm]?[jt]s$/.test(f) && !f.endsWith('.d.ts'))
+
+  expect(vueFiles.length).toBeGreaterThan(0)
+  for (const vueFile of vueFiles) {
+    const source = fs.readFileSync(vueFile, 'utf-8')
+    const rel = path.relative(root, vueFile)
+    const checked = checkSfc(source, { filename: vueFile })
+    expect(checked.errors, `checkSfc errors in ${template}/${rel}`).toEqual([])
+
+    const messages = linter.verify(source, vueStaticEslint.configs.recommended, {
+      filename: rel,
+    })
+    expect(messages, `ESLint errors in ${template}/${rel}`).toEqual([])
+  }
+
+  for (const scriptFile of scriptFiles) {
+    const source = fs.readFileSync(scriptFile, 'utf-8')
+    const rel = path.relative(root, scriptFile)
+    const meta = scanModuleMetadata(source)
+    expect(meta.hasError, `Syntax error in ${template}/${rel}`).toBe(false)
+    expect(
+      findCompileOnlyMacroImports(meta.imports),
+      `Forbidden macro import in ${template}/${rel}`,
+    ).toEqual([])
+    if (scriptFile.endsWith('.js') || scriptFile.endsWith('.mjs')) {
+      const messages = linter.verify(source, vueStaticEslint.configs.recommended, {
+        filename: rel,
+      })
+      expect(messages, `ESLint errors in ${template}/${rel}`).toEqual([])
+    }
+  }
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+describe('create-vue-static', () => {
+  it('normalizes package names safely', () => {
+    expect(toValidPackageName('My Cool Site')).toBe('my-cool-site')
+    expect(toValidPackageName('..demo_app!!')).toBe('demo-app')
+    expect(toValidPackageName('   ')).toBe('vue-static-app')
+  })
+
+  it('scaffolds minimal template passing checkSfc and eslint-plugin', () => {
+    const targetDir = path.join(makeTempDir('cvs-minimal-'), 'demo-site')
+    const result = scaffoldProject({
+      targetDir,
+      template: 'minimal',
+      packageManager: 'pnpm',
+    })
+
+    expect(result.template).toBe('minimal')
+    expect(result.packageName).toBe('demo-site')
+    expect(fs.existsSync(path.join(targetDir, 'src/components/Counter.vue'))).toBe(true)
+    assertGeneratedProjectValid(targetDir, 'minimal')
+  })
+
+  it('scaffolds blog template with markdown posts and search index passing checkSfc and eslint-plugin', () => {
+    const targetDir = path.join(makeTempDir('cvs-blog-'), 'my-blog')
+    const result = scaffoldProject({
+      targetDir,
+      template: 'blog',
+      packageManager: 'npm',
+    })
+
+    expect(result.template).toBe('blog')
+    expect(result.packageName).toBe('my-blog')
+    expect(fs.existsSync(path.join(targetDir, 'src/pages/blog/welcome.md'))).toBe(true)
+    expect(fs.existsSync(path.join(targetDir, 'src/pages/blog/zero-vdom-architecture.md'))).toBe(
+      true,
+    )
+    expect(fs.existsSync(path.join(targetDir, 'src/pages/search-index.json.ts'))).toBe(true)
+
+    const agentsMd = fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf-8')
+    expect(agentsMd).toContain('npm run check')
+
+    assertGeneratedProjectValid(targetDir, 'blog')
+  })
+
+  it('refuses to overwrite a non-empty directory without force', () => {
+    const dir = makeTempDir('cvs-nonempty-')
+    fs.writeFileSync(path.join(dir, 'existing.txt'), 'keep me', 'utf-8')
+
+    expect(() => scaffoldProject({ targetDir: dir, template: 'minimal' })).toThrow(/not empty/)
+    expect(() =>
+      scaffoldProject({ targetDir: dir, template: 'minimal', force: true }),
+    ).not.toThrow()
+    expect(fs.existsSync(path.join(dir, 'existing.txt'))).toBe(true)
+    expect(fs.existsSync(path.join(dir, 'src/pages/index.vue'))).toBe(true)
+  })
+})

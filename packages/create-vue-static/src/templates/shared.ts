@@ -1,0 +1,149 @@
+import { VERSION } from '../version.js'
+
+export type TemplateName = 'minimal' | 'blog'
+export type PackageManager = 'pnpm' | 'npm' | 'yarn'
+
+export interface SharedTemplateContext {
+  packageName: string
+  pm: PackageManager
+  template: TemplateName
+}
+
+function runCmd(pm: PackageManager, script: string): string {
+  return pm === 'npm' ? `npm run ${script}` : `${pm} ${script}`
+}
+
+export function buildPackageJson(ctx: SharedTemplateContext): string {
+  const devDependencies: Record<string, string> = {
+    '@vue-static-template/eslint-plugin': `^${VERSION}`,
+    eslint: '^9.22.0',
+    typescript: '^5.8.2',
+    'typescript-eslint': '^8.26.1',
+    vite: '^8.4.4',
+    'vite-plugin-vue-static': `^${VERSION}`,
+  }
+
+  if (ctx.template === 'blog') {
+    devDependencies['@vue-static-template/markdown'] = `^${VERSION}`
+  }
+
+  const sortedDevDeps = Object.fromEntries(
+    Object.entries(devDependencies).sort(([a], [b]) => a.localeCompare(b)),
+  )
+
+  return (
+    JSON.stringify(
+      {
+        name: ctx.packageName,
+        version: '0.1.0',
+        private: true,
+        type: 'module',
+        engines: {
+          node: '^20.19.0 || >=22.12.0',
+        },
+        scripts: {
+          dev: 'vite',
+          build: 'vite build',
+          preview: 'vite preview',
+          check: 'vue-static check --full',
+          lint: 'eslint .',
+          typecheck: 'tsc -p tsconfig.json --noEmit',
+        },
+        devDependencies: sortedDevDeps,
+      },
+      null,
+      2,
+    ) + '\n'
+  )
+}
+
+export function buildSharedFiles(ctx: SharedTemplateContext): Record<string, string> {
+  const checkCmd = runCmd(ctx.pm, 'check')
+  const lintCmd = runCmd(ctx.pm, 'lint')
+  const typecheckCmd = runCmd(ctx.pm, 'typecheck')
+  const buildCmd = runCmd(ctx.pm, 'build')
+
+  return {
+    '.gitignore': `node_modules/
+dist/
+.vue-static/
+.DS_Store
+*.log
+`,
+    'tsconfig.json': `{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
+}
+`,
+    'eslint.config.mjs': `import tseslint from 'typescript-eslint'
+import vueStaticEslint from '@vue-static-template/eslint-plugin'
+
+export default [
+  {
+    ignores: ['dist/**', 'node_modules/**', '.vue-static/**'],
+  },
+  ...tseslint.configs.recommended,
+  ...vueStaticEslint.configs.recommended,
+]
+`,
+    'src/env.d.ts': `/// <reference types="vite/client" />
+/// <reference types="vite-plugin-vue-static/client" />
+`,
+    'index.html': `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${ctx.packageName}</title>
+  </head>
+  <body></body>
+</html>
+`,
+    'AGENTS.md': `# ${ctx.packageName} — Vue Static Template Guardrails
+
+This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on Vite 8).
+
+## Single-Way SFC Rules
+
+- Script block: only \`<script setup lang="ts">\` (pure static components may omit it). No bare \`<script>\`, Options API, JSX, or TSX.
+- Style block: modern native \`<style>\` and \`<style scoped>\` only. No SCSS or Less.
+- Imports: import \`ref\`, \`shallowRef\`, \`computed\`, \`watch\`, \`watchEffect\`, \`effect\`, \`nextTick\`, \`isRef\`, \`unref\`, \`toValue\`, \`useTemplateRef\`, \`useId\`, \`usePage\`, \`href\`, and \`definePageMeta\` from \`'vite-plugin-vue-static'\` (never runtime imports from \`'vue'\`; \`import type\` from \`'vue'\` is fine).
+- Events: bind named functions (\`@click="increment"\` or \`@click="select(item.id)"\`). No inline assignments or arrow functions.
+- Props / Emits / Slots: use Vue 3.5 type-based destructuring with \`defineProps<T>()\`, \`defineEmits<T>()\`, and \`defineSlots<T>()\`.
+- No \`reactive()\`, lifecycle hooks (\`onMounted\`, etc.), or Vue built-in components (\`<Transition>\`, \`<KeepAlive>\`, \`<Teleport>\`).
+
+## Routing & Metadata
+
+- Use \`usePage()\` for the current page route/frontmatter/rootPrefix and \`href('/route')\` for type-safe internal links instead of manual string concatenation.
+- Use \`definePaths()\` from \`'vite-plugin-vue-static'\` in \`[param].paths.ts\` files for batch dynamic routes.
+- Keep \`.vue-static/**/*.d.ts\` included in \`tsconfig.json\` so generated route types are checked by \`tsc\`.
+- Prefer \`definePageMeta({ title, description })\` with build-time static values only.
+- Static endpoints such as \`src/pages/search-index.json.ts\` run at build time and return JSON strings for on-demand \`fetch()\`.
+- Keep build-time Node.js data helpers (such as \`getPages()\`) in dedicated \`.ts\` modules under \`src/data/\` rather than importing them inside browser utility modules.
+- If you add \`llms.txt\` via \`vueStatic({ files })\`, keep it driven by the same data modules as your pages.
+
+## Verification
+
+Run before finishing changes:
+
+\`\`\`bash
+${checkCmd}
+${lintCmd}
+${typecheckCmd}
+${buildCmd}
+\`\`\`
+`,
+    'package.json': buildPackageJson(ctx),
+  }
+}

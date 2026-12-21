@@ -1,0 +1,61 @@
+{
+  "name": "create-vue-static",
+  "version": "0.13.0",
+  "description": "Zero-interaction scaffolding CLI for Vue Static Template projects (minimal and blog templates) with built-in AI guardrails.",
+  "type": "module",
+  "author": "yliu",
+  "license": "MIT",
+  "homepage": "https://bosens-china.github.io/Vue-static-template/",
+  "bugs": {
+    "url": "https://github.com/bosens-China/Vue-static-template/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bosens-China/Vue-static-template.git",
+    "directory": "packages/create-vue-static"
+  },
+  "keywords": [
+    "create-vue-static",
+    "vue",
+    "ssg",
+    "static",
+    "scaffold",
+    "cli",
+    "vite-plugin-vue-static"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "bin": {
+    "create-vue-static": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@vue-static-template/core": "workspace:*",
+    "@vue-static-template/eslint-plugin": "workspace:*",
+    "eslint": "^9.22.0",
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2"
+  }
+}

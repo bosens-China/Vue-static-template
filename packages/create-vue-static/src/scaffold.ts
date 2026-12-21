@@ -1,0 +1,117 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { createBlogTemplate } from './templates/blog.js'
+import { createMinimalTemplate } from './templates/minimal.js'
+import type { PackageManager, TemplateName } from './templates/shared.js'
+
+export type { PackageManager, TemplateName } from './templates/shared.js'
+
+export interface ScaffoldOptions {
+  targetDir: string
+  template?: TemplateName
+  packageManager?: PackageManager
+  force?: boolean
+  packageName?: string
+}
+
+export interface ScaffoldResult {
+  targetDir: string
+  packageName: string
+  template: TemplateName
+  packageManager: PackageManager
+  filesWritten: string[]
+}
+
+const VALID_TEMPLATES = new Set<TemplateName>(['minimal', 'blog'])
+const VALID_PMS = new Set<PackageManager>(['pnpm', 'npm', 'yarn'])
+
+export function isValidTemplate(value: string): value is TemplateName {
+  return VALID_TEMPLATES.has(value as TemplateName)
+}
+
+export function isValidPackageManager(value: string): value is PackageManager {
+  return VALID_PMS.has(value as PackageManager)
+}
+
+export function detectPackageManager(
+  userAgent = process.env.npm_config_user_agent,
+): PackageManager {
+  if (userAgent?.startsWith('npm/')) return 'npm'
+  if (userAgent?.startsWith('yarn/')) return 'yarn'
+  return 'pnpm'
+}
+
+export function toValidPackageName(rawName: string): string {
+  const normalized = rawName
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/^[._]+/, '')
+    .replace(/[^a-z0-9-~]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+
+  return normalized || 'vue-static-app'
+}
+
+function getTemplateFiles(
+  template: TemplateName,
+  packageName: string,
+  pm: PackageManager,
+): Record<string, string> {
+  const ctx = { packageName, pm, template }
+  return template === 'blog' ? createBlogTemplate(ctx) : createMinimalTemplate(ctx)
+}
+
+export function scaffoldProject(options: ScaffoldOptions): ScaffoldResult {
+  const template: TemplateName = options.template ?? 'minimal'
+  if (!isValidTemplate(template)) {
+    throw new Error(`Unsupported template "${String(template)}". Expected "minimal" or "blog".`)
+  }
+
+  const packageManager: PackageManager = options.packageManager ?? detectPackageManager()
+  if (!isValidPackageManager(packageManager)) {
+    throw new Error(
+      `Unsupported package manager "${String(packageManager)}". Expected "pnpm", "npm", or "yarn".`,
+    )
+  }
+
+  const targetDir = path.resolve(options.targetDir)
+  if (fs.existsSync(targetDir)) {
+    const stat = fs.statSync(targetDir)
+    if (!stat.isDirectory()) {
+      throw new Error(`Target path "${targetDir}" exists and is not a directory.`)
+    }
+    const entries = fs.readdirSync(targetDir)
+    if (entries.length > 0 && !options.force) {
+      throw new Error(
+        `Target directory "${targetDir}" is not empty. Choose an empty directory or pass --force to overwrite template files.`,
+      )
+    }
+  } else {
+    fs.mkdirSync(targetDir, { recursive: true })
+  }
+
+  const packageName = options.packageName
+    ? toValidPackageName(options.packageName)
+    : toValidPackageName(path.basename(targetDir))
+  const files = getTemplateFiles(template, packageName, packageManager)
+  const filesWritten: string[] = []
+
+  for (const [relativePath, content] of Object.entries(files)) {
+    const fullPath = path.join(targetDir, relativePath)
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+    fs.writeFileSync(fullPath, content, 'utf-8')
+    filesWritten.push(relativePath)
+  }
+
+  filesWritten.sort()
+
+  return {
+    targetDir,
+    packageName,
+    template,
+    packageManager,
+    filesWritten,
+  }
+}
