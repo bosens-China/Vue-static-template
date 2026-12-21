@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/bosens-China/Vue-static-template/compare/v0.13.0...v0.14.0) (2026-12-21)
+
+
+### Features
+
+* **core:** add SFC reactivity inspection, template emit rewriting, usePage narrowing, and watch once ([ca2b1fa](https://github.com/bosens-China/Vue-static-template/commit/ca2b1fa61793c71ec434778e0cba6af709c46a72))
+* **create-vue-static:** add zero-interaction scaffolding CLI with minimal and blog templates ([f41a0d3](https://github.com/bosens-China/Vue-static-template/commit/f41a0d32aad4f3b1df1b93dba6d4043b815e3788))
+* **eslint-plugin:** add official @vue-static-template/eslint-plugin flat-config bridge package ([16f4b84](https://github.com/bosens-China/Vue-static-template/commit/16f4b8487a92dedd411333934e4a928ec5411658))
+* **markdown:** relax Frontmatter constraint to object and type route as HrefStaticRoutePattern ([b48dc3c](https://github.com/bosens-China/Vue-static-template/commit/b48dc3c99e2dfc233f9a881cce592a97d7a0757f))
+* **node:** align external compile-macro diagnostics and re-export reactivity inspection helpers ([6a0585c](https://github.com/bosens-China/Vue-static-template/commit/6a0585c702bc1cd3284b66c966f58b71f62d4cc0))
+* **vite-plugin:** add dev compiler panel, vue-static inspect CLI, large-image diagnostics, and global route types ([2da320d](https://github.com/bosens-China/Vue-static-template/commit/2da320d0e3cf139346d41c49fbe11aae30bc6947))
+
 ## [0.13.0](https://github.com/bosens-China/Vue-static-template/compare/v0.12.0...v0.13.0) (2026-12-21)
 
 
