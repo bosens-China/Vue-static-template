@@ -6,6 +6,8 @@ import {
   type CompiledLocalModule,
   type ComponentIdentity,
   type ComponentIdentityRegistry,
+  type PageContext,
+  type PageMeta,
   type StaticDataResolver,
 } from '../types.js'
 import { posixDirname, posixRelative } from '../utils/path.js'
@@ -114,6 +116,9 @@ export class CompilePageContext {
   readonly resolver: StaticDataResolver | null
   readonly runtime: CompilerRuntime
   readonly rootPrefix: string
+  readonly cleanUrls: boolean
+  readonly indexRoutes?: ReadonlySet<string>
+  pageContext: PageContext
   readonly usedFiles = new Set<string>()
   readonly npmImports = new Set<string>()
   readonly importedStyles = new Map<string, CompiledAsset>()
@@ -140,12 +145,33 @@ export class CompilePageContext {
     identityRegistry?: ComponentIdentityRegistry,
     compileCache?: CompilePageCache,
     rootPrefix = './',
+    routing?: {
+      cleanUrls?: boolean
+      indexRoutes?: ReadonlySet<string>
+      pageContext?: PageContext
+    },
   ) {
     this.resolver = resolver
     this.runtime = runtime ?? getCompilerRuntime()
     this.rootPrefix = rootPrefix
+    this.cleanUrls = routing?.cleanUrls ?? false
+    this.indexRoutes = routing?.indexRoutes
+    this.pageContext = routing?.pageContext ?? {
+      pathname: '/',
+      route: '/',
+      params: {},
+      rootPrefix,
+      base: '/',
+      frontmatter: {},
+    }
     this.identityRegistry = identityRegistry ?? null
     this.sharedCache = asInternalCompileCache(compileCache)
+  }
+
+  setResolvedPageMeta(meta: PageMeta | undefined): void {
+    if (meta !== undefined) {
+      this.pageContext = { ...this.pageContext, meta }
+    }
   }
 
   withRuntime<T>(fn: () => T): T {

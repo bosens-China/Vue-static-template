@@ -225,7 +225,7 @@ export function buildChildInitAndSyncLines(params: {
         if (unrefMatch && primitiveRefs.has(unrefMatch)) {
           usesWatch = true
           childSyncLines.push(
-            `${watchFnName}(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) })`,
+            `${watchFnName}(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) }, { flush: 'sync' })`,
           )
         } else {
           if (!traverseFnName) {

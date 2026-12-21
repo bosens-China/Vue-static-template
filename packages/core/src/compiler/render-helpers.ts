@@ -316,11 +316,18 @@ export function mergePageMeta(base?: PageMeta, override?: PageMeta): PageMeta | 
   const title = override?.title ?? base?.title
   const description = override?.description ?? base?.description
   const lang = override?.lang ?? base?.lang
+  const canonical = override?.canonical ?? base?.canonical
   if (title !== undefined) merged.title = title
   if (description !== undefined) merged.description = description
   if (lang !== undefined) merged.lang = lang
+  if (canonical !== undefined) merged.canonical = canonical
   if (base?.meta || override?.meta) {
     merged.meta = { ...base?.meta, ...override?.meta }
+  }
+  if (base?.links && override?.links) {
+    merged.links = [...base.links, ...override.links]
+  } else if (override?.links ?? base?.links) {
+    merged.links = [...(override?.links ?? base?.links ?? [])]
   }
   return merged
 }

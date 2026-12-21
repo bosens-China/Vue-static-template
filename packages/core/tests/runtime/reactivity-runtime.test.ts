@@ -5,6 +5,7 @@ import {
   computed,
   effect,
   isRef,
+  nextTick,
   ref,
   toValue,
   unref,
@@ -98,7 +99,7 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     stop()
   })
 
-  it('runs watchEffect immediately and invokes onCleanup before re-run and stop', () => {
+  it('runs watchEffect immediately and invokes onCleanup before re-run and stop', async () => {
     const query = ref('vue')
     const log: string[] = []
 
@@ -111,13 +112,14 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     expect(log).toEqual(['run:vue'])
 
     query.value = 'static'
+    await nextTick()
     expect(log).toEqual(['run:vue', 'cleanup:vue', 'run:static'])
 
     stop()
     expect(log).toEqual(['run:vue', 'cleanup:vue', 'run:static', 'cleanup:static'])
   })
 
-  it('supports watch on ref, getter, and multi-source arrays with immediate, once, and untracked callbacks', () => {
+  it('supports watch on ref, getter, and multi-source arrays with immediate, once, and untracked callbacks', async () => {
     const count = ref(0)
     const label = ref('a')
     const unrelated = ref('x')
@@ -137,9 +139,11 @@ describe('@vue-static-template/core/reactivity runtime', () => {
 
     expect(records).toEqual([[0, undefined]])
     unrelated.value = 'y'
+    await nextTick()
     expect(records).toEqual([[0, undefined]])
 
     count.value = 1
+    await nextTick()
     expect(records).toEqual([
       [0, undefined],
       [1, 0],
@@ -159,15 +163,17 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     )
 
     label.value = 'b'
+    await nextTick()
     expect(multiRecords).toEqual([['1:B', '1:A']])
 
     // once: true stopped automatically
     count.value = 2
+    await nextTick()
     expect(multiRecords).toEqual([['1:B', '1:A']])
     stopMulti()
   })
 
-  it('prevents watchEffect stop cleanup and watch once callbacks from re-triggering stopped watchers', () => {
+  it('prevents watchEffect stop cleanup and watch once callbacks from re-triggering stopped watchers', async () => {
     const flag = ref(0)
     const effectRuns = vi.fn()
     const stopEff = watchEffect((onCleanup) => {
@@ -178,6 +184,7 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     })
     expect(effectRuns).toHaveBeenCalledTimes(1)
     stopEff()
+    await nextTick()
     expect(effectRuns).toHaveBeenCalledTimes(1)
 
     const num = ref(0)
@@ -191,6 +198,7 @@ describe('@vue-static-template/core/reactivity runtime', () => {
       { once: true },
     )
     num.value = 1
+    await nextTick()
     expect(onceRuns).toHaveBeenCalledTimes(1)
     expect(onceRuns).toHaveBeenCalledWith(1)
     expect(num.value).toBe(2)
@@ -320,9 +328,13 @@ describe('@vue-static-template/core/reactivity runtime', () => {
     const derived = ref(10)
     const combinedLog: string[] = []
 
-    const stopWatch = watch(primary, (v) => {
-      derived.value = v * 10
-    })
+    const stopWatch = watch(
+      primary,
+      (v) => {
+        derived.value = v * 10
+      },
+      { flush: 'sync' },
+    )
     const stopShared = effect(() => {
       combinedLog.push(`${primary.value}:${derived.value}`)
     })
@@ -355,9 +367,13 @@ describe('@vue-static-template/core/reactivity runtime', () => {
 
     // 3. Runaway self-triggering watch cycle throws a clear error after > 100 iterations and unwedges
     const runaway = ref(0)
-    const stopRunaway = watch(runaway, (v) => {
-      runaway.value = v + 1
-    })
+    const stopRunaway = watch(
+      runaway,
+      (v) => {
+        runaway.value = v + 1
+      },
+      { flush: 'sync' },
+    )
     expect(() => {
       runaway.value = 1
     }).toThrow(/Maximum reactive flush iterations \(100\) exceeded/)

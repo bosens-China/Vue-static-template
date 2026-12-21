@@ -1,12 +1,7 @@
 import { tryClassifySpecialSfcImport } from '../compiler/assets/index.js'
 import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js'
-import { VueStaticCompileError, type StaticDataResolver } from '../types.js'
-import {
-  collectBindingNames,
-  getStringLiteralValue,
-  offsetToLineCol,
-  sliceNodeSource,
-} from '../utils/ast.js'
+import type { StaticDataResolver } from '../types.js'
+import { collectBindingNames, sliceNodeSource, unwrapTsExpr } from '../utils/ast.js'
 import { isPureStaticExpression } from '../utils/expr.js'
 import type { ParsedSfc } from './parse.js'
 import {
@@ -17,6 +12,7 @@ import {
   hasComposableSpecifier,
   isComposableName,
   isTypeOnlyExport,
+  tryRecordReactiveMacroDecl,
   type ComponentImportInfo,
   type ComputedDefInfo,
   type LocalBrowserImportInfo,
@@ -62,6 +58,8 @@ export interface AnalyzedScript {
   slotsStatementIndex: number | null
   pageMetaExprs: PageMetaExprMap | undefined
   useIdVars: Array<{ name: string; statementIndex: number }>
+  usePageDecls: Array<{ patternSrc: string; boundNames: string[]; statementIndex: number }>
+  usesHref: boolean
   refs: Map<string, RefDefInfo>
   computeds: Map<string, ComputedDefInfo>
   templateRefs: Map<string, TemplateRefDefInfo>
@@ -105,6 +103,8 @@ export function analyzeScript(
     slotsStatementIndex: null,
     pageMetaExprs: undefined,
     useIdVars: [],
+    usePageDecls: [],
+    usesHref: false,
     refs: new Map(),
     computeds: new Map(),
     templateRefs: new Map(),
@@ -186,6 +186,17 @@ export function analyzeScript(
         (isNodeModulesTarget && stmt.specifiers.length > 0 && !hasComposableSpecifier(stmt))
 
       if (isBare && !canUseResolvedStaticData) {
+        if (FRAMEWORK_MACRO_SOURCES.has(spec)) {
+          for (const s of stmt.specifiers) {
+            if (s.type === 'ImportSpecifier' && s.importKind !== 'type') {
+              const imported = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value
+              if (imported === 'href') {
+                result.usesHref = true
+                knownStaticNames.add(s.local.name)
+              }
+            }
+          }
+        }
         if (hasRuntimeImportSpecifier(stmt)) {
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
@@ -259,6 +270,26 @@ export function analyzeScript(
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
       const decl = stmt.declarations[0]!
       const init = decl.init
+      const unwrappedInit = unwrapTsExpr(init)
+
+      if (
+        stmt.kind === 'const' &&
+        decl.id.type === 'Identifier' &&
+        unwrappedInit?.type === 'CallExpression' &&
+        unwrappedInit.callee.type === 'Identifier' &&
+        unwrappedInit.callee.name === 'usePage' &&
+        unwrappedInit.arguments.length === 0
+      ) {
+        const boundNames = new Set<string>()
+        collectBindingNames(decl.id, boundNames)
+        for (const bound of boundNames) knownStaticNames.add(bound)
+        result.usePageDecls.push({
+          patternSrc: sliceNodeSource(source, decl.id),
+          boundNames: [...boundNames],
+          statementIndex: index,
+        })
+        return
+      }
 
       if (init && init.type === 'CallExpression' && init.callee.type === 'Identifier') {
         const calleeName = init.callee.name
@@ -282,66 +313,17 @@ export function analyzeScript(
           return
         }
 
-        if (calleeName === 'useId' && decl.id.type === 'Identifier') {
-          result.useIdVars.push({ name: decl.id.name, statementIndex: index })
-          knownStaticNames.add(decl.id.name)
-          return
-        }
-
-        if (calleeName === 'ref' && decl.id.type === 'Identifier') {
-          const arg = init.arguments[0]
-          result.refs.set(decl.id.name, {
-            name: decl.id.name,
-            initExpr: arg ? sliceNodeSource(source, arg) : 'undefined',
+        if (
+          tryRecordReactiveMacroDecl({
+            init,
+            declId: decl.id,
+            source,
             statementIndex: index,
+            sfc,
+            result,
+            knownStaticNames,
           })
-          result.reactiveVarNames.add(decl.id.name)
-          result.browserStatementIndices.add(index)
-          return
-        }
-
-        if (calleeName === 'computed' && decl.id.type === 'Identifier') {
-          const arg = init.arguments[0]
-          if (!arg) {
-            const pos = offsetToLineCol(source, init.start)
-            throw new VueStaticCompileError({
-              code: 'INVALID_COMPUTED',
-              message:
-                '`computed()` requires a getter function, e.g. `computed(() => count.value * 2)`.',
-              file: sfc.filePath,
-              line: sfc.scriptLineOffset + pos.line,
-              column: pos.column,
-            })
-          }
-          result.computeds.set(decl.id.name, {
-            name: decl.id.name,
-            getterExpr: sliceNodeSource(source, arg),
-            statementIndex: index,
-          })
-          result.reactiveVarNames.add(decl.id.name)
-          result.browserStatementIndices.add(index)
-          return
-        }
-
-        if (calleeName === 'useTemplateRef' && decl.id.type === 'Identifier') {
-          const refKey = getStringLiteralValue(init.arguments[0])
-          if (refKey === null) {
-            const pos = offsetToLineCol(source, init.start)
-            throw new VueStaticCompileError({
-              code: 'INVALID_TEMPLATE_REF',
-              message:
-                "`useTemplateRef()` requires a static string literal, e.g. `useTemplateRef('box')`.",
-              file: sfc.filePath,
-              line: sfc.scriptLineOffset + pos.line,
-              column: pos.column,
-            })
-          }
-          result.templateRefs.set(decl.id.name, {
-            name: decl.id.name,
-            refKey,
-            statementIndex: index,
-          })
-          result.browserStatementIndices.add(index)
+        ) {
           return
         }
 

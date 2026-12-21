@@ -149,6 +149,33 @@ definePageMeta({
 </script>
 <template><p>bad</p></template>`,
       },
+      {
+        file: '/src/pages/bad-link-key.vue',
+        source: `<script setup lang="ts">
+definePageMeta({
+  links: [{ 'rel="alternate" onload="alert(1)"': 'x' }],
+})
+</script>
+<template><p>bad</p></template>`,
+      },
+      {
+        file: '/src/pages/bad-link-empty.vue',
+        source: `<script setup lang="ts">
+definePageMeta({
+  links: [{}],
+})
+</script>
+<template><p>bad</p></template>`,
+      },
+      {
+        file: '/src/pages/bad-global.vue',
+        source: `<script setup lang="ts">
+definePageMeta({
+  title: String(typeof global.process),
+})
+</script>
+<template><p>bad</p></template>`,
+      },
     ]
 
     for (const c of cases) {

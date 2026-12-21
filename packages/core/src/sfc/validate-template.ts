@@ -1,4 +1,4 @@
-import { VueStaticCompileError } from '../types.js'
+import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { parseScriptAst } from '../utils/ast.js'
 import {
   NODE_TYPES,
@@ -41,21 +41,32 @@ const BANNED_BUILTIN_COMPONENTS: Record<string, string> = {
     'Dynamic `<component :is>` is not supported. Use explicit child components with `v-if` branches.',
 }
 
-export function validateTemplate(sfc: ParsedSfc): void {
+export function validateTemplate(
+  sfc: ParsedSfc,
+  onDiagnostic?: (diag: CompileDiagnostic) => void,
+): void {
   if (!sfc.templateAst) {
     return
   }
 
   const file = sfc.filePath
 
-  const raise = (code: string, message: string, loc?: AstLoc): never => {
-    throw new VueStaticCompileError({
-      code,
-      message,
-      file,
-      line: loc?.start.line,
-      column: loc?.start.column,
-    })
+  const raise = (code: string, message: string, loc?: AstLoc): void => {
+    const err = new VueStaticCompileError(
+      {
+        code,
+        message,
+        file,
+        line: loc?.start.line,
+        column: loc?.start.column,
+      },
+      sfc.source,
+    )
+    if (onDiagnostic) {
+      onDiagnostic({ ...err.diagnostic, severity: 'error' })
+      return
+    }
+    throw err
   }
 
   const visitNodes = (nodes: TemplateChildNode[]): void => {
@@ -99,10 +110,12 @@ export function validateTemplate(sfc: ParsedSfc): void {
         'Unsupported `v-text`. Use mustache interpolation `{{ expr }}` instead.',
         dir.loc,
       )
+      return
     }
 
     if (dir.name === 'memo') {
       raise('NO_V_MEMO', 'Unsupported `v-memo` (no VDOM memoization).', dir.loc)
+      return
     }
 
     if (dir.name === 'once') {
@@ -111,6 +124,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         'Unsupported `v-once`. Static data is expanded at compile time automatically.',
         dir.loc,
       )
+      return
     }
 
     if (!ALLOWED_DIRECTIVES.has(dir.name)) {
@@ -119,6 +133,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         `Unsupported directive \`${rawName}\` (custom and unlisted directives are not supported).`,
         dir.loc,
       )
+      return
     }
 
     if (dir.arg && !dir.arg.isStatic) {
@@ -184,16 +199,16 @@ export function validateTemplate(sfc: ParsedSfc): void {
         }
       }
 
-      const expText = dir.exp?.content.trim() ?? ''
-      if (!expText) {
+      if (!dir.exp?.content.trim()) {
         raise(
           'INVALID_EVENT_HANDLER',
           `Event \`@${eventName}\` must bind a named handler, e.g. \`@${eventName}="handleClick"\`.`,
           dir.loc,
         )
+        return
       }
 
-      validateEventExpression(expText, eventName, dir.loc)
+      validateEventExpression(dir.exp.content.trim(), eventName, dir.loc)
     }
   }
 
@@ -234,6 +249,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         `Inline arrow or function expressions are not supported in \`@${eventName}\`. Use a named handler or parameterized call (e.g. \`@${eventName}="handleClick"\` or \`@${eventName}="selectTab(item.id)"\`).`,
         loc,
       )
+      return
     }
 
     if (expr.type === 'AssignmentExpression' || expr.type === 'UpdateExpression') {
@@ -242,6 +258,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         `Inline assignment or update in \`@${eventName}="${expText}"\` is not supported. Extract a named handler or parameterized call (e.g. \`@${eventName}="handleAdd"\` or \`@${eventName}="selectTab(item.id)"\`).`,
         loc,
       )
+      return
     }
 
     if (expr.type === 'Identifier' || expr.type === 'MemberExpression') {
@@ -257,6 +274,7 @@ export function validateTemplate(sfc: ParsedSfc): void {
         `Event \`@${eventName}\` must invoke a named function (anonymous calls are not supported).`,
         loc,
       )
+      return
     }
 
     raise(

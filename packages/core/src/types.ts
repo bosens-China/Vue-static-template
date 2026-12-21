@@ -1,4 +1,14 @@
+import { enrichCompileDiagnostic, formatCompileDiagnostic } from './diagnostics/index.js'
 import type { CompilerRuntime, FormatOption } from './runtime/adapter.js'
+
+export type DiagnosticSeverity = 'error' | 'warn' | 'off'
+
+export interface DiagnosticLocation {
+  file: string
+  line?: number
+  column?: number
+  message?: string
+}
 
 export interface CompileDiagnostic {
   code: string
@@ -6,19 +16,23 @@ export interface CompileDiagnostic {
   file: string
   line?: number
   column?: number
+  endLine?: number
+  endColumn?: number
+  severity?: 'error' | 'warn'
+  hint?: string
+  frame?: string
+  docsUrl?: string
+  related?: DiagnosticLocation[]
 }
 
 export class VueStaticCompileError extends Error {
   readonly diagnostic: CompileDiagnostic
 
-  constructor(diagnostic: CompileDiagnostic) {
-    const loc =
-      diagnostic.line !== undefined
-        ? `:${diagnostic.line}${diagnostic.column !== undefined ? `:${diagnostic.column}` : ''}`
-        : ''
-    super(`[${diagnostic.code}] ${diagnostic.file}${loc}\n${diagnostic.message}`)
+  constructor(diagnostic: CompileDiagnostic, source?: string) {
+    const enriched = enrichCompileDiagnostic(diagnostic, source)
+    super(formatCompileDiagnostic(enriched))
     this.name = 'VueStaticCompileError'
-    this.diagnostic = diagnostic
+    this.diagnostic = enriched
   }
 }
 
@@ -71,7 +85,27 @@ export interface PageMeta {
   title?: string
   description?: string
   lang?: string
+  canonical?: string
   meta?: Record<string, string>
+  links?: ReadonlyArray<Record<string, string>>
+}
+
+export interface PageContext<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+> {
+  pathname: string
+  route: string
+  params: Record<string, string>
+  rootPrefix: string
+  base: string
+  site?: string
+  url?: string
+  meta?: PageMeta
+  frontmatter: Frontmatter
+}
+
+export interface VueStaticRouteRegistry {
+  readonly _brand?: 'VueStaticRouteRegistry'
 }
 
 export interface ComponentIdentity {
@@ -111,9 +145,14 @@ export interface CompilePageOptions {
   pagePrefix?: string
   routePath?: string
   metaOverride?: PageMeta
+  transformMeta?: (meta: PageMeta | undefined) => PageMeta | undefined
   styleFileName?: string
   scriptFileName?: string
   rootPrefix?: string
+  cleanUrls?: boolean
+  indexRoutes?: ReadonlySet<string>
+  pageContext?: Partial<PageContext>
+  rawHtml?: string
   runtime?: CompilerRuntime
   identityRegistry?: ComponentIdentityRegistry
   compileCache?: CompilePageCache

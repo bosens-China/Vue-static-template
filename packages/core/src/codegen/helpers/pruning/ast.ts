@@ -16,7 +16,7 @@ export const REF_VALUE_READ_METHODS = new Set(
 
 /** Side-effect-free global functions safe in arbitrary expressions (no callbacks). */
 export const PURE_GLOBAL_FNS = new Set(
-  'Boolean Number String parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent decodeURI decodeURIComponent'.split(
+  'Boolean Number String parseInt parseFloat isNaN isFinite encodeURI encodeURIComponent decodeURI decodeURIComponent href'.split(
     ' ',
   ),
 )

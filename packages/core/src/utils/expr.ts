@@ -32,7 +32,7 @@ const PURE_GLOBALS = new Set(
 )
 
 const PURE_CALLABLE_GLOBALS = new Set(
-  'Array Boolean Number Object RegExp String encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt'.split(
+  'Array Boolean Number Object RegExp String encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt href'.split(
     ' ',
   ),
 )

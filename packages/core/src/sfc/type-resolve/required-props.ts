@@ -3,6 +3,7 @@ import {
   resolveTypeElements,
   type SimpleTypeResolveContext,
 } from '@vue/compiler-sfc'
+import { enrichCompileDiagnostic } from '../../diagnostics/index.js'
 import type { CompileDiagnostic, StaticDataResolver } from '../../types.js'
 import { offsetToLineCol } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
@@ -253,14 +254,20 @@ export function validateEntryRequiredProps(
 
   const label = options.displayFile ?? options.filePath
   const pathsHint = options.pathsFileDisplay ? ` (from ${options.pathsFileDisplay})` : ''
-  return missing.map((propName) => ({
-    code: 'MISSING_REQUIRED_PROP',
-    file: options.filePath,
-    ...(info.callLine !== undefined ? { line: info.callLine } : {}),
-    ...(info.callColumn !== undefined ? { column: info.callColumn } : {}),
-    message:
-      options.routePath !== undefined
-        ? `Required prop "${propName}" is missing for route "${options.routePath}" in ${label}${pathsHint}.`
-        : `Required prop "${propName}" is missing in ${label}.`,
-  }))
+  return missing.map((propName) =>
+    enrichCompileDiagnostic(
+      {
+        code: 'MISSING_REQUIRED_PROP',
+        severity: 'warn',
+        file: options.filePath,
+        ...(info.callLine !== undefined ? { line: info.callLine } : {}),
+        ...(info.callColumn !== undefined ? { column: info.callColumn } : {}),
+        message:
+          options.routePath !== undefined
+            ? `Required prop "${propName}" is missing for route "${options.routePath}" in ${label}${pathsHint}.`
+            : `Required prop "${propName}" is missing in ${label}.`,
+      },
+      options.source,
+    ),
+  )
 }

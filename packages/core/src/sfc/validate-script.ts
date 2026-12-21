@@ -4,34 +4,23 @@ import {
   FRAMEWORK_MACRO_SOURCES,
   getImportedSpecifierName,
 } from '../macros.js'
-import { VueStaticCompileError } from '../types.js'
-import { offsetToLineCol, walkAst } from '../utils/ast.js'
+import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
+import { getStringLiteralValue, offsetToLineCol, unwrapTsExpr, walkAst } from '../utils/ast.js'
 import type { ParsedSfc } from './parse.js'
+import { validateDefinePageMetaCall } from './page-meta/validate.js'
 
 const SINGLE_DECLARATOR_MACROS = new Set([
   'ref',
+  'shallowRef',
   'computed',
   'useId',
+  'usePage',
   'useTemplateRef',
   'defineProps',
   'defineEmits',
   'defineSlots',
   'definePageMeta',
 ])
-
-function unwrapTsExpr(node: Node | null | undefined): Node | null {
-  let cur: Node | null | undefined = node
-  while (
-    cur &&
-    (cur.type === 'TSAsExpression' ||
-      cur.type === 'TSSatisfiesExpression' ||
-      cur.type === 'TSNonNullExpression' ||
-      cur.type === 'TSTypeAssertion')
-  ) {
-    cur = cur.expression
-  }
-  return cur ?? null
-}
 
 const BANNED_LIFECYCLES = new Set([
   'onMounted',
@@ -50,8 +39,7 @@ const BANNED_LIFECYCLES = new Set([
 
 const BANNED_REACTIVITY_APIS: Record<string, string> = {
   reactive: 'Unsupported `reactive()`. Use explicit `ref()` for lightweight reactive state.',
-  shallowRef: 'Unsupported `shallowRef()`. Use `ref()` instead.',
-  shallowReactive: 'Unsupported `shallowReactive()`. Use `ref()` instead.',
+  shallowReactive: 'Unsupported `shallowReactive()`. Use `ref()` or `shallowRef()` instead.',
   readonly: 'Unsupported `readonly()`. Declare static values with `const` instead.',
   shallowReadonly: 'Unsupported `shallowReadonly()`. Declare static values with `const` instead.',
   toRefs: 'Unsupported `toRefs()`. Use `ref()` or Vue 3.5 `defineProps` destructuring instead.',
@@ -71,7 +59,10 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
     'Unsupported `defineModel()`. Use `defineProps` together with `defineEmits` instead.',
 }
 
-export function validateScript(sfc: ParsedSfc): void {
+export function validateScript(
+  sfc: ParsedSfc,
+  onDiagnostic?: (diag: CompileDiagnostic) => void,
+): void {
   if (!sfc.scriptAst || sfc.scriptContent === null) {
     return
   }
@@ -80,19 +71,45 @@ export function validateScript(sfc: ParsedSfc): void {
   const source = sfc.scriptContent
   const offset = sfc.scriptLineOffset
 
-  const raise = (code: string, message: string, node: Node): never => {
+  const raise = (code: string, message: string, node: Node): void => {
     const startOffset = 'start' in node && typeof node.start === 'number' ? node.start : 0
     const pos = offsetToLineCol(source, startOffset)
-    throw new VueStaticCompileError({
-      code,
-      message,
-      file,
-      line: offset + pos.line,
-      column: pos.column,
-    })
+    const err = new VueStaticCompileError(
+      {
+        code,
+        message,
+        file,
+        line: offset + pos.line,
+        column: pos.column,
+      },
+      sfc.source,
+    )
+    if (onDiagnostic) {
+      onDiagnostic({ ...err.diagnostic, severity: 'error' })
+      return
+    }
+    throw err
   }
 
+  const validUsePageCalls = new Set<Node>()
   for (const stmt of sfc.scriptAst.body) {
+    if (
+      stmt.type === 'VariableDeclaration' &&
+      stmt.kind === 'const' &&
+      stmt.declarations.length === 1
+    ) {
+      const decl = stmt.declarations[0]!
+      const init = unwrapTsExpr(decl.init)
+      if (
+        decl.id.type === 'Identifier' &&
+        init?.type === 'CallExpression' &&
+        init.callee.type === 'Identifier' &&
+        init.callee.name === 'usePage' &&
+        init.arguments.length === 0
+      ) {
+        validUsePageCalls.add(init)
+      }
+    }
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length > 1) {
       for (const decl of stmt.declarations) {
         const init = unwrapTsExpr(decl.init)
@@ -174,6 +191,7 @@ export function validateScript(sfc: ParsedSfc): void {
   walkAst(sfc.scriptAst, (node) => {
     if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
       raise('NO_JSX', 'JSX/TSX is not supported. Write markup inside `<template>`.', node)
+      return false
     }
 
     if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
@@ -211,6 +229,32 @@ export function validateScript(sfc: ParsedSfc): void {
         validateDefinePageMetaCall(node, raise)
       }
 
+      if (name === 'usePage' && !validUsePageCalls.has(node)) {
+        raise(
+          'INVALID_USE_PAGE',
+          '`usePage()` takes no arguments and must be declared as a top-level binding (`const page = usePage()`).',
+          node,
+        )
+      }
+
+      if (name === 'watch' || name === 'watchEffect') {
+        const optsArg = name === 'watch' ? node.arguments[2] : node.arguments[1]
+        if (optsArg?.type === 'ObjectExpression') {
+          for (const prop of optsArg.properties) {
+            if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init') continue
+            const key =
+              prop.key.type === 'Identifier' ? prop.key.name : getStringLiteralValue(prop.key)
+            if (key === 'flush' && getStringLiteralValue(prop.value) === 'pre') {
+              raise(
+                'UNSUPPORTED_WATCH_FLUSH',
+                "`flush: 'pre'` is not supported because DOM updates run synchronously. Omit `flush` (defaults to `'post'` microtask batching after DOM updates) or use `flush: 'sync'`.",
+                prop,
+              )
+            }
+          }
+        }
+      }
+
       if (BANNED_LIFECYCLES.has(name)) {
         raise(
           'NO_LIFECYCLE_HOOK',
@@ -224,73 +268,4 @@ export function validateScript(sfc: ParsedSfc): void {
       }
     }
   })
-}
-
-const ALLOWED_PAGE_META_KEYS = new Set(['title', 'description', 'lang', 'meta'])
-
-function validateDefinePageMetaCall(
-  node: Node & { type: 'CallExpression' },
-  raise: (code: string, message: string, n: Node) => never,
-): void {
-  if (node.arguments.length !== 1 || node.arguments[0]?.type !== 'ObjectExpression') {
-    raise(
-      'INVALID_PAGE_META',
-      "`definePageMeta()` requires a static object literal, e.g. `definePageMeta({ title: 'Home', description: '...' })`.",
-      node,
-    )
-  }
-
-  const obj = node.arguments[0]!
-  if (obj.type !== 'ObjectExpression') return
-
-  for (const prop of obj.properties) {
-    if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init' || prop.method) {
-      raise(
-        'INVALID_PAGE_META',
-        '`definePageMeta()` only accepts static key-value properties (spread, computed keys, methods, and accessors are not supported).',
-        prop,
-      )
-      return
-    }
-    const key =
-      prop.key.type === 'Identifier'
-        ? prop.key.name
-        : prop.key.type === 'Literal' && typeof prop.key.value === 'string'
-          ? prop.key.value
-          : null
-    if (!key || !ALLOWED_PAGE_META_KEYS.has(key)) {
-      raise(
-        'INVALID_PAGE_META',
-        `Unsupported field \`${key ?? ''}\` in \`definePageMeta()\`. Allowed fields: title, description, lang, meta.`,
-        prop,
-      )
-      return
-    }
-    if (key === 'meta') {
-      if (prop.value.type !== 'ObjectExpression') {
-        raise(
-          'INVALID_PAGE_META',
-          '`definePageMeta({ meta })` expects `meta` to be a static object literal with statically evaluable string values.',
-          prop.value,
-        )
-        return
-      }
-      for (const mProp of prop.value.properties) {
-        const validMetaKey =
-          mProp.type === 'Property' &&
-          !mProp.computed &&
-          mProp.kind === 'init' &&
-          !mProp.method &&
-          (mProp.key.type === 'Identifier' ||
-            (mProp.key.type === 'Literal' && typeof mProp.key.value === 'string'))
-        if (!validMetaKey) {
-          raise(
-            'INVALID_PAGE_META',
-            'Every entry inside `definePageMeta({ meta })` must be a static string-keyed property.',
-            mProp,
-          )
-        }
-      }
-    }
-  }
 }

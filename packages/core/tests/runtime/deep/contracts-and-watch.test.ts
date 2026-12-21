@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { computed, effect, ref, watch, watchEffect } from '../../../src/runtime/reactivity.js'
+import {
+  computed,
+  effect,
+  nextTick,
+  ref,
+  watch,
+  watchEffect,
+} from '../../../src/runtime/reactivity.js'
 
 describe('deep reactivity: watch boundaries, stop cleanup, error recovery, and loop guards', () => {
-  it('keeps watch(ref, cb) focused on whole-value replacement while getter/effect/computed track deep mutations', () => {
+  it('keeps watch(ref, cb) focused on whole-value replacement while getter/effect/computed track deep mutations', async () => {
     const state = ref({
       profile: { age: 20 },
       tags: ['vue'],
@@ -31,12 +38,13 @@ describe('deep reactivity: watch boundaries, stop cleanup, error recovery, and l
     state.value.profile.age++
     state.value.tags.push('static')
     state.value.scores.set('math', 95)
+    await nextTick()
 
     expect(wholeWatch).not.toHaveBeenCalled()
     expect(ageWatch).toHaveBeenCalledTimes(1)
     expect(ageWatch).toHaveBeenCalledWith(21, 20)
-    expect(multiWatch).toHaveBeenCalledTimes(2)
-    expect(multiWatch).toHaveBeenLastCalledWith('2:95', '2:90')
+    expect(multiWatch).toHaveBeenCalledTimes(1)
+    expect(multiWatch).toHaveBeenLastCalledWith('2:95', '1:90')
 
     // Whole .value replacement fires watch(state, cb)
     state.value = {
@@ -44,6 +52,7 @@ describe('deep reactivity: watch boundaries, stop cleanup, error recovery, and l
       tags: ['ssg'],
       scores: new Map([['math', 100]]),
     }
+    await nextTick()
     expect(wholeWatch).toHaveBeenCalledTimes(1)
     expect(wholeWatch).toHaveBeenCalledWith(30, 21)
     expect(ageWatch).toHaveBeenCalledTimes(2)
@@ -173,6 +182,7 @@ describe('deep reactivity: watch boundaries, stop cleanup, error recovery, and l
       (n) => {
         loopState.value.n = n + 1
       },
+      { flush: 'sync' },
     )
     expect(() => {
       loopState.value.n = 1

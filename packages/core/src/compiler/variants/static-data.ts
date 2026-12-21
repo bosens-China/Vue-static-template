@@ -178,6 +178,7 @@ export function evaluateStaticConstsWithDemotion(
   analyzed: AnalyzedScript,
   scope: Record<string, unknown>,
   filePath: string,
+  skipNames?: ReadonlySet<string>,
 ): AnalyzedScript {
   if (analyzed.staticConsts.length === 0) return analyzed
 
@@ -194,6 +195,10 @@ export function evaluateStaticConstsWithDemotion(
   const demotedNames = new Set<string>()
 
   for (const sc of analyzed.staticConsts) {
+    if (skipNames?.has(sc.name)) {
+      remaining.push(sc)
+      continue
+    }
     const refs = extractFreeIdentifiers(sc.initExpr)
     let dependsOnDemoted = false
     for (const id of refs) {

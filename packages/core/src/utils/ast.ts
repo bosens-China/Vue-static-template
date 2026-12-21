@@ -331,6 +331,14 @@ export function sliceNodeSource(source: string, node: { start: number; end: numb
   return source.slice(node.start, node.end)
 }
 
+export function unwrapTsExpr(node: Node | null | undefined): Node | null {
+  let cur: Node | null | undefined = node
+  while (cur && TS_UNWRAP_EXPR_TYPES.has(cur.type) && 'expression' in cur) {
+    cur = (cur as { expression: Node | null | undefined }).expression
+  }
+  return cur ?? null
+}
+
 export function getStringLiteralValue(node: Node | null | undefined): string | null {
   return node?.type === 'Literal' && typeof node.value === 'string' ? node.value : null
 }

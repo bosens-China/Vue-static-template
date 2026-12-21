@@ -16,6 +16,7 @@ import type { AnalyzedScript } from '../analyze-script.js'
 const DISALLOWED_PAGE_META_GLOBALS = new Set([
   ...BROWSER_SIDE_EFFECT_GLOBALS,
   'process',
+  'global',
   'globalThis',
   'Buffer',
   'self',
@@ -31,7 +32,9 @@ export interface PageMetaExprMap {
   title?: PageMetaFieldExpr
   description?: PageMetaFieldExpr
   lang?: PageMetaFieldExpr
+  canonical?: PageMetaFieldExpr
   meta?: Record<string, PageMetaFieldExpr>
+  links?: Array<Record<string, PageMetaFieldExpr>>
 }
 
 export function extractPageMetaExprs(
@@ -65,7 +68,20 @@ export function extractPageMetaExprs(
         if (mk) extra[mk] = makeField(mp.value)
       }
       exprMap.meta = extra
-    } else if (key === 'title' || key === 'description' || key === 'lang') {
+    } else if (key === 'links' && prop.value.type === 'ArrayExpression') {
+      const links: Array<Record<string, PageMetaFieldExpr>> = []
+      for (const el of prop.value.elements) {
+        if (!el || el.type !== 'ObjectExpression') continue
+        const entry: Record<string, PageMetaFieldExpr> = {}
+        for (const lp of el.properties) {
+          if (lp.type !== 'Property' || lp.computed) continue
+          const lk = lp.key.type === 'Identifier' ? lp.key.name : getStringLiteralValue(lp.key)
+          if (lk) entry[lk] = makeField(lp.value)
+        }
+        links.push(entry)
+      }
+      exprMap.links = links
+    } else if (key === 'title' || key === 'description' || key === 'lang' || key === 'canonical') {
       exprMap[key] = makeField(prop.value)
     }
   }
@@ -84,8 +100,14 @@ export function collectPageMetaIdentifiers(
   add(metaExprs.title)
   add(metaExprs.description)
   add(metaExprs.lang)
+  add(metaExprs.canonical)
   if (metaExprs.meta) {
     for (const field of Object.values(metaExprs.meta)) add(field)
+  }
+  if (metaExprs.links) {
+    for (const link of metaExprs.links) {
+      for (const field of Object.values(link)) add(field)
+    }
   }
 }
 
@@ -175,12 +197,36 @@ export function resolvePageMeta(
   if (exprs.lang) {
     resolved.lang = evalPageMetaStringField('lang', exprs.lang, analyzed, staticScope, filePath)
   }
+  if (exprs.canonical) {
+    resolved.canonical = evalPageMetaStringField(
+      'canonical',
+      exprs.canonical,
+      analyzed,
+      staticScope,
+      filePath,
+    )
+  }
   if (exprs.meta) {
     const extra: Record<string, string> = {}
     for (const [k, field] of Object.entries(exprs.meta)) {
       extra[k] = evalPageMetaStringField(`meta.${k}`, field, analyzed, staticScope, filePath)
     }
     resolved.meta = extra
+  }
+  if (exprs.links) {
+    resolved.links = exprs.links.map((link, idx) => {
+      const entry: Record<string, string> = {}
+      for (const [k, field] of Object.entries(link)) {
+        entry[k] = evalPageMetaStringField(
+          `links[${idx}].${k}`,
+          field,
+          analyzed,
+          staticScope,
+          filePath,
+        )
+      }
+      return entry
+    })
   }
   return resolved
 }

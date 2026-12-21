@@ -213,6 +213,9 @@ export function collectStaticAndPropDerivedChunks(params: {
   }
   for (const c of analyzed.staticConsts) staticVarNames.add(c.name)
   for (const u of analyzed.useIdVars) staticVarNames.add(u.name)
+  for (const d of analyzed.usePageDecls) {
+    for (const n of d.boundNames) staticVarNames.add(n)
+  }
 
   const staticValueChunks: string[] = []
   const propDerivedChunks: string[] = []

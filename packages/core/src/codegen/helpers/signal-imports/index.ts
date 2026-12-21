@@ -1,0 +1,125 @@
+import { REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
+import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
+import type { TrackedUpdateEntry } from '../../ref-deps.js'
+import type { IdentifierAllocator, ReactivityHelperAliases } from '../hygiene/index.js'
+
+export function buildSignalEffectLines(
+  entries: TrackedUpdateEntry[],
+  allocator?: IdentifierAllocator,
+  effectFn = 'effect',
+): string[] {
+  const lines: string[] = []
+  let initCounter = 0
+  for (const entry of entries) {
+    if (entry.skipInitial && entry.line.endsWith('()')) {
+      const fnCall = entry.line.slice(0, -2)
+      const flag = allocator ? allocator.allocateNumbered('__init') : `__init${++initCounter}`
+      lines.push(
+        `let ${flag} = true\n${effectFn}(() => {\n  ${fnCall}(${flag})\n  ${flag} = false\n})`,
+      )
+    } else {
+      lines.push(`${effectFn}(() => {\n  ${entry.line}\n})`)
+    }
+  }
+  return lines
+}
+
+export function addSignalRuntimeImport(params: {
+  analyzed: AnalyzedScript
+  effectLines: string[]
+  emittedCodeParts: string[]
+  extraApis?: readonly string[]
+  reactivityAliases?: ReactivityHelperAliases
+  vendorPrefix: string
+  topImports: string[]
+  usedNpmPackages: string[]
+}): void {
+  const needed = new Set<string>(params.analyzed.usedReactivityApis)
+  for (const api of params.extraApis ?? []) needed.add(api)
+  if (params.effectLines.length > 0) needed.add('effect')
+  const unrefAlias = params.reactivityAliases?.unref ?? 'unref'
+  const unrefRe = new RegExp(`\\b${unrefAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (unrefRe.test(params.emittedCodeParts.join('\n'))) needed.add('unref')
+  if (needed.size === 0) return
+
+  const aliases = params.reactivityAliases
+  const frameworkImports = params.analyzed.hygiene?.frameworkImports
+  const specs = [...needed].sort().map((api) => {
+    const alias =
+      aliases && (api === 'unref' || api === 'effect' || api === 'ref' || api === 'watch')
+        ? aliases[api]
+        : (frameworkImports?.get(api) ?? api)
+    return alias !== api ? `${api} as ${alias}` : api
+  })
+  params.topImports.push(
+    `import { ${specs.join(', ')} } from '${params.vendorPrefix}${REACTIVITY_RUNTIME_PACKAGE}.js'`,
+  )
+  params.usedNpmPackages.push(REACTIVITY_RUNTIME_PACKAGE)
+}
+
+import type { PropDefInfo } from '../../../sfc/script-props.js'
+import { buildSignalPropPreamble } from '../props/codegen.js'
+
+export function resolveSignalPropBoxPreamble(params: {
+  useSignalPropBox: boolean
+  analyzed: AnalyzedScript
+  activeReactiveProps: PropDefInfo[]
+  runtimePropNames: Set<string>
+  propSignalMap: ReadonlyMap<string, string>
+  reservedUserNames: ReadonlySet<string>
+  usedQueryVarNames: ReadonlySet<string>
+  childHandleMap: ReadonlyMap<number, string>
+  hygieneAllUsed: ReadonlySet<string>
+  refFnName: string
+}): { propsParamName: string; signalPreambleCode: string } {
+  if (!params.useSignalPropBox) {
+    return { propsParamName: '__props', signalPreambleCode: '' }
+  }
+  const takenNames = new Set([
+    ...params.reservedUserNames,
+    ...params.usedQueryVarNames,
+    ...params.propSignalMap.values(),
+    ...params.childHandleMap.values(),
+    ...params.hygieneAllUsed,
+  ])
+  const built = buildSignalPropPreamble({
+    analyzed: params.analyzed,
+    activeReactiveProps: params.activeReactiveProps,
+    runtimePropNames: params.runtimePropNames,
+    propSignalMap: params.propSignalMap,
+    takenNames,
+    refFnName: params.refFnName,
+  })
+  return { propsParamName: built.propsParamName, signalPreambleCode: built.preambleCode }
+}
+
+export function maybeAddSignalRuntimeImports(params: {
+  useSignalRuntime: boolean
+  useSignalPropBox: boolean
+  childSyncUsesWatch: boolean
+  dynamicUsesEffect: boolean
+  childSyncUsesEffect: boolean
+  analyzed: AnalyzedScript
+  signalEffectLines: string[]
+  emittedCodeParts: string[]
+  reactivityAliases: ReactivityHelperAliases
+  vendorPrefix: string
+  topImports: string[]
+  usedNpmPackages: string[]
+}): void {
+  if (!params.useSignalRuntime) return
+  const extraApis: string[] = []
+  if (params.useSignalPropBox) extraApis.push('ref')
+  if (params.childSyncUsesWatch) extraApis.push('watch')
+  if (params.dynamicUsesEffect || params.childSyncUsesEffect) extraApis.push('effect')
+  addSignalRuntimeImport({
+    analyzed: params.analyzed,
+    effectLines: params.signalEffectLines,
+    emittedCodeParts: params.emittedCodeParts,
+    extraApis,
+    reactivityAliases: params.reactivityAliases,
+    vendorPrefix: params.vendorPrefix,
+    topImports: params.topImports,
+    usedNpmPackages: params.usedNpmPackages,
+  })
+}

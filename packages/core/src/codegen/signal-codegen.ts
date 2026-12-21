@@ -1,6 +1,5 @@
 import MagicString from 'magic-string'
 import type { Expression, Node } from 'oxc-parser'
-import { REACTIVITY_RUNTIME_PACKAGE } from '../macros.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import {
@@ -16,11 +15,14 @@ import {
   isBindingIdentifierPosition,
   rewriteExpressionForRuntime,
 } from '../utils/expr.js'
-import { buildComputedRenameMap, formatAttrSelectorLiteral } from './dom-helpers.js'
-import type { IdentifierAllocator, ReactivityHelperAliases } from './helpers/hygiene/index.js'
+import { buildComputedRenameMap } from './dom-helpers.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
 import { rewriteAllEmitCalls, rewriteBrowserImportStatement } from './helpers/shared-transform.js'
-import type { TrackedUpdateEntry } from './ref-deps.js'
+import {
+  formatTemplateRefInitializer,
+  getStaticTemplateRefNames,
+} from './helpers/template-ref/index.js'
+export { addSignalRuntimeImport, buildSignalEffectLines } from './helpers/signal-imports/index.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
@@ -50,7 +52,7 @@ function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExpr
     cached = {
       computedNames,
       computedRenames: buildComputedRenameMap(computedNames, analyzed.computedGetterMap),
-      templateRefNames: new Set(analyzed.templateRefs.keys()),
+      templateRefNames: getStaticTemplateRefNames(analyzed),
       knownSignalBoxes: new Set([...analyzed.refs.keys(), ...analyzed.computeds.keys()]),
       unwrapNames,
       objectVars,
@@ -315,13 +317,17 @@ export function transformSignalUserScript(args: {
         }
         const tplRef = analyzed.templateRefs.get(decl.id.name)
         if (tplRef) {
-          const existingElVar = templateRefElVarByKey.get(tplRef.refKey)
-          const isRootSelf =
-            queryRoot !== 'document' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
-          const selectorLit = formatAttrSelectorLiteral('data-ref', tplRef.refKey)
-          const elExpr =
-            existingElVar ?? (isRootSelf ? queryRoot : `${queryRoot}.querySelector(${selectorLit})`)
-          ms.overwrite(decl.init.start, decl.init.end, `{ value: ${elExpr} }`)
+          ms.overwrite(
+            decl.init.start,
+            decl.init.end,
+            formatTemplateRefInitializer({
+              tplRef,
+              queryRoot,
+              rootElementSelectors,
+              existingElVar: templateRefElVarByKey.get(tplRef.refKey),
+              useSignalRuntime: true,
+            }),
+          )
           return
         }
         if (analyzed.computeds.has(decl.id.name) && decl.init.type === 'CallExpression') {
@@ -341,58 +347,4 @@ export function transformSignalUserScript(args: {
 
   const editedTs = ms.toString().trim()
   return editedTs ? stripTypeScriptCached(editedTs, 'component.ts') : ''
-}
-
-export function buildSignalEffectLines(
-  entries: TrackedUpdateEntry[],
-  allocator?: IdentifierAllocator,
-  effectFn = 'effect',
-): string[] {
-  const lines: string[] = []
-  let initCounter = 0
-  for (const entry of entries) {
-    if (entry.skipInitial && entry.line.endsWith('()')) {
-      const fnCall = entry.line.slice(0, -2)
-      const flag = allocator ? allocator.allocateNumbered('__init') : `__init${++initCounter}`
-      lines.push(
-        `let ${flag} = true\n${effectFn}(() => {\n  ${fnCall}(${flag})\n  ${flag} = false\n})`,
-      )
-    } else {
-      lines.push(`${effectFn}(() => {\n  ${entry.line}\n})`)
-    }
-  }
-  return lines
-}
-
-export function addSignalRuntimeImport(params: {
-  analyzed: AnalyzedScript
-  effectLines: string[]
-  emittedCodeParts: string[]
-  extraApis?: readonly string[]
-  reactivityAliases?: ReactivityHelperAliases
-  vendorPrefix: string
-  topImports: string[]
-  usedNpmPackages: string[]
-}): void {
-  const needed = new Set<string>(params.analyzed.usedReactivityApis)
-  for (const api of params.extraApis ?? []) needed.add(api)
-  if (params.effectLines.length > 0) needed.add('effect')
-  const unrefAlias = params.reactivityAliases?.unref ?? 'unref'
-  const unrefRe = new RegExp(`\\b${unrefAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
-  if (unrefRe.test(params.emittedCodeParts.join('\n'))) needed.add('unref')
-  if (needed.size === 0) return
-
-  const aliases = params.reactivityAliases
-  const frameworkImports = params.analyzed.hygiene?.frameworkImports
-  const specs = [...needed].sort().map((api) => {
-    const alias =
-      aliases && (api === 'unref' || api === 'effect' || api === 'ref' || api === 'watch')
-        ? aliases[api]
-        : (frameworkImports?.get(api) ?? api)
-    return alias !== api ? `${api} as ${alias}` : api
-  })
-  params.topImports.push(
-    `import { ${specs.join(', ')} } from '${params.vendorPrefix}${REACTIVITY_RUNTIME_PACKAGE}.js'`,
-  )
-  params.usedNpmPackages.push(REACTIVITY_RUNTIME_PACKAGE)
 }

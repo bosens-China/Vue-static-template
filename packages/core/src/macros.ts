@@ -1,12 +1,14 @@
 import type { ImportDeclaration } from 'oxc-parser'
 import type { ScannedStaticImport } from './runtime/adapter.js'
-import type { PageMeta } from './types.js'
+import type { PageContext, PageMeta, VueStaticRouteRegistry } from './types.js'
 import type { TemplateRef } from './runtime/reactivity.js'
 export {
   computed,
   effect,
   isRef,
+  nextTick,
   ref,
+  shallowRef,
   toValue,
   unref,
   watch,
@@ -16,8 +18,11 @@ export {
   type MaybeRefOrGetter,
   type OnCleanup,
   type Ref,
+  type ShallowRef,
   type TemplateRef,
   type WatchCallback,
+  type WatchEffectOptions,
+  type WatchFlush,
   type WatchOptions,
   type WatchSource,
   type WatchStopHandle,
@@ -42,8 +47,10 @@ export const FRAMEWORK_MACRO_SOURCES: ReadonlySet<string> = new Set([
 
 export const REACTIVITY_RUNTIME_SYMBOLS: ReadonlySet<string> = new Set([
   'ref',
+  'shallowRef',
   'computed',
   'effect',
+  'nextTick',
   'watch',
   'watchEffect',
   'isRef',
@@ -54,6 +61,8 @@ export const REACTIVITY_RUNTIME_SYMBOLS: ReadonlySet<string> = new Set([
 export const COMPILE_TIME_ONLY_SYMBOLS: ReadonlySet<string> = new Set([
   'useTemplateRef',
   'useId',
+  'usePage',
+  'href',
   'definePageMeta',
   'defineProps',
   'defineEmits',
@@ -150,6 +159,47 @@ export function useTemplateRef<T extends DomElement = DomHtmlElement>(
 
 export function useId(): string {
   throw compileTimeOnlyError('useId')
+}
+
+export function usePage<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+>(): PageContext<Frontmatter> {
+  throw compileTimeOnlyError('usePage')
+}
+
+type RegisteredRouteMap = VueStaticRouteRegistry extends {
+  routes: infer M extends Record<string, Record<string, string | number>>
+}
+  ? M
+  : never
+
+type WithSuffix<R extends string> = R | `${R}?${string}` | `${R}#${string}`
+
+type BaseRouteOf<R extends string> = R extends `${infer B}#${string}`
+  ? B extends `${infer P}?${string}`
+    ? P
+    : B
+  : R extends `${infer P}?${string}`
+    ? P
+    : R
+
+export type HrefRoutePattern = [RegisteredRouteMap] extends [never]
+  ? string
+  : WithSuffix<Extract<keyof RegisteredRouteMap, string>>
+
+export type HrefParamsTuple<R extends string> = [RegisteredRouteMap] extends [never]
+  ? [params?: Record<string, string | number>]
+  : BaseRouteOf<R> extends keyof RegisteredRouteMap
+    ? [keyof RegisteredRouteMap[BaseRouteOf<R>]] extends [never]
+      ? []
+      : [params: RegisteredRouteMap[BaseRouteOf<R>]]
+    : [params?: Record<string, string | number>]
+
+export function href<R extends HrefRoutePattern>(
+  _route: R,
+  ..._params: HrefParamsTuple<R>
+): string {
+  throw compileTimeOnlyError('href')
 }
 
 export function definePageMeta(_meta: PageMeta): void {

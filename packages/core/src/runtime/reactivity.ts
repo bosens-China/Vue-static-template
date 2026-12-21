@@ -12,17 +12,36 @@ import {
   isRefValue,
   notifyDeps,
   runTracked,
-  runUntracked,
   stopSub,
   track,
   trigger,
   triggerEpoch,
 } from './reactivity/dep.js'
 import { toRaw, toReactive } from './reactivity/proxy.js'
+import type { WatchStopHandle } from './reactivity/watch.js'
+
+export { nextTick } from './reactivity/scheduler.js'
+export {
+  watch,
+  watchEffect,
+  type OnCleanup,
+  type WatchCallback,
+  type WatchEffectOptions,
+  type WatchFlush,
+  type WatchOptions,
+  type WatchSource,
+  type WatchStopHandle,
+} from './reactivity/watch.js'
 
 type DomElement = typeof globalThis extends { Element: { prototype: infer E } } ? E : unknown
 
 export interface Ref<T = unknown, S = T> extends VueRef<T, S> {
+  get value(): T
+  set value(_: S)
+  readonly [REF_BRAND]?: true
+}
+
+export interface ShallowRef<T = unknown, S = T> extends VueShallowRef<T, S> {
   get value(): T
   set value(_: S)
   readonly [REF_BRAND]?: true
@@ -33,27 +52,12 @@ export interface ComputedRef<T = unknown> extends VueComputedRef<T> {
   readonly [REF_BRAND]?: true
 }
 
-export type MaybeRef<T = unknown> = T | Ref<T> | ComputedRef<T>
+export type MaybeRef<T = unknown> = T | Ref<T> | ShallowRef<T> | ComputedRef<T>
 export type MaybeRefOrGetter<T = unknown> = MaybeRef<T> | (() => T)
 
 export type TemplateRef<T extends DomElement | null = DomElement | null> = Readonly<
   VueShallowRef<T>
 >
-
-export type WatchSource<T = unknown> = Ref<T> | ComputedRef<T> | (() => T)
-export type OnCleanup = (cleanupFn: () => void) => void
-export type WatchStopHandle = () => void
-
-export interface WatchOptions {
-  immediate?: boolean
-  once?: boolean
-}
-
-export type WatchCallback<V = unknown, OV = unknown> = (
-  value: V,
-  oldValue: OV,
-  onCleanup: OnCleanup,
-) => void
 
 /* @__NO_SIDE_EFFECTS__ */
 export function isRef<T = unknown>(value: unknown): value is Ref<T> {
@@ -93,6 +97,27 @@ export function ref(initialValue?: unknown): Ref<unknown> {
       notifyDeps([dep])
     },
   } as Ref<unknown>
+}
+
+export function shallowRef<T>(value: T): ShallowRef<T>
+export function shallowRef<T = undefined>(): ShallowRef<T | undefined>
+/* @__NO_SIDE_EFFECTS__ */
+export function shallowRef(initialValue?: unknown): ShallowRef<unknown> {
+  let currentValue = initialValue
+  const dep = createDep()
+
+  return {
+    [REF_BRAND]: true,
+    get value(): unknown {
+      track(dep)
+      return currentValue
+    },
+    set value(next: unknown) {
+      if (Object.is(currentValue, next)) return
+      currentValue = next
+      notifyDeps([dep])
+    },
+  } as ShallowRef<unknown>
 }
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -168,110 +193,4 @@ export function effect(fn: () => void): WatchStopHandle {
     active = false
     stopSub(sub)
   }
-}
-
-function createCleanupRunner(): [OnCleanup, () => void] {
-  let cleanup: (() => void) | undefined
-  return [
-    (cb) => {
-      cleanup = cb
-    },
-    () => {
-      if (!cleanup) return
-      const cb = cleanup
-      cleanup = undefined
-      cb()
-    },
-  ]
-}
-
-export function watchEffect(fn: (onCleanup: OnCleanup) => void): WatchStopHandle {
-  const [onCleanup, runCleanup] = createCleanupRunner()
-  const stopEffect = effect(() => {
-    runCleanup()
-    fn(onCleanup)
-  })
-  return () => {
-    stopEffect()
-    runCleanup()
-  }
-}
-
-type MapWatchSources<T extends readonly WatchSource<unknown>[]> = {
-  -readonly [K in keyof T]: T[K] extends WatchSource<infer V> ? V : never
-}
-
-export function watch<T>(
-  source: WatchSource<T>,
-  callback: WatchCallback<T, T | undefined>,
-  options?: WatchOptions,
-): WatchStopHandle
-export function watch<T extends readonly WatchSource<unknown>[]>(
-  sources: readonly [...T],
-  callback: WatchCallback<MapWatchSources<T>, MapWatchSources<T> | undefined>,
-  options?: WatchOptions,
-): WatchStopHandle
-export function watch(
-  source: WatchSource<unknown> | readonly WatchSource<unknown>[],
-  callback: WatchCallback<never, never>,
-  options?: WatchOptions,
-): WatchStopHandle {
-  const isMulti = Array.isArray(source)
-  const getter: () => unknown = isMulti
-    ? () => (source as readonly WatchSource<unknown>[]).map((s) => toValue(s))
-    : () => toValue(source as WatchSource<unknown>)
-
-  let active = true
-  let initialized = false
-  let oldValue: unknown
-  const [onCleanup, runCleanup] = createCleanupRunner()
-
-  const stop: WatchStopHandle = () => {
-    if (!active) return
-    active = false
-    stopSub(sub)
-    runCleanup()
-  }
-
-  const hasChanged = (next: unknown, prev: unknown): boolean =>
-    isMulti
-      ? (next as unknown[]).length !== (prev as unknown[]).length ||
-        (next as unknown[]).some((v, i) => !Object.is(v, (prev as unknown[])[i]))
-      : !Object.is(next, prev)
-
-  const sub: Subscriber = {
-    d: new Map(),
-    n() {
-      if (active && hasDepsChanged(sub)) evaluate()
-    },
-  }
-
-  function evaluate(): void {
-    if (!active) return
-    const nextValue = runTracked(sub, getter)
-    if (!initialized) {
-      initialized = true
-      oldValue = nextValue
-      if (options?.immediate) invokeCallback(nextValue, undefined)
-      return
-    }
-    if (!hasChanged(nextValue, oldValue)) return
-    const prevValue = oldValue
-    oldValue = nextValue
-    invokeCallback(nextValue, prevValue)
-  }
-
-  function invokeCallback(value: unknown, prevValue: unknown): void {
-    runCleanup()
-    if (options?.once) {
-      active = false
-      stopSub(sub)
-    }
-    runUntracked(() => {
-      ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, onCleanup)
-    })
-  }
-
-  evaluate()
-  return stop
 }

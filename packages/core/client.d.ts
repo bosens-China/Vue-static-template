@@ -4,15 +4,21 @@ import type {
   ShallowRef as VueShallowRef,
 } from '@vue/reactivity'
 
-export interface Ref<T = unknown> extends VueRef<T, T> {
-  value: T
+export interface Ref<T = unknown, S = T> extends VueRef<T, S> {
+  get value(): T
+  set value(_: S)
+}
+
+export interface ShallowRef<T = unknown, S = T> extends VueShallowRef<T, S> {
+  get value(): T
+  set value(_: S)
 }
 
 export interface ComputedRef<T = unknown> extends VueComputedRef<T> {
   readonly value: T
 }
 
-export type MaybeRef<T = unknown> = T | Ref<T> | ComputedRef<T>
+export type MaybeRef<T = unknown> = T | Ref<T> | ShallowRef<T> | ComputedRef<T>
 export type MaybeRefOrGetter<T = unknown> = MaybeRef<T> | (() => T)
 
 export type TemplateRef<T extends Element | null = Element | null> = Readonly<VueShallowRef<T>>
@@ -21,7 +27,23 @@ export interface PageMeta {
   title?: string
   description?: string
   lang?: string
+  canonical?: string
   meta?: Record<string, string>
+  links?: ReadonlyArray<Record<string, string>>
+}
+
+export interface PageContext<
+  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+> {
+  pathname: string
+  route: string
+  params: Record<string, string>
+  rootPrefix: string
+  base: string
+  site?: string
+  url?: string
+  meta?: PageMeta
+  frontmatter: Frontmatter
 }
 
 export type VueStaticPageMeta = PageMeta

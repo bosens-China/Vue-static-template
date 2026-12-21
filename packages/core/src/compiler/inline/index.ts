@@ -7,8 +7,10 @@ import {
   type TemplateElementNode,
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
-import { isDynamicExpression } from '../../utils/expr.js'
+import { bindDestructuredPattern, isDynamicExpression } from '../../utils/expr.js'
+import { collectPropDerivedNames } from '../../utils/initial-eval.js'
 import type { DynamicIfBranch, RenderComponentOptions } from '../context.js'
+import { resolvePageHref } from '../routing/index.js'
 import {
   findDirective,
   parseForDirective,
@@ -138,8 +140,29 @@ async function inlineSingleComponentElement(
     childFilePath,
   )
   const childAnalyzed = opts.pageCtx.withRuntime(() => {
+    for (const d of rawChildAnalyzed.usePageDecls) {
+      const bound = bindDestructuredPattern(d.patternSrc, opts.pageCtx.pageContext, childFilePath)
+      Object.assign(baseChildScope, bound)
+    }
     const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
-    return evaluateStaticConstsWithDemotion(rawChildAnalyzed, scope, childFilePath)
+    if (!('href' in scope)) {
+      const hrefOpts = {
+        rootPrefix: opts.pageCtx.rootPrefix,
+        cleanUrls: opts.pageCtx.cleanUrls,
+        indexRoutes: opts.pageCtx.indexRoutes,
+      }
+      scope.href = (target: string, params?: Record<string, string | number>) =>
+        resolvePageHref(target, params, hrefOpts)
+    }
+    const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
+    const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined
+    const demoted = evaluateStaticConstsWithDemotion(rawChildAnalyzed, scope, childFilePath, skip)
+    for (const sc of demoted.staticConsts) {
+      if (!skip?.has(sc.name) && !(sc.name in baseChildScope) && sc.name in scope) {
+        baseChildScope[sc.name] = scope[sc.name]
+      }
+    }
+    return demoted
   })
   const recheck = checkStatelessInlinableComponent(childSfc, childAnalyzed)
   if (!recheck.ok) return fail(recheck.reason)

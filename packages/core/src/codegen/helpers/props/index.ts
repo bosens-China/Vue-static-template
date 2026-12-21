@@ -21,6 +21,10 @@ export function computeShallowSafeSignalRefs(ast: Program, result: AnalyzedScrip
   const candidates = new Set<string>()
   const empty = new Set<string>()
   for (const [rName, refDef] of result.refs) {
+    if (refDef.shallow) {
+      candidates.add(rName)
+      continue
+    }
     const stmt = ast.body[refDef.statementIndex]
     if (!stmt || stmt.type !== 'VariableDeclaration') continue
     const decl = stmt.declarations[0]
@@ -60,6 +64,7 @@ export function computeShallowSafeSignalRefs(ast: Program, result: AnalyzedScrip
       if (
         node.type === 'Identifier' &&
         candidates.has(node.name) &&
+        !result.refs.get(node.name)?.shallow &&
         !(
           parent?.type === 'VariableDeclarator' &&
           key === 'id' &&
@@ -89,11 +94,18 @@ export function computeShallowSafeSignalRefs(ast: Program, result: AnalyzedScrip
       if (node.type === 'AssignmentExpression') {
         const direct = isDirectRefValue(node.left, refNames, () => false)
         if (direct && candidates.has(direct)) {
-          if (!isProvablyPrimitiveExpr(node.right, empty, candidates)) candidates.delete(direct)
+          if (
+            !result.refs.get(direct)?.shallow &&
+            !isProvablyPrimitiveExpr(node.right, empty, candidates)
+          ) {
+            candidates.delete(direct)
+          }
         } else {
           const touched = new Set<string>()
           collectLhsRefWrites(node.left, candidates, () => false, touched)
-          for (const t of touched) candidates.delete(t)
+          for (const t of touched) {
+            if (!result.refs.get(t)?.shallow) candidates.delete(t)
+          }
         }
       }
       return undefined
@@ -128,6 +140,10 @@ export function collectShallowSafeRefNames(analyzed?: AnalyzedScript): Set<strin
   const out = new Set<string>()
   const emptyScope = new Set<string>()
   for (const [rName, info] of analyzed.refs) {
+    if (info.shallow) {
+      out.add(rName)
+      continue
+    }
     const raw = info.initExpr.trim()
     if (!raw || raw === 'null' || raw === 'undefined') continue
     try {

@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   isRef,
+  nextTick,
   ref,
   watch,
   watchEffect,
@@ -116,7 +117,7 @@ describe('deep reactivity: plain objects', () => {
     stop4()
   })
 
-  it('supports null-prototype objects and preserves non-configurable read-only property invariants', () => {
+  it('supports null-prototype objects and preserves non-configurable read-only property invariants', async () => {
     const dict = Object.create(null) as Record<string, number>
     dict.hits = 1
     const dictRef = ref(dict)
@@ -125,6 +126,7 @@ describe('deep reactivity: plain objects', () => {
       seen.push(dictRef.value.hits ?? 0)
     })
     dictRef.value.hits = 2
+    await nextTick()
     expect(seen).toEqual([1, 2])
     stop()
 

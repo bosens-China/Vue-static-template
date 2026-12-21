@@ -1,5 +1,6 @@
 import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
+import { maybePushHrefHelper } from '../compiler/routing/index.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import type { ScopedCssMatcher } from '../utils/css-match.js'
@@ -20,7 +21,6 @@ import {
   buildChildInitAndSyncLines,
   buildChildSecondParam,
   buildChildUpdateReturnBlock,
-  buildSignalPropPreamble,
   collectChildInitImports,
   expandPropDerivedReferencedIds,
   formatPropDerivedInitExpr,
@@ -32,13 +32,14 @@ import {
   computeSharedObjectStaticNames,
   findBrowserReferencedIdsWithFolding,
 } from './helpers/static-folding.js'
+import { getStaticTemplateRefNames } from './helpers/template-ref/index.js'
+import {
+  maybeAddSignalRuntimeImports,
+  resolveSignalPropBoxPreamble,
+} from './helpers/signal-imports/index.js'
 import { buildRefUpdatePlan, buildTrackedUpdateEntries, refUpdateFnName } from './ref-deps.js'
 import { transformUserScript } from './script-transform.js'
-import {
-  addSignalRuntimeImport,
-  buildSignalEffectLines,
-  transformSignalUserScript,
-} from './signal-codegen.js'
+import { buildSignalEffectLines, transformSignalUserScript } from './signal-codegen.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
@@ -55,6 +56,9 @@ export interface JsCodegenOptions {
   jsFileName: string
   localModuleImportMap?: ReadonlyMap<string, string>
   resolveUtilImportPath?: (specifier: string) => string | null
+  rootPrefix?: string
+  cleanUrls?: boolean
+  indexRoutes?: ReadonlySet<string>
 }
 
 export interface JsCodegenResult {
@@ -88,6 +92,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const refNames = new Set(analyzed.refs.keys())
   const computedNames = new Set(analyzed.computeds.keys())
   const templateRefNames = new Set(analyzed.templateRefs.keys())
+  const staticTemplateRefNames = getStaticTemplateRefNames(analyzed)
 
   const topImports: string[] = []
   const usedNpmPackages: string[] = []
@@ -150,7 +155,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     ctx: {
       analyzed,
       computedNames,
-      templateRefNames,
+      templateRefNames: staticTemplateRefNames,
       scopeAttr,
       scopeMatcher,
       reactiveVarNames: analyzed.reactiveVarNames,
@@ -252,7 +257,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         vendorPrefix,
         refNames,
         computedNames,
-        templateRefNames,
+        templateRefNames: staticTemplateRefNames,
+        allTemplateRefNames: templateRefNames,
         emitVarName: analyzed.emitVarName,
         refUpdateFnMap: updatePlan!.refUpdateFnMap,
         rootElementSelectors: bindings.rootElementSelectors,
@@ -265,12 +271,20 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   if (dynamicPlan.needsKeyedForHelper) {
     helperLines.push(buildReconcileKeyedHelperCode(hygiene.domHelpers.reconcileKeyed))
   }
+  maybePushHrefHelper({
+    helperLines,
+    browserReferencedIds,
+    declaredNames: hygiene.declared,
+    usesMacroHref: analyzed.usesHref,
+    hasHrefProp: analyzed.props.some((p) => p.localName === 'href'),
+    options: opts,
+  })
 
   const listenerLines = buildListenerLines(
     bindings,
     updatePlan?.refUpdateFnMap ?? new Map(),
     useSignalRuntime ? EMPTY_SET : computedNames,
-    useSignalRuntime ? EMPTY_SET : templateRefNames,
+    useSignalRuntime ? EMPTY_SET : staticTemplateRefNames,
     resolveElVar,
     useSignalRuntime,
     analyzed.computedGetterMap,
@@ -299,54 +313,43 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   })
   if (traverseHelperCode) helperLines.push(traverseHelperCode)
 
-  let propsParamName = '__props'
-  let signalPreambleCode = ''
-  if (useSignalPropBox) {
-    const takenNames = new Set([
-      ...reservedUserNames,
-      ...usedQueryVarNames,
-      ...propSignalMap.values(),
-      ...childHandleMap.values(),
-      ...hygiene.allUsed,
-    ])
-    const built = buildSignalPropPreamble({
-      analyzed,
-      activeReactiveProps,
-      runtimePropNames,
-      propSignalMap,
-      takenNames,
-      refFnName: hygiene.reactivityAliases.ref,
-    })
-    propsParamName = built.propsParamName
-    signalPreambleCode = built.preambleCode
-  }
+  const { propsParamName, signalPreambleCode } = resolveSignalPropBoxPreamble({
+    useSignalPropBox,
+    analyzed,
+    activeReactiveProps,
+    runtimePropNames,
+    propSignalMap,
+    reservedUserNames,
+    usedQueryVarNames,
+    childHandleMap,
+    hygieneAllUsed: hygiene.allUsed,
+    refFnName: hygiene.reactivityAliases.ref,
+  })
 
   if (staticValueChunks.length > 0) bodyChunks.push(...staticValueChunks)
   if (signalPreambleCode) bodyChunks.push(signalPreambleCode)
   if (propDerivedChunks.length > 0) bodyChunks.push(...propDerivedChunks)
 
-  if (useSignalRuntime) {
-    const extraApis: string[] = []
-    if (useSignalPropBox) extraApis.push('ref')
-    if (childSyncUsesWatch) extraApis.push('watch')
-    if (dynamicPlan.usesEffect || childSyncUsesEffect) extraApis.push('effect')
-    addSignalRuntimeImport({
-      analyzed,
-      effectLines: signalEffectLines,
-      emittedCodeParts: [
-        ...signalEffectLines,
-        ...dynamicPlan.dynamicFnLines,
-        ...listenerLines,
-        ...childInitLines,
-        ...childSyncLines,
-      ],
-      extraApis,
-      reactivityAliases: hygiene.reactivityAliases,
-      vendorPrefix,
-      topImports,
-      usedNpmPackages,
-    })
-  }
+  maybeAddSignalRuntimeImports({
+    useSignalRuntime,
+    useSignalPropBox,
+    childSyncUsesWatch,
+    dynamicUsesEffect: dynamicPlan.usesEffect,
+    childSyncUsesEffect,
+    analyzed,
+    signalEffectLines,
+    emittedCodeParts: [
+      ...signalEffectLines,
+      ...dynamicPlan.dynamicFnLines,
+      ...listenerLines,
+      ...childInitLines,
+      ...childSyncLines,
+    ],
+    reactivityAliases: hygiene.reactivityAliases,
+    vendorPrefix,
+    topImports,
+    usedNpmPackages,
+  })
 
   if (queryLines.length > 0) bodyChunks.push(queryLines.join('\n'))
   if (childHandleDecls.length > 0) bodyChunks.push(childHandleDecls.join('\n'))

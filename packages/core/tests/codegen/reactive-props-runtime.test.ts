@@ -265,6 +265,7 @@ function forceClose() {
 
     openBtn.dispatch('click')
     await Promise.resolve()
+    await reactivity.nextTick()
     expect(log).toEqual([[true, false]])
     expect(dialog.showModalCalls).toBe(1)
     expect(parentOut.textContent).toBe('true')
@@ -274,15 +275,18 @@ function forceClose() {
     dialog.dispatch('close')
     expect(parentOut.textContent).toBe('false')
     expect(childOut.textContent).toBe('false')
+    await reactivity.nextTick()
     expect(dialog.closeCalls).toBe(1)
 
     // Re-open and close from parent
     openBtn.dispatch('click')
     await Promise.resolve()
+    await reactivity.nextTick()
     expect(dialog.showModalCalls).toBe(2)
     closeBtn.dispatch('click')
-    expect(dialog.closeCalls).toBe(2)
     expect(childOut.textContent).toBe('false')
+    await reactivity.nextTick()
+    expect(dialog.closeCalls).toBe(2)
     delete (globalThis as unknown as { __log?: unknown }).__log
   })
 
@@ -388,6 +392,7 @@ function updateAll() {
     doc.querySelector('[data-ref="goBtn"]')!.dispatch('click')
     expect(panel.style.display).toBe('')
     expect(optOut.textContent).toBe('v2')
+    await reactivity.nextTick()
     expect(optLog).toEqual(['v2'])
     delete (globalThis as unknown as { __optLog?: unknown }).__optLog
   })

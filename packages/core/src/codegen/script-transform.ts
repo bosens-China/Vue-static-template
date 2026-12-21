@@ -11,8 +11,8 @@ import {
 } from '../utils/ast.js'
 import { stripTypeScriptCached } from '../utils/eval/ast-cache.js'
 import { computedGetterName } from '../utils/expr.js'
-import { formatAttrSelectorLiteral } from './dom-helpers.js'
 import { isCoalesceableWriteStatement } from './helpers/erasure/sync-and-coalesce.js'
+import { formatTemplateRefInitializer } from './helpers/template-ref/index.js'
 import { IdentifierAllocator } from './helpers/hygiene/index.js'
 import {
   REF_VALUE_READ_METHODS,
@@ -39,6 +39,7 @@ interface RewriteCtx {
   computedNames: ReadonlySet<string>
   computedGetterMap: ReadonlyMap<string, string> | undefined
   templateRefNames: ReadonlySet<string>
+  allTemplateRefNames: ReadonlySet<string>
   emitVarName: string | null
   refUpdateFnMap: ReadonlyMap<string, string>
   retTempVar: string
@@ -52,6 +53,7 @@ export function transformUserScript(args: {
   refNames: ReadonlySet<string>
   computedNames: ReadonlySet<string>
   templateRefNames: ReadonlySet<string>
+  allTemplateRefNames?: ReadonlySet<string>
   emitVarName: string | null
   refUpdateFnMap: ReadonlyMap<string, string>
   rootElementSelectors: ReadonlySet<string>
@@ -60,8 +62,8 @@ export function transformUserScript(args: {
   usedNpmPackages: string[]
 }): string {
   const { sfc, analyzed, queryRoot, vendorPrefix, refNames, computedNames } = args
-  const { templateRefNames, emitVarName, refUpdateFnMap, rootElementSelectors } = args
-  const { foldedRefInits, topImports, usedNpmPackages } = args
+  const { templateRefNames, allTemplateRefNames, emitVarName, refUpdateFnMap } = args
+  const { rootElementSelectors, foldedRefInits, topImports, usedNpmPackages } = args
 
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
@@ -79,6 +81,7 @@ export function transformUserScript(args: {
     computedNames,
     computedGetterMap: analyzed.computedGetterMap,
     templateRefNames,
+    allTemplateRefNames: allTemplateRefNames ?? templateRefNames,
     emitVarName,
     refUpdateFnMap,
     retTempVar,
@@ -133,13 +136,15 @@ export function transformUserScript(args: {
         }
         const tplRef = analyzed.templateRefs.get(varName)
         if (tplRef && decl.init) {
-          const isRootSelf =
-            queryRoot !== 'document' && rootElementSelectors.has(`data-ref=${tplRef.refKey}`)
-          const selectorLit = formatAttrSelectorLiteral('data-ref', tplRef.refKey)
           ms.overwrite(
             decl.init.start,
             decl.init.end,
-            isRootSelf ? queryRoot : `${queryRoot}.querySelector(${selectorLit})`,
+            formatTemplateRefInitializer({
+              tplRef,
+              queryRoot,
+              rootElementSelectors,
+              useSignalRuntime: false,
+            }),
           )
           return
         }
@@ -309,12 +314,17 @@ function rewriteStatementList(stmts: Statement[], ctx: RewriteCtx, scope: AstSco
     const mutated = rewriteInnerExpressions(stmt, ctx, scope)
     const curPure =
       CAN_EMIT_STMT_UPDATES.has(stmt.type) &&
-      isCoalesceableWriteStatement(stmt, ctx.refNames, ctx.templateRefNames, ctx.scopeAnalysis)
+      isCoalesceableWriteStatement(stmt, ctx.refNames, ctx.allTemplateRefNames, ctx.scopeAnalysis)
     const nextStmt = i + 1 < stmts.length ? stmts[i + 1]! : null
     const nextPure = Boolean(
       nextStmt &&
       CAN_EMIT_STMT_UPDATES.has(nextStmt.type) &&
-      isCoalesceableWriteStatement(nextStmt, ctx.refNames, ctx.templateRefNames, ctx.scopeAnalysis),
+      isCoalesceableWriteStatement(
+        nextStmt,
+        ctx.refNames,
+        ctx.allTemplateRefNames,
+        ctx.scopeAnalysis,
+      ),
     )
     if (curPure && nextPure && (mutated.size > 0 || pendingMutated.size > 0)) {
       for (const r of mutated) pendingMutated.add(r)

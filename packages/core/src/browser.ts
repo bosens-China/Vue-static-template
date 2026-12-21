@@ -3,8 +3,12 @@ import {
   compileSfc as compileSfcCore,
 } from './compiler/compile-page.js'
 import { applyFormatOption } from './format.js'
+import { parseSfc } from './sfc/parse.js'
+import { validateScript } from './sfc/validate-script.js'
+import { validateTemplate } from './sfc/validate-template.js'
 import {
   setDefaultCompilerRuntime,
+  withCompilerRuntime,
   type FormatOption,
   type FormatParser,
 } from './runtime/adapter.js'
@@ -22,6 +26,8 @@ export {
   VueStaticCompileError,
   type CompileDiagnostic,
   type CompilePageCache,
+  type DiagnosticLocation,
+  type DiagnosticSeverity,
   type StaticAssetResolveMode,
   type StaticAssetResolveOptions,
   type StaticDataResolver,
@@ -34,7 +40,9 @@ export {
   type CompilePageOptions,
   type CompilePageResult,
   type CompileSfcOptions,
+  type PageContext,
   type PageMeta,
+  type VueStaticRouteRegistry,
 } from './types.js'
 
 export {
@@ -43,6 +51,21 @@ export {
   isStaticAssetPath,
   parseImportSpecifier,
 } from './compiler/assets/index.js'
+import {
+  checkSfc as checkSfcCore,
+  enrichCompileDiagnostic,
+  formatCompileDiagnostic,
+  generateCodeFrame,
+  type CheckSfcOptions,
+  type CheckSfcResult,
+} from './diagnostics/index.js'
+export {
+  enrichCompileDiagnostic,
+  formatCompileDiagnostic,
+  generateCodeFrame,
+  type CheckSfcOptions,
+  type CheckSfcResult,
+}
 export { createCompilePageCache, createComponentIdentityRegistry } from './compiler/context.js'
 export {
   analyzeEntryRequiredProps,
@@ -70,27 +93,41 @@ export {
 export { scanModuleMetadata } from './utils/eval/ast-cache.js'
 
 export {
+  buildBrowserHrefHelperCode,
+  resolvePageHref,
+  type HrefResolveOptions,
+} from './compiler/routing/index.js'
+export {
   COMPILE_TIME_ONLY_SYMBOLS,
   FRAMEWORK_MACRO_SOURCES,
   computed,
   definePageMeta,
   effect,
   findCompileOnlyMacroImports,
+  href,
   isRef,
+  nextTick,
   ref,
+  shallowRef,
   toValue,
   unref,
   useId,
+  usePage,
   useTemplateRef,
   watch,
   watchEffect,
   type ComputedRef,
+  type HrefParamsTuple,
+  type HrefRoutePattern,
   type MaybeRef,
   type MaybeRefOrGetter,
   type OnCleanup,
   type Ref,
+  type ShallowRef,
   type TemplateRef,
   type WatchCallback,
+  type WatchEffectOptions,
+  type WatchFlush,
   type WatchOptions,
   type WatchSource,
   type WatchStopHandle,
@@ -116,6 +153,18 @@ export function compilePageBrowser(options: CompilePageOptions): Promise<Compile
 }
 
 export const compilePage = compilePageBrowser
+
+export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSfcResult {
+  return checkSfcCore(source, { ...options, runtime: options.runtime ?? browserRuntime })
+}
+
+export function validateSfc(source: string, filePath: string): void {
+  withCompilerRuntime(browserRuntime, () => {
+    const sfc = parseSfc(source, filePath)
+    validateScript(sfc)
+    validateTemplate(sfc)
+  })
+}
 
 export function formatCode(
   code: string,

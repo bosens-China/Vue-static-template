@@ -169,10 +169,10 @@ function trigger() {
       expect(parseScriptAst(s2bPageJs).error).toBeNull()
       expect(parseScriptAst(meterJs).error).toBeNull()
       expect(s2bPageJs).toContain(
-        'watch(() => unref(open), (__v) => { __child1?.update({ open: __v }) })',
+        "watch(() => unref(open), (__v) => { __child1?.update({ open: __v }) }, { flush: 'sync' })",
       )
       expect(s2bPageJs).toContain(
-        'watch(() => unref(score), (__v) => { __child2?.update({ value: __v }) })',
+        "watch(() => unref(score), (__v) => { __child2?.update({ value: __v }) }, { flush: 'sync' })",
       )
       expect(meterJs).not.toContain('@vue-static-template/core/reactivity')
       expect(meterJs).toContain('update(__next)')
@@ -280,7 +280,7 @@ function pushItem() {
       expect(midJs).toContain('if ("active" in __next)')
       // Slotted MiddleWrap is synced from Signal Page
       expect(pageJs).toContain(
-        'watch(() => unref(open), (__v) => { __child2?.update({ active: __v }) })',
+        "watch(() => unref(open), (__v) => { __child2?.update({ active: __v }) }, { flush: 'sync' })",
       )
     }
   })

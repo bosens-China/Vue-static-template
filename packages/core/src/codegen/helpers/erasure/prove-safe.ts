@@ -166,6 +166,8 @@ export function canSafelyEraseComponentRefs(
         .map((p) => p.localName),
       ...analyzed.staticConsts.map((c) => c.name),
       ...analyzed.useIdVars.map((u) => u.name),
+      ...analyzed.usePageDecls.flatMap((d) => d.boundNames),
+      ...(analyzed.usesHref ? ['href'] : []),
     ])
     for (const imp of analyzed.staticDataImports) {
       for (const b of imp.bindings) knownStaticIds.add(b.localName)

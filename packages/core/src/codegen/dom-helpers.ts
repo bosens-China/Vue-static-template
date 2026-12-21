@@ -323,7 +323,7 @@ export function allocateElementQueryLines(params: {
   const { analyzed, bindings, useSignalRuntime, isRoot, queryRoot, allocator } = params
   const userTemplateRefByKey = new Map<string, string>()
   for (const tplRef of analyzed.templateRefs.values()) {
-    userTemplateRefByKey.set(tplRef.refKey, tplRef.name)
+    if (!tplRef.dynamic) userTemplateRefByKey.set(tplRef.refKey, tplRef.name)
   }
 
   const varRenames = new Map<string, string>()

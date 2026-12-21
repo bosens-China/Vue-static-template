@@ -1,22 +1,23 @@
-import type { CallExpression, ImportDeclaration, Node, Program, Statement } from 'oxc-parser'
-import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
+import { type CallExpression, type ImportDeclaration, type Node, type Statement } from 'oxc-parser'
 import { VueStaticCompileError } from '../types.js'
 import {
   collectFreeIdentifiersFromNode,
   getStringLiteralValue,
-  isNonReferenceKeyPosition,
   offsetToLineCol,
   sliceNodeSource,
-  walkRuntimeAst,
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import { toCamelCase } from '../utils/html.js'
 import { canSafelyEraseComponentRefs } from '../codegen/helpers/erasure/prove-safe.js'
 import { buildSfcHygienePlan, type SfcHygienePlan } from '../codegen/helpers/hygiene/index.js'
 import { computeShallowSafeSignalRefs } from '../codegen/helpers/props/index.js'
+import { collectConditionalTemplateRefKeys } from '../codegen/helpers/template-ref/index.js'
 import type { ImportAssetMode } from '../compiler/assets/index.js'
 import type { ParsedSfc } from './parse.js'
 import type { AnalyzedScript } from './analyze-script.js'
+import { detectSignalRuntimeUsage } from './macro-decl/signal-detect.js'
+
+export { detectSignalRuntimeUsage }
 
 export type { SfcHygienePlan }
 
@@ -61,6 +62,7 @@ export interface RefDefInfo {
   name: string
   initExpr: string
   statementIndex: number
+  shallow?: boolean
 }
 
 export interface ComputedDefInfo {
@@ -73,6 +75,7 @@ export interface TemplateRefDefInfo {
   name: string
   refKey: string
   statementIndex: number
+  dynamic?: boolean
 }
 
 export interface StaticConstInfo {
@@ -203,10 +206,10 @@ export function resolveStaticPropValues(
   return scope
 }
 
-const SIGNAL_TRIGGER_APIS = new Set(['effect', 'watch', 'watchEffect', 'isRef', 'unref', 'toValue'])
-
 export function isComposableName(name: string): boolean {
-  return /^use[A-Z]/.test(name) && name !== 'useTemplateRef' && name !== 'useId'
+  return (
+    /^use[A-Z]/.test(name) && name !== 'useTemplateRef' && name !== 'useId' && name !== 'usePage'
+  )
 }
 
 export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
@@ -220,75 +223,83 @@ export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
   return false
 }
 
-export function detectSignalRuntimeUsage(
-  ast: Program,
-  result: AnalyzedScript,
-  includedIndices?: ReadonlySet<number>,
-): void {
-  const topLevelRefCompStarts = new Set<number>()
-  const importedSignalApis = new Map<string, string>()
-
-  for (const stmt of ast.body) {
-    if (stmt.type === 'ImportDeclaration' && stmt.importKind !== 'type') {
-      const src = stmt.source.value
-      if (FRAMEWORK_MACRO_SOURCES.has(src)) {
-        for (const spec of stmt.specifiers) {
-          if (spec.type === 'ImportSpecifier' && spec.importKind !== 'type') {
-            const name = getImportedSpecifierName(spec.imported)
-            if (SIGNAL_TRIGGER_APIS.has(name) || name === 'ref' || name === 'computed') {
-              importedSignalApis.set(spec.local.name, name)
-            }
-          }
-        }
-      }
-      continue
-    }
-    if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
-      const decl = stmt.declarations[0]!
-      if (
-        decl.id.type === 'Identifier' &&
-        decl.init?.type === 'CallExpression' &&
-        decl.init.callee.type === 'Identifier' &&
-        (decl.init.callee.name === 'ref' || decl.init.callee.name === 'computed')
-      ) {
-        topLevelRefCompStarts.add(decl.init.start)
-      }
-    }
-  }
-
-  ast.body.forEach((stmt, index) => {
-    if (includedIndices && !includedIndices.has(index)) return
-    if (stmt.type === 'ImportDeclaration') return
-    walkRuntimeAst(stmt, {
-      enter(node, parent, key) {
-        if (node.type === 'ImportDeclaration' || isNonReferenceKeyPosition(parent, key)) {
-          return false
-        }
-        if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
-          const localName = node.callee.name
-          const canonical = importedSignalApis.get(localName) ?? localName
-          if (isComposableName(localName)) {
-            result.useSignalRuntime = true
-          } else if (SIGNAL_TRIGGER_APIS.has(canonical)) {
-            result.useSignalRuntime = true
-            result.usedReactivityApis.add(canonical)
-          } else if (canonical === 'ref' || canonical === 'computed') {
-            result.usedReactivityApis.add(canonical)
-            if (!topLevelRefCompStarts.has(node.start)) {
-              result.useSignalRuntime = true
-            }
-          }
-        } else if (node.type === 'Identifier') {
-          const canonical = importedSignalApis.get(node.name)
-          if (canonical && SIGNAL_TRIGGER_APIS.has(canonical)) {
-            result.useSignalRuntime = true
-            result.usedReactivityApis.add(canonical)
-          }
-        }
-        return undefined
+export function tryRecordReactiveMacroDecl(params: {
+  init: CallExpression
+  declId: Node
+  source: string
+  statementIndex: number
+  sfc: ParsedSfc
+  result: AnalyzedScript
+  knownStaticNames: Set<string>
+}): boolean {
+  const { init, declId, source, statementIndex, sfc, result, knownStaticNames } = params
+  if (init.callee.type !== 'Identifier' || declId.type !== 'Identifier') return false
+  const name = init.callee.name
+  const throwMacro = (code: string, message: string): never => {
+    const pos = offsetToLineCol(source, init.start)
+    throw new VueStaticCompileError(
+      {
+        code,
+        message,
+        file: sfc.filePath,
+        line: sfc.scriptLineOffset + pos.line,
+        column: pos.column,
       },
+      sfc.source,
+    )
+  }
+  if (name === 'useId') {
+    result.useIdVars.push({ name: declId.name, statementIndex })
+    knownStaticNames.add(declId.name)
+    return true
+  }
+  if (name === 'ref' || name === 'shallowRef') {
+    const arg = init.arguments[0]
+    const isShallow = name === 'shallowRef'
+    result.refs.set(declId.name, {
+      name: declId.name,
+      initExpr: arg ? sliceNodeSource(source, arg) : 'undefined',
+      statementIndex,
+      ...(isShallow ? { shallow: true } : {}),
     })
-  })
+    if (isShallow) {
+      result.useSignalRuntime = true
+      result.usedReactivityApis.add('shallowRef')
+    }
+    result.reactiveVarNames.add(declId.name)
+    result.browserStatementIndices.add(statementIndex)
+    return true
+  }
+  if (name === 'computed') {
+    const arg = init.arguments[0]
+    if (!arg) {
+      throwMacro(
+        'INVALID_COMPUTED',
+        '`computed()` requires a getter function, e.g. `computed(() => count.value * 2)`.',
+      )
+    }
+    result.computeds.set(declId.name, {
+      name: declId.name,
+      getterExpr: sliceNodeSource(source, arg!),
+      statementIndex,
+    })
+    result.reactiveVarNames.add(declId.name)
+    result.browserStatementIndices.add(statementIndex)
+    return true
+  }
+  if (name === 'useTemplateRef') {
+    const refKey = getStringLiteralValue(init.arguments[0])
+    if (refKey === null) {
+      throwMacro(
+        'INVALID_TEMPLATE_REF',
+        "`useTemplateRef()` requires a static string literal, e.g. `useTemplateRef('box')`.",
+      )
+    }
+    result.templateRefs.set(declId.name, { name: declId.name, refKey: refKey!, statementIndex })
+    result.browserStatementIndices.add(statementIndex)
+    return true
+  }
+  return false
 }
 
 export function finalizeAnalyzedScript(
@@ -296,6 +307,14 @@ export function finalizeAnalyzedScript(
   result: AnalyzedScript,
   includedIndices?: ReadonlySet<number>,
 ): void {
+  if (result.templateRefs.size > 0 && sfc.templateAst) {
+    const dynamicKeys = collectConditionalTemplateRefKeys(sfc.templateAst)
+    if (dynamicKeys.size > 0) {
+      for (const tplRef of result.templateRefs.values()) {
+        if (dynamicKeys.has(tplRef.refKey)) tplRef.dynamic = true
+      }
+    }
+  }
   if (sfc.scriptAst) {
     detectSignalRuntimeUsage(sfc.scriptAst, result, includedIndices)
     if (!result.useSignalRuntime && !canSafelyEraseComponentRefs(sfc, result, includedIndices)) {
