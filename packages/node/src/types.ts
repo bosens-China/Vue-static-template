@@ -121,6 +121,10 @@ export interface NodeCompileOptions {
   resolveImport?: (specifier: string) => string
   /** Format output HTML/CSS/JS using the built-in formatter or a custom callback. Defaults to `true`. */
   format?: FormatOption
+  /** Throw `VueStaticCompileError` (`MISSING_REQUIRED_PROP`) when required entry template props are missing. Defaults to `false` (emit warning). */
+  strictProps?: boolean
+  /** Optional callback invoked for compiler warnings (such as `[MISSING_REQUIRED_PROP]`). Defaults to `console.warn` for missing required props. */
+  onWarn?: (message: string, diagnostic: CompileDiagnostic) => void
 }
 
 export interface NodeCompileSourceOptions extends NodeCompileOptions {

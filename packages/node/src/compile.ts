@@ -24,6 +24,11 @@ import {
   rewriteScriptAssets,
   type NodeLocalModule,
 } from './rewrite-imports.js'
+import {
+  checkNodeEntryRequiredProps,
+  mergeNodeCompileWarnings,
+  resolvePageEntryScripts,
+} from './utils/props-check.js'
 import type {
   CreateCompilerOptions,
   NodeCompileOptions,
@@ -95,6 +100,9 @@ function wrapResolverForCompile(
   const normalizedVirtual = virtualEntry ? path.resolve(virtualEntry.filePath) : null
   return {
     resolveImport: (specifier, importer) => baseResolver.resolveImport(specifier, importer),
+    ...(baseResolver.resolveTypeImport
+      ? { resolveTypeImport: (s: string, i: string) => baseResolver.resolveTypeImport!(s, i) }
+      : {}),
     readFile: (filePath) => {
       const resolved = path.resolve(filePath)
       if (normalizedVirtual && resolved === normalizedVirtual) {
@@ -138,28 +146,6 @@ function getCompileCacheForResolver(
   return compileCache
 }
 
-function resolvePageEntryScripts(
-  scripts: CompiledAsset[],
-  explicitScriptFileName?: string,
-  pagePrefix?: string,
-): string[] {
-  if (scripts.length === 0) return []
-  const expectedPageScript = normalizeOutputPath(
-    explicitScriptFileName ||
-      `assets/js/pages/${pagePrefix ? pagePrefix.replace(/^\/+|\/+$/g, '') : 'index'}.js`,
-  )
-  const matched = scripts
-    .map((s) => normalizeOutputPath(s.fileName))
-    .filter(
-      (fileName) =>
-        fileName === expectedPageScript ||
-        (!fileName.startsWith('assets/js/components/') &&
-          !fileName.startsWith('assets/js/composables/') &&
-          !fileName.startsWith('assets/js/utils/')),
-    )
-  return matched.length > 0 ? matched : [normalizeOutputPath(scripts[0]!.fileName)]
-}
-
 async function compileInternal(
   entryFile: string,
   options: NodeCompileOptions,
@@ -190,6 +176,22 @@ async function compileInternal(
         trackedUsedFiles,
         inlineSource !== undefined ? { filePath: absEntry, source: inlineSource } : undefined,
       )
+      let reqCache = caches?.requiredPropsCaches?.get(baseResolver)
+      if (!reqCache && caches?.requiredPropsCaches) {
+        reqCache = new Map()
+        caches.requiredPropsCaches.set(baseResolver, reqCache)
+      }
+      const entryWarnings = checkNodeEntryRequiredProps({
+        absEntry,
+        rootDir,
+        inlineSource,
+        props: options.props,
+        resolver,
+        requiredPropsCache: reqCache,
+        trackedUsedFiles,
+        strictProps: options.strictProps,
+        onWarn: options.onWarn,
+      })
 
       const compiled = await compilePage({
         entryFile: absEntry,
@@ -311,6 +313,7 @@ async function compileInternal(
         for (const script of scripts) files[script.fileName] = script.code
       }
 
+      const warnings = mergeNodeCompileWarnings(entryWarnings, compiled.warnings, options.onWarn)
       return {
         html,
         body,
@@ -320,7 +323,7 @@ async function compileInternal(
         files,
         npmImports,
         usedFiles,
-        ...(compiled.warnings ? { warnings: compiled.warnings } : {}),
+        ...(warnings ? { warnings } : {}),
         ...(compiled.meta ? { meta: compiled.meta } : {}),
       }
     },
@@ -347,6 +350,7 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
   const caches: NodeResolverCaches = {
     files: new Map(),
     compileCaches: new WeakMap(),
+    requiredPropsCaches: new WeakMap(),
     resolvers: new Map(),
     localModules: createLocalModuleCompileCache(),
     cjsFiles: new Set(),
@@ -372,6 +376,7 @@ export function createCompiler(baseOptions: CreateCompilerOptions = {}): NodeCom
     clearCache(): void {
       caches.files.clear()
       caches.compileCaches = new WeakMap()
+      caches.requiredPropsCaches = new WeakMap()
       caches.resolvers?.clear()
       caches.localModules?.clear()
       clearCjsRequireCache(caches.cjsFiles)

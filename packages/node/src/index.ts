@@ -14,6 +14,7 @@ export {
   watch,
   watchEffect,
   type CodeFormatter,
+  type CompileDiagnostic,
   type CompiledAsset,
   type ComputedRef,
   type FormatOption,

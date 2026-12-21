@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -50,6 +51,65 @@ export interface TsCompileParams {
 
 export function allocateCacheEpoch(): number {
   return ++nextCacheEpoch
+}
+
+export function buildNodeAliases(
+  rootDir: string,
+  rawAlias?: Record<string, string>,
+): Record<string, string[]> {
+  const entries = Object.entries(rawAlias ?? {})
+    .filter(([find]) => find.length > 0)
+    .sort((a, b) => b[0].length - a[0].length)
+  const aliasMap: Record<string, string[]> = {}
+  let hasAtAlias = false
+  for (const [find, replacement] of entries) {
+    if (find === '@' || find === '@/') hasAtAlias = true
+    const absTarget = path.resolve(rootDir, replacement)
+    const isTrailingSlash = find.endsWith('/')
+    const key = isTrailingSlash ? `${find}*` : find
+    const target = isTrailingSlash ? path.join(absTarget, '*') : absTarget
+    const existing = aliasMap[key]
+    if (existing) existing.push(target)
+    else aliasMap[key] = [target]
+  }
+  if (!hasAtAlias) aliasMap['@/*'] = [path.join(rootDir, 'src', '*')]
+  return aliasMap
+}
+
+function hasPackageName(pkgJsonPath: string): boolean {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8')) as { name?: unknown }
+    return typeof parsed.name === 'string' && parsed.name.trim().length > 0
+  } catch {
+    return false
+  }
+}
+
+export function findEnclosingPackageRoot(
+  startDir: string,
+  cache: Map<string, string | null>,
+): string | null {
+  const visited: string[] = []
+  let dir = startDir
+  while (true) {
+    if (cache.has(dir)) {
+      const hit = cache.get(dir) ?? null
+      for (const v of visited) cache.set(v, hit)
+      return hit
+    }
+    visited.push(dir)
+    const pkgJson = path.join(dir, 'package.json')
+    if (fs.existsSync(pkgJson) && hasPackageName(pkgJson)) {
+      for (const v of visited) cache.set(v, dir)
+      return dir
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) {
+      for (const v of visited) cache.set(v, null)
+      return null
+    }
+    dir = parent
+  }
 }
 
 export function clearCjsRequireCache(cjsFiles?: Set<string>): void {

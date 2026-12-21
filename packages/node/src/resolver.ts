@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   isStaticAssetPath,
   type CompilePageCache,
+  type RequiredPropsInfo,
   type StaticDataResolver,
 } from '@vue-static-template/core'
 import { ResolverFactory } from 'oxc-resolver'
@@ -11,8 +12,10 @@ import type { LocalModuleCompileCache } from './rewrite-imports.js'
 import type { NodeResolverOptions } from './types.js'
 import {
   allocateCacheEpoch,
+  buildNodeAliases,
   clearCjsRequireCache,
   compileTsToDataUrl,
+  findEnclosingPackageRoot,
   isRecord,
   loadCjsModuleWithTracking,
   toEsmImportHref,
@@ -22,10 +25,27 @@ import {
 export { allocateCacheEpoch, clearCjsRequireCache }
 
 const LOCAL_EXTENSIONS = ['.vue', '.ts', '.mts', '.mjs', '.js', '.cjs', '.json']
+const TYPE_EXTENSIONS = [
+  '.d.ts',
+  '.d.mts',
+  '.d.cts',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.vue',
+  '.js',
+  '.mjs',
+  '.cjs',
+]
 const NODE_PKG_EXTENSIONS = ['.mjs', '.js', '.cjs', '.json', '.node']
 const EXTENSION_ALIAS: Record<string, string[]> = {
   '.js': ['.js', '.ts', '.mts'],
   '.mjs': ['.mjs', '.mts'],
+}
+const TYPE_EXTENSION_ALIAS: Record<string, string[]> = {
+  '.js': ['.d.ts', '.ts', '.mts', '.js'],
+  '.mjs': ['.d.mts', '.mts', '.mjs'],
+  '.cjs': ['.d.cts', '.cts', '.cjs'],
 }
 const WORKSPACE_CONDITIONS = [
   'source',
@@ -37,6 +57,7 @@ const WORKSPACE_CONDITIONS = [
   'style',
   'default',
 ]
+const TYPE_CONDITIONS = ['types', 'source', 'import', 'module', 'node', 'default']
 const NODE_PKG_CONDITIONS = ['import', 'node', 'default']
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 const DECL_EXT_RE = /\.d\.[cm]?ts$/i
@@ -54,6 +75,7 @@ export const compileContextStorage = new AsyncLocalStorage<ActiveCompileContext>
 export interface NodeResolverCaches {
   files: Map<string, string>
   compileCaches?: WeakMap<StaticDataResolver, CompilePageCache>
+  requiredPropsCaches?: WeakMap<StaticDataResolver, Map<string, RequiredPropsInfo>>
   resolvers?: Map<string, StaticDataResolver>
   localModules?: LocalModuleCompileCache
   cjsFiles?: Set<string>
@@ -121,35 +143,6 @@ function toModuleExports(loaded: unknown): Record<string, unknown> {
   return isRecord(loaded) ? { ...loaded } : { default: loaded }
 }
 
-function buildNodeAliases(
-  rootDir: string,
-  rawAlias?: Record<string, string>,
-): Record<string, string[]> {
-  const entries = Object.entries(rawAlias ?? {})
-    .filter(([find]) => find.length > 0)
-    .sort((a, b) => b[0].length - a[0].length)
-
-  const aliasMap: Record<string, string[]> = {}
-  let hasAtAlias = false
-
-  for (const [find, replacement] of entries) {
-    if (find === '@' || find === '@/') hasAtAlias = true
-    const absTarget = path.resolve(rootDir, replacement)
-    const isTrailingSlash = find.endsWith('/')
-    const key = isTrailingSlash ? `${find}*` : find
-    const target = isTrailingSlash ? path.join(absTarget, '*') : absTarget
-    const existing = aliasMap[key]
-    if (existing) existing.push(target)
-    else aliasMap[key] = [target]
-  }
-
-  if (!hasAtAlias) {
-    aliasMap['@/*'] = [path.join(rootDir, 'src', '*')]
-  }
-
-  return aliasMap
-}
-
 function resolveFromDirs(
   resolver: ResolverFactory,
   importerDir: string,
@@ -180,6 +173,7 @@ export function createNodeResolverWithCaches(
     if (cached) return cached
   }
 
+  const aliasMap = buildNodeAliases(rootDir, options.alias)
   const localResolver = new ResolverFactory({
     symlinks: false,
     extensions: LOCAL_EXTENSIONS,
@@ -189,7 +183,18 @@ export function createNodeResolverWithCaches(
     roots: [rootDir],
     preferAbsolute: true,
     builtinModules: true,
-    alias: buildNodeAliases(rootDir, options.alias),
+    alias: aliasMap,
+  })
+  const typeResolver = new ResolverFactory({
+    symlinks: false,
+    extensions: TYPE_EXTENSIONS,
+    extensionAlias: TYPE_EXTENSION_ALIAS,
+    conditionNames: TYPE_CONDITIONS,
+    mainFields: ['types', 'typings', 'module', 'main'],
+    roots: [rootDir],
+    preferAbsolute: true,
+    builtinModules: true,
+    alias: aliasMap,
   })
   const barePkgResolver = new ResolverFactory({
     extensions: NODE_PKG_EXTENSIONS,
@@ -198,6 +203,13 @@ export function createNodeResolverWithCaches(
     builtinModules: true,
   })
   const resolveImportCache = new Map<string, string | null>()
+  const resolveTypeImportCache = new Map<string, string | null>()
+  const pkgRootCache = new Map<string, string | null>()
+  const isSamePackageAsImporter = (importerDir: string, realResolved: string): boolean => {
+    const importerPkg = findEnclosingPackageRoot(tryRealpath(importerDir), pkgRootCache)
+    if (!importerPkg) return false
+    return importerPkg === findEnclosingPackageRoot(path.dirname(realResolved), pkgRootCache)
+  }
   const dataCache = new Map<string, Promise<CachedStaticDataEntry>>()
   const compiledUrls = new Map<string, CompiledTsUrlEntry>()
 
@@ -230,8 +242,12 @@ export function createNodeResolverWithCaches(
     if (!resolved || DECL_EXT_RE.test(resolved)) return null
     if (NODE_MODULES_RE.test(resolved)) {
       const ext = path.extname(resolved).toLowerCase()
-      return ext === '.vue' || ext === '.css' || isStaticAssetPath(resolved)
-        ? tryRealpath(resolved)
+      const realResolved = tryRealpath(resolved)
+      return ext === '.vue' ||
+        ext === '.css' ||
+        isStaticAssetPath(resolved) ||
+        isSamePackageAsImporter(importerDir, realResolved)
+        ? realResolved
         : null
     }
     return resolved
@@ -345,8 +361,22 @@ export function createNodeResolverWithCaches(
     return { ...entry.exports }
   }
 
+  const resolveTypeImport = (specifier: string, importer: string): string | null => {
+    if (!specifier) return null
+    const importerDir = path.dirname(path.resolve(importer))
+    const key = `${importerDir}\0${specifier}`
+    if (resolveTypeImportCache.has(key)) return resolveTypeImportCache.get(key)!
+    const raw = RELATIVE_SPEC_RE.test(specifier)
+      ? (typeResolver.sync(importerDir, specifier).path ?? null)
+      : resolveFromDirs(typeResolver, importerDir, rootDir, specifier)
+    const result = raw && NODE_MODULES_RE.test(raw) ? tryRealpath(raw) : raw
+    resolveTypeImportCache.set(key, result)
+    return result
+  }
+
   const resolver: StaticDataResolver = {
     resolveImport,
+    resolveTypeImport,
     readFile,
     readBinaryFile,
     loadStaticData,
