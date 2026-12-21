@@ -19,9 +19,9 @@
 
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 单文件组件编译器。用精简统一的 `.vue` 语法编写单页或多页站点，构建时剥离虚拟 DOM（VDOM）和水合注释，纯静态页面输出 0 B JS。
+面向静态出包（SSG）的 Vue 3 单文件组件编译器。用熟悉的 Vue 3.5 `<script setup lang="ts">` 语法编写博客、官网、营销页和离线模板，构建时剥离虚拟 DOM（VDOM）和水合注释，输出贴近人工编写、可直接阅读维护的 Layout A 模块化静态产物，纯静态页面输出 0 B JS。
 
-产物默认分层：HTML 和业务 JS 经内置轻量排版保持可读（可通过 `format` 回调接入 Prettier 或 Oxfmt），全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。
+产物默认分层：HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保留可读结构与作用域消歧标识符，默认经内置轻量排版器整理（可通过 `format` 回调接入 Prettier 或 Oxfmt）；全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。
 
 在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skill：`npx skills add bosens-China/Vue-static-template`（[SKILL.md](./skills/vue-static-template/SKILL.md)）
 
@@ -35,13 +35,14 @@
 
 ## 核心能力
 
-| 能力                 | 说明                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **可读静态产物**     | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和 JS；HTML 和业务 JS 默认可读，CSS 经 Lightning CSS 压缩，纯静态页 0 B JS                           |
-| **精简 Vue 3 SFC**   | 脚本块固定使用 `<script setup lang="ts">`（纯静态模板可省略），搭配现代原生 `<style>`、`<style scoped>`、共享 CSS 导入和 Vite PostCSS 管线                         |
-| **零 VDOM 轻响应式** | 纯本地 `ref()` 和 `computed()` 经编译期擦除生成细粒度 DOM 更新（0 B 运行时）；含外部组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 轻信号内核            |
-| **多页和批量 SSG**   | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、`cleanUrls`、`.ts` 文件端点和 `files` 虚拟文件                  |
-| **Vite 8 原生管线**  | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.minify`、`build.cssCodeSplit`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件 |
+| 能力                    | 说明                                                                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **人类可读模块化产物**  | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和可读业务 JS（页面、组件、组合式函数和工具清晰分目录，默认零十六进制哈希），方便前后端直接维护；纯静态页 0 B JS，支持 `strictStatic` 零脚本门禁        |
+| **精简 Vue 3.5 子集**   | 脚本固定 `<script setup lang="ts">`（纯静态模板可省略），对齐 Volar、`eslint-plugin-vue` 和 Prettier 工具链，支持现代原生 `<style>`、`<style scoped>` 与零 VDOM 源码 `.vue` 组件库（不引入 `vue` 虚拟 DOM 运行时）    |
+| **三档按需深层响应式**  | 纯静态页 0 B JS；可证明安全的局部标量 `ref` / `computed` 编译期擦除（0 B 共享运行时）；涉及 Object、Array、`Map`、`Set` 深层修改、引用逃逸、`watch` 或 `useXxx` 时自动切换单份惰性深层 `Proxy` 内核（gzip 约 2.5 KB） |
+| **细粒度 DOM 保活**     | 动态 `v-if` 分离分支切换与内部局部更新以保留输入框焦点与选区；带 `:key` 动态 `v-for` 零 VDOM 复用真实 DOM 行节点；动态块支持编译期内联展开无状态纯展示与原生事件透传子组件                                            |
+| **多页 SSG 与数据门禁** | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、入口必填 Props 诊断（`[MISSING_REQUIRED_PROP]` 与 `strictProps`）、客户端 JS 来源归因（`reportStatic`）和 `files`  |
+| **Vite 8 原生管线**     | 完整接入 Vite 8（Rolldown、Oxc 和 Lightning CSS），遵循 `build.target`、`build.minify`、`build.cssCodeSplit`、`build.cssMinify`、全局 CSS、UnoCSS 和任意 Vite 插件                                                    |
 
 ## 快速上手（Vite 8 插件）
 
@@ -70,6 +71,9 @@ export default defineConfig({
     vueStatic({
       cleanUrls: false, // 设为 true 可输出 <route>/index.html
       hash: 'external', // 默认公共 CSS、vendor、全局 CSS 及图片字体带哈希，页面级入口与业务 JS 保持可读名；可选 'all' | 'none'
+      // strictProps: true, // 批量路由漏传必填 Props 时由告警升级为直接报错中止
+      // strictStatic: ['blog/**', 'about.html'], // 设为 true 或路径列表时，匹配页面产出任何客户端 <script> 即报错拦截
+      // reportStatic: true, // 构建时打印每页客户端 JS 与共享响应式内核的组件归因链路
       // files: () => ({ 'rss.xml': '<rss version="2.0"></rss>' }),
     }),
   ],
@@ -113,7 +117,7 @@ button {
 </style>
 ```
 
-> `defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。纯本地 `ref` 和 `computed` 组件会在编译期擦除导入（0 B 运行时）；使用外部 `use*` 组合式函数、`watch` 或 `watchEffect` 时按需共享约 1.5 KB 的轻信号内核。如需省略导入，可搭配 `unplugin-auto-import`。
+> **语法子集与组件库边界**：`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`computed`、`watch`、`watchEffect`、`effect`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入（亦支持 `unplugin-auto-import`）。本项目对齐 Vue 3.5 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不引入 VDOM 或劫持 `'vue'` 包：`.vue` 内禁止从 `'vue'` 导入运行时符号（触发 `UNSUPPORTED_VUE_IMPORT`，纯 `import type` 允许），支持遵循本框架零 VDOM SFC 子集的源码 `.vue` 组件库，不兼容依赖虚拟 DOM `h()`、运行时生命周期（`onMounted`）、`provide`/`inject` 或 `<Teleport>`/`<Transition>` 的传统运行时 Vue UI 组件库。局部无逃逸的标量基本值 `ref` / `computed` 编译期直接擦除（0 B 运行时）；涉及普通对象、数组、`Map`、`Set` 深层状态、引用逃逸、`watch` / `watchEffect` 或外部 `use*` 组合式函数时，自动切换至单份惰性深层 `Proxy` 信号内核（Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。
 
 运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（CSS 默认按 `build.cssCodeSplit: true` 输出为单页 `assets/css/pages/<page>.css` 或多页 `assets/css/common-[hash].css` 加 `assets/css/pages/<page>.css`，每页最多 1～2 个 `<link>`；JS 归口至 `assets/js/{pages,components,composables,utils,vendor}/`）。
 
@@ -132,6 +136,7 @@ const result = await compileFile('emails/welcome.vue', {
   rootDir: process.cwd(),
   template: true, // 使用内置 HTML5 壳（也可传文件路径或原始 HTML 字符串）
   inlineCss: true, // 邮件和 PDF 等单文件场景自动内联全部 CSS
+  strictProps: true, // 批量邮件或报表漏传必填 Props 时抛出 [MISSING_REQUIRED_PROP] 中止
   props: { userName: '小明' },
 })
 ```
