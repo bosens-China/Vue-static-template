@@ -69,7 +69,7 @@ export const buildAndPerfDocs: DocEntry[] = [
         paragraphs: [
           '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
           "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。",
-          '`vite dev` 开发服务器支持分级缓存失效与纯 CSS 热更新：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
+          '`vite dev` 开发服务器支持分级缓存失效、纯 CSS 热更新和可视化诊断面板：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。访问 `/__vue-static/`（或读取 `/__vue-static/api/inspect.json`）可查看各页面的编译状态、0 B 擦除档或运行时档判定结果以及回退原因。关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
         ],
         table: {
           headers: [
@@ -125,6 +125,10 @@ export default defineConfig({
           '`<script setup lang="ts">` 支持导入图片、字体等静态资源，以及 Vite 常用的 `?raw`、`?url` 和 `?inline` 后缀。生产构建遵循 Vite `assetsInlineLimit`，按 Layout A 输出带哈希且按字节内容去重的静态资源，并依页面深度生成相对路径或 `base` 路径；纯静态页面仍保持 **0 B JS**。',
           '跨页共享的外部 CSS 同样可在 `<script setup lang="ts">` 中直接写副作用导入 `import \'@/styles/prose.css\'`（详解见“CSS、UnoCSS 和样式导入”一章）。若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等浏览器运行时特性，请将其放入独立的 `.ts` 工具模块再由组件导入，交由 Vite 8（Rolldown）原生打包。',
         ],
+        tip: {
+          title: '静态资源体积告警（[LARGE_IMAGE_ASSET]）',
+          body: '构建期若检测到超过 500 KB 的图片资源，终端会输出 [LARGE_IMAGE_ASSET] 告警并提示压缩或转换 WebP/AVIF，避免大图拖慢首屏加载。',
+        },
         code: {
           lang: 'vue',
           title: '在 <script setup> 中导入图片、Data URI、URL 和源码文本（0 B JS）',
@@ -295,8 +299,8 @@ const plans = [
           ],
         },
         tip: {
-          title: '大体积数据走异步 JSON，业务 JS 可按需压缩',
-          body: '业务 JS（含组件初始 props）默认因 build.minify: false 保持展开可读，需要压缩整份业务 JS 可配置 build: { minify: true }。但全局搜索索引、全量检索表等超过 16 KB 的数据集仍推荐通过 src/pages/search-index.json.ts 或 files 选项输出独立 JSON 静态文件，交互触发时再异步 fetch() 加载（vite build 会在终端自动提示超限来源）。',
+          title: '大体积数据和静态搜索走异步 JSON 或 Pagefind',
+          body: '业务 JS（含组件初始 props）默认因 build.minify: false 保持展开可读，需要压缩整份业务 JS 可配置 build: { minify: true }。超过 16 KB 的检索数据推荐通过 src/pages/search-index.json.ts 或 files 输出独立 JSON 按需 fetch()；超过 100 页的站点推荐使用 Pagefind 分片全文搜索（详见“静态搜索接入建议”一章）。',
         },
       },
     ],

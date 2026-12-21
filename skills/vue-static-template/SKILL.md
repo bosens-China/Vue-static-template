@@ -5,7 +5,19 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
 
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 SFC 编译器，采用三层核心包架构：`@vue-static-template/core`（纯编译内核及零 Node.js 依赖的 `./browser` 入口）、`@vue-static-template/node`（独立 Node.js 编程式编译包，零 Vite 依赖）和 `vite-plugin-vue-static`（仅维护 Vite 8 主线，要求 `vite >= 8.4.0`；HTML 与业务 JS 默认轻量排版可读，CSS 默认经 Vite 8 Lightning CSS 压缩，可经 `build.cssMinify: false` 关闭），另提供可选官方扩展包 `@vue-static-template/markdown`。
+面向静态出包（SSG）的 Vue 3 SFC 编译器，采用三层核心包架构：`@vue-static-template/core`（纯编译内核及零 Node.js 依赖的 `./browser` 入口）、`@vue-static-template/node`（独立 Node.js 编程式编译包，零 Vite 依赖）和 `vite-plugin-vue-static`（仅维护 Vite 8 主线，要求 `vite >= 8.4.0`；HTML 与业务 JS 默认轻量排版可读，CSS 默认经 Vite 8 Lightning CSS 压缩，可经 `build.cssMinify: false` 关闭），另提供可选官方扩展包 `@vue-static-template/markdown`、`@vue-static-template/eslint-plugin` 和脚手架 `create-vue-static`。
+
+## 新建项目（脚手架首选）
+
+创建新项目优先执行零交互脚手架（默认生成 `.vue-static/**/*.d.ts` `tsconfig.json` 配置、推荐约束和 AI 护栏）：
+
+```bash
+# 最小纯静态站点模板
+pnpm create vue-static my-site --template minimal
+
+# 博客模板（含 Markdown 页面和批量路由）
+pnpm create vue-static my-blog --template blog
+```
 
 ## 查阅最新文档（权威入口）
 
@@ -34,11 +46,14 @@ description: 'Build static sites, landing pages, emails, and docs with Vue Stati
      - 当 `ref` 持有普通 Object、Array、`Map`、`Set`（含深层属性或集合方法修改）、存在引用逃逸、调用外部 `useXxx`（`/^use[A-Z]/`）组合式函数、`watch` 或 `watchEffect` 时，编译器自动按需共享单份零依赖惰性深层 `Proxy` 内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB，其中 `watch(ref, cb)` 默认仅观察 `.value` 整体替换，观察深层字段请用 `watch(() => ref.value.prop, cb)`），组合式函数独立去重输出至 `assets/js/composables/*.js`。
      - 返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则会被当作构建期静态数据求值并触发序列化错误。从本地 `.ts` 模块导入的浏览器工具函数按需输出至 `assets/js/utils/*.js` 并保留原生 ESM 导入；**构建期依赖与浏览器工具须分 `.ts` 文件存放**，不要在同一 `.ts` 文件中混写依赖 `marked`/`shiki` 等构建期包的函数与浏览器函数，否则打包器会因副作用保守原则保留裸副作用导入并将构建期包拖入 `assets/js/vendor/`（`vite build` 末段会自动检测并告警此类裸副作用 `vendor` 导入及原始源文件路径）。
    - 禁止 `reactive`、`toRefs`、`onMounted` 等生命周期、自定义指令，以及 Vue 运行时内置组件（`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`）。
-5. **页面、组件库与 ESLint**：
-   - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`（自动注入 `currentPath`、`pageTitle` 和 `rootPrefix`）。
+5. **页面、路由宏、组件库与 ESLint**：
+   - 唯一页面根目录为 `src/pages/`（不支持 `src/App.vue`）；嵌套布局使用同级或祖先 `layout.vue`。
+   - **优先使用 `usePage()`、`href()` 和 `definePaths()`**：站内链接一律用 `href('/docs/[slug]', { slug })` 代替手动拼接 `rootPrefix` 或 `./xxx.html`，非页面静态文件（如 `llms.txt`、`assets/command-index.json`）在交互组件内用 `const page = usePage()` 再提取 `const rootPrefix = page.rootPrefix`（禁止解构 `const { rootPrefix } = usePage()`，会触发 `INVALID_USE_PAGE`；提取标量 `rootPrefix` 可避免整个 `page` 对象被序列化导致跨页重复变体），批量路由 `[param].paths.ts` 用 `definePaths()` 包装默认导出并在模板内调用 `href()` 渲染上一篇/下一篇链接。**`tsconfig.json` 的 `include` 必须包含 `.vue-static/**/*.d.ts`**，以启用自动生成的路由和参数类型检查。
    - 动态批量页 `[param].vue` 必须配同级 `[param].paths.{ts,js,json}`。入口模板与批量路由自动检查 `defineProps` 必填字段（`0`、`false`、`""` 和 `null` 视为已传参，缺失或 `undefined` 报 `[MISSING_REQUIRED_PROP]` 告警，配置 `strictProps: true` 可升级为直接报错中止）；需要强制守护全站或指定页面零客户端脚本时，可在 `vueStatic({ strictStatic: true | ['blog/**'], reportStatic: true })` 开启 `[STRICT_STATIC_VIOLATION]` 门禁与组件归因报告。非 HTML 静态端点（如 `rss.xml`、`llms.txt`、`search-index.json`）可直接写 `src/pages/*.ts` 文件端点（如 `src/pages/search-index.json.ts`），或通过插件的 `files` 选项返回 `{ [path]: content }` 虚拟映射。业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`；大体积全局搜索索引或全量列表数据仍推荐拆为静态 JSON 端点按需 `fetch()`（`vite build` 会在内联数据超过 16 KB 时输出汇总提示）。
+   - **静态搜索接入**：`< 100` 页站点推荐在 `src/pages/search-index.json.ts` 或 `vueStatic({ files })` 产出精简 JSON，搜索弹窗首次打开时按需 `fetch()`（首屏 `0 B` 索引数据）；`100+` 页文档站或知识库推荐构建后执行 `npx pagefind --site dist`（内置中文分词、零构建插件耦合），正文区标 `data-pagefind-body`、顶栏页脚标 `data-pagefind-ignore`，客户端用 `import(/* @vite-ignore */ `${rootPrefix}pagefind/pagefind.js`)` 按需动态加载。
    - 本框架支持遵循零 VDOM SFC 子集编写的源码 `.vue` 组件库，不兼容依赖 Vue VDOM `h()`、运行时生命周期（`onMounted`）、`provide`/`inject` 或 `<Teleport>`/`<Transition>` 的传统运行时 Vue UI 组件库。发布零 VDOM 源码 `.vue` 组件库时，在 `package.json` 的 `exports` 中按 `.vue` 子路径显式暴露组件（如 `"./LuButton.vue": "./src/LuButton.vue"`），并在组件样式中为 CSS 变量提供兜底值。组件库按消费范围选定唯一主包（面向 Vite 站点用 `vite-plugin-vue-static`，面向跨 Vite / Node 消费方用 `@vue-static-template/core`）；若 `.ts`/`.js` 组合式函数需在 Node.js 单测（Vitest）中避免加载编译器/插件主入口，可改用对应的 `./reactivity` 子路径（同时导出轻响应式原语与 `TemplateRef` 等类型），不要写 `from 'vue'`。在 Storybook 等真实 Vue 3（`@vitejs/plugin-vue`）预览环境中，可在 `viteFinal` 的 `resolve.alias` 中用数组正则将框架包精确映射回 `'vue'`（如 `{ find: /^vite-plugin-vue-static(?:\/reactivity)?$/, replacement: 'vue' }`，避免对象前缀匹配误改为 `vue/reactivity`）。
-   - ESLint 直接复用 `eslint-plugin-vue`（`flat/essential`）与 `typescript-eslint`，按需关闭 `vue/multi-word-component-names`、`vue/require-v-for-key`、`vue/no-v-html` 和 `vue/no-textarea-mustache` 即可，无需自定义插件；日常与 CI 可直接运行 `pnpm exec vue-static check`（支持 `--full` 全量内存检查与 `--format json` 结构化输出），并配合插件 `diagnostics.rules` 和 `onDiagnostic` 回调接入自定义门禁。
+   - **ESLint 校验**：最小推荐配置直接安装 `@vue-static-template/eslint-plugin` 并导出 `vueStatic.configs.recommended`（零 `eslint-plugin-vue` 依赖，直接复用 `checkSfc()` 与外部宏导入检查）。如需完整 Vue 模板 lint 规则，也可复用 `eslint-plugin-vue`（`flat/essential`）与 `typescript-eslint`，按需关闭 `vue/multi-word-component-names`、`vue/require-v-for-key`、`vue/no-v-html` 和 `vue/no-textarea-mustache`。日常与 CI 可直接运行 `pnpm exec vue-static check`（支持 `--full` 全量内存检查与 `--format json` 结构化输出），并配合插件 `diagnostics.rules` 和 `onDiagnostic` 回调接入自定义门禁。
+   - **开发诊断面板和资源告警**：`vite dev` 期间访问 `/__vue-static/`（或 `/__vue-static/api/inspect.json`）可检查各页面的编译状态、0 B 擦除档或运行时档判定结果和回退原因；构建期图片资源超过 `500 KB` 会触发 `[LARGE_IMAGE_ASSET]` 告警，建议压缩或转换为 WebP/AVIF。
 6. **选包、类型与生产 CSS 策略**：
    - 完整静态站点用 `vite-plugin-vue-static`（仅维护 Vite 8 主线，`peerDependencies: { "vite": "^8.4.0" }`，直接复用 Rolldown `output.codeSplitting.groups` / `OutputChunk.imports` / Hook Filters、Vite 顶层 Oxc `parseSync` / `minify`、`OutputChunk.viteMetadata.importedCss`、Environment API 单实例 `ModuleRunner` 以及 `preprocessCSS` 和 Lightning CSS）。产物默认使用零依赖内置轻量排版器（`format: true`），如需 Prettier 兼容且约 30 倍提速的产物格式化，可传入 ``format: async (code, parser) => (await oxfmt(`output.${parser}`, code)).code``。生产 CSS 遵循 Vite 原生 `build.cssCodeSplit` 与 `build.cssMinify`：默认 `cssCodeSplit: true` 下，单页站点合并为 1 份 `assets/css/pages/<page>.css`（零 CSS 不产出空文件），多页站点按保序布局前缀分组提取各布局组的共同头部样式为 `assets/css/common-[hash].css`、`assets/css/common-2-[hash].css` 等（避免无布局独立页面截断主布局公共样式，独立无布局页直接输出单份 `pages/<page>.css`）、各页剩余样式按层序合并为 `assets/css/pages/<page>.css`（批量路由共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式和同目录/多变体业务文件统一使用确定性可读命名 `shared.css`、`shared-2.css`、`<dir>-<comp>.js` 和 `<comp>-2.js`，默认 `hash: 'external'` / `'none'` 下业务文件零十六进制哈希，便于后端或 JSP 模板直接引用），每页严格保持 1～2 个 `<link>`；设为 `cssCodeSplit: false` 时全站合并为 1 份 `assets/css/style-[hash].css`（`index.html` 手写全局 CSS 自动隔离为 `assets/css/global-[hash].css` 防撞车；注意非 scoped 页面样式会全站共享）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 保留来源分段注释并展开可读；`hash: 'external'`（默认）对 `common`/`style`/`vendor`/全局 CSS 和图片字体加哈希，页面级入口与业务 JS 保持可读名（单页站点如需 CSS 强缓存可开启 `hash: 'all'` 或 `build.cssCodeSplit: false`）。`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）和纯 CSS 原地热更新（无 `full-reload`，生产构建 0 B 注入），`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]`。
    - 脱离 Vite 的 Node.js 编程式编译（邮件 HTML、报表导出和自定义下游打包）使用 `@vue-static-template/node`（`compileFile`、`compileSource`、`createCompiler`、`createNodeResolver` 和 `injectHtmlShell`，内置 `[MISSING_REQUIRED_PROP]` 告警、`onWarn` 回调与 `strictProps?: boolean` 门禁），类型引用使用 `/// <reference types="@vue-static-template/node/client" />`。不要从 `vite-plugin-vue-static` 或 `@vue-static-template/*` 导入已移除的 `highlightCode` 和 `renderMarkdown`。

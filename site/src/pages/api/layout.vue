@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { href, usePage } from 'vite-plugin-vue-static'
 import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
 import LuDrawer from '@vue-static-template/lulu/LuDrawer.vue'
 import LuLayout from '@vue-static-template/lulu/LuLayout.vue'
@@ -6,21 +7,18 @@ import LuMenu from '@vue-static-template/lulu/LuMenu.vue'
 import type { LuMenuGroup } from '@vue-static-template/lulu/types'
 import { apiNavGroups as navGroups } from '@/data/api'
 
-const { currentPath = '/api/macros', rootPrefix = '../' } = defineProps<{
-  currentPath?: string
-  rootPrefix?: string
-}>()
+const page = usePage()
 
-const docsHref = `${rootPrefix}docs/introduction.html`
-const playgroundHref = `${rootPrefix}playground/index.html`
+const docsHref = href('/docs/[slug]', { slug: 'introduction' })
+const playgroundHref = href('/playground/')
 
 const menuGroups: readonly LuMenuGroup[] = [
   ...navGroups.map((group) => ({
     title: group.title,
     items: group.items.map((item) => ({
       label: item.label,
-      href: `./${item.slug}.html`,
-      active: currentPath === `/api/${item.slug}`,
+      href: href('/api/[slug]', { slug: item.slug }),
+      active: page.pathname === `/api/${item.slug}`,
       prerender: 'eager' as const,
     })),
   })),

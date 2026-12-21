@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { usePage } from 'vite-plugin-vue-static'
 import LuCommand from '@vue-static-template/lulu/LuCommand.vue'
 import type { LuCommandItem } from '@vue-static-template/lulu/types'
 
-const { rootPrefix = './' } = defineProps<{
-  rootPrefix?: string
-}>()
+const page = usePage()
+const rootPrefix = page.rootPrefix
 
 const indexUrl = `${rootPrefix}assets/command-index.json`
 

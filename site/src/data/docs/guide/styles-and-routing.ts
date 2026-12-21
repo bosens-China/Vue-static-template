@@ -147,24 +147,21 @@ export default defineConfig({
       },
       {
         id: 'nested-layouts',
-        heading: '多层嵌套 layout.vue 和内置 Props',
+        heading: '多层嵌套 layout.vue 和页面上下文',
         paragraphs: [
-          '在任意目录放置 `layout.vue`，它会从外到内自动包裹该目录下的所有子页面，并向每层注入静态 props，在构建期零 JS 计算导航高亮和相对路径。',
+          '在任意目录放置 `layout.vue`，它会从外到内自动包裹该目录下的所有子页面。推荐直接调用 `usePage()` 和类型安全的 `href()` 获取当前路径与站内链接（零 prop 透传，也无需手动拼接 `rootPrefix` 和 `.html`）；原有注入的 `currentPath`、`pageTitle` 和 `rootPrefix` 仍继续兼容。',
         ],
         diagram: 'nested-layouts',
         code: {
           lang: 'vue',
-          title: 'src/pages/layout.vue',
+          title: 'src/pages/layout.vue（推荐：usePage + href）',
           content: `<script setup lang="ts">
-const { currentPath = '/', rootPrefix = './' } = defineProps<{
-  currentPath?: string
-  pageTitle?: string
-  rootPrefix?: string
-}>()
+import { href, usePage } from 'vite-plugin-vue-static'
 
-const isDocs = currentPath.startsWith('/docs/')
-const homeHref = \`\${rootPrefix}index.html\`
-const docsHref = \`\${rootPrefix}docs/introduction.html\`
+const page = usePage()
+const isDocs = page.pathname.startsWith('/docs/')
+const homeHref = href('/')
+const docsHref = href('/docs/[slug]', { slug: 'introduction' })
 </script>
 
 <template>
@@ -282,8 +279,8 @@ export default defineConfig({
         id: 'use-page-href-and-markdown',
         heading: 'usePage()、href()、definePaths() 和 Markdown 页面',
         paragraphs: [
-          '在页面或 `layout.vue` 中可调用编译期宏 `usePage()` 读取 `pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta` 和 `frontmatter`（纯静态页保持 0 B JS）；使用 `href(route, params?)` 可自动适配页面深度、`cleanUrls` 和显式 `base`，并由自动生成的 `.vue-static/routes.d.ts` 提供路由路径与参数类型检查。',
-          '编写 `[slug].paths.ts` 时推荐与页面组件共享具名扁平 `interface` 并搭配 `definePaths<Props, Params>()`，同时兼容 `tsc` 和 `strictProps` 校验。如需在 `src/pages/` 下直接编写 `.md` 页面，可按需安装可选官方包 `@vue-static-template/markdown`，通过 `vueStatic({ extensions: [markdown()] })` 接入，并使用 `@vue-static-template/markdown/content` 的 `getPages()` 在构建期查询文章元信息。',
+          '在页面或 `layout.vue` 中优先调用编译期宏 `const page = usePage()`（不可解构 `usePage()`）读取 `pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta` 和 `frontmatter`（纯静态页保持 0 B JS）；站内跳转统一使用 `href(route, params?)` 自动适配页面深度、`cleanUrls` 和显式 `base`，配合 `tsconfig.json` 的 `.vue-static/**/*.d.ts` 获得路由路径和参数类型检查。在交互组件的事件处理函数里引用非页面静态文件（如 `llms.txt`、`search-index.json`）时，先提取 `const rootPrefix = page.rootPrefix`，避免序列化整个 `page` 对象造成跨页重复变体。',
+          "编写 `[slug].paths.ts` 时推荐用 `definePaths()` 包装默认导出（也可显式传 `<Props, Params>` 泛型），在模板内用 `href('/docs/[slug]', { slug })` 代替手动拼接 `./${slug}.html`。如需在 `src/pages/` 下直接编写 `.md` 页面，可按需安装可选官方包 `@vue-static-template/markdown`，通过 `vueStatic({ extensions: [markdown()] })` 接入，并使用 `@vue-static-template/markdown/content` 的 `getPages()` 在构建期查询文章元信息。",
         ],
         codes: [
           {

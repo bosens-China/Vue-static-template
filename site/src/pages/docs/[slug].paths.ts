@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
+import { definePaths } from 'vite-plugin-vue-static'
 import { compilePage, type StaticDataResolver } from '@vue-static-template/core'
 import { highlightCode } from '@/utils/highlight'
 import { docArticles } from '@/data/docs'
@@ -179,7 +180,7 @@ async function buildCompiledDemo(demo: DocDemoConfig): Promise<CompiledDocDemo> 
   }
 }
 
-export default async function loadDocPaths() {
+export default definePaths(async () => {
   const articles: DocEntry[] = docArticles
 
   const resolvedArticles = await Promise.all(
@@ -283,8 +284,8 @@ export default async function loadDocPaths() {
       params: { slug: article.slug },
       props: {
         article,
-        prev: prevArticle ? { title: prevArticle.title, href: `./${prevArticle.slug}.html` } : null,
-        next: nextArticle ? { title: nextArticle.title, href: `./${nextArticle.slug}.html` } : null,
+        prev: prevArticle ? { title: prevArticle.title, slug: prevArticle.slug } : null,
+        next: nextArticle ? { title: nextArticle.title, slug: nextArticle.slug } : null,
       },
       meta: {
         title: `${article.title} · Vue Static Template`,
@@ -297,4 +298,4 @@ export default async function loadDocPaths() {
       },
     }
   })
-}
+})

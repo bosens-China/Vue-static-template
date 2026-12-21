@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { definePageMeta, ref } from 'vite-plugin-vue-static'
+import { definePageMeta, href, ref } from 'vite-plugin-vue-static'
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuCard from '@vue-static-template/lulu/LuCard.vue'
 import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
@@ -43,6 +43,10 @@ interface PackageLayer {
   apiHref: string
 }
 
+const quickStartHref = href('/docs/[slug]', { slug: 'quick-start' })
+const apiMacrosHref = href('/api/[slug]', { slug: 'macros' })
+const playgroundHref = href('/playground/')
+
 const packageLayers: PackageLayer[] = [
   {
     name: 'vite-plugin-vue-static',
@@ -50,9 +54,9 @@ const packageLayers: PackageLayer[] = [
     tagVariant: 'primary',
     tagAppearance: 'subtle',
     description: '接入 Vite 8 构建单页或多页静态站点，支持目录路由、分层哈希和 vendor/ 自动拆包。',
-    docsHref: './docs/quick-start.html',
+    docsHref: quickStartHref,
     docsLabel: '快速上手',
-    apiHref: './api/vite-plugin.html',
+    apiHref: href('/api/[slug]', { slug: 'vite-plugin' }),
   },
   {
     name: '@vue-static-template/node',
@@ -61,9 +65,9 @@ const packageLayers: PackageLayer[] = [
     tagAppearance: 'subtle',
     description:
       '零 Vite 依赖，在 Node.js 中纯内存编译 .vue 文件或源码，适合邮件 HTML、报表导出和自定义流水线。',
-    docsHref: './docs/node-compiler.html',
+    docsHref: href('/docs/[slug]', { slug: 'node-compiler' }),
     docsLabel: '使用指南',
-    apiHref: './api/node.html',
+    apiHref: href('/api/[slug]', { slug: 'node' }),
   },
   {
     name: '@vue-static-template/core',
@@ -72,9 +76,9 @@ const packageLayers: PackageLayer[] = [
     tagAppearance: 'outline',
     description:
       '零 Node.js 依赖的底层 SFC 编译器，支持通过 ./browser 子入口在浏览器内实时编译（本站游乐场即基于此）。',
-    docsHref: './docs/core-and-browser.html',
+    docsHref: href('/docs/[slug]', { slug: 'core-and-browser' }),
     docsLabel: '内核指南',
-    apiHref: './api/core.html',
+    apiHref: href('/api/[slug]', { slug: 'core' }),
   },
 ]
 
@@ -97,11 +101,9 @@ function handlePreviewChange(nextValue: number) {
         </p>
         <div class="home-actions">
           <LuSpace size="sm" justify="center">
-            <LuButton size="lg" variant="primary" href="./docs/quick-start.html"
-              >快速开始 →</LuButton
-            >
-            <LuButton size="lg" variant="default" href="./api/macros.html">API 参考</LuButton>
-            <LuButton size="lg" variant="ghost" href="./playground/index.html">在线游乐场</LuButton>
+            <LuButton size="lg" variant="primary" :href="quickStartHref">快速开始 →</LuButton>
+            <LuButton size="lg" variant="default" :href="apiMacrosHref">API 参考</LuButton>
+            <LuButton size="lg" variant="ghost" :href="playgroundHref">在线游乐场</LuButton>
           </LuSpace>
         </div>
       </section>

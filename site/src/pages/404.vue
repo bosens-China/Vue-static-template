@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import { definePageMeta } from 'vite-plugin-vue-static'
+import { definePageMeta, href } from 'vite-plugin-vue-static'
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
 import LuEmpty from '@vue-static-template/lulu/LuEmpty.vue'
 import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
-
-const { rootPrefix = './' } = defineProps<{
-  rootPrefix?: string
-}>()
 
 definePageMeta({
   title: '404 · 页面未找到 · Vue Static Template',
@@ -15,9 +11,9 @@ definePageMeta({
   lang: 'zh-CN',
 })
 
-const homeHref = `${rootPrefix}index.html`
-const docsHref = `${rootPrefix}docs/introduction.html`
-const playgroundHref = `${rootPrefix}playground/index.html`
+const homeHref = href('/')
+const docsHref = href('/docs/[slug]', { slug: 'introduction' })
+const playgroundHref = href('/playground/')
 </script>
 
 <template>

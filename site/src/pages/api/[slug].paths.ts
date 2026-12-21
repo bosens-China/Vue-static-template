@@ -1,3 +1,4 @@
+import { definePaths } from 'vite-plugin-vue-static'
 import { highlightCode } from '@/utils/highlight'
 import { apiEntries } from '@/data/api'
 import type { DocCodeBlock, DocEntry } from '@/data/doc-types'
@@ -41,7 +42,7 @@ async function highlightBlock(
   }
 }
 
-export default async function loadApiPaths() {
+export default definePaths(async () => {
   const entries: DocEntry[] = apiEntries
 
   const highlightedEntries = await Promise.all(
@@ -100,8 +101,8 @@ export default async function loadApiPaths() {
       params: { slug: article.slug },
       props: {
         article,
-        prev: prevEntry ? { title: prevEntry.title, href: `./${prevEntry.slug}.html` } : null,
-        next: nextEntry ? { title: nextEntry.title, href: `./${nextEntry.slug}.html` } : null,
+        prev: prevEntry ? { title: prevEntry.title, slug: prevEntry.slug } : null,
+        next: nextEntry ? { title: nextEntry.title, slug: nextEntry.slug } : null,
       },
       meta: {
         title: `${article.title} · API 参考 · Vue Static Template`,
@@ -114,4 +115,4 @@ export default async function loadApiPaths() {
       },
     }
   })
-}
+})

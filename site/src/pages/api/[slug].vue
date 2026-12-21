@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '@/styles/article.css'
+import { href } from 'vite-plugin-vue-static'
 import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
 import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
 import LuPager from '@vue-static-template/lulu/LuPager.vue'
@@ -42,15 +43,27 @@ interface ApiDoc {
   sections: ApiSection[]
 }
 
+interface ApiPagerTarget {
+  title: string
+  slug: string
+}
+
 const {
   article,
   prev = null,
   next = null,
 } = defineProps<{
   article: ApiDoc
-  prev?: LuPagerLink | null
-  next?: LuPagerLink | null
+  prev?: ApiPagerTarget | null
+  next?: ApiPagerTarget | null
 }>()
+
+const prevLink: LuPagerLink | null = prev
+  ? { title: prev.title, href: href('/api/[slug]', { slug: prev.slug }) }
+  : null
+const nextLink: LuPagerLink | null = next
+  ? { title: next.title, href: href('/api/[slug]', { slug: next.slug }) }
+  : null
 
 const sectionCountLabel = `${article.sections.length} 项 API 条目`
 const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
@@ -151,7 +164,7 @@ const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
       </div>
 
       <div class="api-pager-wrap">
-        <LuPager :prev="prev" :next="next" />
+        <LuPager :prev="prevLink" :next="nextLink" />
       </div>
     </article>
 

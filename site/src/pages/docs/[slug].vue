@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '@/styles/article.css'
+import { href } from 'vite-plugin-vue-static'
 import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
 import LuCard from '@vue-static-template/lulu/LuCard.vue'
 import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
@@ -106,15 +107,27 @@ interface DocArticle {
   sections: DocSection[]
 }
 
+interface DocPagerTarget {
+  title: string
+  slug: string
+}
+
 const {
   article,
   prev = null,
   next = null,
 } = defineProps<{
   article: DocArticle
-  prev?: LuPagerLink | null
-  next?: LuPagerLink | null
+  prev?: DocPagerTarget | null
+  next?: DocPagerTarget | null
 }>()
+
+const prevLink: LuPagerLink | null = prev
+  ? { title: prev.title, href: href('/docs/[slug]', { slug: prev.slug }) }
+  : null
+const nextLink: LuPagerLink | null = next
+  ? { title: next.title, href: href('/docs/[slug]', { slug: next.slug }) }
+  : null
 
 const CARD_ICON_MAP: Record<string, LuIconName> = {
   'i-lucide-ban': 'alert-circle',
@@ -302,7 +315,7 @@ const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
       </div>
 
       <div class="doc-pager-wrap">
-        <LuPager :prev="prev" :next="next" />
+        <LuPager :prev="prevLink" :next="nextLink" />
       </div>
     </article>
 

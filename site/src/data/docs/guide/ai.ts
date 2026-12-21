@@ -12,8 +12,9 @@ export const aiDocs: DocEntry[] = [
     sections: [
       {
         id: 'install-agent-skill',
-        heading: '使用 npx skills 分发和安装 Agent Skill',
+        heading: '使用脚手架和 Agent Skill 初始化项目',
         paragraphs: [
+          '新建项目推荐直接执行 `pnpm create vue-static my-site --template minimal`（或 `--template blog`），默认生成包含 `.vue-static/**/*.d.ts` 和推荐约束的配置。编写代码时，建议要求 AI 优先使用 `usePage()`、`href()` 和 `definePaths()`，避免手动拼接 `rootPrefix` 或 `.html` 链接。',
           'AI 编程助手默认习惯生成带 `onMounted`、`reactive` 或 `v-on:` 的常规 Vue 代码，直接写入静态项目容易触发编译器红线。本仓库遵循开放 Agent Skills 规范，可通过 `npx skills` 一键安装到 Claude Code、Cursor、Codex、Antigravity 和 OpenCode 等工具中。',
         ],
         codes: [

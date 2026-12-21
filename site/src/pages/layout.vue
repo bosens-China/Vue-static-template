@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import '@vue-static-template/lulu/tokens.css'
 import '@/styles/theme.css'
+import { href, usePage } from 'vite-plugin-vue-static'
 import LuBackTop from '@vue-static-template/lulu/LuBackTop.vue'
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
@@ -12,24 +13,25 @@ import type { LuMenuItem } from '@vue-static-template/lulu/types'
 import SiteSearch from '@/components/SiteSearch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
-const { currentPath = '/', rootPrefix = './' } = defineProps<{
-  currentPath?: string
-  pageTitle?: string
-  rootPrefix?: string
-}>()
+const page = usePage()
 
-const homeHref = `${rootPrefix}index.html`
-const docsHref = `${rootPrefix}docs/introduction.html`
-const apiHref = `${rootPrefix}api/macros.html`
-const playgroundHref = `${rootPrefix}playground/index.html`
-const llmsHref = `${rootPrefix}llms.txt`
+const homeHref = href('/')
+const docsHref = href('/docs/[slug]', { slug: 'introduction' })
+const apiHref = href('/api/[slug]', { slug: 'macros' })
+const playgroundHref = href('/playground/')
+const llmsHref = `${page.rootPrefix}llms.txt`
 const githubHref = 'https://github.com/bosens-China/Vue-static-template'
 
 const navItems: readonly LuMenuItem[] = [
-  { label: '首页', href: homeHref, active: currentPath === '/', prerender: 'eager' },
-  { label: '文档', href: docsHref, active: currentPath.startsWith('/docs/'), prerender: 'eager' },
-  { label: 'API', href: apiHref, active: currentPath.startsWith('/api/'), prerender: 'eager' },
-  { label: '游乐场', href: playgroundHref, active: currentPath.startsWith('/playground') },
+  { label: '首页', href: homeHref, active: page.pathname === '/', prerender: 'eager' },
+  {
+    label: '文档',
+    href: docsHref,
+    active: page.pathname.startsWith('/docs/'),
+    prerender: 'eager',
+  },
+  { label: 'API', href: apiHref, active: page.pathname.startsWith('/api/'), prerender: 'eager' },
+  { label: '游乐场', href: playgroundHref, active: page.pathname.startsWith('/playground') },
 ]
 </script>
 
@@ -125,7 +127,7 @@ const navItems: readonly LuMenuItem[] = [
               <LuMenu mode="horizontal" :items="navItems" ariaLabel="主导航" />
             </div>
 
-            <SiteSearch :rootPrefix="rootPrefix" />
+            <SiteSearch />
 
             <LuButton
               size="sm"

@@ -165,15 +165,16 @@ export const gettingStartedDocs: DocEntry[] = [
     sections: [
       {
         id: 'install-and-config',
-        heading: '1. 安装依赖并配置 Vite',
+        heading: '1. 一键创建项目或手动安装依赖',
         paragraphs: [
-          '三步即可完成初始化：安装 Vite 8 插件与 UnoCSS，启用插件，再补一行 `client.d.ts` 类型引用。',
+          '新项目推荐直接使用 `pnpm create vue-static` 脚手架生成开箱即用的目录结构、`tsconfig.json`（已包含 `.vue-static/**/*.d.ts`）和 AI 护栏配置；已有 Vite 项目也可三步手动接入。',
         ],
         steps: [
           {
-            title: '安装开发依赖',
-            badge: 'pnpm / npm',
-            description: '安装 `vite`、`vite-plugin-vue-static` 和 `unocss`。',
+            title: '使用脚手架或安装开发依赖',
+            badge: 'pnpm create',
+            description:
+              '执行 `pnpm create vue-static my-site --template minimal`（纯静态最小模板）或 `--template blog`（含 Markdown 和批量路由）；手动接入则安装 `vite`、`vite-plugin-vue-static` 和 `unocss`。',
           },
           {
             title: '在 vite.config.ts 中启用插件',
@@ -181,16 +182,25 @@ export const gettingStartedDocs: DocEntry[] = [
             description: '将 `UnoCSS()` 与 `vueStatic()` 注册进 `plugins` 数组。',
           },
           {
-            title: '补齐客户端类型声明',
-            badge: 'src/env.d.ts',
+            title: '补齐客户端类型和路由声明',
+            badge: 'env.d.ts / tsconfig.json',
             description:
-              '添加 `/// <reference types="vite-plugin-vue-static/client" />`，为 `*.vue`、静态资源及 `defineProps`、`defineEmits`、`defineSlots` 补齐类型；其余原语默认从 `vite-plugin-vue-static` 显式导入。',
+              '在 `src/env.d.ts` 添加 `/// <reference types="vite-plugin-vue-static/client" />`，并在 `tsconfig.json` 的 `include` 中加入 `.vue-static/**/*.d.ts`，为 `href()` 启用类型安全的路由和参数检查。',
           },
         ],
         codes: [
           {
             lang: 'bash',
-            title: '安装开发依赖',
+            title: '推荐：一行命令创建新项目',
+            content: `# 最小静态站点模板
+pnpm create vue-static my-site --template minimal
+
+# 博客模板（含 Markdown 页面和批量路由）
+pnpm create vue-static my-blog --template blog`,
+          },
+          {
+            lang: 'bash',
+            title: '手动接入现有项目：安装开发依赖',
             content: 'pnpm add -D vite vite-plugin-vue-static unocss',
           },
           {
