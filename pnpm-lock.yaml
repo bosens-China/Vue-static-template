@@ -202,8 +202,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/core
       '@vue-static-template/lulu':
-        specifier: ^0.4.0
-        version: 0.4.0(vite-plugin-vue-static@packages+vite-plugin)
+        specifier: ^0.4.1
+        version: 0.4.1(vite-plugin-vue-static@packages+vite-plugin)
       shiki:
         specifier: ^3.2.0
         version: 3.23.0
@@ -1206,10 +1206,10 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  '@vue-static-template/lulu@0.4.0':
-    resolution: {integrity: sha512-4iYlME2h73YNeOYU4EpK90pKaT/W1GYB+M5gPuX8TVbFyn5gn4BLolbavbhNQHLyvPaW9iH5l9nUByUosXxlqQ==}
+  '@vue-static-template/lulu@0.4.1':
+    resolution: {integrity: sha512-YWK5arxhkUF7kpQjtr5rw7PnqL1QlODBU2q0YllkyUmIRALMPdmPPS/JEeVEE6yl7lPdwBDuHho+VdRxfjIzKw==}
     peerDependencies:
-      vite-plugin-vue-static: ^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0
+      vite-plugin-vue-static: '>=0.7.0 <1.0.0'
 
   '@vue/compiler-core@3.5.47':
     resolution: {integrity: sha512-xbUKXtPx9xM48gdpGatozxMydqwwCxwa3N3HRH2bsDwlwgwVPPAY5Of7Zjn9tRuf1bQi9IrNEUvfriA7xYALhA==}
@@ -3454,7 +3454,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  '@vue-static-template/lulu@0.4.0(vite-plugin-vue-static@packages+vite-plugin)':
+  '@vue-static-template/lulu@0.4.1(vite-plugin-vue-static@packages+vite-plugin)':
     dependencies:
       vite-plugin-vue-static: link:packages/vite-plugin
 

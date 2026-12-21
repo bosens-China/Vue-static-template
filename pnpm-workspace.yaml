@@ -6,4 +6,4 @@ allowBuilds:
   simple-git-hooks: true
 
 minimumReleaseAgeExclude:
-  - '@vue-static-template/lulu@0.4.0'
+  - '@vue-static-template/lulu@0.4.0 || 0.4.1'
