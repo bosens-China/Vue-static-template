@@ -6,7 +6,9 @@ import {
   scanModuleMetadata,
   type ScannedStaticImport,
 } from '@vue-static-template/core'
-import type { AST, Rule } from 'eslint'
+import type { Rule } from 'eslint'
+import { buildRemoveNamedImportFix } from '../fixers/import-fixers.js'
+import { offsetToPosition, rangeToLoc, type TextRange } from '../fixers/text-utils.js'
 
 const SCRIPT_FILE_RE = /\.[cm]?[jt]s$/i
 
@@ -14,26 +16,11 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function offsetToPosition(source: string, offset: number): { line: number; column: number } {
-  const clamped = Math.min(Math.max(0, offset), source.length)
-  let line = 1
-  let lineStart = 0
-
-  for (let i = 0; i < clamped; i++) {
-    if (source.charCodeAt(i) === 10) {
-      line++
-      lineStart = i + 1
-    }
-  }
-
-  return { line, column: clamped - lineStart }
-}
-
 function findImportedSymbolRange(
   source: string,
   imp: ScannedStaticImport,
   symbol: string,
-): { start: number; end: number } {
+): TextRange {
   const header = source.slice(imp.start, imp.sourceStart)
   const braceStart = header.indexOf('{')
   const searchStart = braceStart >= 0 ? braceStart + 1 : 0
@@ -56,16 +43,10 @@ function findImportedSymbolRange(
   return { start: imp.start, end: Math.min(imp.end, imp.start + 1) }
 }
 
-function rangeToLoc(source: string, start: number, end: number): AST.SourceLocation {
-  return {
-    start: offsetToPosition(source, start),
-    end: offsetToPosition(source, end),
-  }
-}
-
 export const noExternalCompileMacroRule: Rule.RuleModule = {
   meta: {
     type: 'problem',
+    hasSuggestions: true,
     docs: {
       description:
         'Disallow runtime imports of Vue Static Template compile-time-only macros in non-.vue modules.',
@@ -75,6 +56,8 @@ export const noExternalCompileMacroRule: Rule.RuleModule = {
     schema: [],
     messages: {
       diagnostic: '{{message}}',
+      removeImport:
+        'Remove compile-time macro import `{{symbol}}` (only valid inside `.vue` `<script setup lang="ts">`).',
     },
   },
   create(context) {
@@ -100,7 +83,8 @@ export const noExternalCompileMacroRule: Rule.RuleModule = {
             if (!COMPILE_TIME_ONLY_SYMBOLS.has(symbol) || seen.has(symbol)) continue
             seen.add(symbol)
 
-            const range = findImportedSymbolRange(source, imp, symbol)
+            const removeFix = buildRemoveNamedImportFix(source, imp.start, imp.end, symbol)
+            const range = removeFix?.specRange ?? findImportedSymbolRange(source, imp, symbol)
             const start = offsetToPosition(source, range.start)
             const enriched = enrichCompileDiagnostic({
               code: 'EXTERNAL_COMPILE_ONLY_MACRO',
@@ -113,11 +97,27 @@ export const noExternalCompileMacroRule: Rule.RuleModule = {
             const hint = enriched.hint ? ` — Hint: ${enriched.hint}` : ''
 
             context.report({
-              loc: rangeToLoc(source, range.start, range.end),
+              loc: rangeToLoc(source, range),
               messageId: 'diagnostic',
               data: {
                 message: `[${enriched.code}] ${enriched.message}${hint}`,
               },
+              ...(removeFix
+                ? {
+                    suggest: [
+                      {
+                        messageId: 'removeImport',
+                        data: { symbol },
+                        fix(fixer: Rule.RuleFixer) {
+                          return fixer.replaceTextRange(
+                            [removeFix.range.start, removeFix.range.end],
+                            removeFix.replacement,
+                          )
+                        },
+                      },
+                    ],
+                  }
+                : {}),
             })
           }
         }

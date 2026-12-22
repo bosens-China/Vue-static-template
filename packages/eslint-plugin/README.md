@@ -10,10 +10,10 @@ Standalone ESLint Flat Config plugin for Vue Static Template. It bridges directl
 
 ## Rules
 
-| Rule                                   | Files                  | Source                 | Description                                                                                                                                                                             |
-| -------------------------------------- | ---------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vue-static/valid-sfc`                 | `**/*.vue`             | `checkSfc()`           | Reports Vue Static Template SFC validation errors and warnings with accurate `line`/`column` and fix hints.                                                                             |
-| `vue-static/no-external-compile-macro` | `**/*.{ts,mts,js,mjs}` | `scanModuleMetadata()` | Reports runtime imports of compile-time-only macros (`usePage`, `href`, `definePageMeta`, `useId`, `useTemplateRef`, `defineProps`, `defineEmits`, `defineSlots`) outside `.vue` files. |
+| Rule                                   | Files                  | Source                 | Description                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------- | ---------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vue-static/valid-sfc`                 | `**/*.vue`             | `checkSfc()`           | Reports Vue Static Template SFC validation errors and warnings with accurate ranges, fix hints, safe `--fix` autofixes (`UNSUPPORTED_VUE_IMPORT`, bare `<script setup>`, legacy `v-bind:`/`v-on:`/`v-slot:`, multi-declarator macros), and editor Quick Fix suggestions (`flush: 'pre'`, `lang="js"`, `v-once`/`v-memo`). |
+| `vue-static/no-external-compile-macro` | `**/*.{ts,mts,js,mjs}` | `scanModuleMetadata()` | Reports runtime imports of compile-time-only macros (`usePage`, `href`, `definePageMeta`, `useId`, `useTemplateRef`, `defineProps`, `defineEmits`, `defineSlots`) outside `.vue` files with removal Quick Fix suggestions.                                                                                                |
 
 ## Usage
 

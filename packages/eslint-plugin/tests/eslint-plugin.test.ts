@@ -70,7 +70,7 @@ const count = ref(0)
     expect(diag?.ruleId).toBe('vue-static/valid-sfc')
   })
 
-  it('reports NO_LIFECYCLE_HOOK for onMounted usage', () => {
+  it('reports NO_LIFECYCLE_HOOK for onMounted usage with full call span', () => {
     const code = `<script setup lang="ts">
 import { onMounted } from 'vite-plugin-vue-static'
 onMounted(() => {})
@@ -82,7 +82,68 @@ onMounted(() => {})
     const messages = linter.verify(code, configs.recommended, {
       filename: 'src/components/Lifecycle.vue',
     })
-    expect(messages.some((m) => m.message.includes('[NO_LIFECYCLE_HOOK]'))).toBe(true)
+    const diag = messages.find((m) => m.message.includes('[NO_LIFECYCLE_HOOK]'))
+    expect(diag).toBeDefined()
+    expect(diag?.line).toBe(3)
+    expect(diag?.column).toBe(1)
+    expect(diag?.endLine).toBe(3)
+    expect(diag?.endColumn).toBe(20)
+  })
+
+  it('reports NO_CSS_V_BIND with full v-bind(...) span', () => {
+    const code = `<script setup lang="ts">
+const color = 'red'
+</script>
+<template>
+  <div class="box">{{ color }}</div>
+</template>
+<style scoped>
+.box {
+  color: v-bind(color);
+}
+</style>
+`
+    const messages = linter.verify(code, configs.recommended, {
+      filename: 'src/components/CssVBind.vue',
+    })
+    const diag = messages.find((m) => m.message.includes('[NO_CSS_V_BIND]'))
+    expect(diag).toBeDefined()
+    expect(diag?.line).toBe(9)
+    expect(diag?.column).toBe(10)
+    expect(diag?.endLine).toBe(9)
+    expect(diag?.endColumn).toBe(23)
+  })
+
+  it('deduplicates NO_MULTI_DECLARATOR_MACRO per statement even when unfixable', () => {
+    const fixable = `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const a = ref(0), b = ref(1)
+</script>
+<template><p>{{ a }}{{ b }}</p></template>
+`
+    const fixableMsgs = linter.verify(fixable, configs.recommended, {
+      filename: 'src/components/MultiDecl.vue',
+    })
+    const multiFixable = fixableMsgs.filter((m) =>
+      m.message.includes('[NO_MULTI_DECLARATOR_MACRO]'),
+    )
+    expect(multiFixable).toHaveLength(1)
+    expect(multiFixable[0]?.fix).toBeDefined()
+
+    const unfixable = `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const a = ref(0), /* keep */ b = ref(1)
+</script>
+<template><p>{{ a }}{{ b }}</p></template>
+`
+    const unfixableMsgs = linter.verify(unfixable, configs.recommended, {
+      filename: 'src/components/MultiDeclComment.vue',
+    })
+    const multiUnfixable = unfixableMsgs.filter((m) =>
+      m.message.includes('[NO_MULTI_DECLARATOR_MACRO]'),
+    )
+    expect(multiUnfixable).toHaveLength(1)
+    expect(multiUnfixable[0]?.fix).toBeUndefined()
   })
 
   it('reports NO_INLINE_EVENT_ASSIGNMENT for @click="count++"', () => {
