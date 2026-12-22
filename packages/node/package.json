@@ -1,6 +1,6 @@
 {
   "name": "@vue-static-template/node",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Standalone Node.js programmatic compiler for Vue Static Template: compile .vue files or strings in memory with native .ts/.json data loading, flexible HTML shell injection, and bare ESM output.",
   "type": "module",
   "author": "yliu",
