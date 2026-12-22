@@ -91,9 +91,7 @@ export function registerElementRef(
 ): string {
   const selectorKey = `${attrName}=${attrValue}`
   const existing = bindings.elementVarBySelector.get(selectorKey)
-  if (existing) {
-    return existing.varName
-  }
+  if (existing) return existing.varName
 
   const sanitized = preferredVarBase.replace(/[^a-zA-Z0-9_$]/g, '_') || 'el'
   const base = /^[0-9]/.test(sanitized) ? `el_${sanitized}` : sanitized
@@ -163,15 +161,14 @@ export class CompilePageContext {
       rootPrefix,
       base: '/',
       frontmatter: {},
+      headings: [],
     }
     this.identityRegistry = identityRegistry ?? null
     this.sharedCache = asInternalCompileCache(compileCache)
   }
 
   setResolvedPageMeta(meta: PageMeta | undefined): void {
-    if (meta !== undefined) {
-      this.pageContext = { ...this.pageContext, meta }
-    }
+    if (meta !== undefined) this.pageContext = { ...this.pageContext, meta }
   }
 
   withRuntime<T>(fn: () => T): T {
@@ -186,21 +183,16 @@ export class CompilePageContext {
         w.line === diagnostic.line &&
         w.message === diagnostic.message,
     )
-    if (!duplicate) {
-      this.warnings.push(diagnostic)
-    }
+    if (!duplicate) this.warnings.push(diagnostic)
   }
 
   nextUseId(): string {
-    this.useIdSeq += 1
-    return `v-id-${this.useIdSeq}`
+    return `v-id-${++this.useIdSeq}`
   }
 
   getIdentity(filePath: string, preferredKebab?: string, isRoot = false): ComponentIdentity {
     const cached = this.identities.get(filePath)
-    if (cached) {
-      return cached
-    }
+    if (cached) return cached
 
     if (this.identityRegistry) {
       const identity =
@@ -255,9 +247,7 @@ export class CompilePageContext {
     }
 
     const source = inlineSource ?? this.resolver?.readFile(filePath)
-    if (source === undefined) {
-      throw new Error(`Failed to read component file: ${filePath}`)
-    }
+    if (source === undefined) throw new Error(`Failed to read component file: ${filePath}`)
 
     this.usedFiles.add(filePath)
     const { sfc, analyzed } = this.withRuntime(() => {
@@ -319,12 +309,8 @@ export class CompilePageContext {
 
   async loadStaticDataModule(filePath: string): Promise<Record<string, unknown>> {
     const cached = this.staticDataCache.get(filePath)
-    if (cached) {
-      return cached
-    }
-    if (!this.resolver) {
-      return {}
-    }
+    if (cached) return cached
+    if (!this.resolver) return {}
     this.usedFiles.add(filePath)
     const data = await this.resolver.loadStaticData(filePath)
     this.staticDataCache.set(filePath, data)
@@ -360,13 +346,10 @@ export class CompilePageContext {
       const normImporter = normalizeIdentityPath(importerFile)
       const rootDir = this.identityRegistry?.rootDir
       const rootPrefix = rootDir ? (rootDir.endsWith('/') ? rootDir : `${rootDir}/`) : undefined
-      const outsideRoot = Boolean(
-        rootPrefix && normSource !== rootDir && !normSource.startsWith(rootPrefix),
-      )
       const isExternalPackage =
         /(?:^|\/)node_modules(?:\/|$)/.test(normSource) ||
         /(?:^|\/)node_modules(?:\/|$)/.test(normImporter) ||
-        outsideRoot
+        Boolean(rootPrefix && normSource !== rootDir && !normSource.startsWith(rootPrefix))
       this.localModuleBySource.set(sourcePath, targetFile)
       this.localModules.set(targetFile, {
         fileName: targetFile,

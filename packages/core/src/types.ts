@@ -90,6 +90,19 @@ export interface PageMeta {
   links?: ReadonlyArray<Record<string, string>>
 }
 
+/** One heading extracted from a content page (e.g. Markdown), ready to render a table of contents. */
+export interface PageHeading {
+  /** Heading level, `1` for `<h1>` through `6` for `<h6>`. */
+  depth: number
+  /** Plain-text heading content (inline markup stripped). */
+  text: string
+  /** Deterministic anchor `id` emitted on the rendered heading element. */
+  id: string
+}
+
+/** Alias of {@link PageHeading} used by content extension transform results. */
+export type ContentHeading = PageHeading
+
 export interface PageContext<Frontmatter extends object = Record<string, unknown>> {
   pathname: string
   route: string
@@ -100,6 +113,8 @@ export interface PageContext<Frontmatter extends object = Record<string, unknown
   url?: string
   meta?: PageMeta
   frontmatter: Frontmatter
+  /** Headings of a content page (e.g. `.md`), usable for a table of contents. `[]` for `.vue` pages. */
+  headings: readonly PageHeading[]
 }
 
 declare global {

@@ -31,6 +31,8 @@ import {
   rewriteEmitCall,
 } from './helpers/shared-transform.js'
 
+const SKIP_AST_KEYS = new Set(['start', 'end', 'typeAnnotation', 'typeArguments', 'returnType'])
+
 interface RewriteCtx {
   source: string
   ms: MagicString
@@ -41,6 +43,7 @@ interface RewriteCtx {
   templateRefNames: ReadonlySet<string>
   allTemplateRefNames: ReadonlySet<string>
   emitVarName: string | null
+  emitCallbackMap: ReadonlyMap<string, string> | undefined
   refUpdateFnMap: ReadonlyMap<string, string>
   retTempVar: string
 }
@@ -83,6 +86,7 @@ export function transformUserScript(args: {
     templateRefNames,
     allTemplateRefNames: allTemplateRefNames ?? templateRefNames,
     emitVarName,
+    emitCallbackMap: analyzed.hygiene?.emitCallbackMap,
     refUpdateFnMap,
     retTempVar,
   }
@@ -264,7 +268,10 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx, parentScope: AstSc
         }
       }
       const effectiveEmit = emitVarName && !isShadowed(emitVarName) ? emitVarName : null
-      if (rewriteEmitCall(node, ms, effectiveEmit, (arg) => visit(arg, scope, false))) return
+      if (
+        rewriteEmitCall(node, ms, effectiveEmit, (a) => visit(a, scope, false), ctx.emitCallbackMap)
+      )
+        return
     }
     if (
       isDirectRefValue(node, refNames, isShadowed) ||
@@ -281,14 +288,7 @@ function rewriteInnerExpressions(root: Node, ctx: RewriteCtx, parentScope: AstSc
       return
     }
     for (const [k, v] of Object.entries(node)) {
-      if (
-        k === 'start' ||
-        k === 'end' ||
-        k === 'typeAnnotation' ||
-        k === 'typeArguments' ||
-        k === 'returnType'
-      )
-        continue
+      if (SKIP_AST_KEYS.has(k)) continue
       if (Array.isArray(v)) {
         for (const item of v) if (isAstNode(item)) visit(item, scope, false)
       } else if (isAstNode(v)) visit(v, scope, false)

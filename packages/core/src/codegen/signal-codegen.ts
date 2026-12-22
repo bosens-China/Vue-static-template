@@ -44,6 +44,7 @@ interface CachedTemplateExprMeta {
   unwrapNames: Set<string>
   objectVars: Set<string>
   propSignalMap: Map<string, string>
+  emitCallbackMap: ReadonlyMap<string, string> | undefined
   unrefFnName: string
 }
 
@@ -62,6 +63,7 @@ function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExpr
       unwrapNames,
       objectVars,
       propSignalMap: analyzed.useSignalRuntime ? buildPropSignalMap(analyzed) : new Map(),
+      emitCallbackMap: analyzed.hygiene?.emitCallbackMap,
       unrefFnName: analyzed.hygiene?.reactivityAliases.unref ?? 'unref',
     }
     templateExprMetaCache.set(analyzed, cached)
@@ -99,7 +101,7 @@ export function rewriteTemplateExpr(
       meta.computedRenames,
     )
     return isEventHandler
-      ? rewriteEmitCallInExpr(rewritten, analyzed.emitVarName, localVars)
+      ? rewriteEmitCallInExpr(rewritten, analyzed.emitVarName, localVars, meta.emitCallbackMap)
       : rewritten
   }
 
@@ -121,7 +123,7 @@ export function rewriteTemplateExpr(
     meta.unrefFnName,
   )
   return isEventHandler
-    ? rewriteEmitCallInExpr(signalRewritten, analyzed.emitVarName, localVars)
+    ? rewriteEmitCallInExpr(signalRewritten, analyzed.emitVarName, localVars, meta.emitCallbackMap)
     : signalRewritten
 }
 
@@ -350,7 +352,7 @@ export function transformSignalUserScript(args: {
       }
     }
 
-    if (emitVarName) rewriteAllEmitCalls(stmt, ms, emitVarName)
+    if (emitVarName) rewriteAllEmitCalls(stmt, ms, emitVarName, analyzed.hygiene?.emitCallbackMap)
   })
 
   if (propSignalMap && propSignalMap.size > 0) {

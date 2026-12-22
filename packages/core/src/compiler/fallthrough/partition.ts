@@ -89,7 +89,7 @@ export function partitionChildProps(
               const camel = toCamelCase(k)
               if (declaredPropKeys.has(camel)) {
                 passedProps[camel] = v
-                runtimeProps.push({ key: camel, expr: JSON.stringify(v) })
+                runtimeProps.push({ key: camel, expr: JSON.stringify(v) ?? 'undefined' })
               } else {
                 hasFallthroughKey = true
               }
@@ -121,7 +121,7 @@ export function partitionChildProps(
             scope,
           })
             ? rewriteTemplateExpr(expr, opts.analyzed, staticSubs)
-            : JSON.stringify(val)
+            : (JSON.stringify(val) ?? 'undefined')
         runtimeProps.push({ key: propKey, expr: runtimeExpr })
       } else {
         const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed, localStaticVars)

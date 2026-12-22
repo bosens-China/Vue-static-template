@@ -32,6 +32,14 @@ export interface PageMeta {
   links?: ReadonlyArray<Record<string, string>>
 }
 
+export interface PageHeading {
+  depth: number
+  text: string
+  id: string
+}
+
+export type ContentHeading = PageHeading
+
 export interface PageContext<Frontmatter extends object = Record<string, unknown>> {
   pathname: string
   route: string
@@ -42,6 +50,7 @@ export interface PageContext<Frontmatter extends object = Record<string, unknown
   url?: string
   meta?: PageMeta
   frontmatter: Frontmatter
+  headings: readonly PageHeading[]
 }
 
 export type VueStaticPageMeta = PageMeta

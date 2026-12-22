@@ -33,6 +33,9 @@ export function buildDefaultPageContext(
     ...(raw?.url !== undefined ? { url: raw.url } : {}),
     ...(meta !== undefined ? { meta } : {}),
     frontmatter: raw?.frontmatter ? { ...raw.frontmatter } : {},
+    headings: raw?.headings
+      ? raw.headings.map((h) => ({ depth: h.depth, text: h.text, id: h.id }))
+      : [],
   }
 }
 

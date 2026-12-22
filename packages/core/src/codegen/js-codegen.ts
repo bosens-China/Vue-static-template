@@ -59,9 +59,10 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const { scopeAttr, scopeMatcher, runtimePropNames, jsFileName, resolveUtilImportPath } = opts
   const localModuleImportMap = opts.localModuleImportMap ?? new Map()
 
-  const hygiene = analyzed.hygiene ?? buildSfcHygienePlan(sfc, analyzed.computeds.keys())
+  const hygiene = analyzed.hygiene ?? buildSfcHygienePlan(sfc, analyzed.computeds.keys(), analyzed)
   const allocator = new IdentifierAllocator(hygiene.allUsed)
   allocator.reserveAll(hygiene.computedGetterMap.values())
+  allocator.reserveAll(hygiene.emitCallbackMap.values())
   allocator.reserveAll(Object.values(hygiene.domHelpers))
   const useSignalRuntime = analyzed.useSignalRuntime
   if (useSignalRuntime) allocator.reserveAll(Object.values(hygiene.reactivityAliases))
@@ -281,6 +282,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     useSignalRuntime,
     analyzed.computedGetterMap,
     analyzed.emitVarName,
+    hygiene.emitCallbackMap,
   )
 
   const {

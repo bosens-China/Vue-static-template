@@ -1,6 +1,6 @@
 import { parse as parseSfcRaw } from '@vue/compiler-sfc'
 import type { Program } from 'oxc-parser'
-import { VueStaticCompileError } from '../types.js'
+import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { offsetToLineCol, parseScriptAst } from '../utils/ast.js'
 
 export const NODE_TYPES = {
@@ -114,7 +114,19 @@ export function getModifierName(mod: string | TemplateSimpleExpressionNode): str
   return typeof mod === 'string' ? mod : mod.content
 }
 
-export function parseSfc(source: string, filePath: string): ParsedSfc {
+export function parseSfc(
+  source: string,
+  filePath: string,
+  onDiagnostic?: (diag: CompileDiagnostic) => void,
+): ParsedSfc {
+  const raise = (code: string, message: string, line?: number, column?: number): void => {
+    const err = new VueStaticCompileError({ code, message, file: filePath, line, column }, source)
+    if (onDiagnostic) {
+      onDiagnostic({ ...err.diagnostic, severity: 'error' })
+      return
+    }
+    throw err
+  }
   const { descriptor, errors } = parseSfcRaw(source, {
     filename: filePath,
     pad: false,
@@ -126,103 +138,89 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
       typeof first === 'object' && first !== null && 'loc' in first && first.loc
         ? first.loc.start
         : undefined
-    throw new VueStaticCompileError(
-      {
-        code: 'SFC_PARSE_ERROR',
-        message: `Failed to parse SFC: ${first instanceof Error ? first.message : String(first)}`,
-        file: filePath,
-        line: loc?.line,
-        column: loc?.column,
-      },
-      source,
+    raise(
+      'SFC_PARSE_ERROR',
+      `Failed to parse SFC: ${first instanceof Error ? first.message : String(first)}`,
+      loc?.line,
+      loc?.column,
     )
+    return {
+      filePath,
+      source,
+      templateAst: null,
+      templateLineOffset: 0,
+      scriptContent: null,
+      scriptAst: null,
+      scriptLineOffset: 0,
+      styles: [],
+    }
   }
 
   if (descriptor.script && descriptor.scriptSetup) {
-    throw new VueStaticCompileError(
-      {
-        code: 'DUPLICATE_SCRIPT_BLOCK',
-        message:
-          'Cannot combine `<script>` and `<script setup>` in the same SFC. Merge them into a single `<script setup lang="ts">` block.',
-        file: filePath,
-        line: descriptor.scriptSetup.loc.start.line,
-        column: descriptor.scriptSetup.loc.start.column,
-      },
-      source,
+    raise(
+      'DUPLICATE_SCRIPT_BLOCK',
+      'Cannot combine `<script>` and `<script setup>` in the same SFC. Merge them into a single `<script setup lang="ts">` block.',
+      descriptor.scriptSetup.loc.start.line,
+      descriptor.scriptSetup.loc.start.column,
     )
   }
 
   if (descriptor.script) {
     const lang = descriptor.script.lang?.toLowerCase()
     if (lang === 'jsx' || lang === 'tsx') {
-      throw new VueStaticCompileError(
-        {
-          code: 'NO_JSX',
-          message: `Unsupported \`lang="${descriptor.script.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
-          file: filePath,
-          line: descriptor.script.loc.start.line,
-          column: descriptor.script.loc.start.column,
-        },
-        source,
+      raise(
+        'NO_JSX',
+        `Unsupported \`lang="${descriptor.script.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
+        descriptor.script.loc.start.line,
+        descriptor.script.loc.start.column,
+      )
+    } else {
+      const rawTag = descriptor.script.lang
+        ? `<script lang="${descriptor.script.lang}">`
+        : '<script>'
+      raise(
+        'REQUIRE_SCRIPT_SETUP_TS',
+        `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
+        descriptor.script.loc.start.line,
+        descriptor.script.loc.start.column,
       )
     }
-    const rawTag = descriptor.script.lang ? `<script lang="${descriptor.script.lang}">` : '<script>'
-    throw new VueStaticCompileError(
-      {
-        code: 'REQUIRE_SCRIPT_SETUP_TS',
-        message: `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
-        file: filePath,
-        line: descriptor.script.loc.start.line,
-        column: descriptor.script.loc.start.column,
-      },
-      source,
-    )
   }
 
   const styles: ParsedStyleBlock[] = []
   for (const style of descriptor.styles) {
     if (style.lang) {
-      throw new VueStaticCompileError(
-        {
-          code: 'NO_STYLE_PREPROCESSOR',
-          message: `Unsupported \`<style lang="${style.lang}">\` preprocessor. Use native CSS (\`<style>\` or \`<style scoped>\`, which supports CSS nesting and custom properties).`,
-          file: filePath,
-          line: style.loc.start.line,
-          column: style.loc.start.column,
-        },
-        source,
+      raise(
+        'NO_STYLE_PREPROCESSOR',
+        `Unsupported \`<style lang="${style.lang}">\` preprocessor. Use native CSS (\`<style>\` or \`<style scoped>\`, which supports CSS nesting and custom properties).`,
+        style.loc.start.line,
+        style.loc.start.column,
       )
+      continue
     }
     if (style.module) {
-      throw new VueStaticCompileError(
-        {
-          code: 'NO_STYLE_MODULE',
-          message:
-            'Unsupported `<style module>`. Use `<style scoped>` for component-scoped styles instead.',
-          file: filePath,
-          line: style.loc.start.line,
-          column: style.loc.start.column,
-        },
-        source,
+      raise(
+        'NO_STYLE_MODULE',
+        'Unsupported `<style module>`. Use `<style scoped>` for component-scoped styles instead.',
+        style.loc.start.line,
+        style.loc.start.column,
       )
+      continue
     }
     const strippedComments = style.content.replace(/\/\*[\s\S]*?\*\//g, (m) =>
       m.replace(/[^\n]/g, ' '),
     )
-    const vBindMatch = /\bv-bind\s*\(/.exec(strippedComments)
+    const vBindMatch = /\bv-bind\s*\(([^)]*)\)/.exec(strippedComments)
     if (vBindMatch) {
       const pos = offsetToLineCol(style.content, vBindMatch.index)
-      throw new VueStaticCompileError(
-        {
-          code: 'NO_CSS_V_BIND',
-          message:
-            'CSS `v-bind(...)` is not supported because styles are compiled statically. Bind a CSS custom property via `:style="{ \'--color\': color }"` and read `var(--color)` in `<style>`.',
-          file: filePath,
-          line: style.loc.start.line - 1 + pos.line,
-          column: pos.column,
-        },
-        source,
+      const expr = vBindMatch[1]?.trim() || '...'
+      raise(
+        'NO_CSS_V_BIND',
+        `CSS \`v-bind(${expr})\` is not supported because styles are compiled statically.`,
+        style.loc.start.line - 1 + pos.line,
+        pos.column,
       )
+      continue
     }
     styles.push({
       content: style.content,
@@ -239,58 +237,45 @@ export function parseSfc(source: string, filePath: string): ParsedSfc {
   if (scriptBlock) {
     const lang = scriptBlock.lang?.toLowerCase()
     if (lang === 'jsx' || lang === 'tsx') {
-      throw new VueStaticCompileError(
-        {
-          code: 'NO_JSX',
-          message: `Unsupported \`lang="${scriptBlock.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
-          file: filePath,
-          line: scriptBlock.loc.start.line,
-          column: scriptBlock.loc.start.column,
-        },
-        source,
+      raise(
+        'NO_JSX',
+        `Unsupported \`lang="${scriptBlock.lang}"\` (JSX/TSX). Write markup in \`<template>\` and logic in \`<script setup lang="ts">\`.`,
+        scriptBlock.loc.start.line,
+        scriptBlock.loc.start.column,
       )
-    }
-    if (lang !== 'ts') {
+    } else if (lang !== 'ts') {
       const rawTag = scriptBlock.lang
         ? `<script setup lang="${scriptBlock.lang}">`
         : '<script setup>'
-      throw new VueStaticCompileError(
-        {
-          code: 'REQUIRE_SCRIPT_SETUP_TS',
-          message: `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
-          file: filePath,
-          line: scriptBlock.loc.start.line,
-          column: scriptBlock.loc.start.column,
-        },
-        source,
+      raise(
+        'REQUIRE_SCRIPT_SETUP_TS',
+        `Unsupported \`${rawTag}\` block. Use \`<script setup lang="ts">\` (the only supported script block syntax).`,
+        scriptBlock.loc.start.line,
+        scriptBlock.loc.start.column,
       )
-    }
-
-    scriptContent = scriptBlock.content
-    scriptLineOffset = scriptBlock.loc.start.line - 1
-
-    // Parse with strict `ts` first so valid TS (including `<T>(x: T) => x`) succeeds in one pass.
-    // Only probe `tsx` on error so embedded JSX is still cleanly reported as `NO_JSX`.
-    const tsParsed = parseScriptAst(scriptContent, false)
-    if (tsParsed.error) {
-      const tsxParsed = parseScriptAst(scriptContent, true)
-      if (!tsxParsed.error) {
-        scriptAst = tsxParsed.program
-      } else {
-        const pos = offsetToLineCol(scriptContent, tsParsed.error.offset)
-        throw new VueStaticCompileError(
-          {
-            code: 'SCRIPT_PARSE_ERROR',
-            message: `Failed to parse script block: ${tsParsed.error.message}`,
-            file: filePath,
-            line: scriptLineOffset + pos.line,
-            column: pos.column,
-          },
-          source,
-        )
-      }
     } else {
-      scriptAst = tsParsed.program
+      scriptContent = scriptBlock.content
+      scriptLineOffset = scriptBlock.loc.start.line - 1
+
+      // Parse with strict `ts` first so valid TS (including `<T>(x: T) => x`) succeeds in one pass.
+      // Only probe `tsx` on error so embedded JSX is still cleanly reported as `NO_JSX`.
+      const tsParsed = parseScriptAst(scriptContent, false)
+      if (tsParsed.error) {
+        const tsxParsed = parseScriptAst(scriptContent, true)
+        if (!tsxParsed.error) {
+          scriptAst = tsxParsed.program
+        } else {
+          const pos = offsetToLineCol(scriptContent, tsParsed.error.offset)
+          raise(
+            'SCRIPT_PARSE_ERROR',
+            `Failed to parse script block: ${tsParsed.error.message}`,
+            scriptLineOffset + pos.line,
+            pos.column,
+          )
+        }
+      } else {
+        scriptAst = tsParsed.program
+      }
     }
   }
 

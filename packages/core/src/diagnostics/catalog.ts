@@ -139,7 +139,7 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     docsPath: '/docs/css-and-unocss.html',
   },
   NO_CSS_V_BIND: {
-    hint: 'Replace CSS `v-bind(accent)` with an inline CSS custom property `:style="{ \'--accent\': accent }"` and `var(--accent)` in `<style>`.',
+    hint: 'Replace CSS `v-bind(value)` with an inline CSS custom property, e.g. `:style="{ \'--color\': color }"` and `var(--color)` in `<style>`.',
     docsPath: '/docs/css-and-unocss.html',
   },
   INVALID_COMPUTED: {

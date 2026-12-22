@@ -241,6 +241,7 @@ export function emitFineGrainedAttrsAndDirectives(
           ? { refUpdateFnMap: state.refUpdateFnMap, mutatedRefsOut: state.ctx.mutatedRefs }
           : undefined,
         state.ctx.analyzed.emitVarName,
+        state.ctx.analyzed.hygiene?.emitCallbackMap,
       )
       listenerLines.push(`${indent}if (${varName}) ${stmt}`)
     }

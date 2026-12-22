@@ -37,7 +37,7 @@ export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSf
   return withCompilerRuntime(runtime, () => {
     let sfc
     try {
-      sfc = parseSfc(source, filename)
+      sfc = parseSfc(source, filename, pushError)
     } catch (err) {
       if (err instanceof VueStaticCompileError) {
         pushError(err.diagnostic)

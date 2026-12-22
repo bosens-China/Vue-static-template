@@ -212,4 +212,95 @@ function open() {
     // Verify generated JS parses cleanly with zero SyntaxError
     expect(() => new Function(res.js.replace(/^\s*import\s+.*$/gm, ''))).not.toThrow()
   })
+
+  it('serializes undefined static props and v-bind object entries without crashing (BUG #2)', async () => {
+    const resolver = createMemoryResolver({
+      '/src/components/Widget.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const { initial = 10, label = 'x' } = defineProps<{ initial?: number; label?: string }>()
+const n = ref(initial)
+function bump() { n.value++ }
+</script>
+<template><button @click="bump">{{ label }}: {{ n }}</button></template>`,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import Widget from '../components/Widget.vue'
+const { count } = defineProps<{ count: number }>()
+const spread = { initial: undefined, label: 'spread' }
+</script>
+<template>
+  <main>
+    <Widget :initial="count" />
+    <Widget v-bind="spread" />
+  </main>
+</template>`,
+    })
+
+    for (const run of [compilePage, compilePageBrowser]) {
+      const res = await run({
+        entryFile: '/src/pages/index.vue',
+        props: {},
+        resolver,
+        format: false,
+      })
+      const pageJs = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')?.code ?? ''
+      expect(pageJs).toContain('initial: undefined')
+      expect(() => new Function(pageJs.replace(/^\s*import\s+.*$/gm, ''))).not.toThrow()
+    }
+  })
+
+  it('emits useXxx naming hint for destructured non-useXxx composable calls (BUG #4)', async () => {
+    const { ref } = await import('../../src/runtime/reactivity.js')
+    const makeResolver = (source: string, exportVal: () => unknown) => ({
+      resolveImport(spec: string) {
+        return spec === './counter' ? '/src/utils/counter.ts' : null
+      },
+      readFile(filePath: string) {
+        if (filePath === '/src/pages/index.vue') return source
+        throw new Error(`Missing file: ${filePath}`)
+      },
+      async loadStaticData(filePath: string) {
+        if (filePath === '/src/utils/counter.ts') return { createCounter: exportVal }
+        throw new Error(`Missing static data: ${filePath}`)
+      },
+    })
+
+    const cases = [
+      {
+        label: 'object destructuring',
+        script: `const { count } = createCounter()`,
+        factory: () => ({ count: ref(0) }),
+      },
+      {
+        label: 'array destructuring',
+        script: `const [count] = createCounter()`,
+        factory: () => [ref(0)],
+      },
+      {
+        label: 'object destructuring referenced by static const',
+        script: `const { count } = createCounter()\nconst double = count * 2`,
+        factory: () => ({ count: ref(0) }),
+      },
+    ]
+
+    for (const c of cases) {
+      const source = `<script setup lang="ts">
+import { createCounter } from './counter'
+${c.script}
+</script>
+<template><p>{{ count }}</p></template>`
+      await expect(
+        compilePage({
+          entryFile: '/src/pages/index.vue',
+          resolver: makeResolver(source, c.factory),
+        }),
+        c.label,
+      ).rejects.toMatchObject({
+        diagnostic: {
+          code: 'NON_SERIALIZABLE_STATIC_VALUE',
+          message: expect.stringContaining('`createCounter` -> `useCounter`'),
+          hint: expect.stringContaining('rename `createCounter` to `useCounter`'),
+        },
+      })
+    }
+  })
 })

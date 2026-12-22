@@ -3,6 +3,7 @@ import {
   type AnalyzedScript,
   type StaticConstInfo,
 } from '../../sfc/analyze-script.js'
+import { composableNamingHint, composableNamingMessage } from '../../diagnostics/composable-hint.js'
 import { collectPageMetaIdentifiers } from '../../sfc/page-meta/index.js'
 import {
   NODE_TYPES,
@@ -11,7 +12,12 @@ import {
   type TemplateElementNode,
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
-import { extractFreeIdentifiers, offsetToLineCol } from '../../utils/ast.js'
+import {
+  collectBindingNames,
+  extractFreeIdentifiers,
+  offsetToLineCol,
+  unwrapTsExpr,
+} from '../../utils/ast.js'
 import { containsRefValue } from '../../utils/eval/serialize.js'
 import { isWebGlobalCompileError } from '../../utils/eval/web-globals.js'
 import { evaluateStaticExpression } from '../../utils/expr.js'
@@ -105,6 +111,76 @@ function collectElementStaticIds(
  * Non-JSON local modules referenced solely by browser handlers/functions are skipped here
  * so they are never executed in Node and are bundled cleanly into `assets/js/utils/` (DF-01).
  */
+interface DestructuredCallCandidate {
+  calleeName: string
+  initExpr: string
+  statementIndex: number
+  boundNames: Set<string>
+}
+
+function collectNonComposableLocalImports(analyzed: AnalyzedScript): Set<string> {
+  const out = new Set<string>()
+  for (const imp of analyzed.staticDataImports) {
+    if (imp.assetMode || imp.specifier.endsWith('.json')) continue
+    for (const b of imp.bindings) {
+      if (!isComposableName(b.localName)) out.add(b.localName)
+    }
+  }
+  return out
+}
+
+function findDestructuredNonComposableCalls(
+  sfc: ParsedSfc | undefined,
+  analyzed: AnalyzedScript,
+): DestructuredCallCandidate[] {
+  if (!sfc?.scriptAst || sfc.scriptContent === null) return []
+  const nonComposable = collectNonComposableLocalImports(analyzed)
+  if (nonComposable.size === 0) return []
+  const out: DestructuredCallCandidate[] = []
+  sfc.scriptAst.body.forEach((stmt, index) => {
+    if (stmt.type !== 'VariableDeclaration' || stmt.declarations.length !== 1) return
+    const decl = stmt.declarations[0]!
+    if (decl.id.type !== 'ObjectPattern' && decl.id.type !== 'ArrayPattern') return
+    const init = unwrapTsExpr(decl.init)
+    if (!init || init.type !== 'CallExpression' || init.callee.type !== 'Identifier') return
+    if (!nonComposable.has(init.callee.name)) return
+    const boundNames = new Set<string>()
+    collectBindingNames(decl.id, boundNames)
+    out.push({
+      calleeName: init.callee.name,
+      initExpr: sfc.scriptContent!.slice(init.start, init.end),
+      statementIndex: index,
+      boundNames,
+    })
+  })
+  return out
+}
+
+function throwNonSerializableRefError(
+  offendingCall: string | undefined,
+  fallbackName: string,
+  statementIndex: number,
+  filePath: string,
+  sfc: ParsedSfc | undefined,
+): never {
+  const subject = offendingCall ? `\`${offendingCall}()\`` : `\`${fallbackName}\``
+  const stmt = sfc?.scriptAst?.body[statementIndex]
+  const loc =
+    stmt && sfc?.scriptContent
+      ? (() => {
+          const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+          return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+        })()
+      : {}
+  throw new VueStaticCompileError({
+    code: 'NON_SERIALIZABLE_STATIC_VALUE',
+    message: `Compile-time evaluation of ${subject} returned a reactive \`Ref\`/\`ComputedRef\`, which cannot be written into static HTML.${composableNamingMessage(offendingCall)}`,
+    file: filePath,
+    hint: composableNamingHint(offendingCall),
+    ...loc,
+  })
+}
+
 export async function loadNeededStaticData(
   ctx: CompilePageContext,
   sfc: ParsedSfc,
@@ -115,6 +191,12 @@ export async function loadNeededStaticData(
   if (analyzed.staticDataImports.length === 0) return baseScope
 
   const neededIds = ctx.withRuntime(() => collectStaticNeededIdentifiers(sfc, analyzed))
+  const destructuredNeededCallees = new Set<string>()
+  for (const cand of findDestructuredNonComposableCalls(sfc, analyzed)) {
+    if ([...cand.boundNames].some((n) => neededIds.has(n))) {
+      destructuredNeededCallees.add(cand.calleeName)
+    }
+  }
 
   for (const dataImp of analyzed.staticDataImports) {
     if (dataImp.assetMode) {
@@ -134,7 +216,11 @@ export async function loadNeededStaticData(
     }
 
     const isJson = dataImp.specifier.endsWith('.json')
-    const neededAtCompileTime = isJson || dataImp.bindings.some((b) => neededIds.has(b.localName))
+    const neededAtCompileTime =
+      isJson ||
+      dataImp.bindings.some(
+        (b) => neededIds.has(b.localName) || destructuredNeededCallees.has(b.localName),
+      )
 
     if (!neededAtCompileTime) {
       continue
@@ -174,9 +260,6 @@ export async function loadNeededStaticData(
   return baseScope
 }
 
-const COMPOSABLE_NAMING_HINT =
-  'Browser composables returning `ref`/`computed` must follow the `useXxx` (`/^use[A-Z]/`) naming convention so the compiler treats them as browser runtime imports instead of compile-time static data.'
-
 /**
  * Evaluate `analyzed.staticConsts` into `scope`.
  * If a `staticConst` calls an external helper that touches browser globals (e.g. `localStorage`)
@@ -190,13 +273,28 @@ export function evaluateStaticConstsWithDemotion(
   skipNames?: ReadonlySet<string>,
   sfc?: ParsedSfc,
 ): AnalyzedScript {
-  if (analyzed.staticConsts.length === 0) return analyzed
+  const destructuredCalls = findDestructuredNonComposableCalls(sfc, analyzed)
+  if (analyzed.staticConsts.length === 0 && destructuredCalls.length === 0) return analyzed
 
-  const nonComposableLocalImports = new Set<string>()
-  for (const imp of analyzed.staticDataImports) {
-    if (imp.assetMode || imp.specifier.endsWith('.json')) continue
-    for (const b of imp.bindings) {
-      if (!isComposableName(b.localName)) nonComposableLocalImports.add(b.localName)
+  const nonComposableLocalImports = collectNonComposableLocalImports(analyzed)
+  const probeDestructuredCalls = (): void => {
+    for (const cand of destructuredCalls) {
+      if (typeof scope[cand.calleeName] !== 'function') continue
+      let value: unknown
+      try {
+        value = evaluateStaticExpression(cand.initExpr, scope, filePath)
+      } catch {
+        continue
+      }
+      if (containsRefValue(value)) {
+        throwNonSerializableRefError(
+          cand.calleeName,
+          cand.calleeName,
+          cand.statementIndex,
+          filePath,
+          sfc,
+        )
+      }
     }
   }
 
@@ -228,21 +326,7 @@ export function evaluateStaticConstsWithDemotion(
         const offendingCall = [...refs].find(
           (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
         )
-        const subject = offendingCall ? `\`${offendingCall}()\`` : `\`${sc.name}\``
-        const stmt = sfc?.scriptAst?.body[sc.statementIndex]
-        const loc =
-          stmt && sfc?.scriptContent
-            ? (() => {
-                const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
-                return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
-              })()
-            : {}
-        throw new VueStaticCompileError({
-          code: 'NON_SERIALIZABLE_STATIC_VALUE',
-          message: `Compile-time evaluation of ${subject} returned a reactive \`Ref\`/\`ComputedRef\`. ${COMPOSABLE_NAMING_HINT}`,
-          file: filePath,
-          ...loc,
-        })
+        throwNonSerializableRefError(offendingCall, sc.name, sc.statementIndex, filePath, sfc)
       }
       scope[sc.name] = value
       remaining.push(sc)
@@ -263,13 +347,16 @@ export function evaluateStaticConstsWithDemotion(
         if (offendingCall && err instanceof VueStaticCompileError) {
           throw new VueStaticCompileError({
             ...err.diagnostic,
-            message: `${err.diagnostic.message} If \`${offendingCall}\` is a browser composable, rename it to match \`useXxx\` (\`/^use[A-Z]/\`).`,
+            message: `${err.diagnostic.message}${composableNamingMessage(offendingCall)}`,
+            hint: composableNamingHint(offendingCall),
           })
         }
+        probeDestructuredCalls()
         throw err
       }
     }
   }
+  probeDestructuredCalls()
 
   if (demotedIndices.length === 0) return analyzed
 

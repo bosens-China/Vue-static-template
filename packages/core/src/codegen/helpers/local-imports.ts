@@ -1,3 +1,4 @@
+import { composableNamingHint, composableNamingMessage } from '../../diagnostics/composable-hint.js'
 import { formatNarrowedPageLiteral } from '../../compiler/routing/index.js'
 import {
   isComposableName,
@@ -149,30 +150,28 @@ function hasFunctionValue(val: unknown, seen: Set<unknown> = new Set()): boolean
   }
 }
 
-const COMPOSABLE_NAMING_HINT =
-  ' Browser composables returning `ref`/`computed` or reactive handlers must follow the `useXxx` (`/^use[A-Z]/`) naming convention so they run in the browser instead of compile-time static evaluation.'
-
 /**
  * Safely serialize a static variable for browser codegen, refusing to silently emit
  * `undefined` for functions or non-serializable runtime objects.
  */
 export function serializeStaticVarOrThrow(name: string, value: unknown, filePath: string): string {
-  const hint = !isComposableName(name) ? COMPOSABLE_NAMING_HINT : ''
+  const needsNamingHelp = !isComposableName(name)
   if (typeof value === 'function') {
     throw new VueStaticCompileError({
       code: 'NON_SERIALIZABLE_STATIC_VALUE',
-      message: `Cannot serialize function \`${name}\` into browser JS. Import runtime functions directly from a local \`.ts\`/\`.js\` module or define them in \`<script setup lang="ts">\`.${hint}`,
+      message: `Cannot serialize function \`${name}\` into browser JS. Import runtime functions directly from a local \`.ts\`/\`.js\` module or define them in \`<script setup lang="ts">\`.${needsNamingHelp ? composableNamingMessage(name) : ''}`,
       file: filePath,
+      ...(needsNamingHelp ? { hint: composableNamingHint(name) } : {}),
     })
   }
   const serialized = trySerializeStaticJsValue(value)
   if (serialized === null) {
-    const needsHint =
-      !isComposableName(name) && (containsRefValue(value) || hasFunctionValue(value))
+    const needsHint = needsNamingHelp && (containsRefValue(value) || hasFunctionValue(value))
     throw new VueStaticCompileError({
       code: 'NON_SERIALIZABLE_STATIC_VALUE',
-      message: `Static binding \`${name}\` cannot be serialized for browser runtime use.${needsHint ? COMPOSABLE_NAMING_HINT : ''}`,
+      message: `Static binding \`${name}\` cannot be serialized for browser runtime use.${needsHint ? composableNamingMessage() : ''}`,
       file: filePath,
+      ...(needsHint ? { hint: composableNamingHint() } : {}),
     })
   }
   return serialized

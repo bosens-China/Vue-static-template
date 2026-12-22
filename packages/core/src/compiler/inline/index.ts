@@ -146,17 +146,19 @@ async function inlineSingleComponentElement(
     }
     const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
     if (!('href' in scope)) {
-      const hrefOpts = {
-        rootPrefix: opts.pageCtx.rootPrefix,
-        cleanUrls: opts.pageCtx.cleanUrls,
-        indexRoutes: opts.pageCtx.indexRoutes,
-      }
+      const { rootPrefix, cleanUrls, indexRoutes } = opts.pageCtx
       scope.href = (target: string, params?: Record<string, string | number>) =>
-        resolvePageHref(target, params, hrefOpts)
+        resolvePageHref(target, params, { rootPrefix, cleanUrls, indexRoutes })
     }
     const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
     const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined
-    const demoted = evaluateStaticConstsWithDemotion(rawChildAnalyzed, scope, childFilePath, skip)
+    const demoted = evaluateStaticConstsWithDemotion(
+      rawChildAnalyzed,
+      scope,
+      childFilePath,
+      skip,
+      childSfc,
+    )
     for (const sc of demoted.staticConsts) {
       if (!skip?.has(sc.name) && !(sc.name in baseChildScope) && sc.name in scope) {
         baseChildScope[sc.name] = scope[sc.name]

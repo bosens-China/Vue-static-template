@@ -104,6 +104,7 @@ export function rewriteEmitCall(
   ms: MagicString,
   emitVarName: string | null,
   visitArg?: (arg: Node) => void,
+  emitCallbackMap?: ReadonlyMap<string, string>,
 ): boolean {
   if (
     !emitVarName ||
@@ -118,11 +119,12 @@ export function rewriteEmitCall(
   if (evtName === null) return false
 
   const cbName = toEmitCallbackName(evtName)
+  const target = emitCallbackMap?.get(cbName) ?? cbName
   if (node.arguments.length === 1) {
-    ms.overwrite(node.start, node.end, `${cbName}?.()`)
+    ms.overwrite(node.start, node.end, `${target}?.()`)
   } else {
     const secondArg = node.arguments[1]!
-    ms.overwrite(node.start, secondArg.start, `${cbName}?.(`)
+    ms.overwrite(node.start, secondArg.start, `${target}?.(`)
     if (visitArg) {
       for (let i = 1; i < node.arguments.length; i++) visitArg(node.arguments[i]!)
     }
@@ -133,15 +135,22 @@ export function rewriteEmitCall(
 /**
  * Walk a runtime AST subtree and rewrite every matching `emit(...)` call.
  */
-export function rewriteAllEmitCalls(root: Node, ms: MagicString, emitVarName: string): void {
+export function rewriteAllEmitCalls(
+  root: Node,
+  ms: MagicString,
+  emitVarName: string,
+  emitCallbackMap?: ReadonlyMap<string, string>,
+): void {
   walkRuntimeAst(root, {
     enter(node) {
-      if (
-        rewriteEmitCall(node, ms, emitVarName, (arg) => rewriteAllEmitCalls(arg, ms, emitVarName))
-      ) {
-        return false
-      }
-      return undefined
+      const matched = rewriteEmitCall(
+        node,
+        ms,
+        emitVarName,
+        (arg) => rewriteAllEmitCalls(arg, ms, emitVarName, emitCallbackMap),
+        emitCallbackMap,
+      )
+      return matched ? false : undefined
     },
   })
 }
@@ -154,6 +163,7 @@ export function rewriteEmitCallInExpr(
   expr: string,
   emitVarName: string | null,
   localVars: ReadonlySet<string> = new Set(),
+  emitCallbackMap?: ReadonlyMap<string, string>,
 ): string {
   if (!expr.includes('$emit') && !(emitVarName && expr.includes(emitVarName))) return expr
   let parsed: ReturnType<typeof parseJsExpression>
@@ -179,12 +189,13 @@ export function rewriteEmitCallInExpr(
         const evtName = getStringLiteralValue(node.arguments[0])
         if (evtName === null) return undefined
         const cbName = toEmitCallbackName(evtName)
+        const target = emitCallbackMap?.get(cbName) ?? cbName
         const start = node.start - shift
         if (node.arguments.length === 1) {
-          patches.push({ start, end: node.end - shift, replacement: `${cbName}?.()` })
+          patches.push({ start, end: node.end - shift, replacement: `${target}?.()` })
           return false
         }
-        patches.push({ start, end: node.arguments[1]!.start - shift, replacement: `${cbName}?.(` })
+        patches.push({ start, end: node.arguments[1]!.start - shift, replacement: `${target}?.(` })
       }
       return undefined
     },

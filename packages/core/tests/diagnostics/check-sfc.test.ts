@@ -108,4 +108,34 @@ function inc() {
     expect(DIAGNOSTIC_CATALOG.INVALID_PAGE_META!.hint).toContain('links')
     expect(DIAGNOSTIC_CATALOG.EXTERNAL_COMPILE_ONLY_MACRO!.hint).toContain('href()')
   })
+
+  it('reports style diagnostics alongside script and template diagnostics without masking (BUG #3)', () => {
+    const source = `<script setup lang="ts">
+import { ref, watch } from '@vue-static-template/core'
+const count = ref(0)
+const color = 'red'
+function onChange() {}
+watch(count, onChange, { flush: 'pre' })
+</script>
+<template>
+  <button class="box" @click="count++">{{ color }}</button>
+</template>
+<style lang="scss">.legacy { color: blue; }</style>
+<style scoped>.box { color: v-bind(color); }</style>
+`
+    for (const res of [
+      checkSfc(source, { filename: 'WatchStyle.vue' }),
+      checkSfcBrowser(source, { filename: 'WatchStyle.vue' }),
+    ]) {
+      expect(res.ok).toBe(false)
+      const codes = res.errors.map((e) => e.code)
+      expect(codes).toContain('NO_STYLE_PREPROCESSOR')
+      expect(codes).toContain('NO_CSS_V_BIND')
+      expect(codes).toContain('UNSUPPORTED_WATCH_FLUSH')
+      expect(codes).toContain('NO_INLINE_EVENT_ASSIGNMENT')
+      const cssDiag = res.errors.find((e) => e.code === 'NO_CSS_V_BIND')!
+      expect(cssDiag.message).toContain('v-bind(color)')
+      expect(cssDiag.hint).not.toContain('v-bind(accent)')
+    }
+  })
 })

@@ -322,7 +322,7 @@ export function finalizeAnalyzedScript(
     }
     result.shallowSafeRefs = computeShallowSafeSignalRefs(sfc.scriptAst, result)
   }
-  const hygiene = buildSfcHygienePlan(sfc, result.computeds.keys())
+  const hygiene = buildSfcHygienePlan(sfc, result.computeds.keys(), result)
   result.hygiene = hygiene
   result.computedGetterMap = hygiene.computedGetterMap
 }

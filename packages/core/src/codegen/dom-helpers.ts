@@ -56,6 +56,7 @@ export function buildEventListenerStatement(
     mutatedRefsOut?: Set<string>
   },
   emitVarName: string | null = null,
+  emitCallbackMap?: ReadonlyMap<string, string>,
 ): string {
   handlerExpr = normalizeEventHandlerExpr(handlerExpr)
   let safeEventParam = eventParamName
@@ -104,6 +105,7 @@ export function buildEventListenerStatement(
       ),
       emitVarName,
       localVars,
+      emitCallbackMap,
     )
     bodyLines.push(finalCall)
     if (refUpdateOptions && refUpdateOptions.refUpdateFnMap.size > 0) {

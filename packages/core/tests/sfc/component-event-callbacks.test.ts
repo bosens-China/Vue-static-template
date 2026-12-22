@@ -210,3 +210,155 @@ watchEffect(() => {})
     ).toEqual(['INVALID_DEFINE_EMITS'])
   })
 })
+
+describe('emit callback parameter shadowing disambiguation (BUG #1)', () => {
+  it('aliases colliding emit callback params in erased & reactive modes and executes without recursion', async () => {
+    const erasedChild = `<script setup lang="ts">
+const { value = 0 } = defineProps<{ value?: number }>()
+const emit = defineEmits<{ inc: [step: number]; reset: [] }>()
+function onInc() { emit('inc', 2) }
+const onReset = () => { emit('reset') }
+</script>
+<template>
+  <div>
+    <button class="e-inc" type="button" @click="onInc">{{ value }}</button>
+    <button class="e-tpl" type="button" @click="$emit('inc', 3)">+3</button>
+    <button class="e-rst" type="button" @click="onReset">r</button>
+  </div>
+</template>`
+    const reactiveChild = `<script setup lang="ts">
+import { ref, watchEffect } from 'vite-plugin-vue-static'
+const { value = 0 } = defineProps<{ value?: number }>()
+const emit = defineEmits<{ (e: 'inc', step: number): void }>()
+const extra = ref(0)
+watchEffect(() => {})
+function onInc() {
+  extra.value += 1
+  emit('inc', extra.value)
+}
+</script>
+<template>
+  <div>
+    <button class="r-inc" type="button" @click="onInc">{{ value }}:{{ extra }}</button>
+    <button class="r-tpl" type="button" @click="$emit('inc', 5)">+5</button>
+  </div>
+</template>`
+    const cleanChild = `<script setup lang="ts">
+const emit = defineEmits<{ inc: [step: number] }>()
+function handle() { emit('inc', 1) }
+</script>
+<template><button class="c-inc" type="button" @click="handle">c</button></template>`
+    const collideAliasChild = `<script setup lang="ts">
+const emit = defineEmits<{ inc: [step: number] }>()
+const __emit_onInc = 1
+function onInc() { emit('inc', __emit_onInc) }
+</script>
+<template><button class="a-inc" type="button" @click="onInc">a</button></template>`
+
+    const app = await mountCompiledPage({
+      '/src/components/ErasedChild.vue': erasedChild,
+      '/src/components/ReactiveChild.vue': reactiveChild,
+      '/src/components/CleanChild.vue': cleanChild,
+      '/src/components/CollideAliasChild.vue': collideAliasChild,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import ErasedChild from '../components/ErasedChild.vue'
+import ReactiveChild from '../components/ReactiveChild.vue'
+import CleanChild from '../components/CleanChild.vue'
+import CollideAliasChild from '../components/CollideAliasChild.vue'
+const count = ref(1)
+function handleInc(step: number) { count.value += step }
+function handleReset() { count.value = 0 }
+</script>
+<template>
+  <main>
+    <ErasedChild :value="count" @inc="handleInc" @reset="handleReset" />
+    <ReactiveChild :value="count" @inc="handleInc" />
+    <CleanChild @inc="handleInc" />
+    <CollideAliasChild @inc="handleInc" />
+    <span class="total">{{ count }}</span>
+  </main>
+</template>`,
+    })
+
+    const erasedJs =
+      app.pageResult.scripts.find((s) => s.fileName.includes('erased-child'))?.code ?? ''
+    const reactiveJs =
+      app.pageResult.scripts.find((s) => s.fileName.includes('reactive-child'))?.code ?? ''
+    const cleanJs =
+      app.pageResult.scripts.find((s) => s.fileName.includes('clean-child'))?.code ?? ''
+    const aliasJs =
+      app.pageResult.scripts.find((s) => s.fileName.includes('collide-alias-child'))?.code ?? ''
+
+    expect(erasedJs).toContain('onInc: __emit_onInc')
+    expect(erasedJs).toContain('onReset: __emit_onReset')
+    expect(erasedJs).toContain('__emit_onInc?.(2)')
+    expect(erasedJs).toContain('__emit_onInc?.(3)')
+    expect(erasedJs).toContain('__emit_onReset?.()')
+
+    expect(reactiveJs).toContain('onInc: __emit_onInc')
+    expect(reactiveJs).toContain('__emit_onInc?.(extra.value)')
+    expect(reactiveJs).toContain('__emit_onInc?.(5)')
+
+    // No collision -> keep clean unaliased destructuring
+    expect(cleanJs).toContain('{ onInc }')
+    expect(cleanJs).not.toContain('__emit_onInc')
+
+    // User already defines `__emit_onInc` -> allocates next suffix
+    expect(aliasJs).toContain('onInc: __emit_onInc2')
+    expect(aliasJs).toContain('__emit_onInc2?.(__emit_onInc)')
+
+    const total = () => app.doc.querySelector('.total')!.textContent
+    expect(total()).toBe('1')
+    app.doc.querySelector('.e-inc')!.click()
+    expect(total()).toBe('3')
+    app.doc.querySelector('.e-tpl')!.click()
+    expect(total()).toBe('6')
+    app.doc.querySelector('.e-rst')!.click()
+    expect(total()).toBe('0')
+    app.doc.querySelector('.r-inc')!.click()
+    expect(total()).toBe('1')
+    app.doc.querySelector('.r-tpl')!.click()
+    expect(total()).toBe('6')
+    app.doc.querySelector('.c-inc')!.click()
+    expect(total()).toBe('7')
+    app.doc.querySelector('.a-inc')!.click()
+    expect(total()).toBe('8')
+  })
+
+  it('disambiguates emit callback when shadowed by a template v-for variable', async () => {
+    const pickList = `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const emit = defineEmits<{ pick: [value: string] }>()
+const items = ref(['alpha', 'beta'])
+</script>
+<template>
+  <div>
+    <button v-for="onPick in items" :key="onPick" class="pick-btn" @click="emit('pick', onPick)">
+      {{ onPick }}
+    </button>
+  </div>
+</template>
+`
+    const app = await mountCompiledPage({
+      '/src/components/PickList.vue': pickList,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import PickList from '../components/PickList.vue'
+const picked = ref('none')
+function onSelect(val: string) { picked.value = val }
+</script>
+<template>
+  <main>
+    <PickList @pick="onSelect" />
+    <span class="picked">{{ picked }}</span>
+  </main>
+</template>`,
+    })
+    const js = app.pageResult.scripts.find((s) => s.fileName.includes('pick-list'))?.code ?? ''
+    expect(js).toContain('onPick: __emit_onPick')
+    expect(js).toContain('__emit_onPick?.(onPick)')
+    app.doc.querySelector('.pick-btn')!.click()
+    expect(app.doc.querySelector('.picked')!.textContent).toBe('alpha')
+  })
+})

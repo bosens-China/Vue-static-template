@@ -39,7 +39,9 @@ export {
   type CompilePageOptions,
   type CompilePageResult,
   type CompileSfcOptions,
+  type ContentHeading,
   type PageContext,
+  type PageHeading,
   type PageMeta,
   type VueStaticRouteRegistry,
 } from './types.js'

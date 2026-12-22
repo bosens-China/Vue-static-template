@@ -9,7 +9,7 @@ import {
   walkRuntimeAst,
 } from '../../../utils/ast.js'
 import { computedGetterName } from '../../../utils/expr.js'
-import { toCamelCase } from '../../../utils/html.js'
+import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
 import { extractForPatternBindings, findForDirective } from '../dynamic-for.js'
 
 const JS_RESERVED_AND_GLOBALS = new Set([
@@ -204,6 +204,7 @@ export interface SfcHygienePlan {
   allUsed: Set<string>
   frameworkImports: Map<string, string>
   computedGetterMap: Map<string, string>
+  emitCallbackMap: Map<string, string>
   reactivityAliases: ReactivityHelperAliases
   domHelpers: DomHelperNames
 }
@@ -311,6 +312,7 @@ export function collectSfcOccupiedIdentifiers(sfc: ParsedSfc): CollectedSfcIdent
 export function buildSfcHygienePlan(
   sfc: ParsedSfc,
   computedVarNames: Iterable<string>,
+  emitInfo?: { emitEvents: readonly string[]; props: readonly { localName: string }[] },
 ): SfcHygienePlan {
   const { declared, allUsed, frameworkImports } = collectSfcOccupiedIdentifiers(sfc)
   const allocator = new IdentifierAllocator(allUsed)
@@ -319,6 +321,17 @@ export function buildSfcHygienePlan(
   for (const compName of computedVarNames) {
     const preferred = computedGetterName(compName)
     computedGetterMap.set(compName, allocator.allocate(preferred))
+  }
+
+  const emitCallbackMap = new Map<string, string>()
+  if (emitInfo?.emitEvents.length) {
+    const propNames = new Set(emitInfo.props.map((p) => p.localName))
+    for (const evt of emitInfo.emitEvents) {
+      const cbName = toEmitCallbackName(evt)
+      if (!emitCallbackMap.has(cbName) && !propNames.has(cbName) && allUsed.has(cbName)) {
+        emitCallbackMap.set(cbName, allocator.allocate(`__emit_${cbName}`, 'underscore'))
+      }
+    }
   }
 
   const allocReactivity = (api: 'unref' | 'effect' | 'ref' | 'watch'): string => {
@@ -354,6 +367,7 @@ export function buildSfcHygienePlan(
     allUsed,
     frameworkImports,
     computedGetterMap,
+    emitCallbackMap,
     reactivityAliases,
     domHelpers,
   }

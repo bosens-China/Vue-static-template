@@ -26,6 +26,7 @@ export function buildListenerLines(
   useSignalRuntime = false,
   computedGetterMap?: ReadonlyMap<string, string>,
   emitVarName: string | null = null,
+  emitCallbackMap?: ReadonlyMap<string, string>,
 ): string[] {
   const lines: string[] = []
   for (const mb of bindings.modelBindings) {
@@ -69,6 +70,7 @@ export function buildListenerLines(
       computedGetterMap,
       !useSignalRuntime ? { refUpdateFnMap } : undefined,
       emitVarName,
+      emitCallbackMap,
     )
     lines.push(`if (${el}) ${stmt}`)
   }
@@ -385,6 +387,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
             ? { refUpdateFnMap, mutatedRefsOut: mutatedRefs }
             : undefined,
           analyzed.emitVarName,
+          analyzed.hygiene?.emitCallbackMap,
         )}`,
       )
     }

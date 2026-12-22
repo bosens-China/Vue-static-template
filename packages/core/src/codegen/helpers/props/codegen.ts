@@ -308,10 +308,10 @@ export function buildSignalPropPreamble(params: {
   }
   for (const evt of analyzed.emitEvents) {
     const cbName = toEmitCallbackName(evt)
-    if (!seenDeclared.has(cbName)) {
-      seenDeclared.add(cbName)
-      pendingStatic.push(cbName)
-    }
+    if (seenDeclared.has(cbName)) continue
+    seenDeclared.add(cbName)
+    const alias = analyzed.hygiene?.emitCallbackMap.get(cbName)
+    pendingStatic.push(alias && alias !== cbName ? `${cbName}: ${alias}` : cbName)
   }
   const impRp = params.implicitRootPrefixParam
   if (impRp && !seenDeclared.has('rootPrefix')) {
@@ -348,10 +348,10 @@ export function buildChildSecondParam(params: {
   }
   for (const evt of analyzed.emitEvents) {
     const cbName = toEmitCallbackName(evt)
-    if (!seen.has(cbName)) {
-      seen.add(cbName)
-      entries.push(cbName)
-    }
+    if (seen.has(cbName)) continue
+    seen.add(cbName)
+    const alias = analyzed.hygiene?.emitCallbackMap.get(cbName)
+    entries.push(alias && alias !== cbName ? `${cbName}: ${alias}` : cbName)
   }
   const impRp = params.implicitRootPrefixParam
   if (impRp && !seen.has('rootPrefix')) {
