@@ -1,8 +1,11 @@
 export const PANEL_SCRIPT = String.raw`
 (function () {
   var $ = function (id) { return document.getElementById(id) }
-  var state = { data: null, tab: 'overview', selected: null, view: 'js', q: '', cq: '' }
+  var state = { data: null, tab: 'overview', selected: null, view: 'js', q: '', cq: '', expanded: {} }
   var TIER = { static: '静态 0 B JS', erased: '已擦除 0 B 运行时', runtime: '共享响应式运行时', unknown: '无法编译（未知）' }
+  var TIER_SHORT = { static: '静态', erased: '已擦除', runtime: '运行时', unknown: '未知' }
+  var KIND = { page: '页面', layout: '布局', component: '组件' }
+  var toastTimer = null
 
   function el(tag, cls, text) {
     var n = document.createElement(tag)
@@ -16,7 +19,69 @@ export const PANEL_SCRIPT = String.raw`
     return (b / 1024).toFixed(1) + ' KB'
   }
   function badge(cls, text) { return el('span', 'badge ' + cls, text) }
-  function tierBadge(tier) { return badge(tier === 'unknown' ? 'b-kind' : 'b-' + tier, TIER[tier]) }
+  function tierBadge(tier, short) {
+    var label = short ? TIER_SHORT[tier] : TIER[tier]
+    return badge(tier === 'unknown' ? 'b-kind' : 'b-' + tier, label || tier)
+  }
+
+  function showToast(message, kind) {
+    var box = $('toast')
+    if (!box) return
+    box.textContent = message
+    box.className = 'toast ' + (kind || 'ok')
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(function () { box.className = 'toast hide' }, 3200)
+  }
+
+  function buildOpenTarget(file, line, col) {
+    if (typeof file !== 'string' || !file || /[\x00-\x1f\x7f]/.test(file)) return null
+    var norm = file.replace(/\\/g, '/')
+    var isAbs = norm.charAt(0) === '/' || /^[A-Za-z]:\//.test(norm)
+    if (!isAbs && norm.split('/').indexOf('..') >= 0) return null
+    var root = (document.body.getAttribute('data-root') || '').replace(/\\/g, '/').replace(/\/+$/, '')
+    var target = isAbs ? norm : (root ? root + '/' + norm.replace(/^\.\/+/, '') : norm)
+    if (typeof line === 'number' && line > 0 && Math.floor(line) === line) {
+      target += ':' + line
+      if (typeof col === 'number' && col > 0 && Math.floor(col) === col) target += ':' + col
+    }
+    return target
+  }
+
+  function openInEditor(file, line, col) {
+    var rawUrl = document.body.getAttribute('data-open-url') || '/__open-in-editor'
+    var openUrl = rawUrl.charAt(0) === '/' && rawUrl.charAt(1) !== '/' ? rawUrl : '/__open-in-editor'
+    var target = buildOpenTarget(file, line, col)
+    if (!target) { showToast('无法打开编辑器：无效的文件路径', 'err'); return }
+    var label = file + (line ? ':' + line + (col ? ':' + col : '') : '')
+    fetch(openUrl + '?file=' + encodeURIComponent(target)).then(function (r) {
+      if (!r.ok) { showToast('打开编辑器失败（HTTP ' + r.status + '）：' + label, 'err'); return }
+      showToast('已请求在编辑器中打开 ' + label, 'ok')
+    }).catch(function () {
+      showToast('无法连接到开发服务器：' + label, 'err')
+    })
+  }
+
+  function fileButton(label, file, line, col, titleText) {
+    var b = el('button', 'file-link mono', label)
+    b.type = 'button'
+    b.title = titleText || ('在编辑器中打开 ' + file + (line ? ':' + line : ''))
+    b.onclick = function (ev) { ev.stopPropagation(); openInEditor(file, line, col) }
+    return b
+  }
+
+  function jumpToComponent(file) {
+    state.selected = file
+    state.cq = ''
+    $('cfilter').value = ''
+    renderComponents()
+    setTab('components')
+  }
+
+  function compMap() {
+    var map = {}
+    state.data.components.forEach(function (c) { map[c.file] = c })
+    return map
+  }
 
   function theme() {
     var saved = localStorage.getItem('vst-devtools-theme')
@@ -39,21 +104,108 @@ export const PANEL_SCRIPT = String.raw`
       s.staticPages + ' 个 0 B 静态页',
       s.runtimePages + ' 个页面加载共享运行时',
       s.components + ' 个组件',
-      s.staticComponents + ' 静态 / ' + s.erasedComponents + ' 已擦除 / ' + s.runtimeComponents + ' 运行时'
+      s.staticComponents + ' 静态 / ' + s.erasedComponents + ' 已擦除 / ' + s.runtimeComponents + ' 运行时',
+      '开发期估算'
     ].forEach(function (t) { box.appendChild(el('span', 'chip', t)) })
+  }
+
+  function renderReasonRow(file, r) {
+    var p = el('div', 'reason')
+    var loc = r.line ? ('L' + r.line + (r.column ? ':' + r.column : '')) : ''
+    if (r.line) {
+      p.appendChild(fileButton(loc, file, r.line, r.column))
+      p.appendChild(document.createTextNode(' '))
+    } else if (file) {
+      p.appendChild(fileButton(file, file))
+      p.appendChild(document.createTextNode(' '))
+    }
+    p.appendChild(badge('b-runtime', r.code + (r.inferred ? '（推断）' : '')))
+    if (r.symbol) p.appendChild(el('code', '', r.symbol + ' '))
+    p.appendChild(document.createTextNode(r.message))
+    if (r.hint) p.appendChild(el('div', 'hint', r.hint))
+    return p
+  }
+
+  function renderPageDetail(p, byFile) {
+    var tr = el('tr', 'detail-row')
+    var td = el('td')
+    td.colSpan = 7
+    var attrs = p.runtimeAttributions || []
+    if (p.usesReactivityRuntime) {
+      var box = el('div', 'attr-block')
+      box.appendChild(el('div', 'attr-title', '共享响应式运行时归因链（Page → Layout / Component → 原因与行号）'))
+      if (!attrs.length) {
+        box.appendChild(el('div', 'hint', '当前页面引用了共享响应式运行时，但未能定位到具体子组件（请检查入口文件）。'))
+      }
+      attrs.forEach(function (a) {
+        var chainRow = el('div', 'chain')
+        a.chain.forEach(function (step, idx) {
+          if (idx > 0) chainRow.appendChild(el('span', 'chain-sep', '→'))
+          var node = el('span', 'chain-node')
+          node.appendChild(badge('b-kind', KIND[step.kind] || step.kind))
+          node.appendChild(fileButton(step.file, step.file))
+          node.appendChild(tierBadge(step.tier, true))
+          chainRow.appendChild(node)
+        })
+        if (byFile[a.file]) {
+          var jump = el('button', 'mini-btn', '查看编译对比')
+          jump.type = 'button'
+          jump.onclick = function () { jumpToComponent(a.file) }
+          chainRow.appendChild(jump)
+        }
+        box.appendChild(chainRow)
+        if (a.reasons && a.reasons.length) {
+          a.reasons.forEach(function (r) { box.appendChild(renderReasonRow(a.file, r)) })
+        }
+      })
+      td.appendChild(box)
+    } else {
+      var okBox = el('div', 'attr-block')
+      okBox.appendChild(el('div', 'attr-title', '运行时状态'))
+      okBox.appendChild(document.createTextNode(
+        p.isStatic
+          ? '该页面未产出任何客户端 JS（0 B），也未加载共享响应式运行时。'
+          : '该页面仅包含已擦除或直接 DOM 逻辑，未加载共享响应式运行时（0 B runtime）。'
+      ))
+      td.appendChild(okBox)
+    }
+    var usedBox = el('div', 'attr-block')
+    usedBox.appendChild(el('div', 'attr-title', '参与构建的 .vue 文件（点击文件名可在编辑器中打开）'))
+    var usedList = el('div', 'used-list')
+    ;(p.usedFiles || []).forEach(function (file) {
+      var item = el('span', 'used-item')
+      var comp = byFile[file]
+      item.appendChild(fileButton(file, file))
+      item.appendChild(tierBadge(comp ? comp.tier : 'unknown', true))
+      if (comp) {
+        var go = el('button', 'mini-btn', '分析')
+        go.type = 'button'
+        go.onclick = function () { jumpToComponent(file) }
+        item.appendChild(go)
+      }
+      usedList.appendChild(item)
+    })
+    usedBox.appendChild(usedList)
+    td.appendChild(usedBox)
+    tr.appendChild(td)
+    return tr
   }
 
   function renderOverview() {
     var root = $('overview')
     root.textContent = ''
+    var bar = el('div', 'toolbar')
     var input = el('input', 'filter')
     input.placeholder = '过滤路由或文件…'
     input.value = state.q
     input.oninput = function () { state.q = input.value; renderOverview(); $('overview').querySelector('input').focus() }
-    root.appendChild(input)
+    bar.appendChild(input)
+    bar.appendChild(el('div', 'notice', '开发期估算：体积基于未打包内存编译，未经过生产 Rolldown 与 Lightning CSS 压缩；最终产物体积以 vite build 为准。'))
+    root.appendChild(bar)
+    var byFile = compMap()
     var table = el('table')
     var head = el('tr')
-    ;['路由', '入口文件', 'HTML', 'CSS', 'JS', '标记'].forEach(function (h, i) {
+    ;['路由', '入口文件', 'HTML (估算)', 'CSS (估算)', 'JS (估算)', '标记', '归因'].forEach(function (h, i) {
       head.appendChild(el('th', i >= 2 && i <= 4 ? 'num' : '', h))
     })
     table.appendChild(head)
@@ -63,7 +215,7 @@ export const PANEL_SCRIPT = String.raw`
     }).forEach(function (p) {
       var tr = el('tr')
       var route = el('td'); route.appendChild(el('code', '', p.routePath)); tr.appendChild(route)
-      var entry = el('td'); entry.appendChild(el('code', '', p.entryFile)); tr.appendChild(entry)
+      var entry = el('td'); entry.appendChild(fileButton(p.entryFile, p.entryFile)); tr.appendChild(entry)
       tr.appendChild(el('td', 'num', fmt(p.htmlBytes)))
       tr.appendChild(el('td', 'num', fmt(p.cssBytes)))
       tr.appendChild(el('td', 'num', fmt(p.jsBytes)))
@@ -72,7 +224,19 @@ export const PANEL_SCRIPT = String.raw`
       if (p.usesReactivityRuntime) tags.appendChild(badge('b-runtime', '共享运行时'))
       if (!p.isStatic && !p.usesReactivityRuntime) tags.appendChild(badge('b-erased', '已擦除'))
       tr.appendChild(tags)
+      var action = el('td')
+      var open = !!state.expanded[p.routePath]
+      var attrCount = (p.runtimeAttributions || []).length
+      var label = p.usesReactivityRuntime
+        ? ((open ? '收起' : '展开') + '（' + (attrCount || 1) + ' 条链）')
+        : ((open ? '收起' : '详情') + '（' + (p.usedFiles || []).length + ' 文件）')
+      var tgl = el('button', 'mini-btn', label)
+      tgl.type = 'button'
+      tgl.onclick = function () { state.expanded[p.routePath] = !open; renderOverview() }
+      action.appendChild(tgl)
+      tr.appendChild(action)
       table.appendChild(tr)
+      if (open) table.appendChild(renderPageDetail(p, byFile))
     })
     root.appendChild(table)
     if (!state.data.pages.length) root.appendChild(el('div', 'empty', '没有发现页面'))
@@ -95,9 +259,15 @@ export const PANEL_SCRIPT = String.raw`
     box.textContent = ''
     if (!c) { box.appendChild(el('div', 'empty', '请选择左侧组件')); return }
     var head = el('div', 'card')
-    var h = el('h2'); h.appendChild(el('span', 'mono', c.file)); head.appendChild(h)
+    var h = el('h2')
+    h.appendChild(fileButton(c.file, c.file))
+    var openBtn = el('button', 'mini-btn', '在编辑器中打开')
+    openBtn.type = 'button'
+    openBtn.onclick = function () { openInEditor(c.file) }
+    h.appendChild(openBtn)
+    head.appendChild(h)
     head.appendChild(tierBadge(c.tier)); head.appendChild(badge('b-kind', c.kind))
-    head.appendChild(el('span', 'chip', 'HTML ' + fmt(c.htmlBytes) + ' · JS ' + fmt(c.jsBytes) + ' · CSS ' + fmt(c.cssBytes)))
+    head.appendChild(el('span', 'chip', '开发估算：HTML ' + fmt(c.htmlBytes) + ' · JS ' + fmt(c.jsBytes) + ' · CSS ' + fmt(c.cssBytes)))
     box.appendChild(head)
     if (c.compileError) box.appendChild(el('div', 'err', '独立编译失败：' + c.compileError))
 
@@ -106,29 +276,27 @@ export const PANEL_SCRIPT = String.raw`
     var ul = el('ul')
     if (c.tier === 'static') {
       ul.appendChild(el('li', '', c.jsBytes > 0
-        ? '组件自身没有客户端状态或浏览器逻辑，仅包含子组件启动代码（' + fmt(c.jsBytes) + '）。'
+        ? '组件自身没有客户端状态或浏览器逻辑，仅包含子组件启动代码（开发估算 ' + fmt(c.jsBytes) + '）。'
         : '没有产出客户端 JS：0 B。'))
     }
     if (c.tier === 'erased') {
       ul.appendChild(el('li', '', '响应式状态已在编译期证明为局部标量并擦除，不加载共享运行时。'))
       c.erasedBindings.forEach(function (b) {
-        ul.appendChild(el('li', 'mono', b.kind + ' ' + b.symbol + ' → 第 ' + b.line + ' 行（已擦除）'))
+        var li = el('li', 'mono')
+        li.appendChild(document.createTextNode(b.kind + ' ' + b.symbol + ' → '))
+        li.appendChild(fileButton('L' + b.line, c.file, b.line))
+        li.appendChild(document.createTextNode('（已擦除）'))
+        ul.appendChild(li)
       })
     }
     if (c.tier === 'runtime') {
-      ul.appendChild(el('li', '', '需要 @vue-static-template/core/reactivity，原因如下：'))
+      ul.appendChild(el('li', '', '需要 @vue-static-template/core/reactivity，点击行号可在编辑器中定位：'))
     }
     check.appendChild(ul)
     var hl = {}
     c.reasons.forEach(function (r) {
       if (r.line) hl[r.line] = true
-      var p = el('div', 'reason')
-      var loc = r.line ? ('L' + r.line + (r.column ? ':' + r.column : '')) : ''
-      p.appendChild(el('span', 'loc', loc + ' '))
-      p.appendChild(badge('b-runtime', r.code + (r.inferred ? '（推断）' : '')))
-      if (r.symbol) p.appendChild(el('code', '', r.symbol + ' '))
-      p.appendChild(document.createTextNode(r.message))
-      check.appendChild(p)
+      check.appendChild(renderReasonRow(c.file, r))
     })
     box.appendChild(check)
 
@@ -138,7 +306,7 @@ export const PANEL_SCRIPT = String.raw`
     left.appendChild(codeBlock(c.source, hl))
     var right = el('div', 'pane')
     var tabs = el('h3')
-    tabs.appendChild(document.createTextNode('编译产物'))
+    tabs.appendChild(document.createTextNode('编译产物（未打包估算）'))
     ;['js', 'html', 'css'].forEach(function (v) {
       var b = el('button', state.view === v ? 'on' : '', v.toUpperCase())
       b.onclick = function () { state.view = v; renderDetail(c) }

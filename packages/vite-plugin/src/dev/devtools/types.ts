@@ -24,6 +24,24 @@ export interface ReactivityReason {
   column?: number
   /** `true` when the reason is inferred (the compiler fell back without a syntactic trigger). */
   inferred?: boolean
+  /** Optional, non-intrusive suggestion for reducing runtime overhead or enabling erasure. */
+  hint?: string
+}
+
+export interface RuntimeAttributionStep {
+  /** Project-relative `.vue` path (or script path when no `.vue` source file exists). */
+  file: string
+  kind: 'page' | 'layout' | 'component'
+  tier: ReactivityTier | 'unknown'
+}
+
+export interface PageRuntimeAttribution {
+  /** Dependency chain from the page entry through layouts/components to the runtime trigger. */
+  chain: RuntimeAttributionStep[]
+  /** Project-relative file that pulls in the shared reactivity runtime. */
+  file: string
+  /** Compiler-reported reasons explaining why `file` requires the shared reactivity runtime. */
+  reasons: ReactivityReason[]
 }
 
 export interface ErasedBinding {
@@ -46,6 +64,8 @@ export interface PageInspection {
   usesReactivityRuntime: boolean
   /** Project-relative `.vue` files that contributed to this page. */
   usedFiles: string[]
+  /** Runtime dependency chains explaining why this page ships the shared reactivity kernel. */
+  runtimeAttributions: PageRuntimeAttribution[]
 }
 
 export interface ComponentInspection {
@@ -80,6 +100,8 @@ export interface SiteInspectionSummary {
 
 export interface SiteInspection {
   version: 1
+  /** Distinguishes unbundled in-memory/dev estimates from production Rolldown/Lightning CSS output. */
+  metricsKind: 'dev-estimate'
   /** Resolved Vite `base`. */
   base: string
   summary: SiteInspectionSummary

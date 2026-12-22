@@ -1,6 +1,7 @@
 import type {
   CompileDiagnostic,
   CompilePageResult,
+  ContentHeading,
   DiagnosticSeverity,
   FormatOption,
   PageMeta,
@@ -19,11 +20,7 @@ export interface VueStaticMetaDefaults {
   titleTemplate?: string | ((title: string) => string)
 }
 
-export interface ContentHeading {
-  depth: number
-  text: string
-  id: string
-}
+export type { ContentHeading }
 
 export interface ContentExtensionConfigContext {
   root: string
@@ -58,7 +55,7 @@ export interface ContentTransformResult {
   meta?: PageMeta
   frontmatter?: Record<string, unknown>
   layout?: boolean
-  headings?: ContentHeading[]
+  headings?: readonly ContentHeading[]
   excerpt?: string
   usedFiles?: string[]
   warnings?: CompileDiagnostic[]

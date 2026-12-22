@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, createServer } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
+import { escapeHtmlAttr, renderPanelHtml } from '../../src/dev/devtools/panel/html.js'
+import { hintForReason } from '../../src/dev/devtools/reasons.js'
 import vueStatic, { inspectSite, type SiteInspection } from '../../src/index.js'
 import { createTempTracker, listFilesRecursive } from '../helpers.js'
 
@@ -67,6 +69,12 @@ import Watched from '../components/Watched.vue'
 </script>
 <template><main><Watched /></main></template>
 `,
+    'src/pages/docs/layout.vue': `<script setup lang="ts">
+import Items from '../../components/Items.vue'
+</script>
+<template><div class="docs-shell"><Items /><slot /></div></template>
+`,
+    'src/pages/docs/index.vue': `<template><article>Docs</article></template>\n`,
   })
 }
 
@@ -87,6 +95,7 @@ async function startDev(root: string, base: string, devtools?: boolean) {
 
 function assertInspection(data: SiteInspection): void {
   expect(data.version).toBe(1)
+  expect(data.metricsKind).toBe('dev-estimate')
   const byFile = new Map(data.components.map((c) => [c.file, c]))
   expect(byFile.get('src/components/Static.vue')?.tier).toBe('static')
   const erased = byFile.get('src/components/Erased.vue')!
@@ -100,17 +109,33 @@ function assertInspection(data: SiteInspection): void {
   expect(watched.tier).toBe('runtime')
   expect(watched.reasons).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 5, column: 1 }),
+      expect.objectContaining({
+        code: 'REACTIVITY_API',
+        symbol: 'watch',
+        line: 5,
+        column: 1,
+        hint: expect.stringContaining('@event'),
+      }),
     ]),
   )
   const items = byFile.get('src/components/Items.vue')!
   expect(items.tier).toBe('runtime')
-  expect(items.reasons[0]).toMatchObject({ code: 'NON_PRIMITIVE_REF', symbol: 'items', line: 4 })
+  expect(items.reasons[0]).toMatchObject({
+    code: 'NON_PRIMITIVE_REF',
+    symbol: 'items',
+    line: 4,
+    hint: expect.stringContaining('shallowRef()'),
+  })
   const ext = byFile.get('src/components/Ext.vue')!
   expect(ext.tier).toBe('runtime')
   expect(ext.reasons).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ code: 'EXTERNAL_COMPOSABLE', symbol: 'useCounter', line: 4 }),
+      expect.objectContaining({
+        code: 'EXTERNAL_COMPOSABLE',
+        symbol: 'useCounter',
+        line: 4,
+        hint: expect.stringContaining('useXxx'),
+      }),
     ]),
   )
   // A page that only boots child component inits has no own client logic.
@@ -121,11 +146,58 @@ function assertInspection(data: SiteInspection): void {
   const home = data.pages.find((p) => p.routePath === '/')!
   expect(home.isStatic).toBe(false)
   expect(home.usesReactivityRuntime).toBe(false)
+  expect(home.runtimeAttributions).toEqual([])
   expect(home.jsBytes).toBeGreaterThan(0)
+
   const watchedPage = data.pages.find((p) => p.routePath === '/watched')!
   expect(watchedPage.usesReactivityRuntime).toBe(true)
+  expect(watchedPage.runtimeAttributions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        file: 'src/components/Watched.vue',
+        chain: [
+          expect.objectContaining({ file: 'src/pages/watched.vue', kind: 'page' }),
+          expect.objectContaining({
+            file: 'src/components/Watched.vue',
+            kind: 'component',
+            tier: 'runtime',
+          }),
+        ],
+        reasons: expect.arrayContaining([
+          expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 5 }),
+        ]),
+      }),
+    ]),
+  )
+
+  const docsPage = data.pages.find((p) => p.routePath === '/docs/' || p.routePath === '/docs')!
+  expect(docsPage.usesReactivityRuntime).toBe(true)
+  expect(docsPage.runtimeAttributions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        file: 'src/components/Items.vue',
+        chain: expect.arrayContaining([
+          expect.objectContaining({ file: 'src/pages/docs/index.vue', kind: 'page' }),
+          expect.objectContaining({ file: 'src/pages/docs/layout.vue', kind: 'layout' }),
+          expect.objectContaining({
+            file: 'src/components/Items.vue',
+            kind: 'component',
+            tier: 'runtime',
+          }),
+        ]),
+        reasons: expect.arrayContaining([
+          expect.objectContaining({
+            code: 'NON_PRIMITIVE_REF',
+            symbol: 'items',
+            line: 4,
+            hint: expect.stringContaining('shallowRef()'),
+          }),
+        ]),
+      }),
+    ]),
+  )
   expect(data.summary.runtimeComponents).toBe(3)
-  expect(data.summary.pages).toBe(2)
+  expect(data.summary.pages).toBe(3)
 }
 
 describe('vite dev /__vue-static/ devtools', () => {
@@ -139,7 +211,15 @@ describe('vite dev /__vue-static/ devtools', () => {
       expect(html).toContain('站点总览')
       expect(html).toContain('组件编译对比与擦除分析')
       expect(html).toContain('prefers-color-scheme')
+      expect(html).toContain('data-open-url="/__open-in-editor"')
+      expect(html).toContain('开发期估算')
+      expect(html).toContain('id="toast"')
+      expect(html).not.toContain('innerHTML')
       expect(html).not.toMatch(/<script[^>]+src=/)
+
+      const openProbe = await fetch(`${origin}/__open-in-editor`)
+      expect(openProbe.status).toBe(500)
+      expect(await openProbe.text()).toContain('launch-editor-middleware')
 
       const api = await fetch(`${origin}/__vue-static/api/inspect.json`)
       expect(api.status).toBe(200)
@@ -155,7 +235,12 @@ describe('vite dev /__vue-static/ devtools', () => {
     try {
       const panel = await fetch(`${origin}/sub/__vue-static/`)
       expect(panel.status).toBe(200)
-      expect(await panel.text()).toContain('站点总览')
+      const panelHtml = await panel.text()
+      expect(panelHtml).toContain('站点总览')
+      expect(panelHtml).toContain('data-open-url="/sub/__open-in-editor"')
+      const openProbe = await fetch(`${origin}/sub/__open-in-editor`)
+      expect(openProbe.status).toBe(500)
+      expect(await openProbe.text()).toContain('launch-editor-middleware')
       const api = await fetch(`${origin}/sub/__vue-static/api/inspect.json`)
       expect(api.status).toBe(200)
       const data = (await api.json()) as SiteInspection
@@ -194,6 +279,18 @@ describe('inspectSite() and production build', () => {
     expect(fs.existsSync(path.join(root, 'dist'))).toBe(false)
   }, 60000)
 
+  it('escapes HTML attributes safely and guards protocol-relative editor URLs', () => {
+    expect(escapeHtmlAttr(`a"b'c<d>e&f`)).toBe('a&quot;b&#39;c&lt;d&gt;e&amp;f')
+    const html = renderPanelHtml({
+      openInEditorUrl: '//evil.example/__open-in-editor',
+      root: `/tmp/proj" onmouseover="alert(1)`,
+    })
+    expect(html).toContain('data-open-url="/__open-in-editor"')
+    expect(html).toContain('data-root="/tmp/proj&quot; onmouseover=&quot;alert(1)"')
+    expect(hintForReason('NON_PRIMITIVE_REF', 'items')).toContain('shallowRef()')
+    expect(hintForReason('UNKNOWN_CODE')).toBeUndefined()
+  })
+
   it('injects 0 B of devtools code into vite build output', async () => {
     const root = createFixture()
     const outDir = path.join(root, 'dist')
@@ -212,6 +309,7 @@ describe('inspectSite() and production build', () => {
       const content = fs.readFileSync(path.join(outDir, file), 'utf-8')
       expect(content, file).not.toContain('Vue Static DevTools')
       expect(content, file).not.toContain('api/inspect.json')
+      expect(content, file).not.toContain('__open-in-editor')
     }
   }, 60000)
 })

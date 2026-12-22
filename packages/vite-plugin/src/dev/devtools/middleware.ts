@@ -3,7 +3,7 @@ import type { StaticDataResolver } from '@vue-static-template/core'
 import type { Connect, ResolvedConfig, ViteDevServer } from 'vite'
 import { collectProjectFiles } from '../../cli/scan.js'
 import { stripDevBase } from '../../pages.js'
-import { decodeDevPathname } from '../../path-utils.js'
+import { decodeDevPathname, normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
 import { buildSiteInspection } from './inspect.js'
 import { renderPanelHtml } from './panel/html.js'
@@ -68,8 +68,16 @@ export function attachDevtoolsMiddleware(params: {
     if (!isPanel && !isApi) return next()
     try {
       if (isPanel) {
+        const devBase = config.base.startsWith('/') ? config.base : '/'
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
-        res.end(req.method === 'HEAD' ? undefined : renderPanelHtml())
+        res.end(
+          req.method === 'HEAD'
+            ? undefined
+            : renderPanelHtml({
+                openInEditorUrl: `${devBase}__open-in-editor`,
+                root: normalizeFsPath(config.root),
+              }),
+        )
         return
       }
       const inspection = await loadInspection()

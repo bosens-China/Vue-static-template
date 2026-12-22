@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  VueStaticCompileError,
   validateEntryRequiredProps,
   type CompileDiagnostic,
   type StaticDataResolver,
@@ -138,16 +139,20 @@ export function scanStaticPageStructure(params: {
           })
           for (const w of inspected?.warnings ?? []) onDiag(w, 'warn', source)
         } catch (err) {
-          onDiag(
-            {
-              code: 'INVALID_FRONTMATTER',
-              file: entryFile,
-              severity: 'error',
-              message: err instanceof Error ? err.message : String(err),
-            },
-            'error',
-            source || undefined,
-          )
+          if (err instanceof VueStaticCompileError) {
+            onDiag(err.diagnostic, 'error', source || undefined)
+          } else {
+            onDiag(
+              {
+                code: 'INVALID_FRONTMATTER',
+                file: entryFile,
+                severity: 'error',
+                message: err instanceof Error ? err.message : String(err),
+              },
+              'error',
+              source || undefined,
+            )
+          }
         }
         const pagePrefix = rawSegments.join('/')
         const useCleanDir = cleanUrls && stem !== 'index' && stem !== '404'

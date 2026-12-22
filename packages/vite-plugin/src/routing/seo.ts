@@ -1,4 +1,4 @@
-import type { PageContext, PageMeta } from '@vue-static-template/core'
+import type { ContentHeading, PageContext, PageMeta } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import { computeRootPrefix } from '../pages.js'
 import type { PageRoute, VueStaticPluginOptions } from '../types.js'
@@ -68,9 +68,10 @@ export function buildRoutePageContext(params: {
   explicitBase: string | null
   site?: string
   frontmatter?: Record<string, unknown>
+  headings?: readonly ContentHeading[]
   meta?: PageMeta
 }): PageContext {
-  const { route, explicitBase, site, frontmatter, meta } = params
+  const { route, explicitBase, site, frontmatter, headings, meta } = params
   const hasPathBase = isPathOnlyBase(explicitBase)
   const routeBase = explicitBase === null || hasPathBase ? explicitBase : null
   const rootPrefix = computeRootPrefix(route.htmlFileName, routeBase)
@@ -97,5 +98,6 @@ export function buildRoutePageContext(params: {
     ...(url !== undefined ? { url } : {}),
     ...(meta !== undefined ? { meta } : {}),
     frontmatter: frontmatter ? { ...frontmatter } : {},
+    headings: headings ? headings.map((h) => ({ depth: h.depth, text: h.text, id: h.id })) : [],
   }
 }

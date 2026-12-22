@@ -94,6 +94,7 @@ export async function compileViteRoute(params: {
         explicitBase: routeBase,
         site: options.site,
         frontmatter: transformed.frontmatter ?? route.frontmatter,
+        headings: transformed.headings,
         meta: effectiveMeta,
       })
       result = await compilePage({

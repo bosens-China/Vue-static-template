@@ -8,6 +8,8 @@ import {
   type CompileDiagnostic,
 } from '@vue-static-template/core'
 import { vueStatic } from '../../src/index.js'
+import { resolveDiagnosticSeverity } from '../../src/diagnostics/index.js'
+import type { VueStaticPluginOptions } from '../../src/types.js'
 import { createTempTracker } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -160,5 +162,121 @@ function inc() { n.value++ }
     expect(warns.some((d) => d.code === 'STRICT_STATIC_VIOLATION' && d.severity === 'warn')).toBe(
       true,
     )
+  })
+})
+
+type RuleSeverity = 'error' | 'warn' | 'off'
+
+const POLICY_CODES = [
+  'MISSING_REQUIRED_PROP',
+  'STRICT_STATIC_VIOLATION',
+  'BROKEN_STATIC_LINK',
+  'MISSING_STATIC_ASSET',
+  'LARGE_INLINE_DATA',
+  'LARGE_IMAGE_ASSET',
+  'BARE_SIDE_EFFECT_VENDOR',
+] as const
+
+function rules(code: string, severity: RuleSeverity): VueStaticPluginOptions {
+  return { diagnostics: { rules: { [code]: severity } } }
+}
+
+describe('resolveDiagnosticSeverity precedence', () => {
+  it('uses the call-site default when nothing is configured', () => {
+    for (const code of POLICY_CODES) {
+      expect(resolveDiagnosticSeverity(code, 'warn')).toBe('warn')
+      expect(resolveDiagnosticSeverity(code, 'error')).toBe('error')
+      expect(resolveDiagnosticSeverity(code, 'warn', {})).toBe('warn')
+    }
+  })
+
+  it('lets diagnostics.rules override every policy code in both directions', () => {
+    for (const code of POLICY_CODES) {
+      for (const defaultSeverity of ['warn', 'error'] as const) {
+        expect(resolveDiagnosticSeverity(code, defaultSeverity, rules(code, 'error'))).toBe('error')
+        expect(resolveDiagnosticSeverity(code, defaultSeverity, rules(code, 'warn'))).toBe('warn')
+        expect(resolveDiagnosticSeverity(code, defaultSeverity, rules(code, 'off'))).toBe('off')
+      }
+    }
+  })
+
+  it('does not let rules downgrade non-policy hard errors, but still escalates warnings', () => {
+    expect(
+      resolveDiagnosticSeverity('NO_LIFECYCLE_HOOK', 'error', rules('NO_LIFECYCLE_HOOK', 'off')),
+    ).toBe('error')
+    expect(
+      resolveDiagnosticSeverity('NO_LIFECYCLE_HOOK', 'error', rules('NO_LIFECYCLE_HOOK', 'warn')),
+    ).toBe('error')
+    expect(resolveDiagnosticSeverity('SOME_WARNING', 'warn', rules('SOME_WARNING', 'error'))).toBe(
+      'error',
+    )
+    expect(resolveDiagnosticSeverity('SOME_WARNING', 'warn', rules('SOME_WARNING', 'off'))).toBe(
+      'off',
+    )
+  })
+
+  it('strictProps escalates MISSING_REQUIRED_PROP only when no rule is configured', () => {
+    expect(resolveDiagnosticSeverity('MISSING_REQUIRED_PROP', 'warn', { strictProps: true })).toBe(
+      'error',
+    )
+    expect(resolveDiagnosticSeverity('MISSING_REQUIRED_PROP', 'warn', { strictProps: false })).toBe(
+      'warn',
+    )
+    for (const severity of ['error', 'warn', 'off'] as const) {
+      expect(
+        resolveDiagnosticSeverity('MISSING_REQUIRED_PROP', 'warn', {
+          strictProps: true,
+          ...rules('MISSING_REQUIRED_PROP', severity),
+        }),
+      ).toBe(severity)
+    }
+  })
+
+  it('strictProps never affects other codes', () => {
+    expect(resolveDiagnosticSeverity('LARGE_IMAGE_ASSET', 'warn', { strictProps: true })).toBe(
+      'warn',
+    )
+    expect(resolveDiagnosticSeverity('BROKEN_STATIC_LINK', 'warn', { strictProps: true })).toBe(
+      'warn',
+    )
+  })
+
+  it('strictStatic (true or pattern list) escalates only when no rule is configured', () => {
+    for (const strictStatic of [true, ['/docs/**']] as const) {
+      expect(resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', { strictStatic })).toBe(
+        'error',
+      )
+      for (const severity of ['error', 'warn', 'off'] as const) {
+        expect(
+          resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', {
+            strictStatic,
+            ...rules('STRICT_STATIC_VIOLATION', severity),
+          }),
+        ).toBe(severity)
+      }
+    }
+    expect(
+      resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', { strictStatic: false }),
+    ).toBe('warn')
+  })
+
+  it('strictStatic never affects other codes', () => {
+    expect(resolveDiagnosticSeverity('LARGE_INLINE_DATA', 'warn', { strictStatic: true })).toBe(
+      'warn',
+    )
+    expect(
+      resolveDiagnosticSeverity('BARE_SIDE_EFFECT_VENDOR', 'warn', { strictStatic: true }),
+    ).toBe('warn')
+  })
+
+  it('rules for one code do not leak into other codes or flags', () => {
+    const options: VueStaticPluginOptions = {
+      strictProps: true,
+      strictStatic: true,
+      diagnostics: { rules: { MISSING_REQUIRED_PROP: 'off' } },
+    }
+    expect(resolveDiagnosticSeverity('MISSING_REQUIRED_PROP', 'warn', options)).toBe('off')
+    expect(resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', options)).toBe('error')
+    expect(resolveDiagnosticSeverity('LARGE_IMAGE_ASSET', 'warn', options)).toBe('warn')
   })
 })

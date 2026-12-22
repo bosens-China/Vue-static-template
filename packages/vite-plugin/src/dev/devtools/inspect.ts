@@ -7,6 +7,7 @@ import {
   type ReactivityMode,
   type StaticDataResolver,
 } from '@vue-static-template/core'
+import { parseSync } from 'vite'
 import { viteCompilerRuntime } from '../runtime.js'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
@@ -14,7 +15,9 @@ import { analyzeReactivityReasons } from './reasons.js'
 import type {
   ComponentInspection,
   PageInspection,
+  PageRuntimeAttribution,
   ReactivityTier,
+  RuntimeAttributionStep,
   SiteInspection,
 } from './types.js'
 
@@ -45,7 +48,144 @@ export function classifyTier(js: string, mode?: ReactivityMode | null): Reactivi
   return mode === 'static' ? 'static' : 'erased'
 }
 
-export function inspectPage(root: string, compiled: CachedPageCompilation): PageInspection {
+function resolveRelativeScript(importer: string, specifier: string): string | null {
+  const clean = specifier.split(/[?#]/)[0] ?? specifier
+  if (!clean.startsWith('./') && !clean.startsWith('../')) return null
+  return path.posix.normalize(path.posix.join(path.posix.dirname(importer), clean))
+}
+
+function readScriptImports(script: CompiledAsset): {
+  specifiers: string[]
+  pullsRuntime: boolean
+} {
+  if (!script.code.trim()) return { specifiers: [], pullsRuntime: false }
+  const parsed = parseSync(script.fileName, script.code, {
+    sourceType: 'module',
+    lang: 'js',
+    preserveParens: false,
+  })
+  if (parsed.errors.length === 0) {
+    // Only read `parsed.module.staticImports`; never touch `parsed.program`.
+    const specifiers = parsed.module.staticImports.map((imp) => imp.moduleRequest.value)
+    return {
+      specifiers,
+      pullsRuntime: specifiers.some((s) => REACTIVITY_IMPORT_RE.test(s)),
+    }
+  }
+  return { specifiers: [], pullsRuntime: REACTIVITY_IMPORT_RE.test(script.code) }
+}
+
+function buildPageRuntimeAttributions(
+  root: string,
+  compiled: CachedPageCompilation,
+  compByFile: ReadonlyMap<string, ComponentInspection>,
+): PageRuntimeAttribution[] {
+  const { route, result } = compiled
+  const scripts = result.scripts.filter((s) => s.code.trim().length > 0)
+  const usesReactivityRuntime =
+    result.npmImports.some((p) => p.includes('core/reactivity')) ||
+    scripts.some((s) => REACTIVITY_IMPORT_RE.test(s.code))
+  if (!usesReactivityRuntime) return []
+
+  const entryRel = rel(root, route.entryFile)
+  const layoutRelSet = new Set(route.layouts.map((f) => rel(root, f)))
+  const scriptByName = new Map(scripts.map((s) => [s.fileName, s]))
+  const importsByName = new Map<string, { children: string[]; pullsRuntime: boolean }>()
+  const importedByAny = new Set<string>()
+  for (const script of scripts) {
+    const info = readScriptImports(script)
+    const children: string[] = []
+    for (const spec of info.specifiers) {
+      const target = resolveRelativeScript(script.fileName, spec)
+      if (!target || !scriptByName.has(target) || children.includes(target)) continue
+      children.push(target)
+      importedByAny.add(target)
+    }
+    importsByName.set(script.fileName, { children, pullsRuntime: info.pullsRuntime })
+  }
+
+  const stepForScript = (script: CompiledAsset): RuntimeAttributionStep => {
+    const file = script.sourceFile ? rel(root, script.sourceFile) : script.fileName
+    const comp = compByFile.get(file)
+    const kind =
+      comp?.kind ?? (file === entryRel ? 'page' : layoutRelSet.has(file) ? 'layout' : 'component')
+    const tier = comp && comp.tier !== 'unknown' ? comp.tier : classifyTier(script.code)
+    return { file, kind, tier }
+  }
+
+  const attributions: PageRuntimeAttribution[] = []
+  const seen = new Set<string>()
+  const pushAttr = (chain: RuntimeAttributionStep[], file: string): void => {
+    const key = chain.map((s) => s.file).join('->')
+    if (seen.has(key)) return
+    seen.add(key)
+    attributions.push({
+      chain,
+      file,
+      reasons: compByFile.get(file)?.reasons ?? [],
+    })
+  }
+
+  const walk = (
+    scriptName: string,
+    prefix: RuntimeAttributionStep[],
+    pathSet: Set<string>,
+  ): void => {
+    if (pathSet.has(scriptName)) return
+    const script = scriptByName.get(scriptName)
+    if (!script) return
+    const step = stepForScript(script)
+    const chain = prefix[prefix.length - 1]?.file === step.file ? prefix : [...prefix, step]
+    const info = importsByName.get(scriptName)
+    if (info?.pullsRuntime || step.tier === 'runtime') {
+      pushAttr(chain, step.file)
+    }
+    const nextPath = new Set(pathSet)
+    nextPath.add(scriptName)
+    for (const child of info?.children ?? []) {
+      walk(child, chain, nextPath)
+    }
+  }
+
+  const pageEntryName = `assets/js/pages/${route.pagePrefix}.js`
+  const pageComp = compByFile.get(entryRel)
+  const pageStep: RuntimeAttributionStep = {
+    file: entryRel,
+    kind: 'page',
+    tier: pageComp?.tier ?? 'static',
+  }
+
+  if (scriptByName.has(pageEntryName)) {
+    walk(pageEntryName, [pageStep], new Set())
+  }
+  const rootScripts = scripts
+    .filter((s) => s.fileName !== pageEntryName && !importedByAny.has(s.fileName))
+    .sort((a, b) => a.fileName.localeCompare(b.fileName))
+  for (const rootScript of rootScripts) {
+    walk(rootScript.fileName, [pageStep], new Set())
+  }
+
+  if (attributions.length === 0) {
+    const candidates = [route.entryFile, ...route.layouts, ...result.usedFiles]
+      .filter((f) => f.endsWith('.vue'))
+      .map((f) => rel(root, f))
+    for (const file of new Set(candidates)) {
+      const comp = compByFile.get(file)
+      if (comp?.tier !== 'runtime') continue
+      const chain: RuntimeAttributionStep[] =
+        file === entryRel ? [pageStep] : [pageStep, { file, kind: comp.kind, tier: comp.tier }]
+      pushAttr(chain, file)
+    }
+  }
+
+  return attributions
+}
+
+export function inspectPage(
+  root: string,
+  compiled: CachedPageCompilation,
+  compByFile: ReadonlyMap<string, ComponentInspection> = new Map(),
+): PageInspection {
   const { route, result } = compiled
   const scripts = result.scripts.filter((s) => s.code.trim().length > 0)
   const jsBytes = scripts.reduce((sum, s) => sum + bytesOf(s.code), 0)
@@ -65,6 +205,7 @@ export function inspectPage(root: string, compiled: CachedPageCompilation): Page
     isStatic: jsBytes === 0,
     usesReactivityRuntime,
     usedFiles: [...new Set(usedFiles.map((f) => rel(root, f)))],
+    runtimeAttributions: buildPageRuntimeAttributions(root, compiled, compByFile),
   }
 }
 
@@ -152,18 +293,20 @@ export async function buildSiteInspection(params: {
   const { root, base, pagesRoot, compiledPages, vueFiles, resolver } = params
   const compile = createStandaloneCompiler(resolver)
   const pageScripts = compiledPages.flatMap((c) => c.result.scripts)
-  const pages = compiledPages
-    .map((c) => inspectPage(root, c))
-    .sort((a, b) => a.routePath.localeCompare(b.routePath))
   const components: ComponentInspection[] = []
   for (const file of vueFiles) {
     components.push(await inspectComponent({ root, pagesRoot, file, compile, pageScripts }))
   }
   components.sort((a, b) => a.file.localeCompare(b.file))
+  const compByFile = new Map(components.map((c) => [c.file, c]))
+  const pages = compiledPages
+    .map((c) => inspectPage(root, c, compByFile))
+    .sort((a, b) => a.routePath.localeCompare(b.routePath))
   const count = (tier: ComponentInspection['tier']): number =>
     components.filter((c) => c.tier === tier).length
   return {
     version: 1,
+    metricsKind: 'dev-estimate',
     base,
     summary: {
       pages: pages.length,

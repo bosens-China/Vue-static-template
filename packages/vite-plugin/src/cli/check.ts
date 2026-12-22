@@ -120,6 +120,14 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
   ): void => {
     rawDiagnostics.push({ diag, source, defaultSeverity })
   }
+  const pushCaught = (err: unknown, fallbackFile: string, fallbackCode: string): void => {
+    if (err instanceof VueStaticCompileError) {
+      pushDiag(err.diagnostic, 'error')
+      return
+    }
+    const message = err instanceof Error ? err.message : String(err)
+    pushDiag({ code: fallbackCode, file: fallbackFile, message }, 'error')
+  }
 
   const { vueFiles, scriptFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)
   for (const vueFile of vueFiles) {
@@ -226,25 +234,12 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         routesChecked = routes.length
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        const code =
-          err instanceof VueStaticCompileError
-            ? err.diagnostic.code
-            : message.includes('Route output conflict')
-              ? 'ROUTE_CONFLICT'
-              : message.includes('missing a companion paths file')
-                ? 'MISSING_PATHS_FILE'
-                : 'COMPILE_ERROR'
-        pushDiag(
-          {
-            code,
-            file:
-              err instanceof VueStaticCompileError
-                ? err.diagnostic.file
-                : path.resolve(resolvedConfig.root, pagesDirOption),
-            message,
-          },
-          'error',
-        )
+        const fallbackCode = message.includes('Route output conflict')
+          ? 'ROUTE_CONFLICT'
+          : message.includes('missing a companion paths file')
+            ? 'MISSING_PATHS_FILE'
+            : 'COMPILE_ERROR'
+        pushCaught(err, path.resolve(resolvedConfig.root, pagesDirOption), fallbackCode)
       }
 
       let staticFiles = new Map<string, StaticFileEntry>()
@@ -259,13 +254,10 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         assertNoRouteStaticCollisions(routes, staticFiles)
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        pushDiag(
-          {
-            code: message.includes('Route output conflict') ? 'ROUTE_CONFLICT' : 'COMPILE_ERROR',
-            file: path.resolve(resolvedConfig.root, pagesDirOption),
-            message,
-          },
-          'error',
+        pushCaught(
+          err,
+          path.resolve(resolvedConfig.root, pagesDirOption),
+          message.includes('Route output conflict') ? 'ROUTE_CONFLICT' : 'COMPILE_ERROR',
         )
       }
 
@@ -306,17 +298,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             pagePrefix: route.pagePrefix,
           })
         } catch (err) {
-          if (err instanceof VueStaticCompileError) pushDiag(err.diagnostic, 'error')
-          else {
-            pushDiag(
-              {
-                code: 'COMPILE_ERROR',
-                file: route.entryFile,
-                message: err instanceof Error ? err.message : String(err),
-              },
-              'error',
-            )
-          }
+          pushCaught(err, route.entryFile, 'COMPILE_ERROR')
         }
       }
 

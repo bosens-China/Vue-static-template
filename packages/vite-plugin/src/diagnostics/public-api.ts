@@ -27,6 +27,7 @@ export {
   type HrefStaticRoutePattern,
   type InspectSfcReactivityOptions,
   type PageContext,
+  type PageHeading,
   type PageMeta,
   type ReactivityMode,
   type ReactivityReport,
