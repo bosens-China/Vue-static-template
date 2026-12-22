@@ -9,8 +9,14 @@ export interface SharedTemplateContext {
   template: TemplateName
 }
 
-function runCmd(pm: PackageManager, script: string): string {
-  return pm === 'npm' ? `npm run ${script}` : `${pm} ${script}`
+/** Formats a package script invocation; `yarn check` is a built-in yarn command, so yarn uses `yarn run`. */
+export function formatRunScript(pm: PackageManager, script: string): string {
+  return pm === 'pnpm' ? `pnpm ${script}` : `${pm} run ${script}`
+}
+
+/** Single-command gate: `check` (also writes `.vue-static/routes.d.ts`) runs before `typecheck`. */
+function buildVerifyScript(pm: PackageManager): string {
+  return ['check', 'typecheck', 'lint', 'build'].map((s) => formatRunScript(pm, s)).join(' && ')
 }
 
 export function buildPackageJson(ctx: SharedTemplateContext): string {
@@ -48,6 +54,7 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
           check: 'vue-static check --full',
           lint: 'eslint .',
           typecheck: 'tsc -p tsconfig.json --noEmit',
+          verify: buildVerifyScript(ctx.pm),
         },
         devDependencies: sortedDevDeps,
       },
@@ -58,10 +65,9 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
 }
 
 export function buildSharedFiles(ctx: SharedTemplateContext): Record<string, string> {
-  const checkCmd = runCmd(ctx.pm, 'check')
-  const lintCmd = runCmd(ctx.pm, 'lint')
-  const typecheckCmd = runCmd(ctx.pm, 'typecheck')
-  const buildCmd = runCmd(ctx.pm, 'build')
+  const devCmd = formatRunScript(ctx.pm, 'dev')
+  const verifyCmd = formatRunScript(ctx.pm, 'verify')
+  const buildCmd = formatRunScript(ctx.pm, 'build')
 
   return {
     '.gitignore': `node_modules/
@@ -123,9 +129,16 @@ This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on V
 - Props / Emits / Slots: use Vue 3.5 type-based destructuring with \`defineProps<T>()\`, \`defineEmits<T>()\`, and \`defineSlots<T>()\`.
 - No \`reactive()\`, lifecycle hooks (\`onMounted\`, etc.), or Vue built-in components (\`<Transition>\`, \`<KeepAlive>\`, \`<Teleport>\`).
 
+## Canonical Style
+
+- Props: \`const { title, count = 0 } = defineProps<{ title: string; count?: number }>()\` (or a named \`Props\` interface passed as \`defineProps<Props>()\`), destructured with defaults. No runtime-object \`defineProps({ ... })\`.
+- Internal links: always \`:href="href('/route')"\`; never hand-concatenate paths or base prefixes.
+- Current page: \`const page = usePage()\` for \`page.route\`, \`page.frontmatter\` and \`page.rootPrefix\`.
+- Reactive state: one declaration per \`const\` (\`const count = ref(0)\`); reach for \`shallowRef()\` only when you replace large objects as a whole.
+- Composables returning \`ref\`/\`computed\` are named \`useXxx\`.
+
 ## Routing & Metadata
 
-- Use \`usePage()\` for the current page route/frontmatter/rootPrefix and \`href('/route')\` for type-safe internal links instead of manual string concatenation.
 - Use \`definePaths()\` from \`'vite-plugin-vue-static'\` in \`[param].paths.ts\` files for batch dynamic routes.
 - Keep \`.vue-static/**/*.d.ts\` included in \`tsconfig.json\` so generated route types are checked by \`tsc\`.
 - Prefer \`definePageMeta({ title, description })\` with build-time static values only.
@@ -133,16 +146,15 @@ This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on V
 - Keep build-time Node.js data helpers (such as \`getPages()\`) in dedicated \`.ts\` modules under \`src/data/\` rather than importing them inside browser utility modules.
 - If you add \`llms.txt\` via \`vueStatic({ files })\`, keep it driven by the same data modules as your pages.
 
-## Verification
-
-Run before finishing changes:
+## Workflow: dev / verify / build
 
 \`\`\`bash
-${checkCmd}
-${lintCmd}
-${typecheckCmd}
-${buildCmd}
+${devCmd}      # develop with HMR
+${verifyCmd}   # check (routes + SFC rules + links) -> typecheck -> lint -> build
+${buildCmd}    # produce the static site in dist/
 \`\`\`
+
+Always run \`verify\` before finishing changes. \`check\` runs first so \`.vue-static/routes.d.ts\` is generated without starting \`vite dev\`; \`typecheck\` (\`tsc\`) covers \`.ts\` modules, while \`.vue\` templates are validated by \`check\` and \`lint\`.
 `,
     'package.json': buildPackageJson(ctx),
   }

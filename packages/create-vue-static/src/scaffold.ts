@@ -63,6 +63,15 @@ function getTemplateFiles(
   return template === 'blog' ? createBlogTemplate(ctx) : createMinimalTemplate(ctx)
 }
 
+export function formatCdTarget(targetDir: string, cwd = process.cwd()): string | null {
+  const absTarget = path.resolve(cwd, targetDir)
+  const rel = path.relative(cwd, absTarget)
+  if (!rel || rel === '.') return null
+  const isOutside = rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)
+  const display = isOutside ? absTarget : rel
+  return /\s/.test(display) ? `"${display}"` : display
+}
+
 export function scaffoldProject(options: ScaffoldOptions): ScaffoldResult {
   const template: TemplateName = options.template ?? 'minimal'
   if (!isValidTemplate(template)) {

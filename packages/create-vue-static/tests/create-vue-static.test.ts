@@ -11,6 +11,7 @@ import { Linter } from 'eslint'
 import { afterEach, describe, expect, it } from 'vitest'
 import { version as cliVersion } from '../package.json'
 import { scaffoldProject, toValidPackageName, type TemplateName } from '../src/index.js'
+import { formatCdTarget } from '../src/scaffold.js'
 
 const tempDirs: string[] = []
 
@@ -58,6 +59,17 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   expect(pkg.scripts.check).toBe('vue-static check --full')
   expect(pkg.scripts.lint).toBe('eslint .')
   expect(pkg.scripts.typecheck).toBe('tsc -p tsconfig.json --noEmit')
+  expect(pkg.scripts.prepare).toBeUndefined()
+  expect(pkg.scripts.postinstall).toBeUndefined()
+  const verifySteps = pkg.scripts.verify!.split(' && ')
+  expect(verifySteps).toHaveLength(4)
+  expect(verifySteps.map((step) => step.split(' ').at(-1))).toEqual([
+    'check',
+    'typecheck',
+    'lint',
+    'build',
+  ])
+  for (const step of verifySteps) expect(pkg.scripts[step.split(' ').at(-1)!]).toBeDefined()
   expect(pkg.devDependencies['@vue-static-template/eslint-plugin']).toBe(`^${cliVersion}`)
   expect(pkg.devDependencies['vite-plugin-vue-static']).toBe(`^${cliVersion}`)
   if (template === 'blog') {
@@ -145,9 +157,32 @@ describe('create-vue-static', () => {
     expect(fs.existsSync(path.join(targetDir, 'src/pages/search-index.json.ts'))).toBe(true)
 
     const agentsMd = fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf-8')
-    expect(agentsMd).toContain('npm run check')
+    expect(agentsMd).toContain('npm run verify')
+    expect(agentsMd).toContain('npm run dev')
+    expect(agentsMd).toContain('npm run build')
+    expect(agentsMd).toContain('defineProps<')
+    expect(agentsMd).toContain("href('/route')")
+    expect(agentsMd).toContain('usePage()')
 
     assertGeneratedProjectValid(targetDir, 'blog')
+  })
+
+  it('tailors the verify script to each package manager (check before typecheck)', () => {
+    const expected = {
+      pnpm: 'pnpm check && pnpm typecheck && pnpm lint && pnpm build',
+      npm: 'npm run check && npm run typecheck && npm run lint && npm run build',
+      yarn: 'yarn run check && yarn run typecheck && yarn run lint && yarn run build',
+    } as const
+    for (const pm of ['pnpm', 'npm', 'yarn'] as const) {
+      const targetDir = path.join(makeTempDir(`cvs-pm-${pm}-`), 'app')
+      scaffoldProject({ targetDir, template: 'minimal', packageManager: pm })
+      const pkg = JSON.parse(fs.readFileSync(path.join(targetDir, 'package.json'), 'utf-8')) as {
+        scripts: Record<string, string>
+      }
+      expect(pkg.scripts.verify).toBe(expected[pm])
+      const agentsMd = fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf-8')
+      expect(agentsMd).toContain(expected[pm].split(' && ')[0]!.replace('check', 'verify'))
+    }
   })
 
   it('refuses to overwrite a non-empty directory without force', () => {
@@ -160,5 +195,21 @@ describe('create-vue-static', () => {
     ).not.toThrow()
     expect(fs.existsSync(path.join(dir, 'existing.txt'))).toBe(true)
     expect(fs.existsSync(path.join(dir, 'src/pages/index.vue'))).toBe(true)
+  })
+
+  it('formats cd hints cleanly for targets inside and outside cwd', () => {
+    const cwd = path.resolve(os.tmpdir(), 'cvs-workspace', 'nested')
+    const inside = path.join(cwd, 'my-site')
+    const insideWithSpace = path.join(cwd, 'my site')
+    const outside = path.resolve(os.tmpdir(), 'vst-e2e', 'minimal')
+    const outsideWithSpace = path.resolve(os.tmpdir(), 'vst-e2e', 'my app')
+
+    expect(formatCdTarget(cwd, cwd)).toBeNull()
+    expect(formatCdTarget('.', cwd)).toBeNull()
+    expect(formatCdTarget(inside, cwd)).toBe('my-site')
+    expect(formatCdTarget(insideWithSpace, cwd)).toBe('"my site"')
+    expect(formatCdTarget(outside, cwd)).toBe(outside)
+    expect(formatCdTarget(outsideWithSpace, cwd)).toBe(`"${outsideWithSpace}"`)
+    expect(formatCdTarget(path.dirname(cwd), cwd)).toBe(path.dirname(cwd))
   })
 })

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import {
   detectPackageManager,
+  formatCdTarget,
   isValidPackageManager,
   isValidTemplate,
   scaffoldProject,
   type PackageManager,
   type TemplateName,
 } from './scaffold.js'
+import { formatRunScript } from './templates/shared.js'
 import { VERSION } from './version.js'
 
 interface ParsedCliArgs {
@@ -118,10 +119,6 @@ async function promptMissingOptions(parsed: ParsedCliArgs): Promise<{
   }
 }
 
-function formatRunScript(pm: PackageManager, script: string): string {
-  return pm === 'npm' ? `npm run ${script}` : `${pm} ${script}`
-}
-
 async function main(): Promise<void> {
   const parsed = parseArgs(process.argv.slice(2))
   if (parsed.help) {
@@ -145,17 +142,17 @@ async function main(): Promise<void> {
     force: parsed.force,
   })
 
-  const relDir = path.relative(process.cwd(), result.targetDir) || '.'
+  const cdTarget = formatCdTarget(result.targetDir)
   process.stdout.write(
     `Created ${result.template} project "${result.packageName}" in ${result.targetDir} (${result.filesWritten.length} files).\n\n`,
   )
   process.stdout.write('Next steps:\n')
-  if (relDir !== '.') {
-    process.stdout.write(`  cd ${relDir}\n`)
+  if (cdTarget !== null) {
+    process.stdout.write(`  cd ${cdTarget}\n`)
   }
   process.stdout.write(`  ${packageManager} install\n`)
   process.stdout.write(`  ${formatRunScript(packageManager, 'dev')}\n`)
-  process.stdout.write(`  ${formatRunScript(packageManager, 'check')}\n`)
+  process.stdout.write(`  ${formatRunScript(packageManager, 'verify')}\n`)
   process.stdout.write(`  ${formatRunScript(packageManager, 'build')}\n`)
 }
 

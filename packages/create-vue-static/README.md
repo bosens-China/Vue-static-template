@@ -33,6 +33,10 @@ const result = scaffoldProject({
 })
 ```
 
+## Generated scripts
+
+Every project exposes a three-command workflow: `dev` (develop), `verify` (`check` → `typecheck` → `lint` → `build`, stops at the first failure) and `build`. `check` runs first because it also writes `.vue-static/routes.d.ts`, so `typecheck` works on a fresh clone without ever starting `vite dev`. No `prepare` / `postinstall` hook is added, keeping `install` fast and side-effect free. `verify` uses `pnpm <script>`, `npm run <script>` or `yarn run <script>` (`yarn check` is a yarn built-in).
+
 ## Templates
 
 - `minimal`: `src/pages/layout.vue` (`usePage`, `href`), `src/pages/index.vue` (`definePageMeta`, `href`), `src/components/Counter.vue` (0 B erased scalar `ref` counter), and clean native CSS.
