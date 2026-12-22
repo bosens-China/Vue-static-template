@@ -301,6 +301,13 @@ export function evaluateStaticConstsWithDemotion(
   const remaining: StaticConstInfo[] = []
   const demotedIndices: number[] = []
   const demotedNames = new Set<string>()
+  const demotedOrigins = new Map(analyzed.nonStaticBindings)
+  const stmtLoc = (stmtIndex: number): { line: number; column?: number } => {
+    const stmt = sfc?.scriptAst?.body[stmtIndex]
+    if (!stmt || !sfc?.scriptContent) return { line: 1 }
+    const pos = offsetToLineCol(sfc.scriptContent, stmt.start)
+    return { line: sfc.scriptLineOffset + pos.line, column: pos.column }
+  }
 
   for (const sc of analyzed.staticConsts) {
     if (skipNames?.has(sc.name)) {
@@ -308,20 +315,28 @@ export function evaluateStaticConstsWithDemotion(
       continue
     }
     const refs = extractFreeIdentifiers(sc.initExpr)
-    let dependsOnDemoted = false
-    for (const id of refs) {
-      if (demotedNames.has(id)) {
-        dependsOnDemoted = true
-        break
-      }
-    }
-    if (dependsOnDemoted) {
+    const demotedDep = [...refs].find((id) => demotedNames.has(id))
+    if (demotedDep) {
       demotedIndices.push(sc.statementIndex)
       demotedNames.add(sc.name)
+      const depOrigin = demotedOrigins.get(demotedDep)!
+      const loc = stmtLoc(sc.statementIndex)
+      demotedOrigins.set(sc.name, {
+        name: sc.name,
+        line: loc.line,
+        column: loc.column,
+        reason: `depends on \`${demotedDep}\` (line ${depOrigin.line})`,
+        rootCause: depOrigin.rootCause ?? {
+          name: depOrigin.name,
+          line: depOrigin.line,
+          reason: depOrigin.reason,
+        },
+      })
       continue
     }
+    const loc = stmtLoc(sc.statementIndex)
     try {
-      const value = evaluateStaticExpression(sc.initExpr, scope, filePath)
+      const value = evaluateStaticExpression(sc.initExpr, scope, filePath, loc.line, loc.column)
       if (containsRefValue(value)) {
         const offendingCall = [...refs].find(
           (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
@@ -340,6 +355,12 @@ export function evaluateStaticConstsWithDemotion(
       if (isWebGlobalCompileError(err)) {
         demotedIndices.push(sc.statementIndex)
         demotedNames.add(sc.name)
+        demotedOrigins.set(sc.name, {
+          name: sc.name,
+          line: loc.line,
+          column: loc.column,
+          reason: 'accesses browser runtime globals during evaluation (demoted to client runtime)',
+        })
       } else {
         const offendingCall = [...refs].find(
           (id) => nonComposableLocalImports.has(id) && typeof scope[id] === 'function',
@@ -366,6 +387,7 @@ export function evaluateStaticConstsWithDemotion(
   return {
     ...analyzed,
     staticConsts: remaining,
+    nonStaticBindings: demotedOrigins,
     browserStatementIndices: nextBrowserIndices,
     hasTopLevelBrowserLogic: true,
   }

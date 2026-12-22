@@ -26,7 +26,13 @@ import {
   type TemplateRefDefInfo,
 } from './script-props.js'
 import { extractPageMetaExprs, type PageMetaExprMap } from './page-meta/index.js'
+import {
+  recordBrowserStatementOrigin,
+  type NonStaticBindingOrigin,
+} from './macro-decl/static-origin.js'
 import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
+
+export type { NonStaticBindingOrigin } from './macro-decl/static-origin.js'
 
 export {
   findReferencedIdentifiersInBrowserScript,
@@ -66,6 +72,7 @@ export interface AnalyzedScript {
   composableBindings: Set<string>
   composableObjectVars: Set<string>
   staticConsts: StaticConstInfo[]
+  nonStaticBindings: Map<string, NonStaticBindingOrigin>
   browserStatementIndices: Set<number>
   reactiveVarNames: Set<string>
   reactivePropNames: Set<string>
@@ -111,6 +118,7 @@ export function analyzeScript(
     composableBindings: new Set(),
     composableObjectVars: new Set(),
     staticConsts: [],
+    nonStaticBindings: new Map(),
     browserStatementIndices: new Set(),
     reactiveVarNames: new Set(),
     reactivePropNames: new Set(),
@@ -128,6 +136,7 @@ export function analyzeScript(
   const source = sfc.scriptContent
   const body = sfc.scriptAst.body
   const knownStaticNames = new Set<string>()
+  const localFunctions = new Set<string>()
   let resolvedMacroTypes: ResolvedMacroTypes | null = null
   const getMacroTypes = (): ResolvedMacroTypes => {
     if (!resolvedMacroTypes) {
@@ -364,6 +373,7 @@ export function analyzeScript(
 
     result.browserStatementIndices.add(index)
     result.hasTopLevelBrowserLogic = true
+    recordBrowserStatementOrigin({ stmt, sfc, result, knownStaticNames, localFunctions })
     if (stmt.type === 'VariableDeclaration') {
       for (const decl of stmt.declarations) {
         if (stmt.kind !== 'const' && decl.id.type === 'Identifier') {

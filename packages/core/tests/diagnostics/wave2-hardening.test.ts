@@ -192,4 +192,103 @@ import SiteSearch from '../components/SiteSearch.vue'
     expect(rootSearch.code).toContain('`${rootPrefix}assets/index.json`')
     expect(rootSearch.code).not.toContain('"./assets/index.json"')
   })
+
+  it('allows pure block-body arrow callbacks with local consts in static constants shared with computed()', async () => {
+    const source = `<script setup lang="ts">
+import { computed, ref } from '@vue-static-template/core'
+const SEED_ISSUES = [
+  { id: 1, title: 'alpha' },
+  { id: 2, title: 'beta' },
+]
+const catalogRecords = SEED_ISSUES.map((item) => {
+  const label = item.title.toUpperCase()
+  return { ...item, label }
+})
+const q = ref('')
+const filtered = computed(() => catalogRecords.filter((r) => r.label.includes(q.value)))
+</script>
+<template>
+  <p>{{ catalogRecords.length }}</p>
+  <p>{{ filtered.length }}</p>
+</template>`
+    const res = await compilePage({
+      entryFile: '/src/pages/archive.vue',
+      resolver: createMemoryResolver({ '/src/pages/archive.vue': source }),
+      runtime: nodeRuntime,
+      format: false,
+    })
+    expect(res.html).toContain('<p>2</p>')
+  })
+
+  it('points STATIC_EVAL_ERROR to the root script statement and reason (local function & top-level for loop)', async () => {
+    const localFnSfc = `<script setup lang="ts">
+const items = [{ title: 'hello' }]
+function formatTitle(t: string) { return t.toUpperCase() }
+const catalogRecords = items.map((x) => formatTitle(x.title))
+</script>
+<template><p>{{ catalogRecords.length }}</p></template>`
+
+    await expect(
+      compilePage({
+        entryFile: '/src/pages/local-fn.vue',
+        resolver: createMemoryResolver({ '/src/pages/local-fn.vue': localFnSfc }),
+        runtime: nodeRuntime,
+      }),
+    ).rejects.toThrow(/catalogRecords.*line 4.*formatTitle.*line 3/)
+
+    const forLoopSfc = `<script setup lang="ts">
+const items = [{ group: 'a', name: 'x' }]
+const map = new Map<string, string[]>()
+for (const item of items) {
+  map.set(item.group, [item.name])
+}
+const menuGroups = [...map.entries()]
+</script>
+<template><p>{{ menuGroups.length }}</p></template>`
+
+    await expect(
+      compilePage({
+        entryFile: '/src/pages/for-loop.vue',
+        resolver: createMemoryResolver({ '/src/pages/for-loop.vue': forLoopSfc }),
+        runtime: nodeRuntime,
+      }),
+    ).rejects.toThrow(/menuGroups.*line 7.*map.*line 4.*for\.\.\.of/)
+  })
+
+  it('does not demote top-level static consts when shadowed inside callbacks, and rejects unbraced unsafe if statements in block arrows', async () => {
+    const shadowedSfc = `<script setup lang="ts">
+import { ref, watch } from '@vue-static-template/core'
+const items = ['alpha', 'beta']
+const q = ref('')
+watch(q, () => {
+  const items: string[] = []
+  items.push(q.value)
+})
+</script>
+<template><ul><li v-for="x in items">{{ x }}</li></ul><input v-model="q" /></template>`
+    const res = await compilePage({
+      entryFile: '/src/pages/shadowed.vue',
+      resolver: createMemoryResolver({ '/src/pages/shadowed.vue': shadowedSfc }),
+      runtime: nodeRuntime,
+      format: false,
+    })
+    expect(res.html).toContain('<li>alpha</li>')
+    expect(res.html).toContain('<li>beta</li>')
+
+    const unsafeIfSfc = `<script setup lang="ts">
+const arr = [1, 2]
+const bad = arr.map((x) => {
+  if (x > 0) while (false) {}
+  return x
+})
+</script>
+<template><p>{{ bad.length }}</p></template>`
+    await expect(
+      compilePage({
+        entryFile: '/src/pages/unsafe-if.vue',
+        resolver: createMemoryResolver({ '/src/pages/unsafe-if.vue': unsafeIfSfc }),
+        runtime: nodeRuntime,
+      }),
+    ).rejects.toThrow(/STATIC_EVAL_ERROR/)
+  })
 })

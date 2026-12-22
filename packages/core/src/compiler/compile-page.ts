@@ -7,6 +7,7 @@ import {
 } from '../types.js'
 import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
+import { enrichStaticEvalDiagnostic } from '../sfc/macro-decl/static-origin.js'
 import { resolvePageMeta } from '../sfc/page-meta/index.js'
 import { bindDestructuredPattern } from '../utils/expr.js'
 import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
@@ -194,6 +195,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
 
   const identity = ctx.getIdentity(filePath, preferredKebab, isRoot)
   const { sfc, analyzed: rawAnalyzed } = ctx.loadAndParseSfc(filePath, inlineSource)
+  let currentAnalyzed = rawAnalyzed
   try {
     registerComponentImportedStyles(ctx, filePath, rawAnalyzed)
     const baseScope = await loadNeededStaticData(ctx, sfc, rawAnalyzed, filePath)
@@ -213,6 +215,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
           })
       }
       const demoted = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath, undefined, sfc)
+      currentAnalyzed = demoted
       const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
       const effective = {
         ...demoted,
@@ -279,12 +282,11 @@ async function renderComponentStage(args: InternalCompileArgs) {
       pageMeta,
     }
   } catch (err) {
-    if (
-      err instanceof VueStaticCompileError &&
-      err.diagnostic.file === filePath &&
-      !err.diagnostic.frame
-    ) {
-      throw new VueStaticCompileError(err.diagnostic, sfc.source)
+    if (err instanceof VueStaticCompileError && err.diagnostic.file === filePath) {
+      const enriched = enrichStaticEvalDiagnostic(err.diagnostic, currentAnalyzed)
+      if (enriched !== err.diagnostic || !err.diagnostic.frame) {
+        throw new VueStaticCompileError(enriched, sfc.source)
+      }
     }
     throw err
   }

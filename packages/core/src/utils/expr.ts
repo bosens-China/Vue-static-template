@@ -25,13 +25,13 @@ import {
   markWebGlobalCompileError,
 } from './eval/web-globals.js'
 
-const PURE_GLOBALS = new Set(
+export const PURE_GLOBALS = new Set(
   'Array Boolean JSON Math Number Object String Intl Map Set RegExp encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt Infinity NaN undefined'.split(
     ' ',
   ),
 )
 
-const PURE_CALLABLE_GLOBALS = new Set(
+export const PURE_CALLABLE_GLOBALS = new Set(
   'Array Boolean Number Object RegExp String encodeURIComponent decodeURIComponent encodeURI decodeURI isFinite isNaN parseFloat parseInt href'.split(
     ' ',
   ),
@@ -67,6 +67,36 @@ export function isPureStaticExpression(
       const inner = new Set(locals)
       for (const p of n.params) collectBindingNames(p, inner)
       return n.body ? checkIds(n.body, inner) : true
+    }
+    if (n.type === 'BlockStatement') {
+      const inner = new Set(locals)
+      const checkAllowedStmt = (stmt: Node, scopeLocals: Set<string>): boolean => {
+        if (stmt.type === 'VariableDeclaration') {
+          if (stmt.kind !== 'const') return false
+          for (const decl of stmt.declarations) {
+            if (decl.init && !checkIds(decl.init, scopeLocals)) return false
+            collectBindingNames(decl.id, scopeLocals)
+          }
+          return true
+        }
+        if (stmt.type === 'EmptyStatement') return true
+        if (stmt.type === 'ReturnStatement') {
+          return !stmt.argument || checkIds(stmt.argument, scopeLocals)
+        }
+        if (stmt.type === 'BlockStatement') return checkIds(stmt, scopeLocals)
+        if (stmt.type === 'IfStatement') {
+          return (
+            checkIds(stmt.test, scopeLocals) &&
+            checkAllowedStmt(stmt.consequent, new Set(scopeLocals)) &&
+            (!stmt.alternate || checkAllowedStmt(stmt.alternate, new Set(scopeLocals)))
+          )
+        }
+        return false
+      }
+      for (const stmt of n.body) {
+        if (!checkAllowedStmt(stmt, inner)) return false
+      }
+      return true
     }
     for (const [k, v] of Object.entries(n)) {
       if (k === 'start' || k === 'end' || k === 'typeAnnotation' || k === 'typeArguments') continue
