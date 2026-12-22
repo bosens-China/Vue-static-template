@@ -242,3 +242,34 @@ export function reconcileKeyed<V = unknown, K = unknown>(
   }
   if (isAnchor) host.__vn = nextList.flatMap((x) => x.rec.nodes)
 }
+
+/* @__NO_SIDE_EFFECTS__ */
+export function toClass(val: unknown): string {
+  if (!val) return ''
+  if (typeof val === 'string') return val
+  if (Array.isArray(val)) return val.map(toClass).filter(Boolean).join(' ')
+  if (typeof val === 'object') {
+    return Object.entries(val as Record<string, unknown>)
+      .filter(([, v]) => Boolean(v))
+      .map(([k]) => k)
+      .join(' ')
+  }
+  return ''
+}
+
+/* @__NO_SIDE_EFFECTS__ */
+export function toStyle(val: unknown): string {
+  if (!val) return ''
+  if (typeof val === 'string') return val
+  if (Array.isArray(val)) return val.map(toStyle).filter(Boolean).join('; ')
+  if (typeof val === 'object') {
+    return Object.entries(val as Record<string, unknown>)
+      .filter(([, v]) => v != null && v !== '' && v !== false)
+      .map(
+        ([k, v]) =>
+          `${k.startsWith('--') ? k : k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}: ${v}`,
+      )
+      .join('; ')
+  }
+  return ''
+}

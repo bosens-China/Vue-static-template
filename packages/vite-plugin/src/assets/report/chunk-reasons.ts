@@ -245,7 +245,9 @@ export function inspectEmittedVueChunk(params: {
       } else if (isReactivityVendorChunk(target)) {
         for (const n of names) importedReactivitySymbols.add(n)
       } else if (isDomVendorChunk(target)) {
-        vendorReasons.push('keyed `v-for` runtime')
+        vendorReasons.push(
+          names.includes('reconcileKeyed') ? 'keyed `v-for` runtime' : 'shared DOM helpers',
+        )
       } else if (target.startsWith('assets/js/vendor/')) {
         const hookNames = names.filter(isComposableIdentifier)
         if (hookNames.length > 0) {

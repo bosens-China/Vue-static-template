@@ -1,4 +1,6 @@
 import {
+  DOM_RUNTIME_PACKAGE,
+  extractSharedDomHelperImports,
   formatCode,
   type CompiledAsset,
   type ComponentIdentityRegistry,
@@ -153,6 +155,7 @@ export async function prepareBuildState(params: {
   )
   const entryScripts = new Set<string>()
   const npmImportSet = new Set<string>()
+  if (extractSharedDomHelperImports(rawScripts)) npmImportSet.add(DOM_RUNTIME_PACKAGE)
 
   for (const compiled of compiledList) {
     const sharedEntry = sharedBatchScripts.get(compiled.route.htmlFileName)

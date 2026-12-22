@@ -267,4 +267,73 @@ import LuList from '../components/LuList.vue'
     expect(resolvedDom).toContain('dom.js')
     expect(knownVendor.get(resolvedDom!)).toBe('dom')
   }, 30_000)
+
+  it('extracts shared __toClass / __toStyle helpers into vendor/dom only when 2+ modules need them', async () => {
+    const multiDir = createTempProject({
+      'index.html': `<!doctype html><html><head></head><body><div id="app"></div></body></html>`,
+      'src/components/BoxA.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const active = ref(false)
+function toggle() { active.value = !active.value }
+</script>
+<template><button :class="{ on: active }" :style="{ opacity: active ? 1 : 0.5 }" @click="toggle">A</button></template>`,
+      'src/components/BoxB.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const active = ref(false)
+function toggle() { active.value = !active.value }
+</script>
+<template><button :class="['btn', { active }]" :style="{ color: active ? 'red' : 'blue' }" @click="toggle">B</button></template>`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import BoxA from '../components/BoxA.vue'
+import BoxB from '../components/BoxB.vue'
+</script>
+<template><main><BoxA /><BoxB /></main></template>`,
+    })
+
+    await build({
+      root: multiDir,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic()],
+    })
+
+    const vendorDir = path.join(multiDir, 'dist/assets/js/vendor')
+    const domChunks = fs.readdirSync(vendorDir).filter((f) => /^dom-[^/]+\.js$/.test(f))
+    expect(domChunks).toHaveLength(1)
+    const boxA = fs.readFileSync(path.join(multiDir, 'dist/assets/js/components/box-a.js'), 'utf-8')
+    const boxB = fs.readFileSync(path.join(multiDir, 'dist/assets/js/components/box-b.js'), 'utf-8')
+    expect(boxA).not.toContain('function __toClass')
+    expect(boxA).not.toContain('function __toStyle')
+    expect(boxB).not.toContain('function __toClass')
+    expect(boxB).not.toContain('function __toStyle')
+    expect(boxA).toContain(domChunks[0]!)
+    expect(boxB).toContain(domChunks[0]!)
+
+    // Single-component usage keeps __toClass inline without emitting a separate vendor/dom chunk
+    const singleDir = createTempProject({
+      'index.html': `<!doctype html><html><head></head><body><div id="app"></div></body></html>`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const on = ref(false)
+function toggle() { on.value = !on.value }
+</script>
+<template><button :class="{ on }" @click="toggle">Single</button></template>`,
+    })
+    await build({
+      root: singleDir,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic()],
+    })
+    const singleVendorDir = path.join(singleDir, 'dist/assets/js/vendor')
+    const singleDomChunks = fs.existsSync(singleVendorDir)
+      ? fs.readdirSync(singleVendorDir).filter((f) => /^dom-[^/]+\.js$/.test(f))
+      : []
+    expect(singleDomChunks).toHaveLength(0)
+    const singlePage = fs.readFileSync(
+      path.join(singleDir, 'dist/assets/js/pages/index.js'),
+      'utf-8',
+    )
+    expect(singlePage).toContain('function __toClass')
+  }, 30_000)
 })

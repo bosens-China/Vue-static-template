@@ -113,6 +113,7 @@ export {
   resolvePageHref,
   type HrefResolveOptions,
 } from './compiler/routing/index.js'
+export { extractSharedDomHelperImports } from './codegen/helpers/signal-imports/dom-extract.js'
 export {
   COMPILE_TIME_ONLY_SYMBOLS,
   DOM_RUNTIME_PACKAGE,
