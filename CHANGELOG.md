@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/bosens-China/Vue-static-template/compare/v0.14.0...v0.15.0) (2026-12-22)
+
+
+### Features
+
+* **core:** add PageHeading context, emit callback disambiguation, and clearer composable diagnostics ([430cd0b](https://github.com/bosens-China/Vue-static-template/commit/430cd0bd232750c4f108dfd631e27eec9abafaf3))
+* **create-vue-static:** add unified verify script and cleaner cd target output ([c36a481](https://github.com/bosens-China/Vue-static-template/commit/c36a48179092e70cf276b8d71b2e2e405dbda2d1))
+* **eslint-plugin:** add safe autofix, Quick Fix suggestions, and exact diagnostic ranges ([cb071f5](https://github.com/bosens-China/Vue-static-template/commit/cb071f5e9764c34e52854d7bf3e85f78b99210b8))
+* **markdown:** add schema-agnostic validateFrontmatter hook and tighten peer dependency ([8bfcea3](https://github.com/bosens-China/Vue-static-template/commit/8bfcea3749ad12ae659d2245c0a4391b599535a3))
+* **node:** re-export PageHeading and ContentHeading types ([0b4387e](https://github.com/bosens-China/Vue-static-template/commit/0b4387e22641bef73aeea1fc25018b5baa6fa828))
+* **vite-plugin:** wire page headings, enhance DevTools with click-to-source, and harden CLI diagnostics ([129c6d6](https://github.com/bosens-China/Vue-static-template/commit/129c6d6d6c268e5582c1c446c3e48527201da72b))
+
 ## [0.14.0](https://github.com/bosens-China/Vue-static-template/compare/v0.13.0...v0.14.0) (2026-12-21)
 
 
