@@ -1,5 +1,5 @@
-import { buildForLocalVars } from '../../codegen/helpers/dynamic-for.js'
-import { resolveStaticPropValues, type AnalyzedScript } from '../../sfc/analyze-script.js'
+import { buildForLocalVars, extractForPatternBindings } from '../../codegen/helpers/dynamic-for.js'
+import { type AnalyzedScript } from '../../sfc/analyze-script.js'
 import {
   NODE_TYPES,
   type ParsedSfc,
@@ -7,17 +7,14 @@ import {
   type TemplateElementNode,
 } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
-import { bindDestructuredPattern, isDynamicExpression } from '../../utils/expr.js'
-import { collectPropDerivedNames } from '../../utils/initial-eval.js'
+import { isDynamicExpression } from '../../utils/expr.js'
 import type { DynamicIfBranch, RenderComponentOptions } from '../context.js'
-import { resolvePageHref } from '../routing/index.js'
 import {
   findDirective,
   parseForDirective,
   resolveImportedComponent,
   type ParsedForExpr,
 } from '../render-helpers.js'
-import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from '../variants/static-data.js'
 import { buildChildInlineBaseContext } from './expr-rewrite.js'
 import {
   mergeFallthroughPropsOntoSingleRoot,
@@ -25,9 +22,11 @@ import {
 } from './fallthrough-merge.js'
 import { rewriteAndExpandChildTemplateNodes, type ProvidedInlineSlot } from './rewrite-ast.js'
 import {
+  evaluateInlinedChildScope,
   markIsolatedInlinedElement,
   registerChildComponentCss,
   registerComponentImportedStyles,
+  registerHoistedChildImports,
 } from './scope-isolation.js'
 import {
   checkStatelessInlinableComponent,
@@ -43,6 +42,7 @@ interface InlineWalkContext {
   localVars: ReadonlySet<string>
   blockKind: 'v-if' | 'v-for'
   visiting: ReadonlySet<string>
+  ancestorReservedNames: ReadonlySet<string>
 }
 
 async function collectAndInlineProvidedSlots(
@@ -50,13 +50,22 @@ async function collectAndInlineProvidedSlots(
   walkCtx: InlineWalkContext,
 ): Promise<Map<string, ProvidedInlineSlot>> {
   const slots = new Map<string, ProvidedInlineSlot>()
+  const withSlotScope = (p: string | null): InlineWalkContext =>
+    p
+      ? {
+          ...walkCtx,
+          ancestorReservedNames: new Set([
+            ...walkCtx.ancestorReservedNames,
+            ...extractForPatternBindings(p),
+          ]),
+        }
+      : walkCtx
+
   const tagSlotDir = findDirective(el, 'slot')
   if (tagSlotDir) {
-    const inlined = await inlineNodesInternal(el.children, walkCtx)
-    slots.set(tagSlotDir.arg?.content ?? 'default', {
-      propsParam: tagSlotDir.exp?.content.trim() ?? null,
-      nodes: inlined,
-    })
+    const propsParam = tagSlotDir.exp?.content.trim() ?? null
+    const inlined = await inlineNodesInternal(el.children, withSlotScope(propsParam))
+    slots.set(tagSlotDir.arg?.content ?? 'default', { propsParam, nodes: inlined })
     return slots
   }
 
@@ -65,11 +74,9 @@ async function collectAndInlineProvidedSlots(
     if (child.type === NODE_TYPES.ELEMENT && child.tag === 'template') {
       const slotDir = findDirective(child, 'slot')
       if (slotDir) {
-        const inlined = await inlineNodesInternal(child.children, walkCtx)
-        slots.set(slotDir.arg?.content ?? 'default', {
-          propsParam: slotDir.exp?.content.trim() ?? null,
-          nodes: inlined,
-        })
+        const propsParam = slotDir.exp?.content.trim() ?? null
+        const inlined = await inlineNodesInternal(child.children, withSlotScope(propsParam))
+        slots.set(slotDir.arg?.content ?? 'default', { propsParam, nodes: inlined })
         continue
       }
     }
@@ -133,39 +140,12 @@ async function inlineSingleComponentElement(
     childIdentity,
     false,
   )
-  const baseChildScope = await loadNeededStaticData(
+  const { baseChildScope, childAnalyzed } = await evaluateInlinedChildScope(
     opts.pageCtx,
+    childFilePath,
     childSfc,
     rawChildAnalyzed,
-    childFilePath,
   )
-  const childAnalyzed = opts.pageCtx.withRuntime(() => {
-    for (const d of rawChildAnalyzed.usePageDecls) {
-      const bound = bindDestructuredPattern(d.patternSrc, opts.pageCtx.pageContext, childFilePath)
-      Object.assign(baseChildScope, bound)
-    }
-    const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
-    if (!('href' in scope)) {
-      const { rootPrefix, cleanUrls, indexRoutes } = opts.pageCtx
-      scope.href = (target: string, params?: Record<string, string | number>) =>
-        resolvePageHref(target, params, { rootPrefix, cleanUrls, indexRoutes })
-    }
-    const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
-    const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined
-    const demoted = evaluateStaticConstsWithDemotion(
-      rawChildAnalyzed,
-      scope,
-      childFilePath,
-      skip,
-      childSfc,
-    )
-    for (const sc of demoted.staticConsts) {
-      if (!skip?.has(sc.name) && !(sc.name in baseChildScope) && sc.name in scope) {
-        baseChildScope[sc.name] = scope[sc.name]
-      }
-    }
-    return demoted
-  })
   const recheck = checkStatelessInlinableComponent(childSfc, childAnalyzed)
   if (!recheck.ok) return fail(recheck.reason)
 
@@ -191,7 +171,20 @@ async function inlineSingleComponentElement(
     emitHandlers,
     emitHelpers: recheck.emitHelpers,
     providedSlots,
+    hoistedImportRenames: registerHoistedChildImports({
+      childFilePath,
+      childAnalyzed,
+      baseChildScope,
+      hostOpts: opts,
+      ancestorReservedNames: walkCtx.ancestorReservedNames,
+    }),
   })
+
+  const nextAncestorReserved = new Set<string>([
+    ...walkCtx.ancestorReservedNames,
+    ...baseRewriteCtx.exprMap.keys(),
+    ...(childAnalyzed.hygiene?.allUsed ?? []),
+  ])
 
   const childTemplateNodes = childSfc.templateAst
     ? await inlineNodesInternal(childSfc.templateAst.children, {
@@ -203,6 +196,7 @@ async function inlineSingleComponentElement(
         localVars: new Set(),
         blockKind,
         visiting: new Set([...walkCtx.visiting, childFilePath]),
+        ancestorReservedNames: nextAncestorReserved,
       })
     : []
 
@@ -267,24 +261,18 @@ async function inlineNodesInternal(
       const isDyn = walkCtx.opts.pageCtx.withRuntime(() =>
         isDynamicExpression(parsed.sourceExpr, walkCtx.reactiveVars, walkCtx.localVars),
       )
+      const addFor = (base: ReadonlySet<string>) =>
+        buildForLocalVars(base, parsed.valuePattern, parsed.indexVar, parsed.keyVar)
       nodeWalkCtx = isDyn
         ? {
             ...walkCtx,
-            reactiveVars: buildForLocalVars(
-              walkCtx.reactiveVars,
-              parsed.valuePattern,
-              parsed.indexVar,
-              parsed.keyVar,
-            ),
+            ancestorReservedNames: addFor(walkCtx.ancestorReservedNames),
+            reactiveVars: addFor(walkCtx.reactiveVars),
           }
         : {
             ...walkCtx,
-            localVars: buildForLocalVars(
-              walkCtx.localVars,
-              parsed.valuePattern,
-              parsed.indexVar,
-              parsed.keyVar,
-            ),
+            ancestorReservedNames: addFor(walkCtx.ancestorReservedNames),
+            localVars: addFor(walkCtx.localVars),
           }
     }
     const imported = resolveImportedComponent(node.tag, walkCtx.analyzed)
@@ -318,6 +306,7 @@ export async function inlineStatelessComponentsInNodes(
     localVars: localStaticVars,
     blockKind,
     visiting: new Set([opts.sfc.filePath]),
+    ancestorReservedNames: new Set([...reactiveVars, ...localStaticVars]),
   })
 }
 

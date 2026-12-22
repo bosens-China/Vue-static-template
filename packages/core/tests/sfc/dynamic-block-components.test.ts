@@ -260,4 +260,134 @@ const commandItems = SEARCH_ITEMS.map((item: { title: string; path: string }) =>
     expect(rootPage.html).toContain('href="./issues/001.html"')
     expect(nestedPage.html).toContain('href="../issues/001.html"')
   })
+
+  it('hoists external helper imports from stateless children inlined inside dynamic v-if with path relocation and identifier disambiguation', async () => {
+    const baseResolver = createMemoryResolver({
+      '/src/components/icon/icon-meta.ts': `export function resolveIconMeta(name: string) { return 'icon-' + name }`,
+      '/src/components/icon/LuIcon.vue': `<script setup lang="ts">
+import { resolveIconMeta } from './icon-meta'
+const { name } = defineProps<{ name: string }>()
+</script>
+<template><i :class="resolveIconMeta(name)"></i></template>`,
+      '/src/components/button/LuButton.vue': `<script setup lang="ts">
+import LuIcon from '../icon/LuIcon.vue'
+const { icon } = defineProps<{ icon?: string }>()
+</script>
+<template>
+  <button>
+    <span v-if="!icon">plain</span>
+    <span v-else-if="icon"><LuIcon :name="icon" /></span>
+  </button>
+</template>`,
+      '/src/components/button/ShadowButton.vue': `<script setup lang="ts">
+import LuIcon from '../icon/LuIcon.vue'
+const { icon } = defineProps<{ icon?: string }>()
+const resolveIconMeta = 'host-local'
+</script>
+<template>
+  <button :data-tag="resolveIconMeta">
+    <span v-if="!icon">plain</span>
+    <span v-else-if="icon"><LuIcon :name="icon" /></span>
+  </button>
+</template>`,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { ref, computed } from '@vue-static-template/core'
+import LuButton from '../components/button/LuButton.vue'
+import ShadowButton from '../components/button/ShadowButton.vue'
+const isDark = ref(false)
+const themeIcon = computed(() => (isDark.value ? 'sun' : 'moon'))
+function toggle() { isDark.value = !isDark.value }
+</script>
+<template>
+  <div>
+    <LuButton :icon="themeIcon" @click="toggle" />
+    <ShadowButton :icon="themeIcon" />
+  </div>
+</template>`,
+    })
+    const resolver = {
+      ...baseResolver,
+      async loadStaticData(filePath: string) {
+        if (filePath === '/src/components/icon/icon-meta.ts') {
+          return { resolveIconMeta: (name: string) => `icon-${name}` }
+        }
+        return baseResolver.loadStaticData(filePath)
+      },
+    }
+
+    const res = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      pagePrefix: 'index',
+      resolver,
+    })
+
+    const luBtn = res.scripts.find((s) => s.fileName === 'assets/js/components/lu-button.js')
+    expect(luBtn).toBeDefined()
+    expect(luBtn!.code).toContain("import { resolveIconMeta } from '../utils/icon-meta.js'")
+    expect(luBtn!.code).toContain('resolveIconMeta((icon))')
+
+    const shadowBtn = res.scripts.find(
+      (s) => s.fileName === 'assets/js/components/shadow-button.js',
+    )
+    expect(shadowBtn).toBeDefined()
+    expect(shadowBtn!.code).toContain(
+      "import { resolveIconMeta as resolveIconMeta2 } from '../utils/icon-meta.js'",
+    )
+    expect(shadowBtn!.code).toContain('resolveIconMeta2((icon))')
+
+    expect(
+      res.localModules?.some(
+        (m) =>
+          m.fileName === 'assets/js/utils/icon-meta.js' &&
+          m.sourcePath === '/src/components/icon/icon-meta.ts',
+      ),
+    ).toBe(true)
+  })
+
+  it('handles nested stateless inlining without intermediate shadowing and merges default/namespace imports into valid ESM', async () => {
+    const baseResolver = createMemoryResolver({
+      '/src/utils/fmt.ts': `export default function fmt(v: string) { return v.toUpperCase() }
+export function tag(v: string) { return '[' + v + ']' }`,
+      '/src/components/Inner.vue': `<script setup lang="ts">
+import fmt, { tag } from '../utils/fmt'
+const { text } = defineProps<{ text: string }>()
+</script>
+<template><b>{{ fmt(tag(text)) }}</b></template>`,
+      '/src/components/Outer.vue': `<script setup lang="ts">
+import Inner from './Inner.vue'
+const { text } = defineProps<{ text: string }>()
+const tag = 'outer-shadow'
+</script>
+<template><span :data-outer="tag"><Inner :text="text" /></span></template>`,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { ref } from '@vue-static-template/core'
+import * as fmtNs from '../utils/fmt'
+import Outer from '../components/Outer.vue'
+const show = ref(true)
+const label = ref('hi')
+function toggle() { show.value = !show.value; label.value = fmtNs.tag('ok') }
+</script>
+<template><button @click="toggle">go</button><div v-if="show"><Outer :text="label" /></div></template>`,
+    })
+    const resolver = {
+      ...baseResolver,
+      async loadStaticData(filePath: string) {
+        if (filePath === '/src/utils/fmt.ts') {
+          const fn = (v: string) => v.toUpperCase()
+          const tagFn = (v: string) => `[${v}]`
+          return { default: fn, tag: tagFn }
+        }
+        return baseResolver.loadStaticData(filePath)
+      },
+    }
+    const res = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      pagePrefix: 'index',
+      resolver,
+    })
+    const pageJs = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!
+    expect(pageJs.code).toContain("import * as fmtNs from '../utils/fmt.js'")
+    expect(pageJs.code).toContain("import fmt, { tag as tag2 } from '../utils/fmt.js'")
+    expect(pageJs.code).toMatch(/fmt\(tag2\(\(+label\)+\)\)/)
+  })
 })

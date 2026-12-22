@@ -41,7 +41,7 @@ export interface JsCodegenOptions {
   runtimePropNames: Set<string>
   jsFileName: string
   localModuleImportMap?: ReadonlyMap<string, string>
-  resolveUtilImportPath?: (specifier: string) => string | null
+  resolveUtilImportPath?: (specifier: string, importerFile?: string) => string | null
   rootPrefix?: string
   cleanUrls?: boolean
   indexRoutes?: ReadonlySet<string>
@@ -63,6 +63,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   allocator.reserveAll(hygiene.computedGetterMap.values())
   allocator.reserveAll(hygiene.emitCallbackMap.values())
   allocator.reserveAll(Object.values(hygiene.domHelpers))
+  for (const h of bindings.hoistedInlineImports ?? []) allocator.reserve(h.localName)
   const useSignalRuntime = analyzed.useSignalRuntime
   if (useSignalRuntime) allocator.reserveAll(Object.values(hygiene.reactivityAliases))
 
@@ -176,6 +177,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     staticScope,
     resolveUtilImportPath,
     filePath: sfc.filePath,
+    hoistedInlineImports: bindings.hoistedInlineImports,
   })
   topImports.push(...utilImportLines)
 

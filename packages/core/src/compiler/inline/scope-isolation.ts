@@ -1,12 +1,18 @@
 import type { Node } from 'oxc-parser'
-import type { AnalyzedScript } from '../../sfc/analyze-script.js'
+import { resolveStaticPropValues, type AnalyzedScript } from '../../sfc/analyze-script.js'
+import { enrichStaticEvalDiagnostic } from '../../sfc/macro-decl/static-origin.js'
 import type { ParsedSfc, TemplateElementNode } from '../../sfc/parse.js'
-import type { ComponentIdentity } from '../../types.js'
+import { VueStaticCompileError, type ComponentIdentity } from '../../types.js'
 import { extractFreeIdentifiers, parseJsExpression, walkAst } from '../../utils/ast.js'
-import { applyPatches } from '../../utils/expr.js'
+import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
+import { applyPatches, bindDestructuredPattern } from '../../utils/expr.js'
+import { toEmitCallbackName } from '../../utils/html.js'
+import { collectPropDerivedNames } from '../../utils/initial-eval.js'
 import { loadImportedStyles } from '../assets/index.js'
-import type { CompilePageContext } from '../context.js'
+import type { CompilePageContext, RenderComponentOptions } from '../context.js'
+import { resolvePageHref } from '../routing/index.js'
 import { normalizeIdentityPath } from '../variants/identity-registry.js'
+import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from '../variants/static-data.js'
 import type { InlineAstRewriteContext } from './expr-rewrite.js'
 
 export function collectCapturedParentIds(ctx: InlineAstRewriteContext): Set<string> {
@@ -141,4 +147,173 @@ export function registerChildComponentCss(
     }
   }
   return compiled
+}
+
+function collectHostReservedNames(
+  opts: RenderComponentOptions,
+  ancestorReservedNames?: ReadonlySet<string>,
+): Set<string> {
+  const hygiene = opts.analyzed.hygiene
+  const taken = new Set<string>([
+    ...(hygiene?.allUsed ?? []),
+    ...Object.values(hygiene?.domHelpers ?? {}),
+    ...Object.values(hygiene?.reactivityAliases ?? {}),
+    ...(hygiene?.computedGetterMap.values() ?? []),
+    ...(hygiene?.emitCallbackMap.values() ?? []),
+    ...opts.analyzed.emitEvents.map(toEmitCallbackName),
+    ...(ancestorReservedNames ?? []),
+    'root',
+    'rootPrefix',
+    'props',
+    '__props',
+  ])
+  for (const p of opts.analyzed.props) taken.add(p.localName)
+  for (const c of opts.analyzed.staticConsts) taken.add(c.name)
+  for (const imp of opts.analyzed.staticDataImports) {
+    for (const b of imp.bindings) taken.add(b.localName)
+  }
+  for (const n of opts.analyzed.refs.keys()) taken.add(n)
+  for (const n of opts.analyzed.computeds.keys()) taken.add(n)
+  for (const n of opts.analyzed.templateRefs.keys()) taken.add(n)
+  for (const n of opts.analyzed.composableBindings) taken.add(n)
+  for (const h of opts.bindings.hoistedInlineImports) taken.add(h.localName)
+  return taken
+}
+
+/**
+ * Hoist non-serializable external imports (e.g. runtime helper functions) from an inlined
+ * stateless child component onto the host component's bindings, with deduplication and
+ * hygiene disambiguation against host and intermediate ancestor identifiers.
+ */
+export function registerHoistedChildImports(params: {
+  childFilePath: string
+  childAnalyzed: AnalyzedScript
+  baseChildScope: Record<string, unknown>
+  hostOpts: RenderComponentOptions
+  ancestorReservedNames?: ReadonlySet<string>
+}): Map<string, string> {
+  const { childFilePath, childAnalyzed, baseChildScope, hostOpts, ancestorReservedNames } = params
+  const renames = new Map<string, string>()
+  if (childAnalyzed.staticDataImports.length === 0) return renames
+
+  const resolver = hostOpts.pageCtx.resolver
+  const resolveKey = (specifier: string, fromFile: string): string => {
+    const resolved = resolver?.resolveImport(specifier, fromFile)
+    return resolved
+      ? normalizeIdentityPath(resolved)
+      : `${normalizeIdentityPath(fromFile)}::${specifier}`
+  }
+
+  let taken: Set<string> | null = null
+  for (const imp of childAnalyzed.staticDataImports) {
+    if (imp.assetMode || imp.specifier.endsWith('.json')) continue
+    const impKey = resolveKey(imp.specifier, childFilePath)
+    for (const b of imp.bindings) {
+      const inScope = b.localName in baseChildScope
+      if (inScope && trySerializeStaticJsValue(baseChildScope[b.localName]) !== null) {
+        continue
+      }
+      // Reuse an identical non-serializable import already declared on the host when not shadowed by intermediate layers
+      const hostMatch = hostOpts.analyzed.staticDataImports.find(
+        (hi) =>
+          !hi.assetMode &&
+          !hi.specifier.endsWith('.json') &&
+          resolveKey(hi.specifier, hostOpts.sfc.filePath) === impKey &&
+          hi.bindings.some(
+            (hb) =>
+              hb.importedName === b.importedName &&
+              !ancestorReservedNames?.has(hb.localName) &&
+              (!(hb.localName in hostOpts.staticScope) ||
+                trySerializeStaticJsValue(hostOpts.staticScope[hb.localName]) === null),
+          ),
+      )
+      const hostBinding = hostMatch?.bindings.find(
+        (hb) => hb.importedName === b.importedName && !ancestorReservedNames?.has(hb.localName),
+      )
+      if (hostBinding) {
+        renames.set(b.localName, hostBinding.localName)
+        continue
+      }
+      const existing = hostOpts.bindings.hoistedInlineImports.find(
+        (h) =>
+          h.importedName === b.importedName &&
+          resolveKey(h.specifier, h.sourceFile) === impKey &&
+          !ancestorReservedNames?.has(h.localName),
+      )
+      if (existing) {
+        renames.set(b.localName, existing.localName)
+        continue
+      }
+      taken ??= collectHostReservedNames(hostOpts, ancestorReservedNames)
+      let localName = b.localName
+      if (taken.has(localName)) {
+        let suffix = 2
+        while (taken.has(`${b.localName}${suffix}`)) suffix++
+        localName = `${b.localName}${suffix}`
+      }
+      taken.add(localName)
+      hostOpts.bindings.hoistedInlineImports.push({
+        specifier: imp.specifier,
+        sourceFile: childFilePath,
+        importedName: b.importedName,
+        localName,
+      })
+      renames.set(b.localName, localName)
+    }
+  }
+  return renames
+}
+
+export async function evaluateInlinedChildScope(
+  pageCtx: CompilePageContext,
+  childFilePath: string,
+  childSfc: ParsedSfc,
+  rawChildAnalyzed: AnalyzedScript,
+): Promise<{ baseChildScope: Record<string, unknown>; childAnalyzed: AnalyzedScript }> {
+  let currentAnalyzed = rawChildAnalyzed
+  try {
+    const baseChildScope = await loadNeededStaticData(
+      pageCtx,
+      childSfc,
+      rawChildAnalyzed,
+      childFilePath,
+    )
+    const childAnalyzed = pageCtx.withRuntime(() => {
+      for (const d of rawChildAnalyzed.usePageDecls) {
+        const bound = bindDestructuredPattern(d.patternSrc, pageCtx.pageContext, childFilePath)
+        Object.assign(baseChildScope, bound)
+      }
+      const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
+      if (!('href' in scope)) {
+        const { rootPrefix, cleanUrls, indexRoutes } = pageCtx
+        scope.href = (target: string, params?: Record<string, string | number>) =>
+          resolvePageHref(target, params, { rootPrefix, cleanUrls, indexRoutes })
+      }
+      const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
+      const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined
+      const demoted = evaluateStaticConstsWithDemotion(
+        rawChildAnalyzed,
+        scope,
+        childFilePath,
+        skip,
+        childSfc,
+      )
+      currentAnalyzed = demoted
+      for (const sc of demoted.staticConsts) {
+        if (!skip?.has(sc.name) && !(sc.name in baseChildScope) && sc.name in scope) {
+          baseChildScope[sc.name] = scope[sc.name]
+        }
+      }
+      return demoted
+    })
+    return { baseChildScope, childAnalyzed }
+  } catch (err) {
+    if (err instanceof VueStaticCompileError && err.diagnostic.file === childFilePath) {
+      const enriched = enrichStaticEvalDiagnostic(err.diagnostic, currentAnalyzed)
+      if (enriched !== err.diagnostic || !err.diagnostic.frame) {
+        throw new VueStaticCompileError(enriched, childSfc.source)
+      }
+    }
+    throw err
+  }
 }

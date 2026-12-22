@@ -139,6 +139,13 @@ export interface ChildInitCall {
   needsRootPrefix?: boolean
 }
 
+export interface HoistedInlineImport {
+  specifier: string
+  sourceFile: string
+  importedName: string | 'default' | '*'
+  localName: string
+}
+
 export interface ComponentRenderBindings {
   textBindings: TextBinding[]
   htmlBindings: HtmlBinding[]
@@ -149,6 +156,7 @@ export interface ComponentRenderBindings {
   dynamicIfBlocks: DynamicIfBlock[]
   dynamicForBlocks: DynamicForBlock[]
   childInits: ChildInitCall[]
+  hoistedInlineImports: HoistedInlineImport[]
   elementVarBySelector: Map<string, { varName: string; attrName: string; attrValue: string }>
   usedElementVarNames: Set<string>
   rootElementSelectors: Set<string>

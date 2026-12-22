@@ -1,4 +1,5 @@
 import { composableNamingHint, composableNamingMessage } from '../../diagnostics/composable-hint.js'
+import type { HoistedInlineImport } from '../../compiler/variants/binding-types.js'
 import { formatNarrowedPageLiteral } from '../../compiler/routing/index.js'
 import {
   isComposableName,
@@ -48,28 +49,29 @@ export function isJsonSerializableValue(value: unknown, seen = new Set<unknown>(
   return true
 }
 
-function formatImportBindings(
+function formatImportLines(
   bindings: StaticDataImportInfo['bindings'],
   mappedSource: string,
-): string | null {
-  const parts: string[] = []
+): string[] {
+  const escaped = mappedSource.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+  const lines: string[] = []
+  let defaultLocal: string | null = null
   const named: string[] = []
-
   for (const b of bindings) {
-    if (b.importedName === 'default') {
-      parts.push(b.localName)
-    } else if (b.importedName === '*') {
-      parts.push(`* as ${b.localName}`)
-    } else if (b.importedName === b.localName) {
-      named.push(b.localName)
+    if (b.importedName === '*') {
+      lines.push(`import * as ${b.localName} from '${escaped}'`)
+    } else if (b.importedName === 'default') {
+      if (defaultLocal === null) defaultLocal = b.localName
+      else named.push(`default as ${b.localName}`)
     } else {
-      named.push(`${b.importedName} as ${b.localName}`)
+      named.push(
+        b.importedName === b.localName ? b.localName : `${b.importedName} as ${b.localName}`,
+      )
     }
   }
-  if (named.length > 0) parts.push(`{ ${named.join(', ')} }`)
-  if (parts.length === 0) return null
-  const escaped = mappedSource.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-  return `import ${parts.join(', ')} from '${escaped}'`
+  const clause = [defaultLocal, named.length > 0 ? `{ ${named.join(', ')} }` : null].filter(Boolean)
+  if (clause.length > 0) lines.push(`import ${clause.join(', ')} from '${escaped}'`)
+  return lines
 }
 
 /**
@@ -82,8 +84,9 @@ export function resolveRuntimeLocalUtilImports(params: {
   browserReferencedIds: ReadonlySet<string>
   runtimePropNames: ReadonlySet<string>
   staticScope: Record<string, unknown>
-  resolveUtilImportPath?: (specifier: string) => string | null
+  resolveUtilImportPath?: (specifier: string, importerFile?: string) => string | null
   filePath: string
+  hoistedInlineImports?: readonly HoistedInlineImport[]
 }): LocalRuntimeImportPlan {
   const {
     analyzed,
@@ -92,10 +95,29 @@ export function resolveRuntimeLocalUtilImports(params: {
     staticScope,
     resolveUtilImportPath,
     filePath,
+    hoistedInlineImports,
   } = params
 
   const utilImportLines: string[] = []
   const importedBindingNames = new Set<string>()
+  const bindingsByMapped = new Map<string, StaticDataImportInfo['bindings']>()
+
+  const appendMappedBindings = (
+    mapped: string,
+    bindings: StaticDataImportInfo['bindings'],
+  ): void => {
+    let list = bindingsByMapped.get(mapped)
+    if (!list) {
+      list = []
+      bindingsByMapped.set(mapped, list)
+    }
+    for (const b of bindings) {
+      if (!list.some((x) => x.importedName === b.importedName && x.localName === b.localName)) {
+        list.push(b)
+      }
+      importedBindingNames.add(b.localName)
+    }
+  }
 
   for (const imp of analyzed.staticDataImports) {
     if (imp.assetMode || imp.specifier.endsWith('.json')) continue
@@ -123,12 +145,26 @@ export function resolveRuntimeLocalUtilImports(params: {
         file: filePath,
       })
     }
+    appendMappedBindings(mapped, runtimeBindings)
+  }
 
-    const line = formatImportBindings(runtimeBindings, mapped)
-    if (line) {
-      utilImportLines.push(line)
-      for (const b of runtimeBindings) importedBindingNames.add(b.localName)
+  for (const hoisted of hoistedInlineImports ?? []) {
+    if (!browserReferencedIds.has(hoisted.localName)) continue
+    const mapped = resolveUtilImportPath?.(hoisted.specifier, hoisted.sourceFile)
+    if (!mapped) {
+      throw new VueStaticCompileError({
+        code: 'UNRESOLVABLE_RUNTIME_IMPORT',
+        message: `Cannot resolve external runtime import \`${hoisted.specifier}\` (binding: ${hoisted.localName}) hoisted from inlined component ${hoisted.sourceFile}.`,
+        file: filePath,
+      })
     }
+    appendMappedBindings(mapped, [
+      { importedName: hoisted.importedName, localName: hoisted.localName },
+    ])
+  }
+
+  for (const [mapped, bindings] of bindingsByMapped) {
+    utilImportLines.push(...formatImportLines(bindings, mapped))
   }
 
   return { utilImportLines, importedBindingNames }

@@ -55,8 +55,8 @@ export function compileRenderedScript(
         runtimePropNames,
         jsFileName,
         localModuleImportMap,
-        resolveUtilImportPath: (spec) =>
-          ctx.registerLocalModuleImport(spec, filePath, jsFileName, 'utils'),
+        resolveUtilImportPath: (spec, importerFile) =>
+          ctx.registerLocalModuleImport(spec, importerFile ?? filePath, jsFileName, 'utils'),
         rootPrefix: ctx.rootPrefix,
         cleanUrls: ctx.cleanUrls,
         indexRoutes: ctx.indexRoutes,

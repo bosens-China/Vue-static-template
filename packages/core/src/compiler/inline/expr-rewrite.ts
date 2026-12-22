@@ -267,6 +267,7 @@ export function buildChildInlineBaseContext(params: {
   emitHandlers: ReadonlyMap<string, string>
   emitHelpers: ReadonlyMap<string, EmitForwardHelperInfo>
   providedSlots: ReadonlyMap<string, ProvidedInlineSlot>
+  hoistedImportRenames?: ReadonlyMap<string, string>
 }): InlineAstRewriteContext {
   const {
     childFilePath,
@@ -276,8 +277,14 @@ export function buildChildInlineBaseContext(params: {
     emitHandlers,
     emitHelpers,
     providedSlots,
+    hoistedImportRenames,
   } = params
   const exprMap = new Map<string, string>()
+  if (hoistedImportRenames) {
+    for (const [childName, hostName] of hoistedImportRenames) {
+      exprMap.set(childName, hostName)
+    }
+  }
   for (const [staticKey, staticVal] of Object.entries(baseChildScope)) {
     const serialized = trySerializeStaticJsValue(staticVal)
     if (serialized !== null) exprMap.set(staticKey, `(${serialized})`)
