@@ -1,10 +1,11 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { build } from 'vite'
+import { build, type Logger } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { vueStatic } from '../../src/index.js'
 import { createSiteCompileSession } from '../../src/assets/helpers/site-session.js'
+import { loadDevVendorModule, resolvePluginModuleId } from '../../src/assets/vendor.js'
 import { createTempTracker } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -151,4 +152,119 @@ import BasicB from '../components/b/Basic.vue'
     expect(r4).not.toBe(r3)
     expect(factoryCalls).toBe(3)
   })
+
+  it('extracts keyed v-for reconcile helper into a single shared vendor/dom chunk without pulling reactivity runtime or triggering LARGE_INLINE_DATA', async () => {
+    const dir = createTempProject({
+      'index.html': `<!doctype html><html><head><title>Keyed</title></head><body><div id="app"></div></body></html>`,
+      'src/components/LuPager.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const { showTotal = false } = defineProps<{ showTotal?: boolean }>()
+const pages = ref(3)
+function more() {
+  pages.value++
+}
+</script>
+<template>
+  <nav>
+    <span v-if="showTotal">total</span>
+    <ul><li v-for="n in pages" :key="n">{{ n }}</li></ul>
+    <button type="button" @click="more">+</button>
+  </nav>
+</template>`,
+      'src/components/LuList.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const rows = ref([{ id: 'a', label: 'Alpha' }])
+function add() {
+  rows.value.push({ id: 'b', label: 'Beta' })
+}
+</script>
+<template>
+  <section>
+    <ul><li v-for="r in rows" :key="r.id">{{ r.label }}</li></ul>
+    <button type="button" @click="add">add</button>
+  </section>
+</template>`,
+      'src/pages/pager.vue': `<script setup lang="ts">
+import LuPager from '../components/LuPager.vue'
+</script>
+<template><main><LuPager :show-total="false" /><LuPager :show-total="true" /></main></template>`,
+      'src/pages/list.vue': `<script setup lang="ts">
+import LuList from '../components/LuList.vue'
+</script>
+<template><main><LuList /></main></template>`,
+      'src/pages/static.vue': `<template><main><h1>Zero JS</h1></main></template>`,
+    })
+
+    const warnings: string[] = []
+    const infos: string[] = []
+    const noop = () => {}
+    const logger: Logger = {
+      hasWarned: false,
+      info: (m) => {
+        infos.push(m)
+      },
+      warn: (m) => {
+        logger.hasWarned = true
+        warnings.push(m)
+      },
+      warnOnce: (m) => {
+        logger.hasWarned = true
+        warnings.push(m)
+      },
+      error: noop,
+      clearScreen: noop,
+      hasErrorLogged: () => false,
+    }
+
+    await build({
+      root: dir,
+      configFile: false,
+      logLevel: 'info',
+      customLogger: logger,
+      plugins: [vueStatic({ reportStatic: true, strictStatic: ['static.html'] })],
+    })
+
+    const vendorDir = path.join(dir, 'dist/assets/js/vendor')
+    const vendorFiles = fs.readdirSync(vendorDir).filter((f) => f.endsWith('.js'))
+    const domChunks = vendorFiles.filter((f) => /^dom-[^/]+\.js$/.test(f))
+    expect(domChunks).toHaveLength(1)
+    const domChunkCode = fs.readFileSync(path.join(vendorDir, domChunks[0]!), 'utf-8')
+    expect(Buffer.byteLength(domChunkCode, 'utf-8')).toBeLessThan(3500)
+
+    const compDir = path.join(dir, 'dist/assets/js/components')
+    for (const f of fs.readdirSync(compDir).filter((x) => x.endsWith('.js'))) {
+      const code = fs.readFileSync(path.join(compDir, f), 'utf-8')
+      expect(code).not.toContain('function __reconcileKeyed')
+      expect(code).toContain(domChunks[0]!)
+    }
+
+    expect(warnings.some((w) => w.includes('Large client-side inline data'))).toBe(false)
+    const reportMsg = infos.find((m) => m.includes('Page client-JS attribution:')) ?? ''
+    expect(reportMsg).toContain('pager.html (route "/pager"')
+    expect(reportMsg).toContain('zero shared runtime')
+    expect(reportMsg).toContain('keyed `v-for` runtime')
+    expect(reportMsg).toContain('static.html (route "/static"): 0 B JS')
+
+    const staticHtml = fs.readFileSync(path.join(dir, 'dist/static.html'), 'utf-8')
+    expect(staticHtml).not.toContain(domChunks[0]!)
+
+    // Dev vendor loader & module resolver redirect @vue-static-template/core/dom cleanly
+    expect(loadDevVendorModule('@vue-static-template/core/dom.js', [])).toBe(
+      'export * from "@vue-static-template/core/dom"\n',
+    )
+    const knownVendor = new Map<string, string>()
+    const resolvedDom = await resolvePluginModuleId({
+      id: '@vue-static-template/core/dom',
+      importer: '\0vue-static:assets/js/components/lu-pager.js',
+      command: 'serve',
+      root: dir,
+      devPrefix: '/__vue-static/',
+      virtualPrefix: '\0vue-static:',
+      cachedPages: [],
+      knownVendorByPath: knownVendor,
+      resolveExternal: async () => null,
+    })
+    expect(resolvedDom).toContain('dom.js')
+    expect(knownVendor.get(resolvedDom!)).toBe('dom')
+  }, 30_000)
 })

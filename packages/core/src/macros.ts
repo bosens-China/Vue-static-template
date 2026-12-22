@@ -34,6 +34,7 @@ type DomHtmlElement = typeof globalThis extends { HTMLElement: { prototype: infe
   : unknown
 
 export const REACTIVITY_RUNTIME_PACKAGE = '@vue-static-template/core/reactivity'
+export const DOM_RUNTIME_PACKAGE = '@vue-static-template/core/dom'
 
 export const FRAMEWORK_MACRO_SOURCES: ReadonlySet<string> = new Set([
   'vite-plugin-vue-static',

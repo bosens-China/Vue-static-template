@@ -1,4 +1,4 @@
-import { REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
+import { DOM_RUNTIME_PACKAGE, REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { TrackedUpdateEntry } from '../../ref-deps.js'
 import type { IdentifierAllocator, ReactivityHelperAliases } from '../hygiene/index.js'
@@ -101,6 +101,8 @@ export function maybeAddSignalRuntimeImports(params: {
   childSyncUsesWatch: boolean
   dynamicUsesEffect: boolean
   childSyncUsesEffect: boolean
+  needsKeyedForHelper: boolean
+  reconcileKeyedAlias: string
   analyzed: AnalyzedScript
   signalEffectLines: string[]
   emittedCodeParts: string[]
@@ -109,6 +111,18 @@ export function maybeAddSignalRuntimeImports(params: {
   topImports: string[]
   usedNpmPackages: string[]
 }): void {
+  if (params.needsKeyedForHelper) {
+    const spec =
+      params.reconcileKeyedAlias === 'reconcileKeyed'
+        ? 'reconcileKeyed'
+        : `reconcileKeyed as ${params.reconcileKeyedAlias}`
+    params.topImports.push(
+      `import { ${spec} } from '${params.vendorPrefix}${DOM_RUNTIME_PACKAGE}.js'`,
+    )
+    if (!params.usedNpmPackages.includes(DOM_RUNTIME_PACKAGE)) {
+      params.usedNpmPackages.push(DOM_RUNTIME_PACKAGE)
+    }
+  }
   if (!params.useSignalRuntime) return
   const extraApis: string[] = []
   if (params.useSignalPropBox) extraApis.push('ref')

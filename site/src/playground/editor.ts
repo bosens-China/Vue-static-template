@@ -8,6 +8,7 @@ import { defaultHighlightStyle, indentUnit, syntaxHighlighting } from '@codemirr
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap, lineNumbers } from '@codemirror/view'
+import domRuntimeRaw from '@vue-static-template/core/dom?raw'
 import reactivityRuntimeRaw from '@vue-static-template/core/reactivity?raw'
 import { PREVIEW_BASE_CSS, PREVIEW_THEME_SYNC_SCRIPT } from './preview-shell'
 export {
@@ -21,18 +22,27 @@ const SCRIPT_CLOSE = '<' + '/script>'
 const REACTIVITY_DATA_URI =
   'data:text/javascript;charset=utf-8,' +
   encodeURIComponent(reactivityRuntimeRaw).replace(/'/g, '%27')
+const DOM_DATA_URI =
+  'data:text/javascript;charset=utf-8,' + encodeURIComponent(domRuntimeRaw).replace(/'/g, '%27')
 const REACTIVITY_IMPORT_RE =
   /(\b(?:from|import)\s*\(?\s*)(['"])\.\.\/vendor\/@vue-static-template\/core\/reactivity\.js\2/g
+const DOM_IMPORT_RE =
+  /(\b(?:from|import)\s*\(?\s*)(['"])\.\.\/vendor\/@vue-static-template\/core\/dom\.js\2/g
 
 function escapeCloseTag(code: string, tag: string): string {
   return code.replace(new RegExp(`<\\/(${tag})`, 'gi'), '<\\/$1')
 }
 
 function rewritePreviewImports(js: string): string {
-  return js.replace(
-    REACTIVITY_IMPORT_RE,
-    (_match, prefix: string, quote: string) => `${prefix}${quote}${REACTIVITY_DATA_URI}${quote}`,
-  )
+  return js
+    .replace(
+      REACTIVITY_IMPORT_RE,
+      (_match, prefix: string, quote: string) => `${prefix}${quote}${REACTIVITY_DATA_URI}${quote}`,
+    )
+    .replace(
+      DOM_IMPORT_RE,
+      (_match, prefix: string, quote: string) => `${prefix}${quote}${DOM_DATA_URI}${quote}`,
+    )
 }
 
 export function buildPreviewDoc(html: string, css: string, js: string, isDark: boolean): string {

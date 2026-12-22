@@ -66,6 +66,9 @@
     "oxc-parser": "^0.163.0",
     "oxc-resolver": "^11.25.0"
   },
+  "peerDependencies": {
+    "@vue/reactivity": ">=3.4.0 <4.0.0"
+  },
   "devDependencies": {
     "@types/node": "^22.13.10",
     "typescript": "^5.8.2",

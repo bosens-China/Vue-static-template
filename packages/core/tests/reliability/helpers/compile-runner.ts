@@ -6,6 +6,7 @@ import {
   type CompileWarning,
   type CompiledComponent,
 } from '../../../src/index.js'
+import * as domRuntime from '../../../src/runtime/dom/index.js'
 import * as reactivityRuntime from '../../../src/runtime/reactivity.js'
 import { createMemoryResolver } from '../../helpers.js'
 import { MiniDocument, type MiniNode } from '../dom-harness.js'
@@ -23,6 +24,20 @@ export function forceSignalSfc(source: string): string {
   return source.replace(/<\/script>/, `\nwatchEffect(() => {})\n</script>`)
 }
 
+function createDomRuntimeShim(consoleWarnings: string[]): Record<string, unknown> {
+  return {
+    reconcileKeyed: (...args: Parameters<typeof domRuntime.reconcileKeyed>) => {
+      const origWarn = console.warn
+      console.warn = (...wArgs: unknown[]) => consoleWarnings.push(wArgs.map(String).join(' '))
+      try {
+        return domRuntime.reconcileKeyed(...args)
+      } finally {
+        console.warn = origWarn
+      }
+    },
+  }
+}
+
 export function executeSingleModuleJs(
   js: string,
   doc: MiniDocument,
@@ -33,19 +48,24 @@ export function executeSingleModuleJs(
     ...console,
     warn: (...args: unknown[]) => consoleWarnings.push(args.map(String).join(' ')),
   }
+  const domShim = createDomRuntimeShim(consoleWarnings)
   const imported: Record<string, unknown> = {
     ...(reactivityRuntime as unknown as Record<string, unknown>),
   }
   const stripped = js.replace(
     /^\s*import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]\s*;?\s*$/gm,
     (_m, specs: string, spec: string) => {
-      if (spec.includes('@vue-static-template/core/reactivity')) {
-        const mod = reactivityRuntime as unknown as Record<string, unknown>
+      const mod = spec.includes('@vue-static-template/core/reactivity')
+        ? (reactivityRuntime as unknown as Record<string, unknown>)
+        : spec.includes('@vue-static-template/core/dom')
+          ? domShim
+          : null
+      if (mod) {
         for (const part of specs.split(',')) {
           const [rawName, rawAlias] = part.trim().split(/\s+as\s+/)
           const name = rawName!.trim()
           const alias = (rawAlias ?? name).trim()
-          if (alias !== name) imported[alias] = mod[name]
+          imported[alias] = mod[name]
         }
       }
       return ''
@@ -73,13 +93,17 @@ export async function mountCompiledSfc(
   doc.createElementCalls = 0
   const consoleWarnings = compiled.js ? executeSingleModuleJs(compiled.js, doc, extraGlobals) : []
   const usesReactivity = compiled.js.includes('@vue-static-template/core/reactivity')
+  const usesDom = compiled.js.includes('@vue-static-template/core/dom')
+  const npmImports: string[] = []
+  if (usesDom) npmImports.push('@vue-static-template/core/dom')
+  if (usesReactivity) npmImports.push('@vue-static-template/core/reactivity')
   return {
     doc,
     compiled,
     html: compiled.html,
     js: compiled.js,
     warnings: [],
-    npmImports: usesReactivity ? ['@vue-static-template/core/reactivity'] : [],
+    npmImports,
     consoleWarnings,
   }
 }
@@ -99,6 +123,7 @@ export async function mountCompiledPage(
     warn: (...args: unknown[]) => consoleWarnings.push(args.map(String).join(' ')),
   }
 
+  const domShim = createDomRuntimeShim(consoleWarnings)
   const exportsByPath = new Map<string, Record<string, unknown>>()
   const compScripts = pageResult.scripts.filter((s) =>
     s.fileName.startsWith('assets/js/components/'),
@@ -114,7 +139,9 @@ export async function mountCompiledPage(
         (_m, specs: string, spec: string) => {
           const mod = spec.includes('@vue-static-template/core/reactivity')
             ? (reactivityRuntime as unknown as Record<string, unknown>)
-            : (exportsByPath.get(spec.replace(/^(?:\.\.\/)+|^\.\//, '')) ?? {})
+            : spec.includes('@vue-static-template/core/dom')
+              ? domShim
+              : (exportsByPath.get(spec.replace(/^(?:\.\.\/)+|^\.\//, '')) ?? {})
           for (const part of specs.split(',')) {
             const [rawName, rawAlias] = part.trim().split(/\s+as\s+/)
             const name = rawName!.trim()

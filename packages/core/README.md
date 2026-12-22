@@ -24,6 +24,8 @@ pnpm add @vue-static-template/core
   - 零 `node:*` 和原生二进制依赖，提供 `compileSfcBrowser()`、`compilePageBrowser()`、`checkSfc()` 和 `browserRuntime`，适用于在线游乐场和边缘环境。
 - **`@vue-static-template/core/reactivity`（惰性深层 `Proxy` 轻信号运行时）**：
   - 零外部依赖的轻响应式内核，导出 `ref`（支持普通 Object、Array、`Map` 和 `Set` 惰性深层追踪）、`shallowRef`（跳过深层代理）、`computed`（含两层异常恢复）、`watch`（支持 `deep: boolean | number`、`flush: 'post' | 'sync'` 和默认微任务批处理）、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`，供未擦除组件与 `useXxx` 组合式函数在浏览器和单元测试中共用单份实例。
+- **`@vue-static-template/core/dom`（按需共享 DOM 辅助运行时）**：
+  - 零外部依赖的轻量 DOM 复用辅助模块（导出 `reconcileKeyed`），供带 `:key` 的动态 `v-for` 列表按需共享单份压缩 chunk，避免多组件重复内联；未使用的页面保持 0 B 影响。
 - **`@vue-static-template/core/client`（全局宏与资源类型声明）**：
   - 在 `env.d.ts` 中添加 `/// <reference types="@vue-static-template/core/client" />`，即可补齐 Vue 全局宏、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和静态资源模块的类型提示。
 

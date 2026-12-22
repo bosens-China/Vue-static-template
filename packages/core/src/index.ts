@@ -115,7 +115,9 @@ export {
 } from './compiler/routing/index.js'
 export {
   COMPILE_TIME_ONLY_SYMBOLS,
+  DOM_RUNTIME_PACKAGE,
   FRAMEWORK_MACRO_SOURCES,
+  REACTIVITY_RUNTIME_PACKAGE,
   computed,
   definePageMeta,
   effect,

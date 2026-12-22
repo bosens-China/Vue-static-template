@@ -130,8 +130,12 @@ function clear() {
       expect(doc.querySelector('.log')!.textContent).toBe('found:row-1')
       doc.querySelector('.clear')!.click()
       expect(doc.querySelector('.log')!.textContent).toBe('cleared')
-      if (useSignal) expect(pageResult.npmImports).toContain('@vue-static-template/core/reactivity')
-      else expect(pageResult.npmImports).toEqual([])
+      if (useSignal) {
+        expect(pageResult.npmImports).toContain('@vue-static-template/core/reactivity')
+        expect(pageResult.npmImports).toContain('@vue-static-template/core/dom')
+      } else {
+        expect(pageResult.npmImports).toEqual(['@vue-static-template/core/dom'])
+      }
     }
   })
 

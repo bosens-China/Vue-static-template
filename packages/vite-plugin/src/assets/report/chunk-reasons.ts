@@ -24,6 +24,7 @@ export interface InspectedChunk {
 }
 
 const REACTIVITY_VENDOR_RE = /^assets\/js\/vendor\/reactivity(?:-[^/]+)?\.js$/
+const DOM_VENDOR_RE = /^assets\/js\/vendor\/dom(?:-[^/]+)?\.js$/
 const JS_SCRIPT_MIME_RE = /^(?:text|application)\/(?:x-)?(?:java|ecma|j|live)script(?:\d\.\d)?$/
 const ADD_LISTENER_RE = /\.addEventListener\(\s*['"]([^'"]+)['"]/g
 const OWN_CLIENT_STMT_RE =
@@ -31,6 +32,10 @@ const OWN_CLIENT_STMT_RE =
 
 export function isReactivityVendorChunk(fileName: string): boolean {
   return REACTIVITY_VENDOR_RE.test(fileName.replace(/\\/g, '/'))
+}
+
+export function isDomVendorChunk(fileName: string): boolean {
+  return DOM_VENDOR_RE.test(fileName.replace(/\\/g, '/'))
 }
 
 function isComposableIdentifier(name: string): boolean {
@@ -239,6 +244,8 @@ export function inspectEmittedVueChunk(params: {
         composableReasons.push(`external composable ${fnText}${srcLabel ? ` (${srcLabel})` : ''}`)
       } else if (isReactivityVendorChunk(target)) {
         for (const n of names) importedReactivitySymbols.add(n)
+      } else if (isDomVendorChunk(target)) {
+        vendorReasons.push('keyed `v-for` runtime')
       } else if (target.startsWith('assets/js/vendor/')) {
         const hookNames = names.filter(isComposableIdentifier)
         if (hookNames.length > 0) {

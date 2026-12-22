@@ -8,7 +8,6 @@ import { allocateElementQueryLines, collectDomHelperBlocks } from './dom-helpers
 import { buildDynamicRenderPlan } from './dynamic-render.js'
 import { detectTopLevelMutatedRefs } from './helpers/erasure/sync-and-coalesce.js'
 import { IdentifierAllocator, buildSfcHygienePlan } from './helpers/hygiene/index.js'
-import { buildReconcileKeyedHelperCode } from './helpers/keyed-for/reconcile-helper.js'
 import { buildListenerLines } from './helpers/listeners.js'
 import * as localImports from './helpers/local-imports.js'
 import * as propsCodegen from './helpers/props/codegen.js'
@@ -260,9 +259,6 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   )
 
   const helperLines = collectDomHelperBlocks({ bindings, domHelpers: hygiene.domHelpers })
-  if (dynamicPlan.needsKeyedForHelper) {
-    helperLines.push(buildReconcileKeyedHelperCode(hygiene.domHelpers.reconcileKeyed))
-  }
   const hrefBindingLine = maybePushHrefHelper({
     helperLines,
     browserReferencedIds,
@@ -332,6 +328,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     childSyncUsesWatch,
     dynamicUsesEffect: dynamicPlan.usesEffect,
     childSyncUsesEffect,
+    needsKeyedForHelper: dynamicPlan.needsKeyedForHelper,
+    reconcileKeyedAlias: hygiene.domHelpers.reconcileKeyed,
     analyzed,
     signalEffectLines,
     emittedCodeParts: [

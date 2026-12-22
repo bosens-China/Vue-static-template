@@ -20,6 +20,7 @@ export default defineConfig([
   {
     entry: {
       reactivity: 'src/runtime/reactivity.ts',
+      dom: 'src/runtime/dom/index.ts',
     },
     format: 'esm',
     platform: 'browser',

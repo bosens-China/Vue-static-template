@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { compileFile, createCompiler, createNodeResolver } from '../src/index.js'
+import { compileFile, compileSource, createCompiler, createNodeResolver } from '../src/index.js'
 
 const tempDirs: string[] = []
 
@@ -103,5 +103,27 @@ import { demo } from '../data/demo'
     expect(res1.body).toContain('&lt;template&gt;&lt;button&gt;Go&lt;/button&gt;&lt;/template&gt;')
     expect(res2.body).toBe(res1.body)
     compiler.clearCache()
+  })
+
+  it('imports shared @vue-static-template/core/dom for keyed v-for and honors resolveImport', async () => {
+    const source = `<script setup lang="ts">
+import { ref } from '@vue-static-template/node'
+const count = ref(2)
+function inc() { count.value++ }
+</script>
+<template><ul><li v-for="i in count" :key="i">{{ i }}</li></ul><button @click="inc">+</button></template>`
+
+    const bare = await compileSource(source)
+    const bareJs = bare.scripts[0]?.code
+    expect(bare.npmImports).toEqual(['@vue-static-template/core/dom'])
+    expect(bareJs).toContain("from '@vue-static-template/core/dom'")
+    expect(bareJs).not.toContain('function __reconcileKeyed')
+
+    const rewritten = await compileSource(source, {
+      resolveImport: (spec) => `https://esm.sh/${spec}`,
+    })
+    expect(rewritten.scripts[0]?.code).toContain(
+      "from 'https://esm.sh/@vue-static-template/core/dom'",
+    )
   })
 })

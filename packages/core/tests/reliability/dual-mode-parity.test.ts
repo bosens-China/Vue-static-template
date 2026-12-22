@@ -339,11 +339,11 @@ describe('Item 01: 23 Dual-Mode DOM Behavior Parity Cases (auto vs forced-signal
   for (const tc of PARITY_CASES) {
     it(tc.name, async () => {
       const { autoApp, signalApp } = await assertDualModeParity(tc.sfc, (doc) => tc.verify(doc))
-      expect(signalApp.npmImports).toEqual(['@vue-static-template/core/reactivity'])
+      expect(signalApp.npmImports).toContain('@vue-static-template/core/reactivity')
       if (tc.expectErasedInAuto) {
-        expect(autoApp.npmImports).toEqual([])
+        expect(autoApp.npmImports).not.toContain('@vue-static-template/core/reactivity')
       } else {
-        expect(autoApp.npmImports).toEqual(['@vue-static-template/core/reactivity'])
+        expect(autoApp.npmImports).toContain('@vue-static-template/core/reactivity')
       }
     })
   }

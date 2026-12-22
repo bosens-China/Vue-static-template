@@ -1,6 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { encodeDataUri, type StaticAssetResolveOptions } from '@vue-static-template/core'
+import {
+  DOM_RUNTIME_PACKAGE,
+  encodeDataUri,
+  type StaticAssetResolveOptions,
+} from '@vue-static-template/core'
 import type { Alias, ResolvedConfig } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { AssetHashStrategy } from '../../types.js'
@@ -226,6 +230,7 @@ export function resolveVendorChunkName(
   reactivityPkg: string,
   rootDir?: string,
   aliases?: readonly Alias[],
+  isDomRuntime?: (id: string, known: ReadonlyMap<string, string>) => boolean,
 ): string | null {
   if (moduleId.startsWith(virtualPrefix)) return null
   if (moduleId.includes('__vite-browser-external')) return 'browser-external'
@@ -236,12 +241,20 @@ export function resolveVendorChunkName(
   const cleanId = normalizeFsPath(moduleId.split('?')[0] ?? moduleId)
   if (cleanId.endsWith('.html') || cleanId.endsWith('.css')) return null
   if (isReactivity(cleanId, knownVendorByPath)) return `reactivity${suffix}`
+  if (isDomRuntime?.(cleanId, knownVendorByPath)) return `dom${suffix}`
   const known = knownVendorByPath.get(cleanId)
   if (known) return `${known}${suffix}`
   const nmMatch = NODE_MODULES_PKG_RE.exec(cleanId)
   if (nmMatch?.[1]) return `${nmMatch[1].replace(/\\/g, '/')}${suffix}`
   for (const [entryPath, groupName] of knownVendorByPath.entries()) {
-    if (groupName === 'reactivity' || groupName === reactivityPkg) continue
+    if (
+      groupName === 'reactivity' ||
+      groupName === reactivityPkg ||
+      groupName === 'dom' ||
+      groupName === DOM_RUNTIME_PACKAGE
+    ) {
+      continue
+    }
     const dir = entryPath.slice(0, entryPath.lastIndexOf('/') + 1)
     if (dir && cleanId.startsWith(dir)) return `${groupName}${suffix}`
   }

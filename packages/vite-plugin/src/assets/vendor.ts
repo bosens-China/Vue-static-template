@@ -8,77 +8,33 @@ import { decodeDevPathname, normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
 import { resolveTransitiveLocalUtilChunk, resolveVendorChunkName } from './helpers/static-assets.js'
+import {
+  cleanModuleId,
+  createOptimizeDepsConfig,
+  DIRECT_REACTIVITY_IDS,
+  DOM_RUNTIME_PKG,
+  FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE,
+  getDomRuntimePath,
+  getReactivityRuntimePath,
+  isDomRuntimeModuleId,
+  isReactivityModuleId,
+  REACTIVITY_PKG,
+  resolveFrameworkRuntimeRedirect,
+  resolveReactivityRedirect,
+  VITE_ASSET_QUERY_RE,
+} from './vendor/runtime.js'
+
+export {
+  createOptimizeDepsConfig,
+  FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE,
+  getDomRuntimePath,
+  getReactivityRuntimePath,
+  isDomRuntimeModuleId,
+  isReactivityModuleId,
+  resolveReactivityRedirect,
+}
 
 const VENDOR_PATH_RE = /^(?:\.\.?\/)+(?:assets\/js\/)?vendor\/(.+?)\.js$/
-const VITE_ASSET_QUERY_RE = /[?&](?:raw|url|inline)\b/
-const REACTIVITY_PKG = '@vue-static-template/core/reactivity'
-const DIRECT_REACTIVITY_IDS = new Set([
-  REACTIVITY_PKG,
-  'vite-plugin-vue-static/reactivity',
-  '@vue-static-template/node/reactivity',
-])
-const BROWSER_FRAMEWORK_IDS = new Set([
-  'vite-plugin-vue-static',
-  '@vue-static-template/core',
-  '@vue-static-template/node',
-])
-export const FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE = [
-  ...DIRECT_REACTIVITY_IDS,
-  ...BROWSER_FRAMEWORK_IDS,
-] as const
-
-export function createOptimizeDepsConfig(
-  userConfig: UserConfig,
-): NonNullable<UserConfig['optimizeDeps']> {
-  const existing = userConfig.optimizeDeps?.exclude ?? []
-  return {
-    exclude: Array.from(new Set([...existing, ...FRAMEWORK_OPTIMIZE_DEPS_EXCLUDE])),
-  }
-}
-
-let cachedReactivityPath: string | null = null
-
-function cleanModuleId(id: string): string {
-  return normalizeFsPath(id.split('?')[0] ?? id)
-}
-
-export function getReactivityRuntimePath(): string {
-  return (cachedReactivityPath ??= normalizePath(
-    fileURLToPath(import.meta.resolve(REACTIVITY_PKG)),
-  ))
-}
-
-export function isReactivityModuleId(
-  moduleId: string,
-  knownVendorByPath: ReadonlyMap<string, string>,
-): boolean {
-  if (VITE_ASSET_QUERY_RE.test(moduleId)) return false
-  const cleanId = cleanModuleId(moduleId)
-  const runtimeEntry = cleanModuleId(getReactivityRuntimePath())
-  if (cleanId === runtimeEntry) return true
-  if (
-    path.posix.dirname(cleanId) === path.posix.dirname(runtimeEntry) &&
-    /^reactivity-[A-Za-z0-9_-]+\.js$/.test(path.posix.basename(cleanId))
-  ) {
-    return true
-  }
-  const known = knownVendorByPath.get(cleanId)
-  return known === 'reactivity' || known === REACTIVITY_PKG
-}
-
-export function resolveReactivityRedirect(
-  id: string,
-  importer: string | undefined,
-  isSsr?: boolean,
-): string | null {
-  if (DIRECT_REACTIVITY_IDS.has(id)) {
-    return getReactivityRuntimePath()
-  }
-  if (!isSsr && BROWSER_FRAMEWORK_IDS.has(id) && importer) {
-    return getReactivityRuntimePath()
-  }
-  return null
-}
 
 export async function resolvePluginModuleId(params: {
   id: string
@@ -99,10 +55,10 @@ export async function resolvePluginModuleId(params: {
   if (cleanDevId && cleanDevId.startsWith(devPrefix) && cleanDevId.endsWith('.js')) {
     return `${virtualPrefix}${cleanDevId.slice(devPrefix.length)}`
   }
-  const reactivityTarget = resolveReactivityRedirect(id, importer, params.isSsr)
-  if (reactivityTarget) {
-    knownVendorByPath.set(cleanModuleId(reactivityTarget), 'reactivity')
-    return reactivityTarget
+  const runtimeRedirect = resolveFrameworkRuntimeRedirect(id, importer, params.isSsr)
+  if (runtimeRedirect) {
+    knownVendorByPath.set(cleanModuleId(runtimeRedirect.target), runtimeRedirect.vendorKey)
+    return runtimeRedirect.target
   }
   if (params.isSsr && id.startsWith('@/') && importer) {
     const resolved = await params.resolveExternal(id, importer)
@@ -231,6 +187,9 @@ export function loadDevVendorModule(
   if (DIRECT_REACTIVITY_IDS.has(pkgFromFile)) {
     return `export * from ${JSON.stringify(REACTIVITY_PKG)}\n`
   }
+  if (pkgFromFile === DOM_RUNTIME_PKG) {
+    return `export * from ${JSON.stringify(DOM_RUNTIME_PKG)}\n`
+  }
   const matched = collectPagesVendorBindings(cachedPages).find((b) => b.fileName === vendorFile)
   if (matched) {
     const specifier = JSON.stringify(matched.pkgName)
@@ -249,7 +208,9 @@ export function invalidateDevVendorModules(
 ): void {
   if (!server) return
   const defaultFiles = collectVendorBindings(compiled.result.scripts, compiled.result.npmImports)
-    .filter((b) => b.hasDefault && !DIRECT_REACTIVITY_IDS.has(b.pkgName))
+    .filter(
+      (b) => b.hasDefault && !DIRECT_REACTIVITY_IDS.has(b.pkgName) && b.pkgName !== DOM_RUNTIME_PKG,
+    )
     .map((b) => b.fileName)
   if (defaultFiles.length === 0) return
 
@@ -307,6 +268,13 @@ export function createBuildRolldownConfig(params: {
           name: (id) => (isReactivityModuleId(id, knownVendorByPath) ? 'reactivity' : null),
         },
         {
+          debugName: 'vue-static-dom',
+          priority: 20,
+          minSize: 0,
+          includeDependenciesRecursively: false,
+          name: (id) => (isDomRuntimeModuleId(id, knownVendorByPath) ? 'dom' : null),
+        },
+        {
           debugName: 'vue-static-component',
           priority: 15,
           minSize: 0,
@@ -345,6 +313,7 @@ export function createBuildRolldownConfig(params: {
               REACTIVITY_PKG,
               getRootDir?.(),
               getAliases?.(),
+              isDomRuntimeModuleId,
             ),
         },
         {

@@ -69,6 +69,7 @@
     "postcss": "^8.5.35"
   },
   "peerDependencies": {
+    "@vue/reactivity": ">=3.4.0 <4.0.0",
     "vite": "^8.4.0"
   },
   "devDependencies": {
