@@ -312,4 +312,52 @@ describe('inspectSite() and production build', () => {
       expect(content, file).not.toContain('__open-in-editor')
     }
   }, 60000)
+
+  it('classifies required-object-prop pure static components as static (not unknown) and preserves symbol/line for UNSAFE_REF_USAGE', async () => {
+    const root = createTempProject({
+      'index.html': '<!doctype html><html><head><title>Props</title></head><body></body></html>',
+      'src/components/Compare.vue': `<script setup lang="ts">
+interface Side { tone: string; label: string }
+const { left, right } = defineProps<{ left: Side; right: Side }>()
+</script>
+<template><div :data-left="left.tone" :data-right="right.tone">{{ left.label }} vs {{ right.label }}</div></template>`,
+      'src/components/FilterBar.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const visibleCount = ref(0)
+function apply() {
+  try {
+    visibleCount.value = 5
+  } catch {
+    // noop
+  }
+}
+</script>
+<template><button @click="apply">{{ visibleCount }}</button></template>`,
+      'src/pages/index.vue': `<script setup lang="ts">
+import Compare from '../components/Compare.vue'
+import FilterBar from '../components/FilterBar.vue'
+</script>
+<template><main><Compare :left="{ tone: 'a', label: 'A' }" :right="{ tone: 'b', label: 'B' }" /><FilterBar /></main></template>`,
+    })
+
+    const data = await inspectSite({ root, configFile: false, pluginOptions: {} })
+    const byFile = new Map(data.components.map((c) => [c.file, c]))
+    expect(byFile.get('src/components/Compare.vue')?.tier).toBe('static')
+    expect(data.summary.unknownComponents).toBe(0)
+    expect(
+      data.summary.staticComponents +
+        data.summary.erasedComponents +
+        data.summary.runtimeComponents +
+        data.summary.unknownComponents,
+    ).toBe(data.summary.components)
+
+    const filterBar = byFile.get('src/components/FilterBar.vue')!
+    expect(filterBar.tier).toBe('runtime')
+    expect(filterBar.reasons[0]).toMatchObject({
+      code: 'UNSAFE_REF_USAGE',
+      symbol: 'visibleCount',
+      line: 6,
+    })
+    expect(filterBar.reasons[0]?.inferred).toBeUndefined()
+  }, 60000)
 })

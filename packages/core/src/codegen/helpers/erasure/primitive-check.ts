@@ -1,6 +1,7 @@
 import type { CallExpression, Expression, Node } from 'oxc-parser'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
-import { parseJsExpression } from '../../../utils/ast.js'
+import { extractFreeIdentifiers, parseJsExpression } from '../../../utils/ast.js'
+import { evaluateStaticExpression } from '../../../utils/expr.js'
 import { PURE_GLOBAL_FNS, PURE_STATIC_NS } from '../pruning/ast.js'
 
 export const PRIMITIVE_READ_PROPS = new Set(['length'])
@@ -258,19 +259,19 @@ export function isProvablyPrimitiveExpr(
   }
 }
 
-export function checkPureComputedReturnsCollection(analyzed: AnalyzedScript): boolean {
-  for (const def of analyzed.computeds.values()) {
+export function findNonPrimitiveComputedName(analyzed: AnalyzedScript): string | null {
+  for (const [name, def] of analyzed.computeds) {
     let getterAst: Expression
     try {
       getterAst = parseJsExpression(def.getterExpr).expr
     } catch {
-      return true
+      return name
     }
     if (
       (getterAst.type !== 'ArrowFunctionExpression' && getterAst.type !== 'FunctionExpression') ||
       !getterAst.body
     ) {
-      return true
+      return name
     }
     const bodyExpr =
       getterAst.body.type !== 'BlockStatement'
@@ -279,7 +280,47 @@ export function checkPureComputedReturnsCollection(analyzed: AnalyzedScript): bo
           ? getterAst.body.body[0].argument
           : null
     if (!bodyExpr || isDefinitelyNonPrimitiveExpr(bodyExpr, new Set())) {
-      return true
+      return name
+    }
+  }
+  return null
+}
+
+export function checkPureComputedReturnsCollection(analyzed: AnalyzedScript): boolean {
+  return findNonPrimitiveComputedName(analyzed) !== null
+}
+
+export function hasNonPrimitiveScopeRefBinding(
+  analyzed: AnalyzedScript,
+  staticScope: Record<string, unknown>,
+): boolean {
+  if (analyzed.useSignalRuntime || analyzed.refs.size === 0) return false
+  for (const refDef of analyzed.refs.values()) {
+    const raw = refDef.initExpr.trim()
+    if (!raw || raw === 'undefined') continue
+    try {
+      const exprAst = parseJsExpression(raw).expr
+      if (isProvablyPrimitiveExpr(exprAst, new Set(), new Set())) continue
+    } catch {
+      continue
+    }
+    const ids = extractFreeIdentifiers(raw)
+    let usesScope = false
+    for (const id of ids) {
+      if (id in staticScope) {
+        usesScope = true
+        break
+      }
+    }
+    if (!usesScope) continue
+    try {
+      const val = evaluateStaticExpression(raw, staticScope, '<ref-init>')
+      if ((typeof val === 'object' && val !== null) || typeof val === 'function') return true
+    } catch {
+      if (raw in staticScope) {
+        const val = staticScope[raw]
+        if ((typeof val === 'object' && val !== null) || typeof val === 'function') return true
+      }
     }
   }
   return false

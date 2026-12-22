@@ -251,19 +251,19 @@ export function doesRefValueEscape(ancestors: readonly Node[]): boolean {
   return false
 }
 
-export function checkTemplateNonScalarRefUsage(
+export function findTemplateNonScalarRefUsage(
   nodes: readonly TemplateChildNode[],
   uncertainRefs: ReadonlySet<string>,
-): boolean {
-  if (uncertainRefs.size === 0) return false
-  let foundNonScalar = false
+): string | null {
+  if (uncertainRefs.size === 0) return null
+  let hitRef: string | null = null
 
   const checkRawExpr = (raw: string, scopeLocals: ReadonlySet<string>, dirName?: string): void => {
-    if (foundNonScalar) return
+    if (hitRef) return
     if (dirName === 'for') {
       for (const id of extractFreeIdentifiers(raw)) {
         if (!scopeLocals.has(id) && uncertainRefs.has(id)) {
-          foundNonScalar = true
+          hitRef = id
           return
         }
       }
@@ -278,7 +278,7 @@ export function checkTemplateNonScalarRefUsage(
     walkScopedRuntimeAst(
       parsed.expr,
       (node, parent, key, scope) => {
-        if (foundNonScalar || node.type !== 'Identifier') return foundNonScalar ? false : undefined
+        if (hitRef || node.type !== 'Identifier') return hitRef ? false : undefined
         if (isNonReferenceKeyPosition(parent, key) || isBindingIdentifierPosition(parent, key)) {
           return false
         }
@@ -294,7 +294,7 @@ export function checkTemplateNonScalarRefUsage(
           ) {
             return false
           }
-          foundNonScalar = true
+          hitRef = node.name
           return false
         }
         if (parent?.type === 'CallExpression') {
@@ -303,7 +303,7 @@ export function checkTemplateNonScalarRefUsage(
             parent.callee.type !== 'Identifier' ||
             !PURE_GLOBAL_FNS.has(parent.callee.name)
           ) {
-            foundNonScalar = true
+            hitRef = node.name
           }
         }
         return false
@@ -319,7 +319,7 @@ export function checkTemplateNonScalarRefUsage(
     locals: ReadonlySet<string>,
   ): void => {
     for (const n of list) {
-      if (foundNonScalar || n.type !== NODE_TYPES.ELEMENT) continue
+      if (hitRef || n.type !== NODE_TYPES.ELEMENT) continue
       const forDir = findForDirective(n)
       let nextLocals = locals
       if (forDir?.exp) {
@@ -328,7 +328,7 @@ export function checkTemplateNonScalarRefUsage(
         if (inMatch?.[1]) {
           for (const id of extractFreeIdentifiers(inMatch[1])) {
             if (!locals.has(id) && uncertainRefs.has(id)) {
-              foundNonScalar = true
+              hitRef = id
               return
             }
           }
@@ -340,5 +340,12 @@ export function checkTemplateNonScalarRefUsage(
   }
   checkNestedFor(nodes, new Set())
 
-  return foundNonScalar
+  return hitRef
+}
+
+export function checkTemplateNonScalarRefUsage(
+  nodes: readonly TemplateChildNode[],
+  uncertainRefs: ReadonlySet<string>,
+): boolean {
+  return findTemplateNonScalarRefUsage(nodes, uncertainRefs) !== null
 }

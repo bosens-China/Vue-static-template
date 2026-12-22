@@ -92,14 +92,14 @@ async function main(): Promise<void> {
       return
     }
     const s = inspection.summary
+    const unknownPart = s.unknownComponents > 0 ? ` / ${s.unknownComponents} unknown` : ''
     process.stdout.write(
-      `[vue-static inspect] ${s.pages} pages (${s.staticPages} static), ${s.components} components (${s.staticComponents} static / ${s.erasedComponents} erased / ${s.runtimeComponents} runtime)\n`,
+      `[vue-static inspect] ${s.pages} pages (${s.staticPages} static), ${s.components} components (${s.staticComponents} static / ${s.erasedComponents} erased / ${s.runtimeComponents} runtime${unknownPart})\n`,
     )
     for (const c of inspection.components.filter((item) => item.tier === 'runtime')) {
       for (const r of c.reasons) {
-        process.stdout.write(
-          `  ${c.file}:${r.line ?? '?'} [${r.code}] ${r.symbol ?? ''} ${r.message}\n`,
-        )
+        const sym = r.symbol ? `${r.symbol} ` : ''
+        process.stdout.write(`  ${c.file}:${r.line ?? '?'} [${r.code}] ${sym}${r.message}\n`)
       }
     }
     return

@@ -9,6 +9,7 @@ import {
 } from '@vue-static-template/core'
 import { parseSync } from 'vite'
 import { viteCompilerRuntime } from '../runtime.js'
+import { hasCompiledPageClientJs } from '../../assets/report/strict-static.js'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
 import { analyzeReactivityReasons } from './reasons.js'
@@ -202,7 +203,7 @@ export function inspectPage(
     htmlBytes: bytesOf(result.html),
     cssBytes: result.styles.reduce((sum, s) => sum + bytesOf(s.code), 0),
     jsBytes,
-    isStatic: jsBytes === 0,
+    isStatic: !hasCompiledPageClientJs(result),
     usesReactivityRuntime,
     usedFiles: [...new Set(usedFiles.map((f) => rel(root, f)))],
     runtimeAttributions: buildPageRuntimeAttributions(root, compiled, compByFile),
@@ -266,7 +267,7 @@ export async function inspectComponent(params: {
     if (fromPages) js = fromPages.code
   }
   const analysis = analyzeReactivityReasons(source, file)
-  const tier = js === null ? 'unknown' : classifyTier(js, analysis.mode)
+  const tier = js !== null ? classifyTier(js, analysis.mode) : (analysis.mode ?? 'unknown')
   return {
     ...base,
     tier,
@@ -316,6 +317,7 @@ export async function buildSiteInspection(params: {
       staticComponents: count('static'),
       erasedComponents: count('erased'),
       runtimeComponents: count('runtime'),
+      unknownComponents: count('unknown'),
     },
     pages,
     components,

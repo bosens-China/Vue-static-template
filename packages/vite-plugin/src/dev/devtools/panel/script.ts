@@ -104,7 +104,7 @@ export const PANEL_SCRIPT = String.raw`
       s.staticPages + ' 个 0 B 静态页',
       s.runtimePages + ' 个页面加载共享运行时',
       s.components + ' 个组件',
-      s.staticComponents + ' 静态 / ' + s.erasedComponents + ' 已擦除 / ' + s.runtimeComponents + ' 运行时',
+      s.staticComponents + ' 静态 / ' + s.erasedComponents + ' 已擦除 / ' + s.runtimeComponents + ' 运行时' + (s.unknownComponents > 0 ? ' / ' + s.unknownComponents + ' 未知' : ''),
       '开发期估算'
     ].forEach(function (t) { box.appendChild(el('span', 'chip', t)) })
   }

@@ -67,7 +67,7 @@ export function analyzeReactivityReasons(source: string, filename: string): Reac
       ...(r.identifier !== undefined ? { symbol: r.identifier } : {}),
       ...(r.line !== undefined ? { line: r.line } : {}),
       ...(r.column !== undefined ? { column: r.column } : {}),
-      ...(INFERRED_CODES.has(r.code) ? { inferred: true } : {}),
+      ...(r.line === undefined && INFERRED_CODES.has(r.code) ? { inferred: true } : {}),
       ...(hint !== undefined ? { hint } : {}),
     }
   })

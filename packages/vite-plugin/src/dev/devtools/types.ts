@@ -72,7 +72,7 @@ export interface ComponentInspection {
   /** Project-relative `.vue` path. */
   file: string
   kind: 'page' | 'layout' | 'component'
-  /** `unknown` when the file could not be compiled standalone and no page script mapped to it. */
+  /** `unknown` when the file could not be parsed or compiled standalone and no page script mapped to it. */
   tier: ReactivityTier | 'unknown'
   reasons: ReactivityReason[]
   /** Reactive bindings that were erased at compile time (only populated for `erased`). */
@@ -96,6 +96,7 @@ export interface SiteInspectionSummary {
   staticComponents: number
   erasedComponents: number
   runtimeComponents: number
+  unknownComponents: number
 }
 
 export interface SiteInspection {

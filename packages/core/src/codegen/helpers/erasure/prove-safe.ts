@@ -1,116 +1,45 @@
 import type { Node, Program, Statement } from 'oxc-parser'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../../sfc/parse.js'
-import {
-  analyzeAstScope,
-  extractFreeIdentifiers,
-  isNonReferenceKeyPosition,
-  parseJsExpression,
-} from '../../../utils/ast.js'
-import { evaluateStaticExpression, isBindingIdentifierPosition } from '../../../utils/expr.js'
+import { analyzeAstScope, isNonReferenceKeyPosition } from '../../../utils/ast.js'
+import { isBindingIdentifierPosition } from '../../../utils/expr.js'
 import { collectLhsRefWrites, getRootRefValueName, isDirectRefValue } from '../pruning/ast.js'
-import { computePureComputeds } from '../pruning/watch.js'
 import {
   PRIMITIVE_READ_METHODS,
   PRIMITIVE_READ_PROPS,
-  checkPureComputedReturnsCollection,
+  hasNonPrimitiveScopeRefBinding,
   isDefinitelyNonPrimitiveExpr,
-  isNonPrimitiveTsType,
   isProvablyPrimitiveExpr,
-  isPurelyPrimitiveTsType,
 } from './primitive-check.js'
+import { checkRefAndComputedInits, type RefErasureBlocker } from './ref-init-check.js'
 import {
-  checkTemplateNonScalarRefUsage,
   doesRefValueEscape,
+  findTemplateNonScalarRefUsage,
   isSafeRefWritePosition,
   resolveNearestScope,
   subtreeHasExitOrImpureCall,
   walkRuntimeAstWithAncestors,
 } from './write-safety.js'
 
-function patternTouchesBoxedName(
+export { hasNonPrimitiveScopeRefBinding, type RefErasureBlocker }
+
+function firstTouchedBoxedName(
   lhs: Node,
   boxedNames: ReadonlySet<string>,
   isShadowed: (name: string) => boolean,
-): boolean {
+): string | null {
   const out = new Set<string>()
   collectLhsRefWrites(lhs, boxedNames, isShadowed, out)
-  return out.size > 0
+  return out.values().next().value ?? null
 }
 
-function classifyStaticAndPropTypes(
-  program: Program,
-  analyzed: AnalyzedScript,
-  refNames: ReadonlySet<string>,
-  knownPrimitives: Set<string>,
-  knownNonPrimitives: Set<string>,
-): void {
-  for (const stmt of program.body) {
-    if (stmt.type !== 'VariableDeclaration') continue
-    for (const decl of stmt.declarations) {
-      if (
-        decl.init?.type === 'CallExpression' &&
-        decl.init.callee.type === 'Identifier' &&
-        decl.init.callee.name === 'defineProps'
-      ) {
-        const typeParam = decl.init.typeArguments?.params[0]
-        if (typeParam?.type === 'TSTypeLiteral') {
-          for (const member of typeParam.members) {
-            if (
-              member.type === 'TSPropertySignature' &&
-              member.key.type === 'Identifier' &&
-              member.typeAnnotation
-            ) {
-              if (isPurelyPrimitiveTsType(member.typeAnnotation.typeAnnotation)) {
-                knownPrimitives.add(member.key.name)
-              } else if (isNonPrimitiveTsType(member.typeAnnotation.typeAnnotation)) {
-                knownNonPrimitives.add(member.key.name)
-              }
-            }
-          }
-        }
-      }
-      if (decl.id.type === 'Identifier' && decl.init && !refNames.has(decl.id.name)) {
-        if (isDefinitelyNonPrimitiveExpr(decl.init, knownNonPrimitives)) {
-          knownNonPrimitives.add(decl.id.name)
-        } else if (
-          stmt.kind === 'const' &&
-          isProvablyPrimitiveExpr(decl.init, knownPrimitives, new Set())
-        ) {
-          knownPrimitives.add(decl.id.name)
-        }
-      }
-    }
-  }
-
-  for (const p of analyzed.props) {
-    if (
-      p.defaultExpr &&
-      !knownPrimitives.has(p.localName) &&
-      !knownNonPrimitives.has(p.localName)
-    ) {
-      try {
-        const parsedDef = parseJsExpression(p.defaultExpr).expr
-        if (isDefinitelyNonPrimitiveExpr(parsedDef, knownNonPrimitives)) {
-          knownNonPrimitives.add(p.localName)
-        } else if (isProvablyPrimitiveExpr(parsedDef, knownPrimitives, new Set())) {
-          knownPrimitives.add(p.localName)
-        }
-      } catch {
-        // Ignore unparseable default expression
-      }
-    }
-  }
-}
-
-export function canSafelyEraseComponentRefs(
+export function findFirstRefErasureBlocker(
   sfc: ParsedSfc,
   analyzed: AnalyzedScript,
   includedIndices?: ReadonlySet<number>,
-): boolean {
-  if (analyzed.useSignalRuntime) return false
-  if (analyzed.refs.size === 0 && analyzed.computeds.size === 0) return true
-  if (!sfc.scriptAst) return true
+): RefErasureBlocker | null {
+  if (analyzed.refs.size === 0 && analyzed.computeds.size === 0) return null
+  if (!sfc.scriptAst) return null
 
   const program: Program = sfc.scriptAst
   const refNames = new Set(analyzed.refs.keys())
@@ -118,68 +47,13 @@ export function canSafelyEraseComponentRefs(
   const templateRefNames = new Set(analyzed.templateRefs.keys())
   const allBoxedNames = new Set([...refNames, ...computedNames])
 
-  const knownPrimitives = new Set<string>(analyzed.useIdVars.map((u) => u.name))
-  const knownNonPrimitives = new Set<string>()
-  classifyStaticAndPropTypes(program, analyzed, refNames, knownPrimitives, knownNonPrimitives)
-
-  const strictlyPrimitiveRefs = new Set<string>()
-  const uncertainRefs = new Set<string>()
-
-  for (const [refName, refDef] of analyzed.refs) {
-    const stmt = program.body[refDef.statementIndex]
-    if (!stmt || stmt.type !== 'VariableDeclaration') return false
-    const decl = stmt.declarations[0]
-    if (!decl || decl.init?.type !== 'CallExpression') return false
-
-    const callTypeArg = decl.init.typeArguments?.params[0]
-    if (callTypeArg && isNonPrimitiveTsType(callTypeArg)) return false
-
-    const idTypeAnn = (decl.id as unknown as { typeAnnotation?: { typeAnnotation?: Node } })
-      .typeAnnotation?.typeAnnotation
-    if (
-      idTypeAnn?.type === 'TSTypeReference' &&
-      'typeArguments' in idTypeAnn &&
-      idTypeAnn.typeArguments?.params[0] &&
-      isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0])
-    ) {
-      return false
-    }
-
-    const arg = decl.init.arguments[0]
-    if (arg && isDefinitelyNonPrimitiveExpr(arg, knownNonPrimitives)) return false
-    const hasPrimitiveType = Boolean(callTypeArg && isPurelyPrimitiveTsType(callTypeArg))
-    if (
-      hasPrimitiveType ||
-      !arg ||
-      isProvablyPrimitiveExpr(arg, knownPrimitives, strictlyPrimitiveRefs)
-    ) {
-      strictlyPrimitiveRefs.add(refName)
-    } else {
-      uncertainRefs.add(refName)
-    }
-  }
-
-  if (computedNames.size > 0) {
-    const knownStaticIds = new Set<string>([
-      ...analyzed.props
-        .filter((p) => !analyzed.reactivePropNames.has(p.localName))
-        .map((p) => p.localName),
-      ...analyzed.staticConsts.map((c) => c.name),
-      ...analyzed.useIdVars.map((u) => u.name),
-      ...analyzed.usePageDecls.flatMap((d) => d.boundNames),
-      ...(analyzed.usesHref ? ['href'] : []),
-    ])
-    for (const imp of analyzed.staticDataImports) {
-      for (const b of imp.bindings) knownStaticIds.add(b.localName)
-    }
-    const pureComputeds = computePureComputeds(analyzed, refNames, knownStaticIds)
-    if (pureComputeds.size !== computedNames.size) return false
-    if (checkPureComputedReturnsCollection(analyzed)) return false
-  }
+  const initCheck = checkRefAndComputedInits(program, analyzed, refNames, computedNames)
+  if (initCheck.blocker) return initCheck.blocker
+  const { knownPrimitives, knownNonPrimitives, strictlyPrimitiveRefs, uncertainRefs } = initCheck
 
   const scopeAnalysis = analyzeAstScope(program)
   const rootScope = scopeAnalysis.rootScope
-  let unsafe = false
+  let blocker: RefErasureBlocker | null = null
 
   const checkStatementTree = (stmt: Statement, index: number): void => {
     if (includedIndices && !includedIndices.has(index)) return
@@ -187,7 +61,7 @@ export function canSafelyEraseComponentRefs(
 
     const ancestorStack: Node[] = []
     walkRuntimeAstWithAncestors(stmt, ancestorStack, (node, parent, key) => {
-      if (unsafe) return false
+      if (blocker) return false
       const activeScope = resolveNearestScope(ancestorStack, scopeAnalysis)
       const isShadowed = (name: string): boolean => {
         const owner = activeScope.find_owner(name)
@@ -208,7 +82,11 @@ export function canSafelyEraseComponentRefs(
           parent.property.type === 'Identifier' &&
           parent.property.name === 'value'
         if (!isDirectDotValue) {
-          unsafe = true
+          blocker = {
+            identifier: node.name,
+            node,
+            message: `\`${node.name}\` is referenced directly without \`.value\`, preventing compile-time erasure.`,
+          }
           return false
         }
       }
@@ -225,11 +103,19 @@ export function canSafelyEraseComponentRefs(
             ? Boolean(propName && PRIMITIVE_READ_METHODS.has(propName))
             : Boolean(propName && PRIMITIVE_READ_PROPS.has(propName))
           if (!ok) {
-            unsafe = true
+            blocker = {
+              identifier: directRef,
+              node: parent,
+              message: `\`${directRef}.value\` accesses non-primitive member \`${propName ?? '[computed]'}\`, preventing compile-time erasure.`,
+            }
             return false
           }
         } else if (uncertainRefs.has(directRef) && doesRefValueEscape(ancestorStack)) {
-          unsafe = true
+          blocker = {
+            identifier: directRef,
+            node,
+            message: `\`${directRef}.value\` may hold a non-primitive value and escapes to an external binding or call.`,
+          }
           return false
         }
       }
@@ -237,11 +123,16 @@ export function canSafelyEraseComponentRefs(
       if (node.type === 'AssignmentExpression') {
         const directLhs = isDirectRefValue(node.left, refNames, isShadowed)
         const rootLhs = getRootRefValueName(node.left, refNames, isShadowed)
-        if (
-          (rootLhs && !directLhs) ||
-          (!directLhs && patternTouchesBoxedName(node.left, allBoxedNames, isShadowed))
-        ) {
-          unsafe = true
+        const touched = !directLhs
+          ? firstTouchedBoxedName(node.left, allBoxedNames, isShadowed)
+          : null
+        if ((rootLhs && !directLhs) || touched) {
+          const id = rootLhs ?? touched ?? undefined
+          blocker = {
+            identifier: id,
+            node,
+            message: `\`${id ?? 'ref'}.value\` is mutated via nested property or destructuring assignment, preventing compile-time erasure.`,
+          }
           return false
         }
         if (directLhs) {
@@ -251,7 +142,11 @@ export function canSafelyEraseComponentRefs(
             node.operator === '&&=' ||
             node.operator === '??='
           if (mayAssignObjectRhs && isDefinitelyNonPrimitiveExpr(node.right, knownNonPrimitives)) {
-            unsafe = true
+            blocker = {
+              identifier: directLhs,
+              node,
+              message: `\`${directLhs}.value\` is assigned a non-primitive value, preventing compile-time erasure.`,
+            }
             return false
           }
           if (
@@ -262,7 +157,11 @@ export function canSafelyEraseComponentRefs(
             uncertainRefs.add(directLhs)
           }
           if (!isSafeRefWritePosition(node, ancestorStack, templateRefNames, isShadowed)) {
-            unsafe = true
+            blocker = {
+              identifier: directLhs,
+              node,
+              message: `\`${directLhs}.value\` is written in a control-flow or expression position that cannot be safely erased at compile time.`,
+            }
             return false
           }
         }
@@ -273,14 +172,22 @@ export function canSafelyEraseComponentRefs(
         const directArg = isDirectRefValue(node.argument, refNames, isShadowed)
         const rootArg = getRootRefValueName(node.argument, refNames, isShadowed)
         if (rootArg && (!directArg || node.type === 'UnaryExpression')) {
-          unsafe = true
+          blocker = {
+            identifier: rootArg,
+            node,
+            message: `\`${rootArg}.value\` is mutated via nested update or \`delete\`, preventing compile-time erasure.`,
+          }
           return false
         }
         if (
           directArg &&
           !isSafeRefWritePosition(node, ancestorStack, templateRefNames, isShadowed)
         ) {
-          unsafe = true
+          blocker = {
+            identifier: directArg,
+            node,
+            message: `\`${directArg}.value\` is updated in a control-flow or expression position that cannot be safely erased at compile time.`,
+          }
           return false
         }
       } else if (
@@ -289,12 +196,20 @@ export function canSafelyEraseComponentRefs(
       ) {
         const directLeft = isDirectRefValue(node.left, refNames, isShadowed)
         const rootLeft = getRootRefValueName(node.left, refNames, isShadowed)
+        const touched = !directLeft
+          ? firstTouchedBoxedName(node.left, allBoxedNames, isShadowed)
+          : null
         if (
           (rootLeft && !directLeft) ||
-          (!directLeft && patternTouchesBoxedName(node.left, allBoxedNames, isShadowed)) ||
+          touched ||
           (directLeft && subtreeHasExitOrImpureCall(node.body))
         ) {
-          unsafe = true
+          const id = directLeft ?? rootLeft ?? touched ?? undefined
+          blocker = {
+            identifier: id,
+            node,
+            message: `\`${id ?? 'ref'}.value\` is written in a loop that cannot be safely erased at compile time.`,
+          }
           return false
         }
       }
@@ -303,77 +218,56 @@ export function canSafelyEraseComponentRefs(
   }
 
   program.body.forEach((stmt, index) => {
-    if (!unsafe) checkStatementTree(stmt, index)
+    if (!blocker) checkStatementTree(stmt, index)
   })
-  if (unsafe) return false
+  if (blocker) return blocker
 
   if (uncertainRefs.size > 0) {
     program.body.forEach((stmt, index) => {
-      if (unsafe || (includedIndices && !includedIndices.has(index))) return
+      if (blocker || (includedIndices && !includedIndices.has(index))) return
       if (stmt.type === 'ImportDeclaration') return
       const ancestorStack: Node[] = []
       walkRuntimeAstWithAncestors(stmt, ancestorStack, (node) => {
-        if (unsafe) return false
+        if (blocker) return false
         const activeScope = resolveNearestScope(ancestorStack, scopeAnalysis)
         const isShadowed = (name: string): boolean => {
           const owner = activeScope.find_owner(name)
           return owner !== null && owner !== rootScope
         }
-        if (
-          isDirectRefValue(node, uncertainRefs, isShadowed) &&
-          doesRefValueEscape(ancestorStack)
-        ) {
-          unsafe = true
+        const direct = isDirectRefValue(node, uncertainRefs, isShadowed)
+        if (direct && doesRefValueEscape(ancestorStack)) {
+          blocker = {
+            identifier: direct,
+            node,
+            message: `\`${direct}.value\` may hold a non-primitive value and escapes to an external binding or call.`,
+          }
           return false
         }
         return undefined
       })
     })
-    if (unsafe) return false
-    if (
-      sfc.templateAst &&
-      checkTemplateNonScalarRefUsage(sfc.templateAst.children, uncertainRefs)
-    ) {
-      return false
+    if (blocker) return blocker
+    const tplRef = sfc.templateAst
+      ? findTemplateNonScalarRefUsage(sfc.templateAst.children, uncertainRefs)
+      : null
+    if (tplRef) {
+      const def = analyzed.refs.get(tplRef)
+      return {
+        identifier: tplRef,
+        node: def ? program.body[def.statementIndex] : undefined,
+        message: `\`${tplRef}\` may hold a non-primitive value and is used in a non-scalar template expression.`,
+      }
     }
   }
 
-  return true
+  return null
 }
 
-export function hasNonPrimitiveScopeRefBinding(
+export function canSafelyEraseComponentRefs(
+  sfc: ParsedSfc,
   analyzed: AnalyzedScript,
-  staticScope: Record<string, unknown>,
+  includedIndices?: ReadonlySet<number>,
 ): boolean {
-  if (analyzed.useSignalRuntime || analyzed.refs.size === 0) return false
-  for (const refDef of analyzed.refs.values()) {
-    const raw = refDef.initExpr.trim()
-    if (!raw || raw === 'undefined') continue
-    try {
-      const exprAst = parseJsExpression(raw).expr
-      if (isProvablyPrimitiveExpr(exprAst, new Set(), new Set())) continue
-    } catch {
-      continue
-    }
-    const ids = extractFreeIdentifiers(raw)
-    let usesScope = false
-    for (const id of ids) {
-      if (id in staticScope) {
-        usesScope = true
-        break
-      }
-    }
-    if (!usesScope) continue
-    try {
-      const val = evaluateStaticExpression(raw, staticScope, '<ref-init>')
-      if ((typeof val === 'object' && val !== null) || typeof val === 'function') return true
-    } catch {
-      // If mixed browser + static expr, check bare identifier fallback only
-      if (raw in staticScope) {
-        const val = staticScope[raw]
-        if ((typeof val === 'object' && val !== null) || typeof val === 'function') return true
-      }
-    }
-  }
-  return false
+  if (analyzed.useSignalRuntime) return false
+  return findFirstRefErasureBlocker(sfc, analyzed, includedIndices) === null
 }

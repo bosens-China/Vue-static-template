@@ -119,4 +119,40 @@ const { count } = useCounter()
       expect(entry!.hint.length).toBeGreaterThan(15)
     }
   })
+
+  it('reports concrete identifier and line for UNSAFE_REF_USAGE blockers', () => {
+    const unsafeWriteSrc = `<script setup lang="ts">
+import { ref } from '@vue-static-template/core'
+const visibleCount = ref(0)
+function applyFilters() {
+  try {
+    visibleCount.value = 3
+  } catch {
+    // ignore
+  }
+}
+</script>
+<template><button @click="applyFilters">{{ visibleCount }}</button></template>`
+
+    const writeReport = inspectSfcReactivity(unsafeWriteSrc, { filename: 'FilterBar.vue' })
+    expect(writeReport.mode).toBe('runtime')
+    const writeReason = writeReport.reasons.find((r) => r.code === 'UNSAFE_REF_USAGE')
+    expect(writeReason).toBeDefined()
+    expect(writeReason?.identifier).toBe('visibleCount')
+    expect(writeReason?.line).toBe(6)
+
+    const colComputedSrc = `<script setup lang="ts">
+import { computed, ref } from '@vue-static-template/core'
+const count = ref(1)
+const pair = computed(() => [count.value, count.value + 1])
+</script>
+<template><p>{{ pair.length }}</p></template>`
+
+    const compReport = inspectSfcReactivity(colComputedSrc, { filename: 'Pair.vue' })
+    expect(compReport.mode).toBe('runtime')
+    const compReason = compReport.reasons.find((r) => r.code === 'UNSAFE_REF_USAGE')
+    expect(compReason).toBeDefined()
+    expect(compReason?.identifier).toBe('pair')
+    expect(compReason?.line).toBe(4)
+  })
 })

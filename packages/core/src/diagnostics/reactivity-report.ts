@@ -3,6 +3,8 @@ import {
   isDefinitelyNonPrimitiveExpr,
   isNonPrimitiveTsType,
 } from '../codegen/helpers/erasure/primitive-check.js'
+import { findFirstRefErasureBlocker } from '../codegen/helpers/erasure/prove-safe.js'
+import { collectKnownStaticIds } from '../codegen/helpers/erasure/ref-init-check.js'
 import {
   resolveNearestScope,
   walkRuntimeAstWithAncestors,
@@ -337,19 +339,7 @@ export function buildReactivityReport(sfc: ParsedSfc, analyzed: AnalyzedScript):
 
   if (analyzed.computeds.size > 0) {
     const refNames = new Set(analyzed.refs.keys())
-    const knownStaticIds = new Set<string>([
-      ...analyzed.props
-        .filter((p) => !analyzed.reactivePropNames.has(p.localName))
-        .map((p) => p.localName),
-      ...analyzed.staticConsts.map((c) => c.name),
-      ...analyzed.useIdVars.map((u) => u.name),
-      ...analyzed.usePageDecls.flatMap((d) => d.boundNames),
-      ...(analyzed.usesHref ? ['href'] : []),
-    ])
-    for (const imp of analyzed.staticDataImports) {
-      for (const b of imp.bindings) knownStaticIds.add(b.localName)
-    }
-    const pureComputeds = computePureComputeds(analyzed, refNames, knownStaticIds)
+    const pureComputeds = computePureComputeds(analyzed, refNames, collectKnownStaticIds(analyzed))
     for (const [name, def] of analyzed.computeds) {
       if (!pureComputeds.has(name)) {
         const stmt = sfc.scriptAst?.body[def.statementIndex]
@@ -371,9 +361,13 @@ export function buildReactivityReport(sfc: ParsedSfc, analyzed: AnalyzedScript):
   }
 
   if (reasons.length === 0) {
+    const blocker = findFirstRefErasureBlocker(sfc, analyzed)
     push({
       code: 'UNSAFE_REF_USAGE',
+      ...(blocker?.identifier ? { identifier: blocker.identifier } : {}),
+      ...(blocker?.node ? nodeLoc(sfc, blocker.node) : {}),
       message:
+        blocker?.message ??
         'A ref or computed could not be proven safe for 0 B compile-time erasure (e.g. non-scalar template read, collection return value, or unsafe write position), so the shared reactivity runtime is used.',
     })
   }
