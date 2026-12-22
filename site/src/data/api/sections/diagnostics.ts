@@ -1,0 +1,96 @@
+import type { DocEntry } from '../../doc-types.js'
+
+export const apiDiagnosticsDoc: DocEntry = {
+  slug: 'diagnostics',
+  group: '进阶按需',
+  badgeClass:
+    'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+  title: '诊断策略、verify 工作流和 CLI',
+  summary:
+    '说明 diagnostics.rules 与 strictProps、strictStatic 的优先级，vue-static check、inspect 与脚手架 verify 脚本的分工，以及 ESLint 的安全自动修复。',
+  sections: [
+    {
+      id: 'diagnostics-precedence',
+      heading: 'diagnostics.rules 的优先级',
+      badge: '进阶按需',
+      signature: {
+        lang: 'ts',
+        title: '诊断策略的三层优先级',
+        content: `type DiagnosticSeverity = 'error' | 'warn' | 'off'
+
+interface VueStaticDiagnosticsOptions {
+  rules?: Record<string, DiagnosticSeverity>
+}
+
+// 优先级由高到低：
+// 1. diagnostics.rules[code]            显式按错误码覆盖
+// 2. strictProps / strictStatic         便捷开关
+// 3. 诊断自带的默认级别`,
+      },
+      paragraphs: [
+        '`strictProps: true` 与 `strictStatic` 是便捷开关，分别把 `MISSING_REQUIRED_PROP` 和 `STRICT_STATIC_VIOLATION` 升级为错误。当 `diagnostics.rules` 里为同一错误码给出了级别，**`diagnostics.rules` 永远优先**，包括把它设为 `warn` 或 `off`。',
+        '`LARGE_IMAGE_ASSET`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
+      ],
+      table: {
+        headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],
+        rows: [
+          ['无配置', '`warn`（默认）'],
+          ['`strictProps: true`', '`error`'],
+          [
+            '`strictProps: true` 且 `rules: { MISSING_REQUIRED_PROP: "warn" }`',
+            '`warn`（`rules` 优先）',
+          ],
+          ['`strictProps: true` 且 `rules: { MISSING_REQUIRED_PROP: "off" }`', '`off`（不再检查）'],
+        ],
+      },
+      code: {
+        lang: 'ts',
+        title: 'vite.config.ts：CI 严格、本地宽松',
+        content: `vueStatic({
+  strictProps: true,
+  strictStatic: ['blog/**'],
+  diagnostics: {
+    rules: {
+      // 本地调试时临时放宽，不必改动上面的开关
+      STRICT_STATIC_VIOLATION: process.env.CI ? 'error' : 'warn',
+      LARGE_IMAGE_ASSET: 'warn',
+    },
+  },
+})`,
+      },
+    },
+    {
+      id: 'verify-workflow',
+      heading: 'verify 工作流：dev、verify、build',
+      badge: '脚手架内置',
+      paragraphs: [
+        '脚手架项目的 `package.json` 提供 3 条日常命令：`dev` 开发，`verify` 提交前验收，`build` 出包。`verify` 按顺序执行 `check`、`typecheck`、`lint` 和 `build`，其中 `check` 会先生成 `.vue-static/routes.d.ts`，让后面的 `typecheck` 能识别 `href()` 的路由类型。',
+      ],
+      table: {
+        headers: ['命令', '作用', '什么时候跑'],
+        rows: [
+          ['`pnpm dev`', '开发服务器，热更新，内置 `/__vue-static/` 编译面板', '日常开发'],
+          ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
+          ['`pnpm build`', '仅生产出包', '部署'],
+          [
+            '`vue-static check [--full] [--format json]`',
+            'SFC 语法与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查',
+            '需要单独诊断时',
+          ],
+          [
+            '`vue-static inspect [--format json]`',
+            '页面体积、响应式档位和擦除原因',
+            '排查页面意外产出 JS',
+          ],
+        ],
+      },
+    },
+    {
+      id: 'eslint-autofix',
+      heading: 'ESLint 安全自动修复与 Quick Fix',
+      paragraphs: [
+        "`@vue-static-template/eslint-plugin` 仍然只做薄桥：诊断来自 `checkSfc()`，修复只覆盖行为完全确定的改写（例如把从 `'vue'` 导入的受支持原语改为从当前安装的框架包导入）。`eslint --fix` 只应用这类安全修复；行为敏感的改动（如 `flush: 'pre'`）以编辑器 Quick Fix 建议的形式提供，由你确认。",
+      ],
+    },
+  ],
+}

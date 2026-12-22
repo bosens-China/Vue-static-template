@@ -187,11 +187,11 @@ function openDialog() {
       lang: 'ts',
       title: '构建期页面上下文与类型安全链接',
       content: `function usePage<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+  Frontmatter extends object = Record<string, unknown>,
 >(): PageContext<Frontmatter>
 
 interface PageContext<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+  Frontmatter extends object = Record<string, unknown>,
 > {
   pathname: string
   route: string
@@ -202,6 +202,14 @@ interface PageContext<
   url?: string
   meta?: PageMeta
   frontmatter: Frontmatter
+  headings: readonly PageHeading[]
+}
+
+// @vue-static-template/core 规范名称为 PageHeading，vite-plugin-vue-static 另以 ContentHeading 别名重导出
+interface PageHeading {
+  depth: number
+  text: string
+  id: string
 }
 
 function href(
@@ -222,11 +230,20 @@ function href(
         ['page.site / url', 'string | undefined', '插件配置 site 时自动计算的绝对规范 URL'],
         ['page.frontmatter', 'Frontmatter', '由内容扩展（如 Markdown）注入的 Frontmatter 数据'],
         [
+          'page.headings',
+          'readonly PageHeading[]',
+          '当前 Markdown 页的标题列表（depth、text 和 id；vite-plugin-vue-static 以 ContentHeading 别名重导出），无标题或非内容页为 []，可在 layout.vue 构建期渲染文章目录',
+        ],
+        [
           'href(route, params?)',
           'string',
           '按 rootPrefix 与 cleanUrls 解析目标链接，静态参数 0 B 折叠',
         ],
       ],
+    },
+    tip: {
+      title: '用 headings 渲染文章目录',
+      body: 'page.headings 在 layout.vue 中同样可用：const toc = page.headings.filter((h) => h.depth <= 3)，再用 v-for 渲染锚点链接，整段目录在构建期展开，页面保持 0 B JS。完整写法见 Recipes「博客目录、上一篇/下一篇与分页」。',
     },
     code: {
       lang: 'vue',

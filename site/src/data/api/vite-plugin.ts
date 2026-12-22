@@ -3,7 +3,7 @@ import { vitePluginExtraSections } from './sections/vite-plugin-extra.js'
 
 export const vitePluginApiDoc: DocEntry = {
   slug: 'vite-plugin',
-  group: 'Vite 插件 API',
+  group: '日常开发核心',
   badgeClass:
     'bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
   title: 'vite-plugin-vue-static',
@@ -114,12 +114,12 @@ export interface VueStaticPluginOptions {
           [
             'strictProps?',
             'boolean（默认 false）',
-            '设为 true 时，批量路由 .paths.* 漏传 defineProps 必填字段由 [MISSING_REQUIRED_PROP] 告警升级为直接报错中止（0、false、"" 和 null 视为已有效传参）',
+            '设为 true 时，批量路由 .paths.* 漏传 defineProps 必填字段由 [MISSING_REQUIRED_PROP] 告警升级为直接报错中止（0、false、"" 和 null 视为已有效传参）；若 diagnostics.rules 为同一错误码指定了级别，以 rules 为准',
           ],
           [
             'strictStatic?',
             'boolean | readonly string[]（默认 false）',
-            '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出任何可执行客户端 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本）',
+            '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出任何可执行客户端 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本）；diagnostics.rules.STRICT_STATIC_VIOLATION 优先于该开关',
           ],
           [
             'reportStatic?',
@@ -129,7 +129,7 @@ export interface VueStaticPluginOptions {
           [
             'diagnostics?',
             'VueStaticDiagnosticsOptions',
-            "按错误码覆写策略与审计诊断级别（'error' | 'warn' | 'off'）",
+            "按错误码覆写策略与审计诊断级别（'error' | 'warn' | 'off'）；rules[code] 的优先级高于 strictProps 和 strictStatic，详见「诊断策略、verify 工作流和 CLI」",
           ],
           [
             'onDiagnostic?',

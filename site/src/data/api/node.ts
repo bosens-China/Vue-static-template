@@ -3,7 +3,7 @@ import { nodeExtraSections } from './sections/node-extra.js'
 
 export const nodeApiDoc: DocEntry = {
   slug: 'node',
-  group: 'Node.js 编程式 API',
+  group: '编程式与扩展 API',
   badgeClass:
     'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
   title: '@vue-static-template/node',

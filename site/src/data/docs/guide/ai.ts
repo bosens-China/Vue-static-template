@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const aiDocs: DocEntry[] = [
   {
     slug: 'ai',
-    group: '开始使用',
+    group: '快速开始',
     badgeClass:
       'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
     title: '接入 AI 和 Agent Skill',

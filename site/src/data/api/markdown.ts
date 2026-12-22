@@ -2,7 +2,7 @@ import type { DocEntry } from '../doc-types.js'
 
 export const markdownApiDoc: DocEntry = {
   slug: 'markdown',
-  group: '官方内容扩展 API',
+  group: '日常开发核心',
   badgeClass:
     'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
   title: '@vue-static-template/markdown',
@@ -22,6 +22,11 @@ export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
 
 export type MarkdownHighlightFn = (code: string, lang: string) => string | Promise<string>
 
+export type MarkdownFrontmatterValidator = (
+  data: Record<string, unknown>,
+  context: MarkdownFrontmatterContext,
+) => Record<string, unknown> | Promise<Record<string, unknown>>
+
 export interface MarkdownExtensionOptions {
   frontmatter?: boolean
   gfm?: boolean
@@ -29,6 +34,13 @@ export interface MarkdownExtensionOptions {
   html?: MarkdownHtmlPolicy
   highlight?: false | MarkdownHighlightFn
   extensions?: readonly string[]
+  validateFrontmatter?: MarkdownFrontmatterValidator
+}
+
+export interface MarkdownFrontmatterContext {
+  filePath: string
+  route: string
+  slug: string
 }`,
       },
       paragraphs: [
@@ -69,6 +81,11 @@ export interface MarkdownExtensionOptions {
             '可选同步或异步代码高亮回调（如接入 Shiki），返回渲染后的 HTML 字符串',
           ],
           [
+            'validateFrontmatter?',
+            '(data, context) => data | Promise<data>',
+            '可选校验与归一化钩子，不绑定任何校验库（可接 Zod、Valibot 或手写函数）。返回值同时用于页面渲染、usePage().frontmatter 和 getPages()；抛出的错误会转换为带文件路径和路由的 INVALID_FRONTMATTER 诊断',
+          ],
+          [
             'extensions?',
             "readonly string[]（默认 ['.md']）",
             "指定由该扩展接管的文件扩展名列表（如 ['.md', '.mdx']）",
@@ -102,6 +119,35 @@ export default defineConfig({
       },
     },
     {
+      id: 'validate-frontmatter',
+      heading: 'validateFrontmatter(data, context)',
+      badge: '进阶按需',
+      paragraphs: [
+        '在 `markdown()` 选项里传入的可选钩子，每篇 `.md` 解析出 YAML 后先经过它，返回值就是页面渲染、`usePage().frontmatter` 和 `getPages()` 共同使用的 frontmatter。它不依赖任何校验库，`context` 提供 `filePath`、`route` 和 `slug`，可返回同步值或 `Promise`。',
+        '校验失败直接抛错即可，框架会转换为带文件路径和路由的 `INVALID_FRONTMATTER` 诊断。完整的推荐写法见 Recipes「Frontmatter 校验」。',
+      ],
+      codes: [
+        {
+          lang: 'ts',
+          title: 'validateFrontmatter：用 Zod 校验并补默认值',
+          content: `import { markdown } from '@vue-static-template/markdown'
+import { z } from 'zod'
+
+const postSchema = z.object({
+  title: z.string().min(1),
+  date: z.string(),
+  tags: z.array(z.string()).default([]),
+})
+
+markdown({
+  validateFrontmatter(data, { route }) {
+    return route.startsWith('/blog/') ? postSchema.parse(data) : data
+  },
+})`,
+        },
+      ],
+    },
+    {
       id: 'get-pages',
       heading: 'getPages(globPattern?, options?)',
       badge: 'Build-time Content Query',
@@ -109,14 +155,14 @@ export default defineConfig({
         lang: 'ts',
         title: '@vue-static-template/markdown/content',
         content: `export function getPages<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+  Frontmatter extends object = Record<string, unknown>,
 >(
   globPattern?: string,
   options?: GetPagesOptions,
 ): Promise<MarkdownPageEntry<Frontmatter>[]>
 
 export interface MarkdownPageEntry<
-  Frontmatter extends Record<string, unknown> = Record<string, unknown>,
+  Frontmatter extends object = Record<string, unknown>,
 > {
   path: string
   route: string
@@ -134,6 +180,7 @@ export interface GetPagesOptions {
   frontmatter?: boolean
   gfm?: boolean
   headingIds?: boolean
+  validateFrontmatter?: MarkdownFrontmatterValidator
 }`,
       },
       paragraphs: [

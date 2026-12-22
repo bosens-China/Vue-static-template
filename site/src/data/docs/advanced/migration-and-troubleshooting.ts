@@ -4,7 +4,7 @@ import { troubleshootingDoc } from './troubleshooting.js'
 export const migrationAndTroubleshootingDocs: DocEntry[] = [
   {
     slug: 'components',
-    group: '迁移、工程化和排错',
+    group: '架构与进阶',
     badgeClass:
       'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
     title: 'Vue 组件改造和生态接入',

@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const runtimeDocs: DocEntry[] = [
   {
     slug: 'node-compiler',
-    group: '脱离 Vite 和内核',
+    group: '架构与进阶',
     badgeClass:
       'bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
     title: 'Node.js 编程式编译',
@@ -188,7 +188,7 @@ const fullHtml = injectHtmlShell('<!doctype html><html><head></head><body><!-- v
   },
   {
     slug: 'core-and-browser',
-    group: '脱离 Vite 和内核',
+    group: '架构与进阶',
     badgeClass:
       'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
     title: '编译内核和浏览器编译',

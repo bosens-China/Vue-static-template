@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const buildAndPerfDocs: DocEntry[] = [
   {
     slug: 'vite-build',
-    group: '路由、构建和性能',
+    group: '开发指南',
     badgeClass:
       'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
     title: 'Vite 8 构建、静态资源和内容库',
@@ -178,7 +178,7 @@ const html = await marked.parse(markdownText)`,
   },
   {
     slug: 'best-practices',
-    group: '路由、构建和性能',
+    group: '开发指南',
     badgeClass:
       'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
     title: '动静拆分和多页性能',

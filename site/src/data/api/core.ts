@@ -3,7 +3,7 @@ import { coreExtraSections } from './sections/core-extra.js'
 
 export const coreApiDoc: DocEntry = {
   slug: 'core',
-  group: '底层编译内核 API',
+  group: '编程式与扩展 API',
   badgeClass:
     'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
   title: '@vue-static-template/core',

@@ -27,14 +27,14 @@
 
 ## 包一览
 
-| 包名                                                                                                     | 版本                                                                                                                                   | 适用场景                                                                                                          |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)                         | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)       | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                                                |
-| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown)           | —                                                                                                                                      | 可选官方内容扩展：在 `src/pages/` 下直接编写 `.md` 页面与查询 `getPages()`                                        |
-| [`@vue-static-template/eslint-plugin`](https://www.npmjs.com/package/@vue-static-template/eslint-plugin) | —                                                                                                                                      | 可选 ESLint Flat Config 薄桥：`vue-static/valid-sfc` 与 `vue-static/no-external-compile-macro` 直接复用编译器诊断 |
-| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                                   | —                                                                                                                                      | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`                                           |
-| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node) | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF、离线报表）                                                        |
-| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core) | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                                        |
+| 包名                                                                                                     | 版本                                                                                                                                   | 适用场景                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)                         | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)       | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                                                            |
+| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown)           | —                                                                                                                                      | 可选官方内容扩展：在 `src/pages/` 下直接编写 `.md` 页面、`validateFrontmatter` 校验、`usePage().headings` 目录和 `getPages()` |
+| [`@vue-static-template/eslint-plugin`](https://www.npmjs.com/package/@vue-static-template/eslint-plugin) | —                                                                                                                                      | 可选 ESLint Flat Config 薄桥：复用编译器诊断并提供安全 `--fix` 自动修复与 Quick Fix 建议                                      |
+| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                                   | —                                                                                                                                      | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`（内置 `dev` / `verify` / `build` 工作流）             |
+| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node) | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF、离线报表）                                                                    |
+| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core) | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                                                    |
 
 ## 核心能力
 
@@ -51,7 +51,7 @@
 
 ### 1. 安装依赖
 
-新项目推荐直接用脚手架生成（附带 `AGENTS.md`、ESLint、`tsconfig.json` 和 `check` / `lint` / `typecheck` 脚本）：
+新项目推荐直接用脚手架生成（附带 `AGENTS.md`、ESLint、`tsconfig.json` 和 `dev` / `verify` / `build` 工作流）：
 
 ```bash
 pnpm create vue-static my-site --template minimal   # 或 --template blog

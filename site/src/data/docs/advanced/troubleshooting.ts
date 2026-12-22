@@ -2,7 +2,7 @@ import type { DocEntry } from '../../doc-types'
 
 export const troubleshootingDoc: DocEntry = {
   slug: 'troubleshooting',
-  group: '迁移、工程化和排错',
+  group: '架构与进阶',
   badgeClass:
     'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
   title: '编译限制和报错速查',

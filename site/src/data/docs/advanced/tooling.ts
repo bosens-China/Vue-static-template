@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const typescriptDocs: DocEntry[] = [
   {
     slug: 'typescript',
-    group: '迁移、工程化和排错',
+    group: '架构与进阶',
     badgeClass:
       'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
     title: 'TypeScript 和 Volar',
@@ -148,6 +148,48 @@ export default definePaths(() =>
           },
         ],
       },
+      {
+        id: 'optional-vue-tsc',
+        heading: '可选：用 vue-tsc 开启模板表达式严格类型检查',
+        paragraphs: [
+          '默认脚手架采用 `tsc --noEmit` 搭配 `vue-static check --full` 和 ESLint，零 `vue` 依赖即可覆盖 `.ts`、`.paths.ts`、共享 Props 类型、SFC 语法红线和站内断链。如果团队希望在 CI 命令行里进一步拦截 `.vue` `<template>` 中的属性拼写或类型不匹配（例如 `{{ user.agee }}`），可以按需接入 `vue-tsc`。',
+          '接入时需要注意三个要点：第一，必须同时在 `devDependencies` 安装 `vue`（或仅安装 `@vue/runtime-dom` 并在 `tsconfig.json` 设置 `"vueCompilerOptions": { "lib": "@vue/runtime-dom" }`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`；第二，保持项目中仅存在单份 `@vue/reactivity`（必要时在 `tsconfig.json` `paths` 中显式锁定），避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效；第三，可在 `.vscode/settings.json` 中排除 `^vue$` 和 `^@vue/` 自动导入，防止编辑器优先推荐从 `vue` 导入。',
+        ],
+        codes: [
+          {
+            lang: 'bash',
+            title: '按需安装开发期类型依赖（不会进入 dist 生产产物）',
+            content: 'pnpm add -D vue-tsc vue @vue/reactivity',
+          },
+          {
+            lang: 'json',
+            title: 'tsconfig.json（锁定单份 @vue/reactivity）',
+            content: `{
+  "compilerOptions": {
+    "paths": {
+      "@vue/reactivity": ["./node_modules/@vue/reactivity"]
+    }
+  }
+}`,
+          },
+          {
+            lang: 'json',
+            title: '.vscode/settings.json（防止自动导入推荐 vue）',
+            content: `{
+  "typescript.preferences.autoImportSpecifierExcludeRegexes": ["^vue$", "^@vue/"],
+  "typescript.preferences.autoImportFileExcludePatterns": [
+    "**/node_modules/vue/**",
+    "**/node_modules/.pnpm/vue@*/**",
+    "**/node_modules/.pnpm/@vue+*/**"
+  ]
+}`,
+          },
+        ],
+        tip: {
+          title: '仅作用于开发期类型检查',
+          body: '上述依赖仅参与 vue-tsc 检查，不会进入最终静态产物；.vue 中仍禁止从 vue 导入运行时符号（ESLint --fix 也会自动改写回当前框架包）。',
+        },
+      },
     ],
   },
 ]
@@ -155,7 +197,7 @@ export default definePaths(() =>
 export const formattingDocs: DocEntry[] = [
   {
     slug: 'formatting',
-    group: '迁移、工程化和排错',
+    group: '架构与进阶',
     badgeClass:
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '代码格式化',

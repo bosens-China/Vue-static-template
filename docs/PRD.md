@@ -15,15 +15,57 @@
    - **按需共享的惰性深层 `Proxy` 内核（单份 `gzip` 约 2.5～2.9 KB）**：当 `ref()` 持有普通 Object、Array、`Map` 或 `Set`（含深层属性与集合方法修改）、存在引用逃逸、使用 `watch()` / `watchEffect()` 或调用外部 `use*` 组合式函数时，编译器自动切换至单份零依赖信号内核（`@vue-static-template/core/reactivity`，单文件压缩后约 7 KB，`gzip` 约 2.8 KB，Vite Tree-shaking 后约 2.5 KB），并将组合式函数输出为跨页复用的 `assets/js/composables/*.js`。
 4. **约定式多页与批量 SSG**：以 `src/pages/` 为唯一页面根目录，支持嵌套 `layout.vue`、`(group)/` 路由分组和 `404.vue`。同时支持 `[param].vue` 搭配 `.paths.{ts,js,json}` 批量生成页面、`definePageMeta`、跨页资源去重，以及原生 CSS 渐进式视图过渡。
 
-## 五条长期设计原则
+## 长期设计原则
 
-今后评估新增 API 与编译优化时，统一遵循以下五条原则：
+### 五条核心原则
+
+今后评估新增 API 与编译优化时，统一遵循以下五条核心原则：
 
 1. **Vue 语法兼容**：优先对齐 Vue 3.5 常用 SFC 语法与核心响应式语义，降低学习和迁移成本。
 2. **轻量原生产物**：保持零 VDOM、纯静态页 0 B JS 和共享内核严格按需 Tree-shaking。
 3. **两种编译模式行为一致**：0 B 擦除档与共享信号档必须保持相同的可观察行为（如 DOM 均同步更新、动态 `useTemplateRef` 同步绑定与清空）。
 4. **内容优先**：围绕博客、文档、官网和知识库强化构建期页面上下文、类型安全链接和内容扩展体验。
 5. **构建期解决问题**：能在编译期或 `vue-static check` 阶段完成展开、校验和诊断的问题，不留到浏览器运行时承担。
+
+### 十条 DX 与 API 克制原则
+
+在五条核心原则之上，所有面向使用者的 API、诊断、脚手架和文档遵循下面十条：
+
+1. **最小充分 API**：只暴露「写页面」所必需的符号，宁可少而稳，不堆叠相似能力。
+2. **单一推荐写法**：同一件事只有一种推荐方式，不保留别名和兼容分支，文档与脚手架只展示这一种。
+3. **约定优先于配置**：`src/pages/`、`layout.vue`、`[param].paths.ts` 等目录与文件名即配置，选项只为真实分歧而设。
+4. **原生 Web 优先**：能用 `<dialog>`、`<details>`、`popover`、原生表单和 CSS 解决的，不新增框架能力。
+5. **组合优先于扩张**：新需求先用现有宏加普通 `.ts` 模块组合，组合不了再考虑新增。
+6. **构建期优先**：数据、元信息、校验和展开都前移到构建期，浏览器只承担真正的交互。
+7. **优化行为透明**：擦除、拆包和共享内核的触发原因都可经 DevTools、`inspect` 和 `reportStatic` 查到，不做黑盒优化。
+8. **诊断优先于记忆**：不要求使用者背规则；误用时诊断给出错误码、代码片段和一轮自愈的正确写法。
+9. **限制必须有理由**：每一条禁止写法都要写明原因和替代方案，无法说明的限制应当移除。
+10. **扩展保持独立**：Markdown、高亮、校验库等内容能力通过独立包和 `extensions` 钩子接入，不进入核心编译器和 Vite 插件包。
+
+### 新增公共 API 的四道门槛
+
+新增任何公共 API 前必须同时通过下面四道门槛，缺一不可；未通过的需求以 Recipe 文档或独立扩展包落地：
+
+| 门槛 | 问题                                                                 |
+| ---- | -------------------------------------------------------------------- |
+| 1    | 不新增 API，现有宏、原生能力或普通 `.ts` 模块能否解决？              |
+| 2    | 行为能否在构建期确定，并保持擦除档与信号档的可观察行为一致？         |
+| 3    | 是否只有一种写法，不与既有能力形成「两种都对」或引入别名？           |
+| 4    | 误用时是否有带错误码、代码片段和修复建议的诊断，并可被 ESLint 复用？ |
+
+### 公共 API 三层心智模型
+
+| 层级              | 内容                                                                                                                                                                                                                                                                                                                       | 面向场景                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 日常核心（12 个） | `ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`definePaths`、`getPages`、`vueStatic()` 和 `markdown()`                                                                                                                                                           | 写页面、布局、组件和博客的全部常规需求 |
+| 进阶按需          | `shallowRef`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`；`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight })`；`check` / `inspect` CLI | 具体需求出现时再查阅                   |
+| 框架扩展          | `@vue-static-template/node`、`@vue-static-template/core` 的编程式编译 API、`CompilerRuntime`、`ContentExtension`、`checkSite()` 和 `inspectSite()`                                                                                                                                                                         | 邮件、报表、自定义流水线和内容扩展     |
+
+官方文档的 API 导航与 Recipes 均按这三层组织，新增文档先判断所属层级。
+
+### 诊断策略优先级
+
+`diagnostics.rules[code]` 永远优先于便捷开关 `strictProps` 和 `strictStatic`（包括设为 `'warn'` 或 `'off'`），便捷开关再优先于诊断自带的默认级别；`LARGE_IMAGE_ASSET`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 无便捷开关，仅受 `diagnostics.rules` 控制。
 
 ### 三级检查边界
 
@@ -33,7 +75,7 @@
 | `vue-static check --full` | 在快速检查基础上执行 `.paths.*` 与静态数据模块，检查批量路由必填 Props、静态链接/资源有效性和单页 `strictStatic`     | CI 预检与提交前验收             |
 | `vite build`              | 完整 Rolldown 拆包、CSS 提取压缩、最终 `strictStatic` 门禁、内联大数据与裸副作用 `vendor` 告警                       | 正式生产出包                    |
 
-`vue-static check --full` 与 `vite build` 另会对超过 `500 KB` 的图片触发 `[LARGE_IMAGE_ASSET]`；`@vue-static-template/eslint-plugin` 在编辑器内复用同一套 `checkSfc()` 诊断，`vue-static inspect`（及开发期 `/__vue-static/` 面板）用于查看页面体积与响应式档位，不属于门禁。
+`vue-static check --full` 与 `vite build` 另会对超过 `500 KB` 的图片触发 `[LARGE_IMAGE_ASSET]`；`@vue-static-template/eslint-plugin` 在编辑器内复用同一套 `checkSfc()` 诊断，`vue-static inspect`（及开发期 `/__vue-static/` 面板）用于查看页面体积与响应式档位，不属于门禁。脚手架项目提供 `dev` / `verify` / `build` 三条日常命令，其中 `verify` 依次执行 `check`、`typecheck`、`lint` 和 `build`，`check` 先生成 `.vue-static/routes.d.ts` 保证 `href()` 的路由类型可用。
 
 ## 核心架构基线
 
@@ -45,10 +87,10 @@
 - **pnpm Workspace Monorepo（三层包架构）**：
   - `packages/core`（`@vue-static-template/core`）：纯编译内核（零文件系统与 HTML 壳组装），负责语法校验、必填 Props 静态提取、静态展开、嵌套布局包裹、`definePageMeta`、作用域感知标识符消歧、条件安全擦除与细粒度原生 JS 生成、按需深层信号模式代码生成、按需 `data-v-*` scoped CSS 隔离、带代码片段/建议/文档链接的结构化诊断（`CompileDiagnostic`）、非抛出多错误聚合接口 `checkSfc()` 和双端一致的内置轻量排版（默认内置排版带每运行时有界缓存，支持自定义 `format` 回调接入 Oxfmt 或 Prettier，不强绑格式化依赖）。主入口导出 `compileSfc`、`compilePage`、`checkSfc`、`validateSfc`、`createCompilePageCache`、`createComponentIdentityRegistry`、`analyzeEntryRequiredProps`、`findMissingRequiredProps`、`validateEntryRequiredProps`、`enrichCompileDiagnostic`、`formatCompileDiagnostic`、`generateCodeFrame`、`formatCode`、`VueStaticCompileError`、`nodeRuntime`、`CompilerRuntime`，以及轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`，其中 `ref` 支持普通 Object、Array、`Map` 和 `Set` 的惰性深层 `Proxy`，`shallowRef` 仅追踪 `.value` 替换，`watch` / `watchEffect` 默认采用微任务批处理 `flush: 'post'` 并支持 `flush: 'sync'` 与 `deep: boolean | number`，不提供语义不一致的 `flush: 'pre'`，纯函数标注 `/* @__NO_SIDE_EFFECTS__ */` 便于下游 Tree-shaking）与编译期宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）；另提供零依赖双端单实例子入口 `@vue-static-template/core/reactivity`、无 `node:*` 依赖的浏览器安全入口 `@vue-static-template/core/browser` 与 `./client` 类型声明（覆盖全局宏、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和静态资源）。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包（零 Vite 依赖、纯内存返回 `NodeCompileResult`，不强制写盘）。导出 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`，并在会话内复用 `StaticDataResolver`、已编译 `.ts` 数据模块 `compiledUrls` 与默认本地模块转译结果）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、自定义 `alias`、`resolveAssetUrl` 和 `node_modules` 包）、`injectHtmlShell`，以及上述响应式原语和编译期宏，同时暴露 `./client` 和 `./reactivity` 子入口。内置入口模板必填 Props 缺失校验（`[MISSING_REQUIRED_PROP]`，区分键缺失/`undefined` 与合法的 `0`、`false`、`""`、`null`，支持 `onWarn` 回调与 `strictProps: true` 严格抛错）。未传 `template` 时返回干净 HTML 片段与内存 `files`；传入 `template`（`true`、文件路径或原始 HTML 字符串）时组装完整 HTML 文档；支持 `inlineCss`（邮件和 PDF 等单文件自包含）、`htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport`），可直接配合浏览器 `<script type="importmap">` 或交给 `tsdown`、`Rolldown`、`esbuild` 和 `Vite` 下游打包。
-  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 插件层（要求 `vite >= 8.4.0`），负责 `src/pages/` 多页路由、开发热更新、遵循 Vite `resolve.alias` 与 `node_modules` 包的静态解析（含 `resolveImport` 缓存）、单实例 `ModuleRunner` 共享执行、UnoCSS 原子样式提取、CSS 相对 `url(...)` 重写、`OutputChunk.viteMetadata.importedCss` 收集与默认 Lightning CSS 压缩（`build.cssMinify: true`），并将业务 JS 与第三方依赖交给 Rolldown 统一拆包与转换。插件不劫持 `'vue'`（`.vue` 外交由 Vite 原生解析），同时将框架轻响应式入口排除出 Dev `optimizeDeps` 预构建，确保 Dev 与 Build 共用单份响应式内核实例。主入口同步导出上述响应式原语、编译期宏（含 `usePage()` 与 `href()`）、`definePaths()` 与 `checkSite()`，并提供 `vue-static check` CLI（支持快速检查、`--full` 全量内存检查与 `--format json` 输出）、分层内容哈希（`hash`）、多页渐进式过渡、`.ts` 静态文件端点与 `files` 虚拟文件、`.vue-static/routes.d.ts` 自动生成、全局 SEO 配置（`site` 与 `metaDefaults`）、`extensions?: ContentExtension[]` 内容扩展钩子、统一 `diagnostics.rules` / `onDiagnostic` 入口、批量路由必填 Props 校验（`strictProps`）、页面客户端 JS 归因报告（`reportStatic`）与零客户端 JS 门禁（`strictStatic`），以及 Layout A 静态产物输出（不内置 Markdown 或代码高亮依赖）。开发期提供零依赖编译面板 `<base>__vue-static/`（`devtools?: boolean`，默认开启，生产构建 0 B 注入）与 `<base>__vue-static/api/inspect.json`，展示页面 HTML/CSS/JS 体积、组件响应式档位（`static`、`erased`、`runtime`）、触发共享内核的具体原因（行号与符号）和被 0 B 擦除的绑定；同一份数据也可经 `inspectSite()` 与 `vue-static inspect [--format json]` 获取。构建与 `check --full` 对超过 `500 KB`（`largeImageThreshold` 可调）的图片触发 `[LARGE_IMAGE_ASSET]` 告警，建议改用 WebP/AVIF、显式宽高和 `loading="lazy"`。
-  - `packages/eslint-plugin`（`@vue-static-template/eslint-plugin`）：独立薄桥 ESLint Flat Config 插件，仅依赖 `@vue-static-template/core`，零捆绑 `eslint-plugin-vue`。`vue-static/valid-sfc` 直接转发 `checkSfc()` 诊断（含行列与建议），`vue-static/no-external-compile-macro` 复用核心模块元数据扫描拦截外部 `.ts`/`.js` 的编译期宏导入；不维护第二套规则，语法红线以编译器为单一事实来源。
-  - `packages/create-vue-static`（`create-vue-static`）：零运行时依赖的官方脚手架，`pnpm create vue-static my-site --template minimal|blog` 给出目录时零交互。`minimal` 含 `usePage`/`href` 布局与 0 B 擦除计数器，`blog` 含 `markdown()`、`getPages()` 文章列表和静态搜索 JSON 端点；每个模板附带面向 AI 编程助手的 `AGENTS.md`、`eslint.config.mjs`、含 `.vue-static/**/*.d.ts` 的 `tsconfig.json` 和 `check`/`lint`/`typecheck` 脚本。
-  - `packages/markdown`（`@vue-static-template/markdown`）：可选官方内容扩展包（独立依赖 `marked` 与 `yaml`，不污染 `core` 或 `vite-plugin`），通过 `vueStatic({ extensions: [markdown()] })` 接入。支持在 `src/pages/` 下直接编写 `.md` 页面、嵌套 `layout.vue` 继承与无布局独立 HTML、`layout: false`、`.md`/`.vue` 路由冲突检测（`ROUTE_CONFLICT`）、YAML Frontmatter 映射 `PageMeta` 与 `usePage().frontmatter`、Unicode 标题锚点、`highlight` 可选回调、默认 `'sanitize'` 原始 HTML 清理策略、相对图片/静态资源与内部 `.md` 链接重写（复用 `resolvePageHref`），以及 `./content` 子入口的构建期元信息查询 `getPages(glob)`（默认不返回全文正文）。
+  - `packages/vite-plugin`（`vite-plugin-vue-static`）：Vite 8 插件层（要求 `vite >= 8.4.0`），负责 `src/pages/` 多页路由、开发热更新、遵循 Vite `resolve.alias` 与 `node_modules` 包的静态解析（含 `resolveImport` 缓存）、单实例 `ModuleRunner` 共享执行、UnoCSS 原子样式提取、CSS 相对 `url(...)` 重写、`OutputChunk.viteMetadata.importedCss` 收集与默认 Lightning CSS 压缩（`build.cssMinify: true`），并将业务 JS 与第三方依赖交给 Rolldown 统一拆包与转换。插件不劫持 `'vue'`（`.vue` 外交由 Vite 原生解析），同时将框架轻响应式入口排除出 Dev `optimizeDeps` 预构建，确保 Dev 与 Build 共用单份响应式内核实例。主入口同步导出上述响应式原语、编译期宏（含 `usePage()` 与 `href()`）、`definePaths()` 与 `checkSite()`，并提供 `vue-static check` CLI（支持快速检查、`--full` 全量内存检查与 `--format json` 输出）、分层内容哈希（`hash`）、多页渐进式过渡、`.ts` 静态文件端点与 `files` 虚拟文件、`.vue-static/routes.d.ts` 自动生成、全局 SEO 配置（`site` 与 `metaDefaults`）、`extensions?: ContentExtension[]` 内容扩展钩子、统一 `diagnostics.rules` / `onDiagnostic` 入口、批量路由必填 Props 校验（`strictProps`）、页面客户端 JS 归因报告（`reportStatic`）与零客户端 JS 门禁（`strictStatic`），以及 Layout A 静态产物输出（不内置 Markdown 或代码高亮依赖）。开发期提供零依赖编译面板 `<base>__vue-static/`（`devtools?: boolean`，默认开启，生产构建 0 B 注入）与 `<base>__vue-static/api/inspect.json`，展示页面 HTML/CSS/JS 体积、组件响应式档位（`static`、`erased`、`runtime`）、触发共享内核的具体原因（行号与符号）和被 0 B 擦除的绑定；同一份数据也可经 `inspectSite()` 与 `vue-static inspect [--format json]` 获取。面板中的源码位置可点击并经 Vite 的 `/__open-in-editor` 在编辑器中直接打开，并清楚标注开发期体积为估算值，以生产构建为准。构建与 `check --full` 对超过 `500 KB`（`largeImageThreshold` 可调）的图片触发 `[LARGE_IMAGE_ASSET]` 告警，建议改用 WebP/AVIF、显式宽高和 `loading="lazy"`。
+  - `packages/eslint-plugin`（`@vue-static-template/eslint-plugin`）：独立薄桥 ESLint Flat Config 插件，仅依赖 `@vue-static-template/core`，零捆绑 `eslint-plugin-vue`。`vue-static/valid-sfc` 直接转发 `checkSfc()` 诊断（含行列与建议），`vue-static/no-external-compile-macro` 复用核心模块元数据扫描拦截外部 `.ts`/`.js` 的编译期宏导入；不维护第二套规则，语法红线以编译器为单一事实来源。仅对行为完全确定的诊断提供 `eslint --fix` 安全自动修复（如把受支持原语的 `'vue'` 导入改为当前框架包导入），行为敏感的改动以编辑器 Quick Fix 建议提供。
+  - `packages/create-vue-static`（`create-vue-static`）：零运行时依赖的官方脚手架，`pnpm create vue-static my-site --template minimal|blog` 给出目录时零交互。`minimal` 含 `usePage`/`href` 布局与 0 B 擦除计数器，`blog` 含 `markdown()`、`getPages()` 文章列表和静态搜索 JSON 端点；每个模板附带面向 AI 编程助手的 `AGENTS.md`、`eslint.config.mjs`、含 `.vue-static/**/*.d.ts` 的 `tsconfig.json` 和 `check`/`lint`/`typecheck`/`verify` 脚本，日常只需 `dev` / `verify` / `build` 三条命令。
+  - `packages/markdown`（`@vue-static-template/markdown`）：可选官方内容扩展包（独立依赖 `marked` 与 `yaml`，不污染 `core` 或 `vite-plugin`），通过 `vueStatic({ extensions: [markdown()] })` 接入。支持在 `src/pages/` 下直接编写 `.md` 页面、嵌套 `layout.vue` 继承与无布局独立 HTML、`layout: false`、`.md`/`.vue` 路由冲突检测（`ROUTE_CONFLICT`）、YAML Frontmatter 映射 `PageMeta` 与 `usePage().frontmatter`、Unicode 标题锚点、`highlight` 可选回调、默认 `'sanitize'` 原始 HTML 清理策略、相对图片/静态资源与内部 `.md` 链接重写（复用 `resolvePageHref`），以及 `./content` 子入口的构建期元信息查询 `getPages(glob)`（默认不返回全文正文）。可选 `validateFrontmatter(data, { filePath, route, slug })` 钩子不绑定 Zod 或 Valibot，返回值同时供页面渲染、`usePage().frontmatter` 和 `getPages()` 使用，失败时转换为带文件路径与路由的 `INVALID_FRONTMATTER` 诊断。
   - `site`：使用 `vite-plugin-vue-static` 和 `@vue-static-template/lulu`（零 VDOM 组件库）构建的 Vue.js 官方风格多页文档站与验证站，不依赖 VitePress 或 Rspress，配备几何 SVG 品牌图标和站点 favicon。通过 `docs/[slug].vue` 和 `docs/[slug].paths.ts` 批量渲染内嵌真实编译产物的交互式文档 DemoBlock，并在 `/playground/` 提供基于浏览器编译入口的在线游乐场。
 
 ### 2. 单一规范语法约束
@@ -87,7 +129,7 @@
   - 支持三种非 HTML 静态资源方式：Vite 原生 `public/`、放在 `src/pages/` 下的 `.ts` 文件端点（如 `src/pages/rss.xml.ts` 返回单文件内容，或 `src/pages/llms.ts` 返回 `{ [path]: content }` 映射），以及插件的 `files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)` 虚拟文件选项；构建期统一写入 `dist/`，开发期按扩展名自动设置 `Content-Type`。
 - **页面元数据宏、构建期上下文与类型安全链接**：
   - `definePageMeta({ title?, description?, lang?, canonical?, meta?, links? })` 接收静态对象字面量，字段值支持字符串字面量以及构建期可静态求值的常量、props 和模板字符串，编译期擦除并注入对应页面的 `<html lang>`、`<title>`、`<meta>`、`<link rel="canonical">` 和自定义 `<link>` 标签。批量路由可通过 `CompilePageOptions.metaOverride` 按页覆写，插件层支持 `site` 与 `metaDefaults`（`lang`、`titleTemplate`）统一设置默认语言和标题模板。
-  - `usePage()` 在构建期展开当前页面上下文（`pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta` 和 `frontmatter`），纯静态页面保持 0 B JS；原有 `layout.vue` 自动注入的 `currentPath`、`pageTitle` 和 `rootPrefix` props 保持向后兼容。
+  - `usePage()` 在构建期展开当前页面上下文（`pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta`、`frontmatter` 和 `headings`，其中 `headings` 为 `{ depth, text, id }` 只读数组，无标题页为 `[]`，布局可直接渲染文章目录并保持 0 B JS），纯静态页面保持 0 B JS；原有 `layout.vue` 自动注入的 `currentPath`、`pageTitle` 和 `rootPrefix` props 保持向后兼容。
   - `href(route, params?)` 根据当前页面 `rootPrefix`（或显式 `base`）与 `cleanUrls` 自动生成目标地址（静态参数编译期折叠为 0 B 字符串字面量，动态参数按需注入轻量辅助函数），并由插件自动生成的 `.vue-static/routes.d.ts` 提供路由路径和参数类型检查：该文件经 `declare global` 增强全局 `VueStaticRouteRegistry` 接口（pnpm 严格依赖布局下同样生效），零参数路由只需 `href('/')` 1 个参数，`MarkdownPageEntry.route` 类型为 `HrefStaticRoutePattern`，可直接写 `href(post.route)`。非根组件中 `const page = usePage()` 只保留实际访问的键，`rootPrefix` 及其派生常量经 `initXxx(root, { rootPrefix })` 按实例传入，跨目录层级共享同一份组件 JS。
   - `definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全伴生辅助；`definePaths`、`usePage<Frontmatter>()` 与 `getPages<Frontmatter>()` 的泛型约束放宽为 `extends object`，可直接与页面组件共享普通 TS `interface`，兼顾 `tsc`/Volar 和 `strictProps` 校验。
 
@@ -112,4 +154,20 @@
 - 不做虚拟 DOM（VDOM）、客户端水合（Hydration）或运行时模板解析，也不劫持或兼容 `vue` 运行时包（仅对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，`.vue` 内禁止从 `'vue'` 导入运行时 API，`.vue` 外交由 Vite 原生处理）。
 - 不做前端 SPA 路由或重型 SSR 服务端运行框架。
 - 不做重型运行时 UI 组件库封装：常规交互优先使用原生 HTML5 能力（`<dialog>`、`<details>`、`popover`）搭配 CSS Anchor Positioning；复杂浮层定位可按需引入 `@floating-ui/dom`（自动拆至 `assets/js/vendor/`），或封装独立 Web Components。
-- 不支持 CSS 预处理器、Options API、JSX 和 TSX，也不支持 `reactive`、`toRefs`、生命周期钩子、`provide` 和 `inject`、自定义指令，以及 Vue 运行时内置组件（`<KeepAlive>`、`<Transition>`、`<TransitionGroup>`、`<Teleport>`、`<Suspense>` 和 `<component :is>`）。
+- 不支持 CSS 预处理器、Options API、JSX 和 TSX、自定义指令，以及 Vue 运行时内置组件（`<Transition>`、`<TransitionGroup>`、`<component :is>` 等）。
+
+### 长期非目标 API
+
+下列 API 不会提供，每一项均给出推荐替代方案，评估新需求时先对照本表：
+
+| 不提供的 API                        | 理由                                     | 推荐替代                                                |
+| ----------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| `reactive`、`toRefs`                | `ref` 已覆盖全部场景，深层解构易丢响应性 | `ref()` 持有对象                                        |
+| `defineStore`                       | 多页站点页面间不共享内存状态             | `localStorage`、URL 参数或 `useXxx()` 组合式函数        |
+| `useRouter`、`RouterLink`           | 无客户端路由，每页都是真实 HTML          | `<a :href="href(...)">`                                 |
+| `useFetch`、`useAsyncData`          | 运行时数据层引入水合与缓存语义           | 构建期 `src/data/*.ts` 顶层 `await`，或浏览器 `fetch()` |
+| `defineStaticData`                  | `.ts` 数据模块本身即构建期数据           | 普通 `src/data/*.ts` 模块                               |
+| `useHead`                           | 头部标签在构建期由元数据宏写入           | `definePageMeta({ title, meta, links })`                |
+| `KeepAlive`、`Teleport`、`Suspense` | 依赖 VDOM 与运行时组件树                 | 原生 `<dialog>`、`popover` 和 `<details>`               |
+| `provide` / `inject`、完整生命周期  | 隐式依赖与运行时钩子无法在构建期证明     | 显式 props 加事件；顶层脚本在页面加载时执行             |
+| 内置 HTTP 客户端、状态库和 i18n     | 属于应用层选型，不应绑定进编译器         | 按需引入独立 npm 包                                     |

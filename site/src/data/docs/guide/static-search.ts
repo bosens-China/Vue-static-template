@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const staticSearchDocs: DocEntry[] = [
   {
     slug: 'static-search',
-    group: '路由、构建和性能',
+    group: '实用 Recipes',
     badgeClass:
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '静态搜索接入建议',

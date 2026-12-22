@@ -3,7 +3,7 @@ import { macrosExtraSections } from './sections/macros-extra.js'
 
 export const macrosApiDoc: DocEntry = {
   slug: 'macros',
-  group: '模板宏和响应式原语',
+  group: '日常开发核心',
   badgeClass:
     'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
   title: '编译宏、原语和内置 Props',

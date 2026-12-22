@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const gettingStartedDocs: DocEntry[] = [
   {
     slug: 'introduction',
-    group: '开始使用',
+    group: '快速开始',
     badgeClass:
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '设计初衷和选包指南',
@@ -156,7 +156,7 @@ export const gettingStartedDocs: DocEntry[] = [
   },
   {
     slug: 'quick-start',
-    group: '开始使用',
+    group: '快速开始',
     badgeClass:
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '快速上手',
@@ -270,6 +270,53 @@ const highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']
           badge: 'Live Demo',
           sourcePath: 'components/demos/QuickStartCounterDemo.vue',
           defaultExpanded: false,
+        },
+      },
+      {
+        id: 'daily-workflow',
+        heading: '4. 日常只记三条命令和 12 个 API',
+        badge: '零决策学习路径',
+        paragraphs: [
+          '脚手架生成的项目把日常工作收敛为 `dev`、`verify` 和 `build` 三条命令：开发时跑 `dev`，提交前跑 `verify`（依次执行 `check`、`typecheck`、`lint` 和 `build`），发布时跑 `build`。绝大多数站点只会用到下面 12 个 API，其余都是「遇到再查」。',
+        ],
+        table: {
+          headers: ['日常 API', '用途'],
+          rows: [
+            ['`ref()`、`computed()`', '局部交互状态与派生值'],
+            ['`defineProps()`、`defineEmits()`', '组件输入与事件'],
+            ['`useTemplateRef()`', '拿到 DOM 节点交给第三方库'],
+            ['`usePage()`、`href()`', '当前页面信息与类型安全站内链接'],
+            ['`definePageMeta()`', '页面标题、描述和 SEO 标签'],
+            ['`definePaths()`', '批量路由 `[param].paths.ts`'],
+            ['`getPages()`', '构建期查询 Markdown 文章列表'],
+            ['`vueStatic()`、`markdown()`', 'Vite 插件和官方内容扩展'],
+          ],
+        },
+        steps: [
+          {
+            title: '快速开始',
+            badge: '第 1 层',
+            description: '设计初衷、快速上手和 AI 接入，十分钟跑通第一个站点。',
+          },
+          {
+            title: '开发指南',
+            badge: '第 2 层',
+            description: '语法、响应式、样式、路由和构建，按主题查阅，不必通读。',
+          },
+          {
+            title: '实用 Recipes',
+            badge: '第 3 层',
+            description: '每个真实场景只给一种推荐写法，直接复制即可。',
+          },
+          {
+            title: '架构与进阶',
+            badge: '第 4 层',
+            description: '迁移、TypeScript、ESLint、Node.js 编程式编译和内核，需要时再深入。',
+          },
+        ],
+        tip: {
+          title: '遇到报错先看诊断，不用背规则',
+          body: '每条诊断都带错误码、代码片段和一轮自愈的正确写法。`vue-static check` 能在开发期把问题一次列全，ESLint 插件会在编辑器里提供安全的自动修复。',
         },
       },
     ],

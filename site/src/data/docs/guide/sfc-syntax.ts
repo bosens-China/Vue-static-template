@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const sfcSyntaxDocs: DocEntry[] = [
   {
     slug: 'syntax',
-    group: 'SFC 语法和组件',
+    group: '开发指南',
     badgeClass:
       'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
     title: '模板、插槽和静态语法',
@@ -158,7 +158,7 @@ const inputId = useId()
   },
   {
     slug: 'reactivity',
-    group: 'SFC 语法和组件',
+    group: '开发指南',
     badgeClass:
       'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
     title: '轻响应式、组件通信和组合式函数',

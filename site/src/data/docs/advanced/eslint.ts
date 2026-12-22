@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const eslintDocs: DocEntry[] = [
   {
     slug: 'eslint',
-    group: '迁移、工程化和排错',
+    group: '架构与进阶',
     badgeClass:
       'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
     title: 'ESLint 校验',

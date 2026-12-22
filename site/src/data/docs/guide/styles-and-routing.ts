@@ -3,7 +3,7 @@ import type { DocEntry } from '../../doc-types'
 export const stylesAndRoutingDocs: DocEntry[] = [
   {
     slug: 'css-and-unocss',
-    group: 'SFC 语法和组件',
+    group: '开发指南',
     badgeClass:
       'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
     title: 'CSS、UnoCSS 和样式导入',
@@ -110,7 +110,7 @@ export default defineConfig({
   },
   {
     slug: 'layouts-and-routing',
-    group: '路由、构建和性能',
+    group: '开发指南',
     badgeClass:
       'bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
     title: '多页路由、嵌套布局和静态端点',
