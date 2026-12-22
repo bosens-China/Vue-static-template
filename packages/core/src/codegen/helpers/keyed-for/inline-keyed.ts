@@ -45,6 +45,7 @@ export function emitInlineKeyedFor(params: {
 
   state.needsKeyedForHelper = true
   const useSignal = state.ctx.analyzed.useSignalRuntime
+  const useRowEffects = useSignal && state.deferInitialSyncToEffect !== false
   const effectFnName = state.ctx.analyzed.hygiene?.reactivityAliases.effect ?? 'effect'
   const rowOwnLocals = buildForLocalVars(
     EMPTY_SET,
@@ -82,6 +83,9 @@ export function emitInlineKeyedFor(params: {
     adoptLines: [],
     bindings: [],
     canAdopt: allowHydrate,
+    keyedRowSlices: [],
+    usesKeyedRowFrag: false,
+    deferInitialSyncToEffect: useRowEffects,
   }
 
   emitSubtreeNodes(
@@ -104,17 +108,20 @@ export function emitInlineKeyedFor(params: {
   )
   const keyCode = state.rwExpr(keyRawExpr, rowLocals)
   const sourceCode = state.rwExpr(parsed.sourceExpr, locals)
-  const nodesExpr = `[${topRoots.join(', ')}]`
+  const dynamicNodes = Boolean(rowState.usesKeyedRowFrag)
+  const nodesPropLine = dynamicNodes
+    ? `get nodes() { return [${rowState.keyedRowSlices!.join(', ')}] }`
+    : `nodes: [${topRoots.join(', ')}]`
   const rowSyncLines = rowState.bindings.map((b) => `${indent}      ${b.code}`)
   const rowCleanups = rowState.bindings
     .map((b) => b.cleanupCode)
     .filter((c): c is string => Boolean(c))
 
   const buildRowTail = (): string[] => {
-    if (useSignal) {
+    if (useRowEffects) {
       if (rowState.bindings.length === 0) {
         return [
-          `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+          `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} } }`,
         ]
       }
       const stopBody = rowCleanups.length > 0 ? `__stop(); ${rowCleanups.join('; ')}` : '__stop()'
@@ -123,7 +130,7 @@ export function emitInlineKeyedFor(params: {
         `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
         `${indent}    let __stop = ${effectFnName}(__sync)`,
         `${indent}    return {`,
-        `${indent}      nodes: ${nodesExpr},`,
+        `${indent}      ${nodesPropLine},`,
         `${indent}      update(__nv, __ni, __nk) {`,
         `${indent}        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `${indent}        __pv = __nv; __pi = __ni; __pk = __nk`,
@@ -136,21 +143,22 @@ export function emitInlineKeyedFor(params: {
     }
     if (rowState.bindings.length === 0) {
       return [
-        `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+        `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} } }`,
       ]
     }
     return [
       `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
-      `${indent}    return { nodes: ${nodesExpr}, update(__nv, __ni, __nk) { ${assignLine}; __sync() } }`,
+      `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine}; __sync() } }`,
     ]
   }
 
-  const canHydrate = allowHydrate && rowState.canAdopt && topRoots.length > 0
+  const canHydrate = !dynamicNodes && allowHydrate && rowState.canAdopt && topRoots.length > 0
   const defLines: string[] = [
     `${indent}const ${kStateVar} = { map: new Map(), hydrated: false }`,
     `${indent}const __getKey_${kStateVar} = (__v, __i, __k) => { ${declLine}; return ${keyCode} }`,
     `${indent}const __create_${kStateVar} = (__v, __i, __k) => {`,
     `${indent}  ${declLine}`,
+    ...(dynamicNodes ? [`${indent}  const __roots = document.createDocumentFragment()`] : []),
     ...rowState.createLines,
     ...buildRowTail(),
     `${indent}}`,
@@ -171,7 +179,7 @@ export function emitInlineKeyedFor(params: {
     `${indent}}`,
   ]
 
-  if (useSignal) {
+  if (useRowEffects) {
     state.createLines.push(...defLines)
     if (allowHydrate) state.adoptLines.push(...defLines)
     const removeDom = isCommentAnchor

@@ -102,8 +102,9 @@ export function emitNestedDynamicRange(
 ): void {
   const deps = new Set<string>()
   const fragVar = state.allocator.allocateNumbered('__f')
+  const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
 
-  if (topRootVarsOut) {
+  if (topRootVarsOut && !isKeyedRowTop) {
     const syncRootFn = state.allocator.allocateNumbered('__syncRoot')
     const bodyLines = buildFragBody(fragVar, deps, indent + '    ')
     state.createLines.push(
@@ -124,6 +125,22 @@ export function emitNestedDynamicRange(
   const anchorVar = state.allocator.allocateNumbered('__anc')
   const listVar = state.allocator.allocateNumbered('__sub')
   const syncFnVar = state.allocator.allocateNumbered('__syncSub')
+  const mountLines = isKeyedRowTop
+    ? [
+        `${indent}  const __p = ${anchorVar}.parentNode`,
+        `${indent}  if (__p) {`,
+        `${indent}    if (__p.insertBefore) __p.insertBefore(${fragVar}, ${anchorVar})`,
+        `${indent}    else __p.replaceChildren(${fragVar})`,
+        `${indent}  }`,
+      ]
+    : [
+        `${indent}  if (${parentVar}.insertBefore) ${parentVar}.insertBefore(${fragVar}, ${anchorVar})`,
+        `${indent}  else ${parentVar}.replaceChildren(${fragVar})`,
+      ]
+  const willDeferToEffect = Boolean(
+    state.deferInitialSyncToEffect &&
+    (deps.size > 0 || state.ctx.analyzed.useSignalRuntime || isKeyedRowTop),
+  )
   state.createLines.push(
     `${indent}const ${anchorVar} = document.createComment ? document.createComment('') : document.createTextNode('')`,
     `${indent}${parentVar}.appendChild(${anchorVar})`,
@@ -133,12 +150,15 @@ export function emitNestedDynamicRange(
     `${indent}  const ${fragVar} = document.createDocumentFragment()`,
     ...bodyLines,
     `${indent}  ${listVar} = [...(${fragVar}.childNodes ?? ${fragVar}.children ?? [])]`,
-    `${indent}  if (${parentVar}.insertBefore) ${parentVar}.insertBefore(${fragVar}, ${anchorVar})`,
-    `${indent}  else ${parentVar}.replaceChildren(${fragVar})`,
+    ...mountLines,
     `${indent}}`,
-    `${indent}${syncFnVar}()`,
+    ...(willDeferToEffect ? [] : [`${indent}${syncFnVar}()`]),
   )
-  if (deps.size > 0 || state.ctx.analyzed.useSignalRuntime) {
+  if (isKeyedRowTop) {
+    state.usesKeyedRowFrag = true
+    state.keyedRowSlices!.push(`...${listVar}`, anchorVar)
+  }
+  if (deps.size > 0 || state.ctx.analyzed.useSignalRuntime || isKeyedRowTop) {
     state.bindings.push({ code: `${syncFnVar}()`, deps })
   }
 }
@@ -183,6 +203,7 @@ export function emitPlainImperativeElementOrFor(
           createLines: linesOut,
           adoptLines: [],
           bindings: [],
+          deferInitialSyncToEffect: false,
         }
         emitFineGrainedElement(
           el,
@@ -206,6 +227,7 @@ export function emitPlainImperativeElementOrFor(
     createLines: linesOut,
     adoptLines: [],
     bindings: [],
+    deferInitialSyncToEffect: false,
   }
   if (el.tag === 'template') {
     emitSubtreeNodes(el.children, parentVar, null, locals, childState, indent, inSvg)

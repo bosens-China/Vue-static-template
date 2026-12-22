@@ -167,6 +167,8 @@ export function generateKeyedForBundle(params: {
     adoptLines: [],
     bindings: [],
     canAdopt: true,
+    keyedRowSlices: [],
+    deferInitialSyncToEffect: useSignal,
   }
 
   emitSubtreeNodes(
@@ -190,7 +192,10 @@ export function generateKeyedForBundle(params: {
   const sourceCode = rewriteTemplateExpr(block.sourceExpr, blockCtx.analyzed, staticSubs)
   const skipParam = useSignal && canSkipInitial ? '__skipDom = false' : ''
 
-  const nodesArrayExpr = `[${topRoots.join(', ')}]`
+  const dynamicNodes = Boolean(subState.usesKeyedRowFrag)
+  const nodesPropLine = dynamicNodes
+    ? `get nodes() { return [${subState.keyedRowSlices!.join(', ')}] }`
+    : `nodes: [${topRoots.join(', ')}]`
   const syncLines = subState.bindings.map((b) => `      ${b.code}`)
   const cleanupBody = subState.bindings
     .map((b) => b.cleanupCode)
@@ -202,7 +207,7 @@ export function generateKeyedForBundle(params: {
     if (useSignal) {
       if (subState.bindings.length === 0) {
         return [
-          `    return { nodes: ${nodesArrayExpr}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
+          `    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
         ]
       }
       usesEffect = true
@@ -212,7 +217,7 @@ export function generateKeyedForBundle(params: {
         `    const __sync = () => {\n${syncLines.join('\n')}\n    }`,
         `    let __stop = ${effectFnName}(__sync)`,
         `    return {`,
-        `      nodes: ${nodesArrayExpr},`,
+        `      ${nodesPropLine},`,
         `      update(__nv, __ni, __nk) {`,
         `        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `        __pv = __nv; __pi = __ni; __pk = __nk`,
@@ -226,24 +231,25 @@ export function generateKeyedForBundle(params: {
     const hasSync = subState.bindings.length > 0
     if (!hasSync) {
       return [
-        `    return { nodes: ${nodesArrayExpr}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
+        `    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
       ]
     }
     return [
       `    const __sync = () => {\n${syncLines.join('\n')}\n    }`,
       ...(isHydrate ? [] : []),
       `    return {`,
-      `      nodes: ${nodesArrayExpr},`,
+      `      ${nodesPropLine},`,
       `      update(__nv, __ni, __nk) { ${assignLine}; __sync() },`,
       ...(cleanupBody ? [`      stop() { ${cleanupBody} },`] : []),
       `    }`,
     ]
   }
 
-  const canHydrate = subState.canAdopt && topRoots.length > 0
+  const canHydrate = !dynamicNodes && subState.canAdopt && topRoots.length > 0
   const createRowLines = [
     `  const __createRow = (__v, __i, __k) => {`,
     `    ${declLine}`,
+    ...(dynamicNodes ? [`    const __roots = document.createDocumentFragment()`] : []),
     ...subState.createLines,
     ...buildRecordTail(false),
     `  }`,

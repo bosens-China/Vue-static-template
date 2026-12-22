@@ -114,6 +114,7 @@ export function generateDynamicIfBundle(params: {
       adoptLines: [],
       bindings: [],
       canAdopt: true,
+      deferInitialSyncToEffect: useSignal,
     }
 
     emitSubtreeNodes(

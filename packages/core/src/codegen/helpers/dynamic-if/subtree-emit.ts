@@ -39,6 +39,9 @@ export interface SubtreeEmitState {
   bindings: FineGrainedBinding[]
   canAdopt: boolean
   needsKeyedForHelper?: boolean
+  keyedRowSlices?: string[]
+  usesKeyedRowFrag?: boolean
+  deferInitialSyncToEffect?: boolean
 }
 
 export function emitSubtreeNodes(
@@ -64,19 +67,33 @@ export function emitSubtreeNodes(
       i = run.endIndex
       if (run.exprCode === "''" && !run.isDynamic) continue
 
+      const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
       if (!run.isDynamic) {
-        state.createLines.push(
-          `${indent}${parentVar}.appendChild(document.createTextNode(${run.exprCode}))`,
-        )
+        if (isKeyedRowTop) {
+          state.canAdopt = false
+          state.usesKeyedRowFrag = true
+          const textVar = state.allocator.allocateNumbered('t')
+          state.createLines.push(
+            `${indent}const ${textVar} = document.createTextNode(${run.exprCode})`,
+          )
+          state.keyedRowSlices!.push(textVar)
+        } else {
+          state.createLines.push(
+            `${indent}${parentVar}.appendChild(document.createTextNode(${run.exprCode}))`,
+          )
+        }
         continue
       }
 
       if (topRootVarsOut || !run.hasNonEmptyStaticText) state.canAdopt = false
       const textVar = state.allocator.allocateNumbered('t')
-      state.createLines.push(
-        `${indent}const ${textVar} = document.createTextNode(${run.exprCode})`,
-        `${indent}${parentVar}.appendChild(${textVar})`,
-      )
+      state.createLines.push(`${indent}const ${textVar} = document.createTextNode(${run.exprCode})`)
+      if (isKeyedRowTop) {
+        state.usesKeyedRowFrag = true
+        state.keyedRowSlices!.push(textVar)
+      } else {
+        state.createLines.push(`${indent}${parentVar}.appendChild(${textVar})`)
+      }
       if (adoptSourceExpr && state.canAdopt) {
         const adoptTextExpr = lastElVar
           ? `${lastElVar}?.nextSibling?.nodeType === 3 ? ${lastElVar}.nextSibling : null`
@@ -133,12 +150,17 @@ export function emitSubtreeNodes(
         state.canAdopt = false
         const keyRawExpr = extractKeyDirectiveExpr(node)
         if (keyRawExpr !== null && forDir.exp?.content.trim()) {
+          const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
           const ancVar = state.allocator.allocateNumbered('__kAnc')
           state.createLines.push(
             `${indent}const ${ancVar} = document.createComment ? document.createComment('') : document.createTextNode('')`,
             `${indent}${ancVar}.__isAnchor = true`,
             `${indent}${parentVar}.appendChild(${ancVar})`,
           )
+          if (isKeyedRowTop) {
+            state.usesKeyedRowFrag = true
+            state.keyedRowSlices!.push(ancVar, `...(${ancVar}.__vn ?? [])`)
+          }
           emitInlineKeyedFor({
             forEl: node,
             forDir,
@@ -206,7 +228,10 @@ export function emitSubtreeNodes(
         inSvg,
         Boolean(topRootVarsOut),
       )
-      if (topRootVarsOut) topRootVarsOut.push(elVar)
+      if (topRootVarsOut) {
+        topRootVarsOut.push(elVar)
+        state.keyedRowSlices?.push(elVar)
+      }
       lastElVar = elVar
       childElementIdx++
     }
