@@ -262,6 +262,10 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     hint: 'Move large datasets to a static `.json` endpoint under `src/pages/` and load it on demand with `fetch()`.',
     docsPath: '/docs/layouts-and-routing.html',
   },
+  LARGE_PAGE_SCRIPT: {
+    hint: 'Keep large static datasets out of client-side reactive code (`computed`, handlers) or move them into a static `.json.ts` endpoint loaded on demand via `fetch()`.',
+    docsPath: '/docs/layouts-and-routing.html',
+  },
   BARE_SIDE_EFFECT_VENDOR: {
     hint: 'Split build-time Node.js helpers and browser utilities into separate `.ts` modules so bundlers do not retain side-effect vendor imports.',
     docsPath: '/docs/layouts-and-routing.html',

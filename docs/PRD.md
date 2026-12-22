@@ -65,7 +65,7 @@
 
 ### 诊断策略优先级
 
-`diagnostics.rules[code]` 永远优先于便捷开关 `strictProps` 和 `strictStatic`（包括设为 `'warn'` 或 `'off'`），便捷开关再优先于诊断自带的默认级别；`LARGE_IMAGE_ASSET`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 无便捷开关，仅受 `diagnostics.rules` 控制。
+`diagnostics.rules[code]` 永远优先于便捷开关 `strictProps` 和 `strictStatic`（包括设为 `'warn'` 或 `'off'`），便捷开关再优先于诊断自带的默认级别；`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 无便捷开关，仅受 `diagnostics.rules` 控制。
 
 ### 三级检查边界
 

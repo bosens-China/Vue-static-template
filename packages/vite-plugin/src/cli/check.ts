@@ -12,6 +12,11 @@ import { parseSync, resolveConfig, type ResolvedConfig } from 'vite'
 import { createSiteCompileSession, viteCompilerRuntime } from '../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../assets/helpers/static-assets.js'
 import {
+  checkCompiledPageLargeScript,
+  resolveLargePageScriptThreshold,
+  type ParsedLocalModuleInfo,
+} from '../assets/report/audit/large-page-script.js'
+import {
   resolveLargeImageThreshold,
   scanProjectLargeImages,
 } from '../assets/report/media/large-image.js'
@@ -277,6 +282,9 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         pagePrefix: string
       }> = []
 
+      const pageScriptThreshold = resolveLargePageScriptThreshold(pluginOptions)
+      const localModuleMetaCache = new Map<string, ParsedLocalModuleInfo | null>()
+
       for (const route of routes) {
         try {
           const compiled = await compileViteRoute({
@@ -291,6 +299,17 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             session,
           })
           for (const w of compiled.result.warnings ?? []) pushDiag(w, 'warn')
+          const largeScriptDiag = checkCompiledPageLargeScript({
+            htmlFileName: route.htmlFileName,
+            entryFile: route.entryFile,
+            scripts: compiled.result.scripts,
+            localModules: compiled.result.localModules,
+            resolver,
+            root: resolvedConfig.root,
+            thresholdBytes: pageScriptThreshold,
+            moduleMetaCache: localModuleMetaCache,
+          })
+          if (largeScriptDiag) pushDiag(largeScriptDiag, 'warn')
           const hasClientJs = hasCompiledPageClientJs(compiled.result)
           compiledPages.push({
             htmlFileName: route.htmlFileName,

@@ -29,7 +29,7 @@ interface VueStaticDiagnosticsOptions {
       },
       paragraphs: [
         '`strictProps: true` 与 `strictStatic` 是便捷开关，分别把 `MISSING_REQUIRED_PROP` 和 `STRICT_STATIC_VIOLATION` 升级为错误。当 `diagnostics.rules` 里为同一错误码给出了级别，**`diagnostics.rules` 永远优先**，包括把它设为 `warn` 或 `off`。',
-        '`LARGE_IMAGE_ASSET`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
+        '`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
       ],
       table: {
         headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],

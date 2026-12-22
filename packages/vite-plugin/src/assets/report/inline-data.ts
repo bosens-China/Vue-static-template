@@ -43,7 +43,12 @@ interface AstLikeNode {
   [key: string]: unknown
 }
 
-const BUSINESS_INLINE_PREFIXES = ['assets/js/pages/', 'assets/js/components/']
+const BUSINESS_INLINE_PREFIXES = [
+  'assets/js/pages/',
+  'assets/js/components/',
+  'assets/js/utils/',
+  'assets/js/composables/',
+]
 const LITERAL_DATA_NODE_TYPES = new Set([
   'ArrayExpression',
   'ObjectExpression',

@@ -53,6 +53,8 @@ export interface VueStaticPluginOptions {
   strictStatic?: boolean | readonly string[]
   reportStatic?: boolean
   diagnostics?: VueStaticDiagnosticsOptions
+  largeImageThreshold?: number
+  largePageScriptThreshold?: number
   onDiagnostic?: (diagnostic: CompileDiagnostic) => void
 }`,
       },

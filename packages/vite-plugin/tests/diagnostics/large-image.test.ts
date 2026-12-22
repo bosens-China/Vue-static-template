@@ -130,3 +130,144 @@ describe('[LARGE_IMAGE_ASSET] in checkSite({ full: true })', () => {
     expect(strict.errorCount).toBe(2)
   }, 30000)
 })
+
+function createLargePageScriptProject(): string {
+  const payload = Array.from({ length: 120 }, (_, i) => ({
+    id: i + 1,
+    slug: `issue-${i + 1}`,
+    body: `Item ${i + 1}: ${'x'.repeat(420)}`,
+  }))
+  return createTempProject({
+    'index.html': '<!doctype html><html><head></head><body><div id="app"></div></body></html>',
+    'src/data/issues.ts': `export const SEED_ISSUES = ${JSON.stringify(payload)}
+export function filterIssues(list: typeof SEED_ISSUES, q: string) {
+  return list.filter((item) => item.body.includes(q))
+}
+`,
+    'src/pages/archive.vue': `<script setup lang="ts">
+import { computed, ref } from 'vite-plugin-vue-static'
+import { SEED_ISSUES, filterIssues } from '../data/issues'
+const q = ref('')
+const filtered = computed(() => filterIssues(SEED_ISSUES, q.value))
+</script>
+<template>
+  <main>
+    <input v-model="q" />
+    <p>{{ filtered.length }}</p>
+  </main>
+</template>`,
+    'src/pages/about.vue': '<template><main><h1>About</h1></main></template>',
+  })
+}
+
+describe('[LARGE_PAGE_SCRIPT] in vite build and checkSite({ full: true })', () => {
+  it('warns in both vite build and checkSite({ full: true }), honors threshold and rules', async () => {
+    const root = createLargePageScriptProject()
+    const buildDiags: CompileDiagnostic[] = []
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: path.join(root, 'dist-build'), emptyOutDir: true },
+      plugins: [vueStatic({ onDiagnostic: (d) => buildDiags.push(d) })],
+    })
+
+    const buildPageHits = buildDiags.filter((d) => d.code === 'LARGE_PAGE_SCRIPT')
+    expect(buildPageHits).toHaveLength(1)
+    expect(buildPageHits[0]!.severity).toBe('warn')
+    expect(buildPageHits[0]!.message).toContain('archive.html')
+    expect(buildPageHits[0]!.hint).toContain('largePageScriptThreshold')
+
+    const buildInlineHits = buildDiags.filter((d) => d.code === 'LARGE_INLINE_DATA')
+    expect(buildInlineHits).toHaveLength(1)
+
+    const raisedDiags: CompileDiagnostic[] = []
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      build: { outDir: path.join(root, 'dist-high'), emptyOutDir: true },
+      plugins: [
+        vueStatic({
+          largePageScriptThreshold: 256 * 1024,
+          onDiagnostic: (d) => raisedDiags.push(d),
+        }),
+      ],
+    })
+    expect(raisedDiags.some((d) => d.code === 'LARGE_PAGE_SCRIPT')).toBe(false)
+
+    await expect(
+      build({
+        root,
+        configFile: false,
+        logLevel: 'silent',
+        build: { outDir: path.join(root, 'dist-err'), emptyOutDir: true },
+        plugins: [vueStatic({ diagnostics: { rules: { LARGE_PAGE_SCRIPT: 'error' } } })],
+      }),
+    ).rejects.toThrow(/LARGE_PAGE_SCRIPT/)
+
+    const full = await checkSite({ root, configFile: false, full: true })
+    const checkHits = full.diagnostics.filter((d) => d.code === 'LARGE_PAGE_SCRIPT')
+    expect(checkHits).toHaveLength(1)
+    expect(checkHits[0]!.severity).toBe('warn')
+    expect(checkHits[0]!.message).toContain('archive.html')
+
+    const strictCheck = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: { diagnostics: { rules: { LARGE_PAGE_SCRIPT: 'error' } } },
+    })
+    expect(strictCheck.ok).toBe(false)
+    expect(strictCheck.diagnostics.some((d) => d.code === 'LARGE_PAGE_SCRIPT')).toBe(true)
+
+    const offCheck = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: { diagnostics: { rules: { LARGE_PAGE_SCRIPT: 'off' } } },
+    })
+    expect(offCheck.diagnostics.some((d) => d.code === 'LARGE_PAGE_SCRIPT')).toBe(false)
+  }, 30000)
+
+  it('tracks transitive local imports and skips tree-shaken dead exports in checkSite({ full: true })', async () => {
+    const payload = Array.from({ length: 120 }, (_, i) => ({
+      id: i + 1,
+      body: `Entry ${i + 1}: ${'y'.repeat(420)}`,
+    }))
+    const root = createTempProject({
+      'index.html': '<!doctype html><html><head></head><body><div id="app"></div></body></html>',
+      'src/data/catalog.ts': `export const $BIG_CATALOG = ${JSON.stringify(payload)}
+export function matchCatalog(q: string) { return $BIG_CATALOG.filter((x) => x.body.includes(q)) }
+export function searchCount(q: string) { return matchCatalog(q).length }
+export function slugify(s: string) { return s.toLowerCase().trim() }
+`,
+      'src/composables/useSearch.ts': `import { computed, ref } from 'vite-plugin-vue-static'
+import { searchCount } from '../data/catalog'
+export function useSearch() {
+  const q = ref('')
+  const count = computed(() => searchCount(q.value))
+  return { q, count }
+}
+`,
+      'src/pages/transitive.vue': `<script setup lang="ts">
+import { useSearch } from '../composables/useSearch'
+const { q, count } = useSearch()
+</script>
+<template><input v-model="q" /><p>{{ count }}</p></template>`,
+      'src/pages/tree-shaken.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import { $BIG_CATALOG, slugify } from '../data/catalog'
+const total = $BIG_CATALOG.length
+const out = ref('')
+function run() { out.value = slugify(' Hello ') }
+</script>
+<template><p>{{ total }}</p><button @click="run">{{ out }}</button></template>`,
+    })
+    const full = await checkSite({ root, configFile: false, full: true })
+    const hits = full.diagnostics.filter((d) => d.code === 'LARGE_PAGE_SCRIPT')
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.message).toContain('transitive.html')
+    expect(hits[0]!.message).not.toContain('tree-shaken.html')
+  }, 30000)
+})
