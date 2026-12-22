@@ -1,6 +1,6 @@
 {
   "name": "@vue-static-template/markdown",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Official Markdown content extension for Vue Static Template: write .md pages with YAML frontmatter, layout inheritance, safe raw HTML, asset/link rewriting, and build-time getPages() queries.",
   "type": "module",
   "author": "yliu",

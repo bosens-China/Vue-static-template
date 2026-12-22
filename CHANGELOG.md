@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/bosens-China/Vue-static-template/compare/v0.16.0...v0.17.0) (2026-12-22)
+
+
+### Features
+
+* **vite-plugin:** add LARGE_PAGE_SCRIPT audit and expand LARGE_INLINE_DATA to local modules ([44f36e5](https://github.com/bosens-China/Vue-static-template/commit/44f36e5fe69e58b77090c4f044b0b89f569173ca))
+
+
+### Bug Fixes
+
+* **core:** hoist external runtime imports from stateless components inlined in dynamic blocks ([6f240e2](https://github.com/bosens-China/Vue-static-template/commit/6f240e2ed6d0768e6a166fb4a4b86a83a2aa64f4))
+* **core:** trace root script origin for STATIC_EVAL_ERROR and support block-arrow local consts ([0803ae9](https://github.com/bosens-China/Vue-static-template/commit/0803ae96d62ec41d4fd6fcb614d49b8850eb103e))
+
+
+### Performance Improvements
+
+* **vite-plugin:** extract shared __toClass and __toStyle helpers into vendor/dom chunk ([f878e70](https://github.com/bosens-China/Vue-static-template/commit/f878e70a3947a4ba8587aa3b65e6328ab4c322d6))
+
 ## [0.16.0](https://github.com/bosens-China/Vue-static-template/compare/v0.15.0...v0.16.0) (2026-12-22)
 
 
