@@ -4,9 +4,12 @@ import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
 import {
   analyzeSiteClientJs,
+  hasCompiledPageClientJs,
   type PageClientJsReport,
   type SiteClientJsAnalysis,
 } from './client-js.js'
+
+export { hasCompiledPageClientJs }
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B'

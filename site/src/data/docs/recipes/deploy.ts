@@ -107,7 +107,7 @@ jobs:
             title: '3. 用 strictStatic 守住底线',
             badge: 'CI 门禁',
             description:
-              '对必须零脚本的页面开启 `strictStatic`，匹配页面一旦产出可执行 `<script>` 就报 `STRICT_STATIC_VIOLATION`。需要更细的策略时，用 `diagnostics.rules` 单独调整级别，它的优先级高于 `strictStatic`。',
+              '对必须零脚本的页面开启 `strictStatic`，匹配页面一旦产出编译客户端 JS 或正文可执行 `<script>` 就报 `STRICT_STATIC_VIOLATION`（不误伤 `index.html` 壳层里的主题防闪烁内联脚本，且 `vite build` 与 `vue-static check --full` 判定一致）。需要更细的策略时，用 `diagnostics.rules` 单独调整级别，它的优先级高于 `strictStatic`。',
           },
         ],
         code: {

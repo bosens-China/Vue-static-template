@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, type Logger } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { vueStatic } from '../../src/index.js'
+import { checkSite, vueStatic } from '../../src/index.js'
 import { createTempTracker, listFilesRecursive } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -242,5 +242,69 @@ function claim() { claimed.value = true }
       expect(msg).toContain('src/pages/email/promo.vue')
       return true
     })
+  }, 30_000)
+
+  it('ignores shell inline scripts in index.html consistently across vite build and check --full while catching executable page HTML scripts in both', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html><html><head><script>document.documentElement.dataset.theme='dark'</script></head><body><div id="app"></div></body></html>`,
+      'src/pages/minimal-button.vue': `<template><button type="button">Pure Static</button></template>`,
+      'src/pages/about.vue': `<template><main><h1>About</h1></main></template>`,
+    })
+
+    const { logger, infos } = createCaptureLogger()
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'info',
+      customLogger: logger,
+      plugins: [vueStatic({ strictStatic: ['minimal-button'], reportStatic: true })],
+    })
+
+    const minimalHtml = fs.readFileSync(path.join(root, 'dist/minimal-button.html'), 'utf-8')
+    expect(minimalHtml).toContain("document.documentElement.dataset.theme='dark'")
+    const reportMsg = infos.find((m) => m.includes('Page client-JS attribution:'))
+    expect(reportMsg).toContain('minimal-button.html (route "/minimal-button"): 0 B JS')
+
+    const checkPassed = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: { strictStatic: ['minimal-button'] },
+    })
+    expect(checkPassed.ok).toBe(true)
+    expect(checkPassed.diagnostics.some((d) => d.code === 'STRICT_STATIC_VIOLATION')).toBe(false)
+
+    // Executable <script> emitted inside page HTML itself MUST be caught by both vite build and check --full
+    const rawScriptRoot = createTempProject({
+      'index.html': `<!doctype html><html><head><script>document.documentElement.dataset.theme='dark'</script></head><body><div id="app"></div></body></html>`,
+      'src/pages/minimal-button.vue': `<script setup lang="ts">
+const rawSnippet = '<script>window.__injected = 1<' + '/script>'
+</script>
+<template><div v-html="rawSnippet"></div></template>`,
+    })
+
+    await expect(
+      build({
+        root: rawScriptRoot,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [vueStatic({ strictStatic: ['minimal-button'] })],
+      }),
+    ).rejects.toSatisfy((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err)
+      expect(msg).toContain('[STRICT_STATIC_VIOLATION]')
+      expect(msg).toContain('minimal-button.html')
+      expect(msg).toContain('raw <script> tag in page HTML')
+      return true
+    })
+
+    const checkFailed = await checkSite({
+      root: rawScriptRoot,
+      configFile: false,
+      full: true,
+      pluginOptions: { strictStatic: ['minimal-button'] },
+    })
+    expect(checkFailed.ok).toBe(false)
+    expect(checkFailed.diagnostics.some((d) => d.code === 'STRICT_STATIC_VIOLATION')).toBe(true)
   }, 30_000)
 })

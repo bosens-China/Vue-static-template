@@ -123,7 +123,7 @@ export interface VueStaticPluginOptions {
   extensions?: readonly ContentExtension[]
   /** Throw `VueStaticCompileError` (`MISSING_REQUIRED_PROP`) when an entry/batch page is missing required props. Defaults to `false` (emit warning). */
   strictProps?: boolean
-  /** Enforce zero client-side `<script>` output on all pages (`true`) or pages matching glob/path patterns (e.g. `['minimal-*.html', 'email/**']`), failing the build with `[STRICT_STATIC_VIOLATION]`. */
+  /** Enforce zero page-emitted client JS (compiled scripts or executable page HTML `<script>` tags, excluding shell scripts authored in `index.html`) on all pages (`true`) or matching glob/path patterns (e.g. `['minimal-*.html', 'email/**']`), failing with `[STRICT_STATIC_VIOLATION]`. */
   strictStatic?: boolean | readonly string[]
   /** Log a per-page client-JS and shared-reactivity runtime attribution summary during `vite build`. Defaults to `false`. */
   reportStatic?: boolean

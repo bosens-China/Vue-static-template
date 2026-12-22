@@ -119,7 +119,7 @@ export interface VueStaticPluginOptions {
           [
             'strictStatic?',
             'boolean | readonly string[]（默认 false）',
-            '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出任何可执行客户端 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本）；diagnostics.rules.STRICT_STATIC_VIOLATION 优先于该开关',
+            '设为 true 或路径 glob 列表（如 ["blog/**", "about.html"]）时，匹配页面若产出编译客户端 JS 或页面正文可执行 <script> 即触发 [STRICT_STATIC_VIOLATION] 报错拦截（自动忽略 speculationrules 等非执行脚本及 index.html 壳层手写内联脚本，且与 vue-static check --full 口径一致）；diagnostics.rules.STRICT_STATIC_VIOLATION 优先于该开关',
           ],
           [
             'reportStatic?',

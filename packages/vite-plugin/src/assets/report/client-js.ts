@@ -11,7 +11,17 @@ import {
   type VueSourceHints,
 } from './chunk-reasons.js'
 
-export { isReactivityVendorChunk } from './chunk-reasons.js'
+export { isDomVendorChunk, isReactivityVendorChunk } from './chunk-reasons.js'
+
+export function hasCompiledPageClientJs(result: {
+  html: string
+  scripts: ReadonlyArray<{ code: string }>
+}): boolean {
+  return (
+    result.scripts.some((s) => s.code.trim().length > 0) ||
+    findExecutableHtmlScripts(result.html).length > 0
+  )
+}
 
 export interface ComponentJsAttribution {
   componentChain: string[]
@@ -68,7 +78,6 @@ export function analyzeSiteClientJs(params: {
     chunkImportsByFile,
     localModuleByFile,
     root,
-    renderedHtmlPages,
   } = params
 
   const localSourceByChunk = new Map<string, string>()
@@ -85,9 +94,6 @@ export function analyzeSiteClientJs(params: {
       compAbsSourceByChunk.set(actual, script.sourceFile)
     }
   }
-
-  const htmlByFile = new Map<string, string>()
-  for (const item of renderedHtmlPages ?? []) htmlByFile.set(item.htmlFileName, item.finalHtml)
 
   const vueCache = new Map<string, VueSourceHints>()
   const chunkCache = new Map<string, InspectedChunk>()
@@ -178,14 +184,13 @@ export function analyzeSiteClientJs(params: {
     }
 
     if (allChunks.length === 0) {
-      const finalHtml = htmlByFile.get(route.htmlFileName)
-      const extraScripts = finalHtml ? findExecutableHtmlScripts(finalHtml) : []
+      const extraScripts = findExecutableHtmlScripts(result.html)
       if (extraScripts.length > 0) {
         attributions.push({
-          componentChain: [route.htmlFileName],
-          component: route.htmlFileName,
+          componentChain: [entryVueRel],
+          component: entryVueRel,
           chunkFileName: extraScripts[0]!,
-          reasons: ['raw <script> tag in HTML document'],
+          reasons: ['raw <script> tag in page HTML'],
           pullsReactivityRuntime: false,
         })
       }

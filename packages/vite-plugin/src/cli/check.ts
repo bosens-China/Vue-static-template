@@ -15,7 +15,10 @@ import {
   resolveLargeImageThreshold,
   scanProjectLargeImages,
 } from '../assets/report/media/large-image.js'
-import { matchesStrictStaticPattern } from '../assets/report/strict-static.js'
+import {
+  hasCompiledPageClientJs,
+  matchesStrictStaticPattern,
+} from '../assets/report/strict-static.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from '../assets/static-files.js'
 import { resolveDiagnosticSeverity } from '../diagnostics/index.js'
 import { locateCompileOnlyMacroImport } from '../diagnostics/macro-guard.js'
@@ -288,7 +291,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             session,
           })
           for (const w of compiled.result.warnings ?? []) pushDiag(w, 'warn')
-          const hasClientJs = compiled.result.scripts.some((s) => s.code.trim().length > 0)
+          const hasClientJs = hasCompiledPageClientJs(compiled.result)
           compiledPages.push({
             htmlFileName: route.htmlFileName,
             entryFile: route.entryFile,
