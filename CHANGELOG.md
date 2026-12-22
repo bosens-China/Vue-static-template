@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.0](https://github.com/bosens-China/Vue-static-template/compare/v0.15.0...v0.16.0) (2026-12-22)
+
+
+### Features
+
+* **core:** extract shared @vue-static-template/core/dom runtime and align @vue/reactivity peerDep ([1cf619d](https://github.com/bosens-China/Vue-static-template/commit/1cf619da12c92bea2693a63a63df707270121d24))
+
+
+### Bug Fixes
+
+* **core:** support v-if/v-else, top-level text, and nested loops in keyed &lt;template v-for&gt; ([9525dcb](https://github.com/bosens-China/Vue-static-template/commit/9525dcb46faa0101aa89a6284c87cc13a6776ecb))
+* **diagnostics:** report concrete UNSAFE_REF_USAGE locations and fix static inspect tier ([845f8a7](https://github.com/bosens-China/Vue-static-template/commit/845f8a77ca2d59f28bf548a6179213be83bd3bcb))
+* **vite-plugin:** unify strictStatic detection across build and check --full ([7ee99c1](https://github.com/bosens-China/Vue-static-template/commit/7ee99c17a7f0ac2e841651f1b4ec556c57dc59d8))
+
 ## [0.15.0](https://github.com/bosens-China/Vue-static-template/compare/v0.14.0...v0.15.0) (2026-12-22)
 
 
