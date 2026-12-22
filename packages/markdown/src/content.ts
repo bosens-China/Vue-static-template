@@ -2,10 +2,19 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
-import { parseMarkdownFrontmatter } from './frontmatter.js'
+import {
+  isAsyncValidation,
+  parseMarkdownFrontmatter,
+  runFrontmatterValidator,
+} from './frontmatter.js'
 import { renderMarkdownBody } from './render.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
-import type { GetPagesOptions, MarkdownHtmlPolicy, MarkdownPageEntry } from './types.js'
+import type {
+  GetPagesOptions,
+  MarkdownFrontmatterValidator,
+  MarkdownHtmlPolicy,
+  MarkdownPageEntry,
+} from './types.js'
 
 const ROUTE_GROUP_RE = /^\(.+\)$/
 
@@ -19,6 +28,7 @@ export interface ActiveMarkdownContext {
   gfm?: boolean
   headingIds?: boolean
   html?: MarkdownHtmlPolicy
+  validateFrontmatter?: MarkdownFrontmatterValidator
 }
 
 interface MarkdownContextStore {
@@ -99,6 +109,31 @@ function collectFilesRecursive(
   return out
 }
 
+/** Derive the logical route pattern and slug of a content file (route groups `(x)` are stripped). */
+export function deriveMarkdownRoute(
+  filePath: string,
+  pagesRoot: string,
+  handledExts: readonly string[],
+): { route: string; slug: string } {
+  const rel = path.relative(pagesRoot, filePath).replace(/\\/g, '/')
+  const segs = rel.split('/').filter((seg) => !ROUTE_GROUP_RE.test(seg))
+  const fileName = segs[segs.length - 1] ?? 'index.md'
+  const lowerName = fileName.toLowerCase()
+  const ext =
+    [...handledExts]
+      .sort((a, b) => b.length - a.length)
+      .find((e) => lowerName.endsWith(e.toLowerCase())) ?? '.md'
+  const slug = fileName.slice(0, -ext.length)
+  const dirs = segs.slice(0, -1)
+  const route =
+    slug === 'index'
+      ? dirs.length === 0
+        ? '/'
+        : `/${dirs.join('/')}/`
+      : `/${[...dirs, slug].join('/')}`
+  return { route, slug }
+}
+
 export async function getPages<Frontmatter extends object = Record<string, unknown>>(
   globPattern = '**/*.md',
   options: GetPagesOptions = {},
@@ -117,6 +152,7 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
   const frontmatterEnabled = options.frontmatter ?? activeContext?.frontmatter ?? true
   const gfm = options.gfm ?? activeContext?.gfm ?? true
   const headingIds = options.headingIds ?? activeContext?.headingIds ?? true
+  const validateFrontmatter = options.validateFrontmatter ?? activeContext?.validateFrontmatter
   const matcher = globToRegExp(globPattern)
   const files = collectFilesRecursive(pagesRoot, lowerHandledExts)
   const indexRoutes = new Set<string>()
@@ -137,7 +173,16 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
     if (!matcher.test(rel)) continue
 
     const source = fs.readFileSync(filePath, 'utf-8')
-    const parsed = parseMarkdownFrontmatter(source, filePath, frontmatterEnabled)
+    let parsed = parseMarkdownFrontmatter(source, filePath, frontmatterEnabled)
+    const derived = deriveMarkdownRoute(filePath, pagesRoot, handledExts)
+    if (frontmatterEnabled && validateFrontmatter) {
+      const validated = runFrontmatterValidator(parsed, validateFrontmatter, {
+        filePath,
+        route: derived.route,
+        slug: derived.slug,
+      })
+      parsed = isAsyncValidation(validated) ? await validated : validated
+    }
     const rendered = await renderMarkdownBody(parsed.body, {
       gfm,
       headingIds,
@@ -156,18 +201,8 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
       },
     })
 
-    const rawSegments = rel.split('/').filter((seg) => !ROUTE_GROUP_RE.test(seg))
-    const fileName = rawSegments[rawSegments.length - 1] ?? 'index.md'
-    const lowerName = fileName.toLowerCase()
-    const matchedExt = handledExts.find((ext) => lowerName.endsWith(ext.toLowerCase())) ?? '.md'
-    const slug = fileName.slice(0, -matchedExt.length)
-    const dirs = rawSegments.slice(0, -1)
-    const logicalRoute =
-      slug === 'index'
-        ? dirs.length === 0
-          ? '/'
-          : `/${dirs.join('/')}/`
-        : `/${[...dirs, slug].join('/')}`
+    const logicalRoute = derived.route
+    const slug = derived.slug
 
     const resolvedPath = resolvePageHref(logicalRoute, undefined, {
       rootPrefix: explicitBase ?? '/',

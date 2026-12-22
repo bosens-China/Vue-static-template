@@ -1,6 +1,10 @@
 import type { ContentExtension } from 'vite-plugin-vue-static'
-import { runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
-import { parseMarkdownFrontmatter } from './frontmatter.js'
+import { deriveMarkdownRoute, runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
+import {
+  isAsyncValidation,
+  parseMarkdownFrontmatter,
+  runFrontmatterValidator,
+} from './frontmatter.js'
 import { renderMarkdownBody } from './render.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type { MarkdownExtensionOptions } from './types.js'
@@ -11,6 +15,8 @@ export { renderMarkdownBody, sanitizeRawHtml, slugifyHeading } from './render.js
 export type {
   GetPagesOptions,
   MarkdownExtensionOptions,
+  MarkdownFrontmatterContext,
+  MarkdownFrontmatterValidator,
   MarkdownHighlightFn,
   MarkdownHtmlPolicy,
   MarkdownPageEntry,
@@ -26,7 +32,9 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
     ...(options.gfm !== undefined ? { gfm: options.gfm } : {}),
     ...(options.headingIds !== undefined ? { headingIds: options.headingIds } : {}),
     ...(options.html !== undefined ? { html: options.html } : {}),
+    ...(options.validateFrontmatter ? { validateFrontmatter: options.validateFrontmatter } : {}),
   }
+  const validator = enableFrontmatter ? options.validateFrontmatter : undefined
 
   return {
     name: '@vue-static-template/markdown',
@@ -37,8 +45,18 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
     runWithContext(ctx, fn) {
       return runWithMarkdownContext({ ...ctx, ...optionMeta }, fn)
     },
-    inspectPage({ filePath, source }) {
-      const parsed = parseMarkdownFrontmatter(source, filePath, enableFrontmatter)
+    inspectPage({ filePath, source, pagesRoot }) {
+      let parsed = parseMarkdownFrontmatter(source, filePath, enableFrontmatter)
+      if (validator) {
+        // Sync validators apply here so route/meta/layout see normalized data; async validators
+        // are awaited in `transformPage` (their rejection is surfaced there, not swallowed twice).
+        const validated = runFrontmatterValidator(parsed, validator, {
+          filePath,
+          ...deriveMarkdownRoute(filePath, pagesRoot, extensions),
+        })
+        if (isAsyncValidation(validated)) validated.catch(() => undefined)
+        else parsed = validated
+      }
       return {
         layout: parsed.layout,
         meta: parsed.meta,
@@ -55,7 +73,13 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
           ...optionMeta,
         },
         async () => {
-          const parsed = parseMarkdownFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
+          let parsed = parseMarkdownFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
+          if (validator) {
+            parsed = await runFrontmatterValidator(parsed, validator, {
+              filePath: ctx.filePath,
+              ...deriveMarkdownRoute(ctx.filePath, ctx.pagesRoot, extensions),
+            })
+          }
           const rendered = await renderMarkdownBody(parsed.body, options)
           const rewritten = rewriteMarkdownHtmlAndExcerpt({
             html: rendered.html,

@@ -5,6 +5,25 @@ export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
 
 export type MarkdownHighlightFn = (code: string, lang: string) => string | Promise<string>
 
+/** Where the frontmatter being validated came from. */
+export interface MarkdownFrontmatterContext {
+  /** Absolute path of the `.md` file. */
+  filePath: string
+  /** Logical route pattern (e.g. `/blog/hello`, `/blog/` for `blog/index.md`). */
+  route: string
+  /** File name without extension (e.g. `hello`, `index`). */
+  slug: string
+}
+
+/**
+ * Schema-agnostic frontmatter validator. Works with any library (Zod `schema.parse`, Valibot `parse`)
+ * or a plain function. Throw to reject; return the (optionally normalized) data to accept.
+ */
+export type MarkdownFrontmatterValidator = (
+  data: Record<string, unknown>,
+  context: MarkdownFrontmatterContext,
+) => Record<string, unknown> | Promise<Record<string, unknown>>
+
 export interface MarkdownExtensionOptions {
   /** Enable YAML frontmatter extraction. Defaults to `true`. */
   frontmatter?: boolean
@@ -18,6 +37,8 @@ export interface MarkdownExtensionOptions {
   highlight?: false | MarkdownHighlightFn
   /** File extensions handled by this extension. Defaults to `['.md']`. */
   extensions?: readonly string[]
+  /** Validate / normalize frontmatter for page rendering and `getPages()`. A thrown error becomes an `INVALID_FRONTMATTER` diagnostic. */
+  validateFrontmatter?: MarkdownFrontmatterValidator
 }
 
 export interface ParsedFrontmatterResult {
@@ -45,4 +66,6 @@ export interface GetPagesOptions {
   frontmatter?: boolean
   gfm?: boolean
   headingIds?: boolean
+  /** Overrides the validator configured on `markdown({ validateFrontmatter })` for this query. */
+  validateFrontmatter?: MarkdownFrontmatterValidator
 }

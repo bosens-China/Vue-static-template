@@ -1,6 +1,10 @@
 import { VueStaticCompileError, type PageMeta } from '@vue-static-template/core'
 import { parse as parseYaml } from 'yaml'
-import type { ParsedFrontmatterResult } from './types.js'
+import type {
+  MarkdownFrontmatterContext,
+  MarkdownFrontmatterValidator,
+  ParsedFrontmatterResult,
+} from './types.js'
 
 const FRONTMATTER_RE = /^---[ \t]*\r?\n(?:---[ \t]*(?:\r?\n|$)|([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$))/
 
@@ -122,4 +126,103 @@ export function parseMarkdownFrontmatter(
     ...(meta ? { meta } : {}),
     ...(layout === false ? { layout: false } : {}),
   }
+}
+
+function formatIssuePath(path: unknown): string {
+  if (!Array.isArray(path) || path.length === 0) return '(root)'
+  return path
+    .map((seg) =>
+      seg && typeof seg === 'object' && 'key' in seg
+        ? String((seg as { key: unknown }).key)
+        : String(seg),
+    )
+    .join('.')
+}
+
+/** Format a thrown validator error (Zod / Valibot `issues`, `Error`, or any value) as plain lines. */
+function describeValidationError(err: unknown): string {
+  const issues = (err as { issues?: unknown } | null)?.issues
+  if (Array.isArray(issues) && issues.length > 0) {
+    return issues
+      .map((issue: { path?: unknown; message?: unknown }) => {
+        return `${formatIssuePath(issue.path)}: ${String(issue.message ?? 'invalid value')}`
+      })
+      .join('; ')
+  }
+  return err instanceof Error ? err.message : String(err)
+}
+
+function validationFailure(
+  err: unknown,
+  context: MarkdownFrontmatterContext,
+  detail?: string,
+): VueStaticCompileError {
+  if (err instanceof VueStaticCompileError) return err
+  return new VueStaticCompileError({
+    code: 'INVALID_FRONTMATTER',
+    file: context.filePath,
+    line: 1,
+    column: 1,
+    message: `Frontmatter validation failed for route "${context.route}": ${detail ?? describeValidationError(err)}`,
+    hint: 'Fix the frontmatter fields listed above in this `.md` file, or relax the `validateFrontmatter` schema passed to `markdown()`.',
+  })
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  )
+}
+
+function applyValidatedFrontmatter(
+  parsed: ParsedFrontmatterResult,
+  validated: unknown,
+  context: MarkdownFrontmatterContext,
+): ParsedFrontmatterResult {
+  if (validated === null || typeof validated !== 'object' || Array.isArray(validated)) {
+    throw validationFailure(null, context, '`validateFrontmatter` must return a key-value object.')
+  }
+  const frontmatter = validated as Record<string, unknown>
+  const { meta, layout } = extractPageMetaFromFrontmatter(frontmatter)
+  return {
+    body: parsed.body,
+    bodyLineOffset: parsed.bodyLineOffset,
+    frontmatter,
+    ...(meta ? { meta } : {}),
+    ...(layout === false ? { layout: false } : {}),
+  }
+}
+
+/**
+ * Run the user `validateFrontmatter` hook on parsed frontmatter and re-derive `meta` / `layout`
+ * from the validated (possibly normalized) data. Returns synchronously for sync validators and a
+ * promise for async ones; thrown errors become `INVALID_FRONTMATTER` diagnostics.
+ */
+export function runFrontmatterValidator(
+  parsed: ParsedFrontmatterResult,
+  validator: MarkdownFrontmatterValidator,
+  context: MarkdownFrontmatterContext,
+): ParsedFrontmatterResult | Promise<ParsedFrontmatterResult> {
+  let raw: unknown
+  try {
+    raw = validator({ ...parsed.frontmatter }, { ...context })
+  } catch (err) {
+    throw validationFailure(err, context)
+  }
+  if (isThenable(raw)) {
+    return Promise.resolve(raw).then(
+      (value) => applyValidatedFrontmatter(parsed, value, context),
+      (err: unknown) => {
+        throw validationFailure(err, context)
+      },
+    )
+  }
+  return applyValidatedFrontmatter(parsed, raw, context)
+}
+
+/** True when `runFrontmatterValidator` returned a promise (async validator). */
+export function isAsyncValidation<T>(value: T | Promise<T>): value is Promise<T> {
+  return isThenable(value)
 }
