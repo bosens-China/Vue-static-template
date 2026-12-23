@@ -1,6 +1,5 @@
 import path from 'node:path'
-import type { ComponentIdentityRegistry } from '@vue-static-template/core'
-import { Parser } from 'htmlparser2'
+import { VueStaticCompileError, type ComponentIdentityRegistry } from '@vue-static-template/core'
 import type { HmrContext, ResolvedConfig, ViteDevServer } from 'vite'
 import { UNO_CSS_FILE } from '../assets/build-bundle.js'
 import {
@@ -14,64 +13,26 @@ import type { SiteCompileSession } from '../assets/helpers/site-session.js'
 import { findUnoContext } from '../assets/unocss.js'
 import { isPageStructureFile, isTrackedDevFile } from '../pages.js'
 import { normalizeFsPath } from '../path-utils.js'
-import type { CachedPageCompilation, ContentExtension, PageRoute } from '../types.js'
+import {
+  checkVueEditForOverlay,
+  clearDevOverlayError,
+  emitDevCompileErrorOverlay,
+  hasDevOverlayError,
+} from './diagnostics/index.js'
+import type {
+  CachedPageCompilation,
+  ContentExtension,
+  PageRoute,
+  VueStaticPluginOptions,
+} from '../types.js'
 
-export interface SfcBlockSnapshot {
-  nonStyleKey: string
-  styleKey: string
-}
+import { extractSfcBlockSnapshot, type SfcBlockSnapshot } from './sfc-snapshot.js'
+
+export { extractSfcBlockSnapshot, type SfcBlockSnapshot }
 
 export interface HmrStagingContext {
   pages: Map<string, CachedPageCompilation>
   identityRegistry?: ComponentIdentityRegistry
-}
-
-/**
- * Extract top-level SFC descriptor block signatures (`<script>`/`<template>`/custom vs `<style>`)
- * so Vite `handleHotUpdate` can classify `<template>`/`<script>` edits in O(1) without speculative
- * page recompilations, and recompile only affected visited routes on pure `<style>` edits.
- */
-export function extractSfcBlockSnapshot(source: string): SfcBlockSnapshot {
-  const nonStyleParts: string[] = []
-  const styleParts: string[] = []
-  let depth = 0
-  let topBlock: { tag: string; openTagRaw: string; contentStart: number } | null = null
-
-  const parser: Parser = new Parser(
-    {
-      onopentag(name) {
-        if (depth === 0) {
-          topBlock = {
-            tag: name.toLowerCase(),
-            openTagRaw: source.slice(parser.startIndex, parser.endIndex + 1),
-            contentStart: parser.endIndex + 1,
-          }
-        }
-        depth++
-      },
-      onclosetag(_name, isImplied) {
-        depth = Math.max(0, depth - 1)
-        if (depth === 0 && topBlock !== null) {
-          const contentEnd = isImplied ? source.length : parser.startIndex
-          const entry = `${topBlock.openTagRaw}\0${source.slice(topBlock.contentStart, contentEnd)}`
-          if (topBlock.tag === 'style') {
-            styleParts.push(entry)
-          } else {
-            nonStyleParts.push(entry)
-          }
-          topBlock = null
-        }
-      },
-    },
-    { lowerCaseTags: true, recognizeSelfClosing: true },
-  )
-  parser.write(source)
-  parser.end()
-
-  return {
-    nonStyleKey: nonStyleParts.join('\n\0\n'),
-    styleKey: styleParts.join('\n\0\n'),
-  }
 }
 
 function nonEmptyStyleFileNames(page: CachedPageCompilation): string[] {
@@ -100,9 +61,10 @@ export async function handleDevHotUpdate(params: {
   pagesRoot: string
   devPrefix: string
   session: SiteCompileSession
+  pluginOptions?: VueStaticPluginOptions
   compileRoute: (route: PageRoute, staging?: HmrStagingContext) => Promise<CachedPageCompilation>
 }): Promise<[] | undefined> {
-  const { ctx, resolvedConfig, pagesRoot, devPrefix, session, compileRoute } = params
+  const { ctx, resolvedConfig, pagesRoot, devPrefix, session, pluginOptions, compileRoute } = params
   const normalizedFile = normalizeFsPath(path.resolve(ctx.file))
   const ssrTransitiveFiles = collectSsrTransitiveFiles(ctx.server, ctx.file)
   const isSsrTracked = ssrTransitiveFiles.size > 0
@@ -111,6 +73,7 @@ export async function handleDevHotUpdate(params: {
     (dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile,
   )
   if (
+    !hasDevOverlayError(ctx.server, normalizedFile) &&
     !isSsrTracked &&
     !isInDepGraph &&
     !wasCssDep &&
@@ -155,6 +118,32 @@ export async function handleDevHotUpdate(params: {
     return []
   }
 
+  let nextVueSource: string | null = null
+  let overlayRecovered = false
+  if (isVue) {
+    try {
+      nextVueSource = await ctx.read()
+    } catch {
+      nextVueSource = null
+    }
+    if (nextVueSource !== null && nextVueSource.trim().length > 0) {
+      const check = checkVueEditForOverlay({
+        server: ctx.server,
+        resolvedConfig,
+        pluginOptions,
+        file: normalizedFile,
+        source: nextVueSource,
+      })
+      if (check.hasErrors) {
+        const affected = collectCachedAffectedRoutes(session, [normalizedFile], wasCssDep)
+        if (affected.size > 0) session.evictDevPages(affected, normalizedFile, ctx.server)
+        else session.invalidatePagesOnly(ctx.server)
+        return []
+      }
+      overlayRecovered = check.recovered
+    }
+  }
+
   if (session.cachedPages.size === 0) {
     session.invalidatePagesOnly(ctx.server)
     ctx.server.ws.send({ type: 'full-reload' })
@@ -174,20 +163,17 @@ export async function handleDevHotUpdate(params: {
 
   let nextVueSnapshot: SfcBlockSnapshot | null = null
   if (isVue) {
-    try {
-      nextVueSnapshot = extractSfcBlockSnapshot(await ctx.read())
-    } catch {
-      nextVueSnapshot = null
-    }
+    nextVueSnapshot = nextVueSource !== null ? extractSfcBlockSnapshot(nextVueSource) : null
     const prevSnapshot = session.devSfcSnapshots.get(normalizedFile)
     if (nextVueSnapshot && prevSnapshot) {
       if (
         prevSnapshot.nonStyleKey === nextVueSnapshot.nonStyleKey &&
         prevSnapshot.styleKey === nextVueSnapshot.styleKey
       ) {
+        if (overlayRecovered) ctx.server.ws.send({ type: 'full-reload' })
         return []
       }
-      if (prevSnapshot.nonStyleKey !== nextVueSnapshot.nonStyleKey) {
+      if (prevSnapshot.nonStyleKey !== nextVueSnapshot.nonStyleKey || overlayRecovered) {
         session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
         ctx.server.ws.send({ type: 'full-reload' })
         return []
@@ -213,11 +199,23 @@ export async function handleDevHotUpdate(params: {
         }),
       )
     }
-  } catch {
+  } catch (err) {
     session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
+    if (err instanceof VueStaticCompileError) {
+      emitDevCompileErrorOverlay({
+        server: ctx.server,
+        resolvedConfig,
+        pluginOptions,
+        diagnostic: err.diagnostic,
+        file: normalizedFile,
+        source: nextVueSource ?? undefined,
+      })
+      return []
+    }
     ctx.server.ws.send({ type: 'full-reload' })
     return []
   }
+  if (overlayRecovered) clearDevOverlayError(ctx.server, normalizedFile)
 
   const pureCssOnly = affectedPages.every((prev, i) =>
     isPureCssChange(prev, recompiledAffected[i]!),

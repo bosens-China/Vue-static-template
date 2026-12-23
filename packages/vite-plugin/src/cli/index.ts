@@ -4,6 +4,7 @@ import { formatTimings } from '../assets/timings/index.js'
 import { inspectSite } from '../dev/devtools/site.js'
 import { checkSite } from './check.js'
 import { typecheckSite } from './typecheck.js'
+import { watchCheckSite, writeCheckOutput } from './watch/index.js'
 
 function printHelp(): void {
   process.stdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
@@ -17,6 +18,7 @@ Options:
   --root <dir>         Project root directory (default: current directory)
   --config <file>      Path to Vite config file
   --full               Run full in-memory route, prop, strictStatic, and link checks (no dist/ writes)
+  -w, --watch          Watch project files and re-run \`check\` on changes (Ctrl+C to stop)
   --timings            Print a per-phase timing breakdown (check --full, inspect; included in --format json)
   --typecheck          Also run TypeScript checks across .ts and .vue files after \`check\`
   --format <type>      Output format: text (default) or json
@@ -29,6 +31,7 @@ interface ParsedCliArgs {
   root?: string
   configFile?: string
   full: boolean
+  watch: boolean
   timings: boolean
   typecheck: boolean
   format: 'text' | 'json'
@@ -46,6 +49,7 @@ function readRequiredFlagValue(args: string[], index: number, flag: string): str
 function parseArgs(argv: string[]): ParsedCliArgs {
   const result: ParsedCliArgs = {
     full: false,
+    watch: false,
     timings: false,
     typecheck: false,
     format: 'text',
@@ -61,6 +65,8 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.help = true
     } else if (arg === '--full') {
       result.full = true
+    } else if (arg === '-w' || arg === '--watch') {
+      result.watch = true
     } else if (arg === '--timings') {
       result.timings = true
     } else if (arg === '--typecheck') {
@@ -97,6 +103,9 @@ async function main(): Promise<void> {
   if (parsed.help || !parsed.command) {
     printHelp()
     return
+  }
+  if (parsed.watch && parsed.command !== 'check') {
+    throw new Error('--watch is only supported with the "check" command.')
   }
   if (parsed.command === 'inspect') {
     const inspection = await inspectSite({
@@ -148,6 +157,34 @@ async function main(): Promise<void> {
     )
   }
 
+  if (parsed.watch) {
+    const controller = new AbortController()
+    const stop = (): void => controller.abort()
+    process.once('SIGINT', stop)
+    process.once('SIGTERM', stop)
+    const handle = watchCheckSite({
+      root: parsed.root,
+      configFile: parsed.configFile,
+      full: parsed.full,
+      typecheck: parsed.typecheck,
+      timings: parsed.timings,
+      format: parsed.format,
+      signal: controller.signal,
+    })
+    await handle.ready
+    await new Promise<void>((resolve) => {
+      if (controller.signal.aborted) {
+        resolve()
+        return
+      }
+      controller.signal.addEventListener('abort', () => resolve(), { once: true })
+    })
+    await handle.close()
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
+    return
+  }
+
   const res = await checkSite({
     root: parsed.root,
     configFile: parsed.configFile,
@@ -158,38 +195,13 @@ async function main(): Promise<void> {
     ? await typecheckSite({ root: parsed.root, configFile: parsed.configFile })
     : null
 
-  const combinedDiagnostics = tcRes ? [...res.diagnostics, ...tcRes.diagnostics] : res.diagnostics
-  const combinedErrors = res.errorCount + (tcRes?.errorCount ?? 0)
-  const combinedOk = res.ok && (tcRes ? tcRes.ok : true)
-
-  if (parsed.format === 'json') {
-    const payload = tcRes
-      ? {
-          ...res,
-          ok: combinedOk,
-          errorCount: combinedErrors,
-          diagnostics: combinedDiagnostics,
-          typecheck: tcRes,
-        }
-      : res
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
-  } else {
-    for (const diag of combinedDiagnostics) {
-      const out = diag.severity === 'error' ? process.stderr : process.stdout
-      out.write(`${formatCompileDiagnostic(diag)}\n\n`)
-    }
-    const summary = `[vue-static check:${res.mode}] ${res.filesChecked} files, ${res.routesChecked} routes, ${res.errorCount} error(s), ${res.warningCount} warning(s) in ${res.durationMs}ms\n`
-    if (res.ok) process.stdout.write(summary)
-    else process.stderr.write(summary)
-    if (tcRes) {
-      const tcSummary = `[vue-static typecheck] ${tcRes.filesChecked} files (${tcRes.vueFilesChecked} .vue), ${tcRes.errorCount} error(s) in ${tcRes.durationMs}ms\n`
-      if (tcRes.ok) process.stdout.write(tcSummary)
-      else process.stderr.write(tcSummary)
-    }
-    if (res.timings)
-      process.stdout.write(`${formatTimings(res.timings, `check:${res.mode} timings`)}\n`)
-  }
-
+  const combinedOk = writeCheckOutput({
+    res,
+    tcRes,
+    format: parsed.format,
+    stdout: process.stdout,
+    stderr: process.stderr,
+  })
   process.exitCode = combinedOk ? 0 : 1
 }
 

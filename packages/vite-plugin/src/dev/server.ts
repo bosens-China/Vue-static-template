@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import { VueStaticCompileError, type StaticDataResolver } from '@vue-static-template/core'
 import type { ResolvedConfig, ViteDevServer } from 'vite'
 import {
   getPageEntryScripts,
@@ -23,7 +25,7 @@ import type {
   StaticFileEntry,
   VueStaticPluginOptions,
 } from '../types.js'
-import type { StaticDataResolver } from '@vue-static-template/core'
+import { clearDevOverlayError, emitDevCompileErrorOverlay } from './diagnostics/index.js'
 
 export interface DevServerHelperParams {
   server: ViteDevServer
@@ -167,6 +169,7 @@ export async function transformDevIndexHtml(params: {
   getRoutes: () => Promise<PageRoute[]>
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
   cachedPages?: ReadonlyMap<string, CachedPageCompilation>
+  pluginOptions?: VueStaticPluginOptions
 }): Promise<string> {
   const {
     html,
@@ -178,6 +181,7 @@ export async function transformDevIndexHtml(params: {
     getRoutes,
     compileRoute,
     cachedPages,
+    pluginOptions,
   } = params
   const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
   const devBasePrefix = devBase.slice(1)
@@ -192,7 +196,32 @@ export async function transformDevIndexHtml(params: {
   if (!route) return stripVueStaticScript(html)
 
   const existing = cachedPages?.get(route.htmlFileName)
-  const compiled = existing ?? (await compileRoute(route))
+  let compiled: CachedPageCompilation
+  try {
+    compiled = existing ?? (await compileRoute(route))
+  } catch (err) {
+    if (err instanceof VueStaticCompileError) {
+      let source: string | undefined
+      const errFile = err.diagnostic.file || route.entryFile
+      if (!err.diagnostic.frame && errFile) {
+        try {
+          source = fs.readFileSync(errFile, 'utf-8')
+        } catch {
+          source = undefined
+        }
+      }
+      emitDevCompileErrorOverlay({
+        server,
+        resolvedConfig,
+        pluginOptions,
+        diagnostic: err.diagnostic,
+        file: route.entryFile,
+        source,
+      })
+    }
+    throw err
+  }
+  clearDevOverlayError(server, route.entryFile)
   if (!existing) {
     await warmDevVueGraph(compiled.result.usedFiles, resolvedConfig.root, server)
   }

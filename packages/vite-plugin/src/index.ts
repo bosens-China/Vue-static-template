@@ -292,6 +292,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         pagesRoot: getPagesRoot(),
         devPrefix: DEV_PREFIX,
         session,
+        pluginOptions: options,
         compileRoute,
       })
     },
@@ -310,6 +311,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           getRoutes,
           compileRoute: (route) => compileRoute(route),
           cachedPages: session.cachedPages,
+          pluginOptions: options,
         })
       },
     },
