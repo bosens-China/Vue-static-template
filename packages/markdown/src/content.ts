@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
+import { unwrapContainersForMetadata } from './components/render-sfc.js'
 import {
   isAsyncValidation,
   parseMarkdownFrontmatter,
@@ -28,6 +29,7 @@ export interface ActiveMarkdownContext {
   gfm?: boolean
   headingIds?: boolean
   html?: MarkdownHtmlPolicy
+  containerNames?: readonly string[]
   validateFrontmatter?: MarkdownFrontmatterValidator
 }
 
@@ -183,7 +185,11 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
       })
       parsed = isAsyncValidation(validated) ? await validated : validated
     }
-    const rendered = await renderMarkdownBody(parsed.body, {
+    const metadataBody =
+      activeContext?.containerNames && activeContext.containerNames.length > 0
+        ? unwrapContainersForMetadata(parsed.body, new Set(activeContext.containerNames))
+        : parsed.body
+    const rendered = await renderMarkdownBody(metadataBody, {
       gfm,
       headingIds,
       ...(activeContext?.html !== undefined ? { html: activeContext.html } : {}),

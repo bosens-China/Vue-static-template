@@ -41,11 +41,11 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
 const HTML_ENTITY_RE =
   /&(?:#(\d+);?|#[xX]([0-9a-fA-F]+);?|(colon|tab|newline|lt|gt|amp|quot|apos|nbsp);)/gi
 
-function escapeHtmlText(text: string): string {
+export function escapeHtmlText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function escapeHtmlAttr(value: string): string {
+export function escapeHtmlAttr(value: string): string {
   return escapeHtmlText(value).replace(/"/g, '&quot;')
 }
 
@@ -79,7 +79,7 @@ function decodeEntitiesRepeated(value: string, maxPasses = 5): string {
   return current
 }
 
-function stripTagsToPlainText(html: string): string {
+export function stripTagsToPlainText(html: string): string {
   let text = ''
   const parser = new Parser({
     ontext(chunk) {
@@ -111,11 +111,11 @@ function stripControlAndSpaces(value: string): string {
   return out
 }
 
-function isDangerousUrlValue(value: string): boolean {
+export function isDangerousUrlValue(value: string): boolean {
   return DANGEROUS_SCHEME_RE.test(stripControlAndSpaces(decodeEntitiesRepeated(value)))
 }
 
-function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): string {
+export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): string {
   const s = new MagicString(html)
   let parserRef!: Parser
   let skipDepth = 0
@@ -192,7 +192,7 @@ export function sanitizeRawHtml(html: string): string {
   return filterHtml(html, true)
 }
 
-function normalizeHtmlPolicy(
+export function normalizeHtmlPolicy(
   policy: MarkdownHtmlPolicy | undefined,
 ): 'sanitize' | 'escape' | 'allow' {
   if (policy === false || policy === 'escape') return 'escape'

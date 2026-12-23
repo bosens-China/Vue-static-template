@@ -57,6 +57,29 @@ export default await getPages('/blog/**/*.md')
 - 原始 HTML 默认采用 `'sanitize'` 清理策略（可选 `'escape'` 或 `'allow'`），并自动重写相对图片资源和内部 `.md` 链接（对齐 `cleanUrls` 与 `base`）。
 - 支持同步或异步 `highlight(code, lang)` 回调接入自定义代码高亮库（默认不绑定重型高亮依赖）。
 
+## 组件与容器映射（`components` / `containers`）
+
+通过 `components`（支持 `code`、`blockquote`、`table`、`img` 和 `a`）和 `containers`（支持 `:::name ... :::` 自定义容器）在编译期将 Markdown 节点直接映射为零 VDOM 的 Vue SFC 组件：
+
+```ts
+markdown({
+  highlight: (code, lang) => highlightToHtml(code, lang),
+  components: {
+    // 字符串简写：接收默认 props（code、lang、title?、highlightedHtml?）
+    code: '@vue-static-template/lulu/LuCodeBlock.vue',
+  },
+  containers: {
+    // 对象映射：自定义 props 转换函数
+    tip: {
+      component: '@vue-static-template/lulu/LuAlert.vue',
+      props: ({ title }) => ({ variant: 'info', title }),
+    },
+  },
+})
+```
+
+启用映射且命中时返回虚拟 SFC 参与编译（静态组件保持 0 B JS，交互组件自动去重拆为共享 chunk）；普通正文自动标记 `v-pre`，确保 `{{ count }}` 和 `v-if` 等示例原样输出，`getPages()` 仍只返回元信息。
+
 ## License
 
 [MIT](https://github.com/bosens-China/Vue-static-template/blob/master/LICENSE)

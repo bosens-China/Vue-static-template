@@ -1,4 +1,8 @@
 import type { ContentExtension } from 'vite-plugin-vue-static'
+import {
+  hasComponentOrContainerMapping,
+  renderMarkdownWithComponents,
+} from './components/render-sfc.js'
 import { deriveMarkdownRoute, runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
 import {
   isAsyncValidation,
@@ -10,28 +14,43 @@ import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type { MarkdownExtensionOptions } from './types.js'
 
 export { getPages } from './content.js'
+export { parseContainerBlocks, parseContainerHeader, parseFenceMeta } from './components/meta.js'
+export { stampVPreOnProseHtml } from './components/prose.js'
 export { parseMarkdownFrontmatter } from './frontmatter.js'
 export { renderMarkdownBody, sanitizeRawHtml, slugifyHeading } from './render.js'
 export type {
   GetPagesOptions,
+  MarkdownBlockquoteComponentContext,
+  MarkdownCodeComponentContext,
+  MarkdownComponentKey,
+  MarkdownComponentMapping,
+  MarkdownComponentsOption,
+  MarkdownContainerContext,
+  MarkdownContainerMapping,
   MarkdownExtensionOptions,
   MarkdownFrontmatterContext,
   MarkdownFrontmatterValidator,
   MarkdownHighlightFn,
   MarkdownHtmlPolicy,
+  MarkdownImgComponentContext,
+  MarkdownLinkComponentContext,
   MarkdownPageEntry,
+  MarkdownTableComponentContext,
   ParsedFrontmatterResult,
 } from './types.js'
 
 export function markdown(options: MarkdownExtensionOptions = {}): ContentExtension {
   const extensions = options.extensions ?? ['.md']
   const enableFrontmatter = options.frontmatter ?? true
+  const containerNames = options.containers ? Object.keys(options.containers) : undefined
+  const useComponentsPipeline = hasComponentOrContainerMapping(options)
   const optionMeta = {
     extensions,
     frontmatter: enableFrontmatter,
     ...(options.gfm !== undefined ? { gfm: options.gfm } : {}),
     ...(options.headingIds !== undefined ? { headingIds: options.headingIds } : {}),
     ...(options.html !== undefined ? { html: options.html } : {}),
+    ...(containerNames && containerNames.length > 0 ? { containerNames } : {}),
     ...(options.validateFrontmatter ? { validateFrontmatter: options.validateFrontmatter } : {}),
   }
   const validator = enableFrontmatter ? options.validateFrontmatter : undefined
@@ -79,6 +98,29 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
               filePath: ctx.filePath,
               ...deriveMarkdownRoute(ctx.filePath, ctx.pagesRoot, extensions),
             })
+          }
+          if (useComponentsPipeline) {
+            const rendered = await renderMarkdownWithComponents({
+              body: parsed.body,
+              options,
+              frontmatter: parsed.frontmatter,
+              ctx,
+              handledExts: extensions,
+            })
+            const meta =
+              parsed.meta?.title || !rendered.firstH1Title
+                ? parsed.meta
+                : { ...parsed.meta, title: rendered.firstH1Title }
+            return {
+              html: rendered.html,
+              ...(rendered.sfc !== undefined ? { sfc: rendered.sfc } : {}),
+              meta,
+              frontmatter: parsed.frontmatter,
+              layout: parsed.layout,
+              headings: rendered.headings,
+              excerpt: rendered.excerpt,
+              usedFiles: rendered.usedFiles,
+            }
           }
           const rendered = await renderMarkdownBody(parsed.body, options)
           const rewritten = rewriteMarkdownHtmlAndExcerpt({

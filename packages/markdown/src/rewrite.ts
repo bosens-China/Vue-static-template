@@ -65,29 +65,25 @@ function isRelativeOrRootLocal(url: string): boolean {
   )
 }
 
-export function rewriteMarkdownHtmlAndExcerpt(params: {
-  html: string
-  frontmatter: Record<string, unknown>
+export interface MarkdownUrlResolvers {
+  usedFiles: string[]
+  resolveMediaUrl: (rawUrl: string) => string | null
+  resolveInternalDocHref: (rawUrl: string) => string | null
+}
+
+export function createMarkdownUrlResolvers(params: {
   ctx: Pick<
     ContentTransformContext,
     'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
   >
   handledExts?: readonly string[]
-}): { html: string; excerpt: string; usedFiles: string[] } {
-  const { html, frontmatter, ctx } = params
+}): MarkdownUrlResolvers {
+  const { ctx } = params
   const handledExts = params.handledExts ?? ['.md']
-  const s = new MagicString(html)
   const usedFiles: string[] = []
   const fileDir = path.dirname(ctx.filePath)
   const resolvedRoot = path.resolve(ctx.root)
   const resolvedPagesRoot = path.resolve(ctx.pagesRoot)
-
-  let parserRef!: Parser
-  let inHeading = 0
-  let inPre = 0
-  let inIgnored = 0
-  let excerptChunks = ''
-  let excerptDone = false
 
   const resolveMediaUrl = (rawUrl: string): string | null => {
     if (!ctx.resolveAssetUrl || !isRelativeOrRootLocal(rawUrl)) return null
@@ -133,27 +129,26 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
     })
   }
 
-  let currentTag = ''
+  return { usedFiles, resolveMediaUrl, resolveInternalDocHref }
+}
+
+export function extractExcerptFromHtml(html: string, frontmatter: Record<string, unknown>): string {
+  const fmExcerpt =
+    typeof frontmatter.description === 'string' && frontmatter.description.trim()
+      ? frontmatter.description.trim()
+      : typeof frontmatter.excerpt === 'string' && frontmatter.excerpt.trim()
+        ? frontmatter.excerpt.trim()
+        : undefined
+  if (fmExcerpt) return fmExcerpt
+
+  let inHeading = 0
+  let inPre = 0
+  let inIgnored = 0
+  let excerptChunks = ''
+  let excerptDone = false
+
   const parser = new Parser(
     {
-      onparserinit(instance) {
-        parserRef = instance
-      },
-      onopentagname(name) {
-        currentTag = name.toLowerCase()
-      },
-      onattribute(name, value) {
-        const lowerAttr = name.toLowerCase()
-        let nextUrl: string | null = null
-        if (currentTag === 'a' && lowerAttr === 'href') {
-          nextUrl = resolveInternalDocHref(value)
-        } else if (MEDIA_ATTRS[currentTag]?.has(lowerAttr)) {
-          nextUrl = resolveMediaUrl(value)
-        }
-        if (nextUrl !== null && nextUrl !== value) {
-          s.overwrite(parserRef.startIndex, parserRef.endIndex, `${name}="${escapeAttr(nextUrl)}"`)
-        }
-      },
       onopentag(name) {
         const lower = name.toLowerCase()
         if (IGNORED_EXCERPT_TAGS.has(lower)) {
@@ -194,17 +189,58 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
     { lowerCaseTags: true, recognizeSelfClosing: true, decodeEntities: false },
   )
   parser.end(html)
+  return decodeHtmlEntities(excerptChunks).replace(/\s+/g, ' ').trim().slice(0, 200)
+}
 
-  const fmExcerpt =
-    typeof frontmatter.description === 'string' && frontmatter.description.trim()
-      ? frontmatter.description.trim()
-      : typeof frontmatter.excerpt === 'string' && frontmatter.excerpt.trim()
-        ? frontmatter.excerpt.trim()
-        : undefined
-  const bodyExcerpt = decodeHtmlEntities(excerptChunks).replace(/\s+/g, ' ').trim().slice(0, 200)
+export function rewriteMarkdownHtmlAndExcerpt(params: {
+  html: string
+  frontmatter: Record<string, unknown>
+  ctx: Pick<
+    ContentTransformContext,
+    'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
+  >
+  handledExts?: readonly string[]
+}): { html: string; excerpt: string; usedFiles: string[] } {
+  const { html, frontmatter, ctx } = params
+  const handledExts = params.handledExts ?? ['.md']
+  const s = new MagicString(html)
+  const { usedFiles, resolveMediaUrl, resolveInternalDocHref } = createMarkdownUrlResolvers({
+    ctx,
+    handledExts,
+  })
+
+  let parserRef!: Parser
+
+  let currentTag = ''
+  const parser = new Parser(
+    {
+      onparserinit(instance) {
+        parserRef = instance
+      },
+      onopentagname(name) {
+        currentTag = name.toLowerCase()
+      },
+      onattribute(name, value) {
+        const lowerAttr = name.toLowerCase()
+        let nextUrl: string | null = null
+        if (currentTag === 'a' && lowerAttr === 'href') {
+          nextUrl = resolveInternalDocHref(value)
+        } else if (MEDIA_ATTRS[currentTag]?.has(lowerAttr)) {
+          nextUrl = resolveMediaUrl(value)
+        }
+        if (nextUrl !== null && nextUrl !== value) {
+          s.overwrite(parserRef.startIndex, parserRef.endIndex, `${name}="${escapeAttr(nextUrl)}"`)
+        }
+      },
+    },
+    { lowerCaseTags: true, recognizeSelfClosing: true, decodeEntities: false },
+  )
+  parser.end(html)
+
+  const rewrittenHtml = s.toString()
   return {
-    html: s.toString(),
-    excerpt: fmExcerpt ?? bodyExcerpt,
+    html: rewrittenHtml,
+    excerpt: extractExcerptFromHtml(rewrittenHtml, frontmatter),
     usedFiles: [...new Set(usedFiles)],
   }
 }

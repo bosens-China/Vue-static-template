@@ -5,6 +5,69 @@ export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
 
 export type MarkdownHighlightFn = (code: string, lang: string) => string | Promise<string>
 
+export type MarkdownComponentKey = 'code' | 'blockquote' | 'table' | 'img' | 'a'
+
+export type MarkdownComponentMapping<Ctx> =
+  | string
+  | {
+      component: string
+      props?: (ctx: Ctx) => Record<string, unknown>
+    }
+
+export interface MarkdownCodeComponentContext {
+  code: string
+  lang: string
+  meta: string
+  title?: string
+  attrs: Record<string, string | boolean>
+  highlightedHtml?: string
+}
+
+export interface MarkdownBlockquoteComponentContext {
+  html: string
+  text: string
+}
+
+export interface MarkdownTableComponentContext {
+  html: string
+}
+
+export interface MarkdownImgComponentContext {
+  src: string
+  alt: string
+  title?: string
+}
+
+export interface MarkdownLinkComponentContext {
+  href: string
+  title?: string
+  text: string
+  isExternal: boolean
+}
+
+export interface MarkdownContainerContext {
+  name: string
+  title?: string
+  params: string
+  attrs: Record<string, string | boolean>
+  body: string
+}
+
+export type MarkdownContainerMapping =
+  | string
+  | {
+      component: string
+      props?: (ctx: MarkdownContainerContext) => Record<string, unknown>
+    }
+
+export type MarkdownComponentsOption = Partial<{
+  code: MarkdownComponentMapping<MarkdownCodeComponentContext>
+  blockquote: MarkdownComponentMapping<MarkdownBlockquoteComponentContext>
+  table: MarkdownComponentMapping<MarkdownTableComponentContext>
+  img: MarkdownComponentMapping<MarkdownImgComponentContext>
+  a: MarkdownComponentMapping<MarkdownLinkComponentContext>
+}>
+
 /** Where the frontmatter being validated came from. */
 export interface MarkdownFrontmatterContext {
   /** Absolute path of the `.md` file. */
@@ -35,6 +98,10 @@ export interface MarkdownExtensionOptions {
   html?: MarkdownHtmlPolicy
   /** Optional sync or async code highlighter callback returning HTML. Defaults to `false`. */
   highlight?: false | MarkdownHighlightFn
+  /** Map Markdown elements (`code`, `blockquote`, `table`, `img`, `a`) to Vue SFC components. */
+  components?: MarkdownComponentsOption
+  /** Map custom `:::name ... :::` containers to Vue SFC components. */
+  containers?: Record<string, MarkdownContainerMapping>
   /** File extensions handled by this extension. Defaults to `['.md']`. */
   extensions?: readonly string[]
   /** Validate / normalize frontmatter for page rendering and `getPages()`. A thrown error becomes an `INVALID_FRONTMATTER` diagnostic. */
