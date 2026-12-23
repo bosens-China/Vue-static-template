@@ -44,24 +44,17 @@ export const staticSearchDocs: DocEntry[] = [
         heading: '方案一：轻量静态 JSON 索引（< 100 页）',
         badge: '零外部工具',
         paragraphs: [
-          '小型博客或文档站可以直接通过 `src/pages/search-index.json.ts` 文件端点（搭配 `@vue-static-template/markdown/content` 的 `getPages()`）或 `vueStatic({ files })` 在构建期产出精简 JSON 文件。',
+          '小型博客或文档站可以通过 `src/pages/search-index.json.ts` 文件端点或 `vueStatic({ files })` 在构建期产出精简 JSON 文件。若项目已有 `src/data/posts.ts` 统一封装 `getPages()` 查询与排序，搜索端点应直接复用该模块，避免再次独立调用 `getPages()` 导致过滤规则漂移。',
           '客户端只在搜索弹窗首次打开时按需请求 `${page.rootPrefix}search-index.json`，避免把索引写进 HTML 或组件初始 props（内联超过 `16 KB` 会触发构建告警）。本站的命令搜索框即采用这一模式。',
         ],
         codes: [
           {
             lang: 'ts',
-            title: 'src/pages/search-index.json.ts：构建期产出静态 JSON 索引',
-            content: `import { getPages } from '@vue-static-template/markdown/content'
+            title: 'src/pages/search-index.json.ts：复用 src/data/posts.ts 产出静态 JSON 索引',
+            content: `import { posts } from '@/data/posts'
 
-interface PostFrontmatter {
-  title?: string
-  description?: string
-  tags?: string[]
-}
-
-export default async function buildSearchIndex() {
-  const pages = await getPages<PostFrontmatter>({ dir: 'posts' })
-  const items = pages.map((entry) => ({
+export default function buildSearchIndex() {
+  const items = posts.map((entry) => ({
     title: entry.frontmatter.title ?? entry.route,
     description: entry.frontmatter.description ?? '',
     keywords: (entry.frontmatter.tags ?? []).join(' '),

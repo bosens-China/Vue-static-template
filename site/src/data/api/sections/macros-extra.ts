@@ -120,17 +120,42 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
       content: `import type { TemplateRef } from 'vite-plugin-vue-static'
 
 export function useDialog(dialogEl: TemplateRef<HTMLDialogElement | null>) {
-  function open() {
+  const open = () => {
     if (dialogEl.value && !dialogEl.value.open) dialogEl.value.showModal()
   }
-  function close() {
-    dialogEl.value?.close()
-  }
-  function handleBackdropClick(event: MouseEvent) {
-    if (event.target === dialogEl.value) dialogEl.value?.close()
-  }
-  return { open, close, handleBackdropClick }
+  const close = () => dialogEl.value?.close()
+  return { open, close }
 }`,
+    },
+  },
+  {
+    id: 'reactivity-decision',
+    heading: '需求 → 唯一优先推荐',
+    badge: '选型对照',
+    paragraphs: ['遇到响应式或 DOM 副作用需求时，按这张表选择唯一优先推荐的 API：'],
+    table: {
+      headers: ['需求场景', '唯一优先推荐', '说明'],
+      rows: [
+        ['根据已有状态产生新值', '`computed`', '纯局部标量保持 0 B 擦除'],
+        [
+          '明确监听某个状态变化',
+          '`watch`',
+          '先看能否在事件回调中直接处理；使用 `watch` 会接入共享信号内核',
+        ],
+        ['自动追踪多个依赖并执行副作用', '`watchEffect`', '清理用 `onCleanup`'],
+        ['一次性命令式 DOM 操作（弹窗、聚焦）', '`useTemplateRef`', '内置，保持 0 B 擦除'],
+        [
+          '挂载/清理第三方 DOM 实例或动态元素副作用',
+          '`useElementEffect`',
+          '来自 `@vue-static-template/use`；未安装时用 `watchEffect` + `onCleanup`',
+        ],
+        ['自定义表单组件双向绑定', '`defineModel`', '封装可复用表单控件时引入，接入共享信号内核'],
+        [
+          '普通业务代码',
+          '避免直接使用 `effect`',
+          '同步执行、无微任务批处理和清理回调，仅供编译器与底层库使用',
+        ],
+      ],
     },
   },
   {
@@ -287,8 +312,11 @@ function hydrateOnMediaQuery(query: string): HydrationStrategy`,
     },
     paragraphs: [
       '适合评论区、图表等首屏外的交互组件。组件 HTML 仍在构建期完整输出，JS 单独拆包，等元素进入视口、浏览器空闲、用户首次交互或媒体查询匹配时才下载并激活。纯静态组件不会产出激活代码。',
-      "`hydrateOnInteraction('click')` 和 `hydrateOnInteraction(['pointerenter', 'focusin'])` 在组件内触发指定事件时开始加载。加载期间的这些事件会先暂存，激活后按顺序重放，首次点击不会丢失；点击的默认行为（如链接跳转）也会等到重放时执行。",
       '`hydrate` 必填，`loader` 只接受静态路径的 `import()`。动态路径以及 `loadingComponent`、`errorComponent`、`delay`、`timeout` 和 `suspensible` 会触发 `INVALID_ASYNC_COMPONENT`；动态 `v-if` 和 `v-for` 内暂不支持异步组件。',
+    ],
+    bullets: [
+      '**延迟激活推荐顺序**：1. 默认直接导入组件 → 2. 非首屏大型组件优先 `hydrateOnVisible` → 3. 非关键交互考虑 `hydrateOnIdle` → 4. 条件视口/设备使用 `hydrateOnMediaQuery` → 5. 明确理解首次交互限制后再用 `hydrateOnInteraction`。',
+      '**`hydrateOnInteraction` 使用边界**：推荐优先使用 `[\'pointerenter\', \'focusin\']` 提前预热；加载期间的触发事件会暂存并在激活后按顺序重放，但应避免直接依赖 `<input type="file">`、剪贴板、`target="_blank"` 弹窗等依赖浏览器原生 `isTrusted` / 用户激活的动作。',
     ],
     code: {
       lang: 'vue',

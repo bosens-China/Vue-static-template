@@ -7,38 +7,93 @@ export const apiOverviewDoc: DocEntry = {
     'bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
   title: 'API 分层总览',
   summary:
-    '全部公开 API 分为三层：日常开发核心 12 个、进阶按需和编程式与扩展 API。先掌握第一层，其余遇到再查；新增公共 API 前还须通过四道门槛。',
+    '全部公开 API 收敛为三层：日常开发核心 12 个、进阶按需，以及组件库、底层原语与框架扩展。先掌握第一层，其余遇到再查；附需求选型对照表、五级渐进 JS 产出阶梯与新增 API 四道门槛。',
   sections: [
     {
       id: 'api-tiers',
-      heading: '三层心智模型',
+      heading: '三层心智模型与冻结边界',
       badge: '先读这一页',
       paragraphs: [
-        '这个框架刻意保持 API 小而稳：同一件事只推荐一种写法，能在构建期完成的事不留给浏览器。按使用频率把公开接口分成三层，写业务页面只需要第一层。',
+        '这个框架刻意保持 API 小而稳：同一件事只推荐一种写法，能在构建期完成的事不留给浏览器。按使用频率把公开接口收敛为三层，写业务页面只需要第一层。',
+        '**API 面控制**：核心与插件不再轻易新增符号，新便捷能力优先沉淀为 Recipe 或独立按需扩展包 `@vue-static-template/use`。',
       ],
       table: {
         headers: ['层级', '包含的 API', '什么时候用'],
         rows: [
           [
-            '**日常开发核心（12 个）**',
-            '`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`definePaths`、`getPages`、`vueStatic()`、`markdown()`',
+            '**第一层：日常开发核心（12 个）**',
+            'SFC 编写核心（`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`）+ 站点与内容入口（`vueStatic()`、`definePaths`、`markdown()`、`getPages`）',
             '写页面、布局、组件和博客时的全部常规需求',
           ],
           [
-            '**进阶按需**',
-            '`shallowRef`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOn*`、`@vue-static-template/use`；插件选项 `files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight, components, containers })`；`vue-static check`、`typecheck` 和 `inspect`',
+            '**第二层：进阶按需**',
+            '业务按需响应式与组件能力（`shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOnVisible` 及其余 `hydrateOn*`）、独立扩展包 `@vue-static-template/use`、`markdown({ validateFrontmatter, highlight, components, containers })`、插件治理选项（`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`）及 `check`/`typecheck`/`inspect` CLI',
             '遇到具体需求或需要治理站点质量时查阅',
           ],
           [
-            '**编程式与扩展 API**',
-            '`@vue-static-template/node` 的 `compileFile`、`compileSource`、`createCompiler`；`@vue-static-template/core` 的 `compileSfc`、`compilePage`、`checkSfc`、`CompilerRuntime`；`ContentExtension`；`checkSite()`、`inspectSite()`',
-            '邮件模板、报表、自定义流水线、浏览器内编译和编写内容扩展',
+            '**第三层：组件库、底层原语与框架扩展**',
+            '响应式底层/组件库作者原语（`effect`、`onWatcherCleanup`、`isRef`、`unref`、`toValue`）+ 编程式编译与扩展 API（`@vue-static-template/node`、`@vue-static-template/core`、`CompilerRuntime`、`ContentExtension`、`checkSite()`、`inspectSite()`）',
+            '编写组件库、邮件模板、报表、自定义流水线和内容扩展',
           ],
         ],
       },
       tip: {
         title: '不确定用哪个时',
-        body: '从第一层里选。如果第一层没有，大概率意味着框架有意不提供：先看下一节的「长期非目标」，再决定是否改用原生 Web 能力或独立模块。',
+        body: '从第一层里选。如果第一层没有，大概率意味着框架有意不提供：先看「需求 → 唯一优先推荐」和「长期非目标」，再决定是否改用原生 Web 能力或独立模块。',
+      },
+    },
+    {
+      id: 'api-decision-table',
+      heading: '需求 → 唯一优先推荐',
+      paragraphs: [
+        '面对常见响应式和 DOM 需求时，直接按下面这张表选择唯一优先推荐的写法，避免在相似原语之间摇摆：',
+      ],
+      table: {
+        headers: ['需求场景', '唯一优先推荐', '说明'],
+        rows: [
+          ['根据已有状态产生新值', '`computed`', '纯局部标量保持 0 B 擦除'],
+          [
+            '明确监听某个状态变化',
+            '`watch`',
+            '先看能否在事件回调中直接处理；使用 `watch` 会接入共享信号内核',
+          ],
+          ['自动追踪多个依赖并执行副作用', '`watchEffect`', '清理用 `onCleanup`'],
+          ['一次性命令式 DOM 操作（弹窗、聚焦）', '`useTemplateRef`', '内置，保持 0 B 擦除'],
+          [
+            '挂载/清理第三方 DOM 实例或动态元素副作用',
+            '`useElementEffect`',
+            '来自 `@vue-static-template/use`；未安装时用 `watchEffect` + `onCleanup`',
+          ],
+          ['自定义表单组件双向绑定', '`defineModel`', '封装可复用表单控件时引入，接入共享信号内核'],
+          [
+            '普通业务代码',
+            '避免直接使用 `effect`',
+            '同步执行、无微任务批处理和清理回调，仅供编译器与底层库使用',
+          ],
+        ],
+      },
+    },
+    {
+      id: 'js-output-ladder',
+      heading: '五级渐进 JS 产出阶梯',
+      paragraphs: ['框架按组件实际用到的交互能力逐级按需输出 JS，不向简单页面征收额外运行时成本：'],
+      table: {
+        headers: ['层级', '组件形态', 'JS 产出与边界'],
+        rows: [
+          ['1', '纯静态组件', '0 B 页面交互 JS'],
+          ['2', '简单局部标量交互（如计数器）', '原生 DOM 更新，0 B 擦除响应式运行时'],
+          [
+            '3',
+            '深层响应式对象 / 集合 / 侦听 / 组合式函数',
+            '按需引入单份共享信号内核（`gzip` 约 3.7 KB）',
+          ],
+          [
+            '4',
+            '动态 `v-if`/`v-for` 内单根有状态子组件',
+            '按需生成挂载、更新与销毁逻辑（多根有状态子组件与 `<component :is>` 仍受编译期拦截）',
+          ],
+          ['5', '大型非首屏组件', '按用户声明的策略延迟激活'],
+        ],
       },
     },
     {

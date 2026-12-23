@@ -23,7 +23,7 @@ pnpm add @vue-static-template/core
 - **`@vue-static-template/core/browser`（浏览器安全入口）**：
   - 零 `node:*` 和原生二进制依赖，提供 `compileSfcBrowser()`、`compilePageBrowser()`、`checkSfc()` 和 `browserRuntime`，适用于在线游乐场和边缘环境。
 - **`@vue-static-template/core/reactivity`（惰性深层 `Proxy` 轻信号运行时）**：
-  - 零外部依赖的轻响应式内核，导出 `ref`（支持普通 Object、Array、`Map` 和 `Set` 惰性深层追踪）、`shallowRef`、`computed`（含两层异常恢复）、`watch`（支持 `deep: boolean | number`、`flush: 'post' | 'sync'` 与默认微任务批处理）、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref`、`toValue` 和 `useModel`，供未擦除组件与 `useXxx` 组合式函数在浏览器和单元测试中共用单份实例。
+  - 零外部依赖的轻响应式内核，导出 `ref`（支持普通 Object、Array、`Map` 和 `Set` 惰性深层追踪）、`shallowRef`、`computed`（含两层异常恢复）、`watch`（支持 `deep: boolean | number`、`flush: 'post' | 'sync'` 与默认微任务批处理）、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`，供未擦除组件与 `useXxx` 组合式函数在浏览器和单元测试中共用单份实例（内部另导出供 `defineModel()` 编译产物调用的 `useModel` 辅助函数，并非 Vue 3 的 `useModel(props, name)`）。
 - **`@vue-static-template/core/dom`（按需共享 DOM 辅助运行时）**：
   - 零外部依赖的轻量 DOM 辅助模块，提供孤岛容错 `safeMount`、带 `:key` 的动态 `v-for` 头尾快路径协调（`reconcileKeyed`）、多根延迟激活与内部 `DomBlock` 原语，按需共享单份压缩 chunk；未使用的页面保持 0 B 影响。
 - **`@vue-static-template/core/client`（全局宏与资源类型声明）**：
