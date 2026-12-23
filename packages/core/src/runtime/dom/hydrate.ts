@@ -156,9 +156,31 @@ export function hydrateOnIdle<M, E = unknown>(
 
 interface HeldEvent {
   type: string
+  bubbles?: boolean
+  cancelable?: boolean
+  composed?: boolean
   target: { dispatchEvent: (event: HeldEvent) => boolean } | null
   preventDefault: () => void
   stopImmediatePropagation: () => void
+}
+
+interface SelectOptionLike {
+  selected: boolean
+}
+
+interface FormControlLike {
+  tagName?: string
+  type?: string
+  value?: string
+  checked?: boolean
+  options?: ArrayLike<SelectOptionLike>
+}
+
+interface SavedControlState {
+  kind: 'checked' | 'value' | 'select'
+  checked?: boolean
+  value?: string
+  selected?: boolean[]
 }
 
 interface InteractionTarget {
@@ -170,9 +192,69 @@ interface InteractionTarget {
   ) => void
 }
 
+function captureControlStates(
+  held: ReadonlyArray<[HeldEvent, HeldEvent['target']]>,
+): Map<FormControlLike, SavedControlState> {
+  const saved = new Map<FormControlLike, SavedControlState>()
+  for (const [e, target] of held) {
+    if ((e.type !== 'input' && e.type !== 'change') || !target) continue
+    const ctrl = target as unknown as FormControlLike
+    if (saved.has(ctrl) || typeof ctrl.tagName !== 'string') continue
+    const tag = ctrl.tagName.toUpperCase()
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') continue
+    const inputType = typeof ctrl.type === 'string' ? ctrl.type.toLowerCase() : ''
+    if (tag === 'INPUT' && inputType === 'file') continue
+    if (tag === 'INPUT' && (inputType === 'checkbox' || inputType === 'radio')) {
+      if (typeof ctrl.checked === 'boolean') {
+        saved.set(ctrl, { kind: 'checked', checked: ctrl.checked })
+      }
+    } else if (tag === 'SELECT' && ctrl.options && typeof ctrl.options.length === 'number') {
+      const selected: boolean[] = []
+      for (let i = 0; i < ctrl.options.length; i++) {
+        selected.push(Boolean(ctrl.options[i]?.selected))
+      }
+      saved.set(ctrl, { kind: 'select', selected })
+    } else if (typeof ctrl.value === 'string') {
+      saved.set(ctrl, { kind: 'value', value: ctrl.value })
+    }
+  }
+  return saved
+}
+
+function restoreControlStates(saved: Map<FormControlLike, SavedControlState>): void {
+  for (const [ctrl, state] of saved) {
+    if (state.kind === 'checked' && state.checked !== undefined && ctrl.checked !== state.checked) {
+      ctrl.checked = state.checked
+    } else if (state.kind === 'select' && state.selected && ctrl.options) {
+      const len = Math.min(state.selected.length, ctrl.options.length)
+      for (let i = 0; i < len; i++) {
+        const opt = ctrl.options[i]
+        const want = state.selected[i]!
+        if (opt && opt.selected !== want) opt.selected = want
+      }
+    } else if (state.kind === 'value' && state.value !== undefined && ctrl.value !== state.value) {
+      ctrl.value = state.value
+    }
+  }
+}
+
+function cloneHeldEvent(e: HeldEvent): HeldEvent {
+  try {
+    const EventCtor = e.constructor as new (type: string, init: HeldEvent) => HeldEvent
+    return new EventCtor(e.type, e)
+  } catch {
+    return new Event(e.type, {
+      bubbles: e.bubbles,
+      cancelable: e.cancelable,
+      composed: e.composed,
+    }) as unknown as HeldEvent
+  }
+}
+
 /**
- * Hold matching events until the component is ready, then replay them in order. Clicks also hold
- * their default action, otherwise a link or checkbox would act before its handler and again on replay.
+ * Hold matching events until the component is ready, then replay them in order. Clicks and form
+ * submits also hold their default action and deduplicate rapid in-flight repeats on the same
+ * target; form control values are preserved across initial render before replaying input/change.
  */
 export function hydrateOnInteraction<M, E = unknown>(
   el: E,
@@ -183,17 +265,27 @@ export function hydrateOnInteraction<M, E = unknown>(
   if (!el) return NOOP_HANDLE
   const host = el as unknown as InteractionTarget
   const held: Array<[HeldEvent, HeldEvent['target']]> = []
-  const { handle, trigger } = createHydrator(el, load, init, () => {
+  const runInit = (mod: M, hostEl: E): ChildUpdateHandle | void => {
+    const saved = captureControlStates(held)
+    try {
+      return init(mod, hostEl)
+    } finally {
+      restoreControlStates(saved)
+    }
+  }
+  const { handle, trigger } = createHydrator(el, load, runInit, () => {
     for (const type of events) host.removeEventListener(type, hold, { capture: true })
     for (const [e, target] of held.splice(0)) {
-      const EventCtor = e.constructor as new (type: string, init: HeldEvent) => HeldEvent
-      target?.dispatchEvent(new EventCtor(e.type, e))
+      target?.dispatchEvent(cloneHeldEvent(e))
     }
   })
   function hold(e: HeldEvent): void {
     e.stopImmediatePropagation()
-    if (e.type === 'click') e.preventDefault()
-    held.push([e, e.target])
+    const isAction = e.type === 'click' || e.type === 'submit'
+    if (isAction) e.preventDefault()
+    const isDuplicate =
+      isAction && held.some(([prev, prevTarget]) => prev.type === e.type && prevTarget === e.target)
+    if (!isDuplicate) held.push([e, e.target])
     trigger()
   }
   for (const type of events) host.addEventListener(type, hold, { capture: true })

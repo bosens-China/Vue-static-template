@@ -229,4 +229,157 @@ describe('lazy hydration runtime helpers', () => {
       errSpy.mockRestore()
     }
   })
+
+  it('prevents default on submit and deduplicates rapid in-flight clicks and submits per target', async () => {
+    const el = new EventTarget()
+    const log: string[] = []
+    let resolveLoad!: (mod: object) => void
+    hydrateOnInteraction(
+      el,
+      () => new Promise<object>((resolve) => (resolveLoad = resolve)),
+      (_mod, host) => {
+        host.addEventListener('click', () => log.push('click'))
+        host.addEventListener('submit', (e) => {
+          e.preventDefault()
+          log.push('submit')
+        })
+      },
+      ['click', 'submit'],
+    )
+    const c1 = new Event('click', { bubbles: true, cancelable: true })
+    const c2 = new Event('click', { bubbles: true, cancelable: true })
+    const s1 = new Event('submit', { bubbles: true, cancelable: true })
+    const s2 = new Event('submit', { bubbles: true, cancelable: true })
+    el.dispatchEvent(c1)
+    el.dispatchEvent(c2)
+    el.dispatchEvent(s1)
+    el.dispatchEvent(s2)
+    expect(c1.defaultPrevented).toBe(true)
+    expect(c2.defaultPrevented).toBe(true)
+    expect(s1.defaultPrevented).toBe(true)
+    expect(s2.defaultPrevented).toBe(true)
+
+    resolveLoad({})
+    await vi.waitFor(() => expect(log).toEqual(['click', 'submit']))
+  })
+
+  it('preserves live form control values across init() overwrite before replaying input/change', async () => {
+    class MockControl extends EventTarget {
+      tagName: string
+      type: string
+      value: string
+      checked: boolean
+      constructor(tagName: string, type = 'text', value = '', checked = false) {
+        super()
+        this.tagName = tagName
+        this.type = type
+        this.value = value
+        this.checked = checked
+      }
+    }
+    const textInput = new MockControl('INPUT', 'text', 'hello')
+    const checkbox = new MockControl('INPUT', 'checkbox', 'on', true)
+    let resolveText!: (mod: object) => void
+    let resolveCb!: (mod: object) => void
+    const seenValues: string[] = []
+    const seenChecked: boolean[] = []
+
+    hydrateOnInteraction(
+      textInput,
+      () => new Promise<object>((resolve) => (resolveText = resolve)),
+      (_mod, host) => {
+        // Simulate stale SSR v-model sync overwriting user input
+        host.value = ''
+        host.addEventListener('input', () => seenValues.push(host.value))
+      },
+      ['input'],
+    )
+    hydrateOnInteraction(
+      checkbox,
+      () => new Promise<object>((resolve) => (resolveCb = resolve)),
+      (_mod, host) => {
+        host.checked = false
+        host.addEventListener('change', () => seenChecked.push(host.checked))
+      },
+      ['change'],
+    )
+
+    textInput.dispatchEvent(new Event('input', { bubbles: true }))
+    checkbox.dispatchEvent(new Event('change', { bubbles: true }))
+    resolveText({})
+    resolveCb({})
+
+    await vi.waitFor(() => {
+      expect(seenValues).toEqual(['hello'])
+      expect(seenChecked).toEqual([true])
+    })
+    expect(textInput.value).toBe('hello')
+    expect(checkbox.checked).toBe(true)
+
+    // <select multiple> preserves every option.selected even when init() overwrites options or throws
+    class MockSelect extends EventTarget {
+      tagName = 'SELECT'
+      options: Array<{ value: string; selected: boolean }>
+      constructor(opts: Array<{ value: string; selected: boolean }>) {
+        super()
+        this.options = opts
+      }
+      get value() {
+        return this.options.find((o) => o.selected)?.value ?? ''
+      }
+    }
+    const multi = new MockSelect([
+      { value: 'a', selected: true },
+      { value: 'b', selected: true },
+      { value: 'c', selected: false },
+    ])
+    let resolveSel!: (mod: object) => void
+    const seenSelected: string[][] = []
+    hydrateOnInteraction(
+      multi,
+      () => new Promise<object>((resolve) => (resolveSel = resolve)),
+      (_mod, host) => {
+        // Simulate stale SSR v-model sync resetting to ['a', 'c']
+        host.options[0]!.selected = true
+        host.options[1]!.selected = false
+        host.options[2]!.selected = true
+        host.addEventListener('change', () => {
+          seenSelected.push(host.options.filter((o) => o.selected).map((o) => o.value))
+        })
+      },
+      ['change'],
+    )
+    multi.dispatchEvent(new Event('change', { bubbles: true }))
+    resolveSel({})
+    await vi.waitFor(() => expect(seenSelected).toEqual([['a', 'b']]))
+  })
+
+  it('falls back to base Event when cloning a custom event constructor throws', async () => {
+    class StrictEvent extends Event {
+      constructor(type: string, init?: EventInit) {
+        if (init instanceof StrictEvent) {
+          throw new TypeError('cannot clone StrictEvent directly')
+        }
+        super(type, init)
+      }
+    }
+    const el = new EventTarget()
+    const seen: Array<{ type: string; bubbles: boolean; cancelable: boolean }> = []
+    let resolveLoad!: (mod: object) => void
+    hydrateOnInteraction(
+      el,
+      () => new Promise<object>((resolve) => (resolveLoad = resolve)),
+      (_mod, host) => {
+        host.addEventListener('click', (e) =>
+          seen.push({ type: e.type, bubbles: e.bubbles, cancelable: e.cancelable }),
+        )
+      },
+      ['click'],
+    )
+    el.dispatchEvent(new StrictEvent('click', { bubbles: true, cancelable: true }))
+    resolveLoad({})
+    await vi.waitFor(() =>
+      expect(seen).toEqual([{ type: 'click', bubbles: true, cancelable: true }]),
+    )
+  })
 })
