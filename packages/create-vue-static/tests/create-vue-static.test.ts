@@ -153,11 +153,13 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     path.join(nmDir, 'vite'),
     'dir',
   )
-  const lintOut = execFileSync(process.execPath, [oxlintBin, '.'], {
+  const lintOut = execFileSync(process.execPath, [oxlintBin, '--deny-warnings', '.'], {
     cwd: root,
     encoding: 'utf-8',
   })
-  expect(lintOut.trim()).toBe('')
+  if (lintOut.trim()) {
+    expect(lintOut).toContain('Found 0 warnings and 0 errors.')
+  }
 
   const cliBin = path.resolve(import.meta.dirname, '../../vite-plugin/dist/cli.js')
   const tcOut = execFileSync(process.execPath, [cliBin, 'typecheck', '--root', root], {
