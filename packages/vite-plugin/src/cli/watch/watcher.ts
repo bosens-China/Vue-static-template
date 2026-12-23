@@ -7,11 +7,13 @@ const IGNORED_SEGMENTS = new Set([
   'dist',
   '.git',
   '.vite',
+  '.vite-temp',
   '.vue-static',
   '.cache',
   'coverage',
 ])
 const WATCHED_EXT_RE = /\.(?:vue|[cm]?[jt]s|json|css|html|mdx?)$/i
+const VITE_TEMP_CONFIG_RE = /\.timestamp-\d+-[a-f0-9]+\.[cm]?js$/i
 
 export function isWatchRelevantPath(
   relPath: string,
@@ -28,6 +30,7 @@ export function isWatchRelevantPath(
       return false
     }
   }
+  if (VITE_TEMP_CONFIG_RE.test(normalized)) return false
   return WATCHED_EXT_RE.test(normalized)
 }
 

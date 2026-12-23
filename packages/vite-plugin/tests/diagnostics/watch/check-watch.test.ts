@@ -43,6 +43,8 @@ describe('isWatchRelevantPath', () => {
     expect(isWatchRelevantPath('dist/index.html')).toBe(false)
     expect(isWatchRelevantPath('.git/HEAD')).toBe(false)
     expect(isWatchRelevantPath('.vite/deps/chunk.js')).toBe(false)
+    expect(isWatchRelevantPath('.vite-temp/vite.config.ts.timestamp-123-ab.mjs')).toBe(false)
+    expect(isWatchRelevantPath('vite.config.mjs.timestamp-1798037059123-a1b2c3.mjs')).toBe(false)
     expect(isWatchRelevantPath('.vue-static/routes.d.ts')).toBe(false)
     expect(isWatchRelevantPath('.cache/md/entry.json')).toBe(false)
     expect(isWatchRelevantPath('coverage/index.html')).toBe(false)
