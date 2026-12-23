@@ -17,6 +17,11 @@ import type { ContentExtension, PageRoute } from './types.js'
 const ROUTE_GROUP_RE = /^\(.+\)$/
 const LAYOUT_FILE = 'layout.vue'
 
+export interface ScanPagesOptions {
+  /** Per-page error hook so `check --full` can keep checking unrelated routes. */
+  onRouteError?: (err: unknown, entryFile: string, fallbackCode: string) => void
+}
+
 function deriveBatchSlug(rawSegments: string[]): string {
   const slug = rawSegments
     .map((segment) => segment.replace(/\[([^\]]+)\]/g, '$1').replace(/[^a-zA-Z0-9]+/g, '-'))
@@ -94,6 +99,7 @@ async function walkPagesDir(
   extMap: ReadonlyMap<string, ContentExtension>,
   aliases?: readonly Alias[],
   loadModule?: ModuleLoader,
+  onRouteError?: ScanPagesOptions['onRouteError'],
 ): Promise<void> {
   const entries = fs
     .readdirSync(dir, { withFileTypes: true })
@@ -128,12 +134,18 @@ async function walkPagesDir(
           message: `Dynamic route segment "${invalidSeg}" is not supported for content extension file "${normalizeFsPath(path.relative(root, entryFile))}". Use a static filename or a .vue dynamic page with a companion .paths.ts file.`,
         })
       }
-      const inspection = extMatch.handler.inspectPage?.({
-        filePath: entryFile,
-        source: fs.readFileSync(entryFile, 'utf-8'),
-        root,
-        pagesRoot,
-      })
+      let inspection: ReturnType<NonNullable<ContentExtension['inspectPage']>> | undefined
+      try {
+        inspection = extMatch.handler.inspectPage?.({
+          filePath: entryFile,
+          source: fs.readFileSync(entryFile, 'utf-8'),
+          root,
+          pagesRoot,
+        })
+      } catch (err) {
+        if (!onRouteError) throw err
+        onRouteError(err, entryFile, 'INVALID_FRONTMATTER')
+      }
       routes.push(
         buildRoute(
           entryFile,
@@ -171,7 +183,14 @@ async function walkPagesDir(
 
     const batchSlug = deriveBatchSlug(rawSegments)
     const sharedStyleFileName = `assets/css/components/${batchSlug}.css`
-    const pathEntries = await loadPathsEntries(pathsFile, root, aliases, loadModule)
+    let pathEntries: Awaited<ReturnType<typeof loadPathsEntries>>
+    try {
+      pathEntries = await loadPathsEntries(pathsFile, root, aliases, loadModule)
+    } catch (err) {
+      if (!onRouteError) throw err
+      onRouteError(err, pathsFile, 'COMPILE_ERROR')
+      continue
+    }
     for (const item of pathEntries) {
       const resolvedSegments = substituteRouteParams(rawSegments, item.params, entryFile)
       routes.push(
@@ -208,6 +227,7 @@ async function walkPagesDir(
       extMap,
       aliases,
       loadModule,
+      onRouteError,
     )
   }
 }
@@ -219,6 +239,7 @@ export async function scanPages(
   aliases?: readonly Alias[],
   loadModule?: ModuleLoader,
   extensions?: readonly ContentExtension[],
+  scanOptions?: ScanPagesOptions,
 ): Promise<PageRoute[]> {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
@@ -232,6 +253,13 @@ export async function scanPages(
 
   const extMap = buildExtensionMap(extensions)
   const routes: PageRoute[] = []
+  let hadRouteErrors = false
+  const onRouteError: ScanPagesOptions['onRouteError'] = scanOptions?.onRouteError
+    ? (err, entryFile, fallbackCode) => {
+        hadRouteErrors = true
+        scanOptions.onRouteError!(err, entryFile, fallbackCode)
+      }
+    : undefined
   await walkPagesDir(
     pagesRoot,
     root,
@@ -243,9 +271,10 @@ export async function scanPages(
     extMap,
     aliases,
     loadModule,
+    onRouteError,
   )
 
-  if (routes.length === 0) {
+  if (routes.length === 0 && !hadRouteErrors) {
     throw new Error(
       `No page files found in "${pagesDirOption}" (layout.vue files only wrap pages). Add at least one page such as src/pages/index.vue.`,
     )

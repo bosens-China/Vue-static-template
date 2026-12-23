@@ -20,10 +20,18 @@ export function hintForReason(code: string, symbol?: string): string | undefined
       if (symbol === 'watch' || symbol === 'watchEffect') {
         return '建议：若只是在用户操作后执行副作用，可将逻辑直接放入 @event 处理函数，避免引入共享运行时。'
       }
+      if (symbol === 'onWatcherCleanup') {
+        return '建议：onWatcherCleanup() 用于在侦听器重跑或卸载时清理副作用，需配合共享运行时使用；若仅是事件触发后的单次操作，可直接在 @event 处理函数中清理。'
+      }
       if (symbol === 'effect' || symbol === 'nextTick') {
         return '建议：若只需同步更新 DOM，可优先使用模板绑定或事件处理函数，减少对运行时调度的依赖。'
       }
-      return '建议：仅在确实需要运行时判断 ref 类型时使用该工具函数；普通局部标量可直接读写 .value。'
+      if (symbol === 'isRef' || symbol === 'unref' || symbol === 'toValue') {
+        return '建议：仅在确实需要运行时判断或解包 ref 时使用该工具函数；普通局部标量可直接读写 .value。'
+      }
+      return '建议：该响应式 API 依赖共享运行时；若仅需局部标量交互，可改用 ref()、computed() 和模板事件绑定。'
+    case 'DEFINE_MODEL':
+      return '建议：defineModel() 需要双向同步父子响应式状态，会启用共享运行时；若只需单向传值和事件回调，可改用 defineProps() 和 defineEmits()。'
     case 'EXTERNAL_COMPOSABLE':
       return '建议：外部 useXxx 组合式函数会默认启用共享运行时；若仅返回静态配置或纯工具函数，可避免使用 useXxx 命名。'
     case 'REF_ESCAPE':

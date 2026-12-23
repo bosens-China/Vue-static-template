@@ -4,6 +4,7 @@ import { FRAMEWORK_MACRO_SOURCES } from '@vue-static-template/core'
 import { Parser } from 'htmlparser2'
 import { parseSync } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
+import { stripVitePreloadHelper } from './audit/vite-preload.js'
 
 export interface VueSourceHints {
   hasRef: boolean
@@ -277,7 +278,7 @@ export function inspectEmittedVueChunk(params: {
     }
   }
 
-  const bodyCode = code.slice(maxImportEnd)
+  const bodyCode = stripVitePreloadHelper(code, maxImportEnd, parsed)
   const events = new Set<string>()
   for (const match of bodyCode.matchAll(ADD_LISTENER_RE)) {
     if (match[1]) events.add(match[1])

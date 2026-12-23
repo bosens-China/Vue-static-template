@@ -27,6 +27,7 @@ import { resolveDiagnosticSeverity } from '../diagnostics/index.js'
 import { compileViteRoute } from '../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../pages.js'
+import { normalizeFsPath } from '../path-utils.js'
 import { createStaticDataResolver } from '../resolver.js'
 import { syncProjectRoutesDts } from '../routing/routes-dts.js'
 import type { StaticFileEntry, VueStaticPluginOptions } from '../types.js'
@@ -56,7 +57,6 @@ const STRUCTURE_ERROR_CODES = new Set([
   'INVALID_ROUTE_SEGMENT',
   'MISSING_PATHS_FILE',
   'ROUTE_CONFLICT',
-  'INVALID_FRONTMATTER',
 ])
 
 function extractPluginApi(config: ResolvedConfig): {
@@ -199,6 +199,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
 
     try {
       let routes: Awaited<ReturnType<typeof scanPages>> = []
+      const failedRouteEntries = new Set<string>()
       try {
         routes = await scanPages(
           resolvedConfig.root,
@@ -207,6 +208,12 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
           resolvedConfig.resolve.alias,
           loadModule,
           pluginOptions.extensions,
+          {
+            onRouteError: (err, entryFile, fallbackCode) => {
+              failedRouteEntries.add(normalizeFsPath(path.resolve(entryFile)))
+              pushCaught(err, entryFile, fallbackCode)
+            },
+          },
         )
         routesChecked = routes.length
       } catch (err) {
@@ -256,6 +263,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       const localModuleMetaCache = new Map<string, ParsedLocalModuleInfo | null>()
 
       for (const route of routes) {
+        if (failedRouteEntries.has(normalizeFsPath(path.resolve(route.entryFile)))) continue
         try {
           const compiled = await compileViteRoute({
             route,

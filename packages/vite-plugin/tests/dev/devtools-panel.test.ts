@@ -3,7 +3,7 @@ import path from 'node:path'
 import { build, createServer } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { escapeHtmlAttr, renderPanelHtml } from '../../src/dev/devtools/panel/html.js'
-import { hintForReason } from '../../src/dev/devtools/reasons.js'
+import { analyzeReactivityReasons, hintForReason } from '../../src/dev/devtools/reasons.js'
 import vueStatic, { inspectSite, type SiteInspection } from '../../src/index.js'
 import { createTempTracker, listFilesRecursive } from '../helpers.js'
 
@@ -360,4 +360,33 @@ import FilterBar from '../components/FilterBar.vue'
     })
     expect(filterBar.reasons[0]?.inferred).toBeUndefined()
   }, 60000)
+
+  it('returns dedicated hints for onWatcherCleanup, all REACTIVITY_API symbols, and DEFINE_MODEL', () => {
+    const cleanupHint = hintForReason('REACTIVITY_API', 'onWatcherCleanup')
+    expect(cleanupHint).toContain('onWatcherCleanup()')
+    expect(cleanupHint).not.toContain('判断')
+    expect(hintForReason('REACTIVITY_API', 'watch')).toContain('@event')
+    expect(hintForReason('REACTIVITY_API', 'watchEffect')).toContain('@event')
+    expect(hintForReason('REACTIVITY_API', 'effect')).toContain('DOM')
+    expect(hintForReason('REACTIVITY_API', 'nextTick')).toContain('DOM')
+    for (const sym of ['isRef', 'unref', 'toValue']) {
+      expect(hintForReason('REACTIVITY_API', sym)).toContain('.value')
+    }
+    expect(hintForReason('REACTIVITY_API', 'futureApi')).not.toContain('判断')
+    expect(hintForReason('DEFINE_MODEL')).toContain('defineModel()')
+
+    const sfc = `<script setup lang="ts">
+import { onWatcherCleanup, ref, watch } from 'vite-plugin-vue-static'
+const n = ref(0)
+watch(n, () => { onWatcherCleanup(() => {}) })
+</script>
+<template><p>{{ n }}</p></template>`
+    const analysis = analyzeReactivityReasons(sfc, 'Cleanup.vue')
+    const cleanupReason = analysis.reasons.find((r) => r.symbol === 'onWatcherCleanup')
+    expect(cleanupReason).toMatchObject({
+      code: 'REACTIVITY_API',
+      symbol: 'onWatcherCleanup',
+      hint: expect.stringContaining('onWatcherCleanup()'),
+    })
+  })
 })

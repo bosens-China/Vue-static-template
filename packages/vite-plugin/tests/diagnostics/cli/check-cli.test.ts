@@ -2,9 +2,11 @@ import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { VueStaticCompileError } from '@vue-static-template/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkSite, type CheckSiteResult } from '../../../src/cli/check.js'
 import { vueStatic } from '../../../src/index.js'
+import type { ContentExtension } from '../../../src/types.js'
 import { createTempTracker } from '../../helpers.js'
 
 const execFileAsync = promisify(execFile)
@@ -139,5 +141,70 @@ const { title, author } = defineProps<{ title: string; author: string }>()
     expect((plugin.api as { getOptions: () => unknown }).getOptions()).toEqual({
       strictStatic: true,
     })
+  })
+
+  it('continues checking unrelated routes in full mode when a content page has INVALID_FRONTMATTER', async () => {
+    const mdExt: ContentExtension = {
+      name: 'mock-md',
+      extensions: ['.md'],
+      inspectPage({ filePath, source }) {
+        if (source.includes('INVALID_FM')) {
+          throw new VueStaticCompileError({
+            code: 'INVALID_FRONTMATTER',
+            file: filePath,
+            message: 'Missing required frontmatter field "title".',
+          })
+        }
+        return { frontmatter: { title: 'Valid' } }
+      },
+      transformPage({ source }) {
+        return { html: `<article>${source}</article>` }
+      },
+    }
+
+    const root = createTempProject({
+      'src/components/MultiRootCounter.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const n = ref(0)
+function inc() { n.value++ }
+</script>
+<template><button @click="inc">{{ n }}</button><span>extra root</span></template>`,
+      'src/pages/blog/bad-fm.md': `---\nINVALID_FM: true\n---\nBroken post`,
+      'src/pages/index.vue': `<template><main><a href="./blog/bad-fm.html">Post</a></main></template>`,
+      'src/pages/bad-multiroot.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import MultiRootCounter from '../components/MultiRootCounter.vue'
+const show = ref(true)
+function toggle() { show.value = !show.value }
+</script>
+<template>
+  <button @click="toggle">Toggle</button>
+  <MultiRootCounter v-if="show" />
+</template>`,
+      'src/pages/bad-strict-static.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const count = ref(0)
+function inc() { count.value++ }
+</script>
+<template><button @click="inc">{{ count }}</button></template>`,
+    })
+
+    const res = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: {
+        extensions: [mdExt],
+        strictStatic: ['bad-strict-static.html'],
+      },
+    })
+
+    expect(res.ok).toBe(false)
+    const codes = res.diagnostics.map((d) => d.code)
+    expect(codes.filter((c) => c === 'INVALID_FRONTMATTER')).toHaveLength(1)
+    expect(codes).toContain('NO_COMPONENT_IN_DYNAMIC_BLOCK')
+    expect(codes).toContain('STRICT_STATIC_VIOLATION')
+    // Broken page's URL stays registered so links to it don't trigger spurious BROKEN_STATIC_LINK.
+    expect(codes).not.toContain('BROKEN_STATIC_LINK')
   })
 })
