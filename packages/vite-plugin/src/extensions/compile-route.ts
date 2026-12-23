@@ -107,7 +107,9 @@ export async function compileViteRoute(params: {
       })
       result = await compilePage({
         entryFile: route.entryFile,
-        rawHtml: transformed.html,
+        ...(transformed.sfc !== undefined
+          ? { inlineSource: transformed.sfc }
+          : { rawHtml: transformed.html }),
         resolver,
         format: false,
         layouts: recordedRoute.layouts,

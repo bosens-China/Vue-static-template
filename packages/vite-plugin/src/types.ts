@@ -52,6 +52,8 @@ export interface ContentTransformContext {
 
 export interface ContentTransformResult {
   html: string
+  /** Optional virtual SFC source compiled via `compilePage({ inlineSource })` instead of injecting `rawHtml`. */
+  sfc?: string
   meta?: PageMeta
   frontmatter?: Record<string, unknown>
   layout?: boolean
