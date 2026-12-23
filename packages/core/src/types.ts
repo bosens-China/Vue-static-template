@@ -68,6 +68,8 @@ export interface StaticDataResolver {
   readBinaryFile?(filePath: string): Uint8Array
   /** Optional: resolve a static asset (`import img from './logo.png'`, `?url`, `?inline`) to its output URL or data URI. */
   resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string
+  /** Optional: resolve a root-relative public asset URL (e.g. `'/hero.png'`) to its absolute file path. */
+  resolvePublicAsset?(urlPath: string): string | null
   /** Optional: read natural pixel dimensions of a local image file (for opt-in `<img>` auto-fill). */
   resolveImageDimensions?(filePath: string): ImageDimensions | null | undefined
 }

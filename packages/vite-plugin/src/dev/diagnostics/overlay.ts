@@ -25,25 +25,46 @@ export interface ViteErrorOverlayPayload {
   }
 }
 
-const activeOverlayFilesByServer = new WeakMap<ViteDevServer, Set<string>>()
+// Key on `server.ws` (shared across Vite 8's `configureServer`, `transformIndexHtml`, and `handleHotUpdate` server wrappers).
+const activeOverlayFilesByServer = new WeakMap<object, Set<string>>()
+const handledDevOverlayErrors = new WeakSet<Error>()
+
+function getOverlayKey(server: ViteDevServer): object {
+  return (server.ws as object | undefined) ?? server
+}
+
+export function attachViteErrorOverlayFields(error: Error, payload: ViteErrorOverlayPayload): void {
+  const target = error as Error & {
+    plugin?: string
+    id?: string
+    frame?: string
+    loc?: ViteErrorOverlayPayload['loc']
+  }
+  target.message = payload.message
+  if (payload.plugin) target.plugin = payload.plugin
+  if (payload.id) target.id = payload.id
+  if (payload.frame) target.frame = payload.frame
+  if (payload.loc) target.loc = payload.loc
+}
 
 function getOverlaySet(server: ViteDevServer): Set<string> {
-  let set = activeOverlayFilesByServer.get(server)
+  const key = getOverlayKey(server)
+  let set = activeOverlayFilesByServer.get(key)
   if (!set) {
     set = new Set<string>()
-    activeOverlayFilesByServer.set(server, set)
+    activeOverlayFilesByServer.set(key, set)
   }
   return set
 }
 
 export function hasDevOverlayError(server: ViteDevServer, file: string): boolean {
-  const set = activeOverlayFilesByServer.get(server)
+  const set = activeOverlayFilesByServer.get(getOverlayKey(server))
   if (!set) return false
   return set.has(normalizeFsPath(path.resolve(file)))
 }
 
 export function clearDevOverlayError(server: ViteDevServer, file: string): boolean {
-  const set = activeOverlayFilesByServer.get(server)
+  const set = activeOverlayFilesByServer.get(getOverlayKey(server))
   if (!set) return false
   return set.delete(normalizeFsPath(path.resolve(file)))
 }
@@ -166,8 +187,14 @@ export function emitDevCompileErrorOverlay(params: {
   file?: string
   source?: string
   notifyOnDiagnostic?: boolean
+  error?: Error
+  skipLogger?: boolean
 }): CompileDiagnostic | null {
   const { server, resolvedConfig, pluginOptions, diagnostic, file, source } = params
+  if (params.error) {
+    if (handledDevOverlayErrors.has(params.error)) return null
+    handledDevOverlayErrors.add(params.error)
+  }
   const severity = resolveDiagnosticSeverity(diagnostic.code, 'error', pluginOptions)
   if (severity === 'off') return null
   const enriched = enrichCompileDiagnostic({ ...diagnostic, severity }, source)
@@ -181,10 +208,16 @@ export function emitDevCompileErrorOverlay(params: {
   const targetFile = enriched.file || file
   const normFile = targetFile ? normalizeFsPath(path.resolve(targetFile)) : undefined
   if (normFile) getOverlaySet(server).add(normFile)
-  resolvedConfig.logger?.error?.(`[vite-plugin-vue-static] ${formatCompileDiagnostic(enriched)}`)
+  const payload = buildErrorOverlayPayload([enriched], resolvedConfig.root, normFile)
+  if (params.error) {
+    attachViteErrorOverlayFields(params.error, payload)
+  }
+  if (!params.skipLogger) {
+    resolvedConfig.logger?.error?.(`[vite-plugin-vue-static] ${formatCompileDiagnostic(enriched)}`)
+  }
   server.ws.send({
     type: 'error',
-    err: buildErrorOverlayPayload([enriched], resolvedConfig.root, normFile),
+    err: payload,
   })
   return enriched
 }

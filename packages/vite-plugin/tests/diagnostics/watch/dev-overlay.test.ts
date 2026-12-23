@@ -11,6 +11,7 @@ import {
 import { vueStatic } from '../../../src/index.js'
 import { normalizeFsPath } from '../../../src/path-utils.js'
 import type { CompileDiagnostic } from '@vue-static-template/core'
+import { markdown } from '../../../../markdown/src/index.js'
 import { createTempTracker, listFilesRecursive } from '../../helpers.js'
 
 const { createTempProject, createTempDir, cleanup } = createTempTracker()
@@ -179,16 +180,19 @@ describe('vite dev structured error overlay', () => {
     }
   })
 
-  it('emits structured WS error overlay on broken direct page request while keeping HTTP 500', async () => {
+  it('attaches structured ErrorOverlay fields to HTTP 500 responses without duplicate error logs', async () => {
     const root = createTempProject({
       'index.html': `<!doctype html><html><head></head><body><!--app-html--></body></html>`,
       'src/pages/index.vue': `<script setup lang="ts">\nonMounted(() => {})\n</script>\n<template><p>Bad</p></template>`,
     })
+    const logger = createLogger('silent')
+    const loggedErrors: string[] = []
+    logger.error = (msg) => loggedErrors.push(msg)
     const plugin = vueStatic({ format: false })
     const server = await createServer({
       root,
       configFile: false,
-      logLevel: 'silent',
+      customLogger: logger,
       plugins: [plugin],
       server: { port: 0, host: '127.0.0.1', hmr: false },
     })
@@ -200,10 +204,73 @@ describe('vite dev structured error overlay', () => {
 
       const res = await fetch(`http://127.0.0.1:${port}/`)
       expect(res.status).toBe(500)
+      const body = await res.text()
+      expect(body).toContain('"plugin":"vite-plugin-vue-static"')
+      expect(body).toContain('[NO_LIFECYCLE_HOOK]')
+      expect(body).toContain('"frame":')
+      expect(body).toContain('"loc":')
+      expect(loggedErrors).toHaveLength(1)
       const errEvent = wsEvents.find((e) => e.type === 'error')?.err
       expect(errEvent).toBeDefined()
       expect(errEvent!.message).toContain('[NO_LIFECYCLE_HOOK]')
       expect(errEvent!.frame).toContain('onMounted')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('surfaces INVALID_FRONTMATTER from getRoutes() with structured ErrorOverlay fields, onDiagnostic, and overlay tracking', async () => {
+    const root = createTempProject({
+      'index.html': `<!doctype html><html><head></head><body><!--app-html--></body></html>`,
+      'src/pages/index.vue': `<template><main>Home</main></template>`,
+      'src/pages/bad.md': `---\ntitle: 123\n---\n\nHello\n`,
+    })
+    const mdFile = path.join(root, 'src/pages/bad.md')
+    const diagnostics: CompileDiagnostic[] = []
+    const logger = createLogger('silent')
+    const loggedErrors: string[] = []
+    logger.error = (msg) => loggedErrors.push(msg)
+    const plugin = vueStatic({
+      format: false,
+      extensions: [
+        markdown({
+          validateFrontmatter(data) {
+            if (typeof data.title !== 'string') throw new Error('title must be a string')
+            return data
+          },
+        }),
+      ],
+      onDiagnostic: (d) => diagnostics.push(d),
+    })
+    const server = await createServer({
+      root,
+      configFile: false,
+      customLogger: logger,
+      plugins: [plugin],
+      server: { port: 0, host: '127.0.0.1', hmr: false },
+    })
+    try {
+      await server.listen()
+      const addr = server.httpServer?.address()
+      const port = typeof addr === 'object' && addr ? addr.port : 0
+
+      const res = await fetch(`http://127.0.0.1:${port}/`)
+      expect(res.status).toBe(500)
+      const body = await res.text()
+      expect(body).toContain('"plugin":"vite-plugin-vue-static"')
+      expect(body).toContain('[INVALID_FRONTMATTER]')
+      expect(body).toContain('"id":')
+      expect(diagnostics.filter((d) => d.code === 'INVALID_FRONTMATTER')).toHaveLength(1)
+      expect(hasDevOverlayError(server, mdFile)).toBe(true)
+      expect(loggedErrors).toHaveLength(1)
+
+      // Fixing frontmatter clears overlay tracking and restores HTTP 200
+      fs.writeFileSync(mdFile, `---\ntitle: Valid Title\n---\n\nHello\n`)
+      await callHotUpdate(plugin, server, mdFile)
+      expect(hasDevOverlayError(server, mdFile)).toBe(false)
+      const okRes = await fetch(`http://127.0.0.1:${port}/bad`)
+      expect(okRes.status).toBe(200)
+      expect(await okRes.text()).toContain('Hello')
     } finally {
       await server.close()
     }

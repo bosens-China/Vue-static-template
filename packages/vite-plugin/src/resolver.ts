@@ -166,6 +166,7 @@ export interface ResolverOptions {
   moduleCache?: Map<string, Record<string, unknown>>
   loadModule?: ModuleLoader
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolvePublicAsset?: StaticDataResolver['resolvePublicAsset']
   resolveImageDimensions?: StaticDataResolver['resolveImageDimensions']
 }
 
@@ -317,6 +318,7 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
     },
 
     ...(options.resolveAssetUrl ? { resolveAssetUrl: options.resolveAssetUrl } : {}),
+    ...(options.resolvePublicAsset ? { resolvePublicAsset: options.resolvePublicAsset } : {}),
     ...(options.resolveImageDimensions
       ? { resolveImageDimensions: options.resolveImageDimensions }
       : {}),

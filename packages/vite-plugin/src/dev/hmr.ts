@@ -107,6 +107,7 @@ export async function handleDevHotUpdate(params: {
   const isVue = normalizedFile.endsWith('.vue')
   const isCss = normalizedFile.endsWith('.css')
   if (!isVue && !isCss) {
+    clearDevOverlayError(ctx.server, normalizedFile)
     invalidateNonSfcDevChange({
       normalizedFile,
       pagesRoot,

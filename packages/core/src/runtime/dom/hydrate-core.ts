@@ -115,12 +115,14 @@ function isDisplayContents(elem: HydrateElementLike): boolean {
  */
 export function collectHydrateTargets(el: unknown): unknown[] {
   const out: unknown[] = []
+  const visited = new Set<unknown>()
   const pushOne = (item: unknown): void => {
-    if (!item) return
+    if (!item || visited.has(item)) return
+    visited.add(item)
     const elem = item as HydrateElementLike
     if (elem.children && elem.children.length > 0 && isDisplayContents(elem)) {
       for (let i = 0; i < elem.children.length; i++) {
-        if (elem.children[i]) out.push(elem.children[i])
+        if (elem.children[i]) pushOne(elem.children[i])
       }
       return
     }

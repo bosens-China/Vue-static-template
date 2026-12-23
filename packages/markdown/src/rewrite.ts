@@ -69,6 +69,7 @@ export interface MarkdownUrlResolvers {
   usedFiles: string[]
   resolveMediaUrl: (rawUrl: string) => string | null
   resolveLocalMediaPath: (rawUrl: string) => string | null
+  resolveImageFilePath: (rawUrl: string) => string | null
   resolveInternalDocHref: (rawUrl: string) => string | null
 }
 
@@ -81,6 +82,7 @@ export function createMarkdownUrlResolvers(params: {
     | 'rootPrefix'
     | 'cleanUrls'
     | 'resolveAssetUrl'
+    | 'resolvePublicAsset'
     | 'resolveImageDimensions'
   >
   handledExts?: readonly string[]
@@ -142,7 +144,22 @@ export function createMarkdownUrlResolvers(params: {
     })
   }
 
-  return { usedFiles, resolveMediaUrl, resolveLocalMediaPath, resolveInternalDocHref }
+  const resolveImageFilePath = (rawUrl: string): string | null => {
+    const trimmed = rawUrl.trim()
+    if (!trimmed) return null
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+      return ctx.resolvePublicAsset?.(trimmed) ?? null
+    }
+    return resolveLocalMediaPath(trimmed)
+  }
+
+  return {
+    usedFiles,
+    resolveMediaUrl,
+    resolveLocalMediaPath,
+    resolveImageFilePath,
+    resolveInternalDocHref,
+  }
 }
 
 export function extractExcerptFromHtml(html: string, frontmatter: Record<string, unknown>): string {
@@ -216,6 +233,7 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
     | 'rootPrefix'
     | 'cleanUrls'
     | 'resolveAssetUrl'
+    | 'resolvePublicAsset'
     | 'resolveImageDimensions'
   >
   handledExts?: readonly string[]
@@ -223,7 +241,7 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
   const { html, frontmatter, ctx } = params
   const handledExts = params.handledExts ?? ['.md']
   const s = new MagicString(html)
-  const { usedFiles, resolveMediaUrl, resolveLocalMediaPath, resolveInternalDocHref } =
+  const { usedFiles, resolveMediaUrl, resolveImageFilePath, resolveInternalDocHref } =
     createMarkdownUrlResolvers({
       ctx,
       handledExts,
@@ -253,7 +271,8 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
           if (lowerAttr === 'width') currentImgHasWidth = true
           else if (lowerAttr === 'height') currentImgHasHeight = true
           else if (lowerAttr === 'src' && ctx.resolveImageDimensions) {
-            currentImgAbs = resolveLocalMediaPath(value)
+            currentImgAbs = resolveImageFilePath(value)
+            if (currentImgAbs) usedFiles.push(currentImgAbs)
           }
         }
         let nextUrl: string | null = null

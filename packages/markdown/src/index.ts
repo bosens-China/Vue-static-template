@@ -61,6 +61,10 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
   return {
     name: '@vue-static-template/markdown',
     extensions,
+    getCacheDirs(root) {
+      const dir = resolveDiskCacheDir(options.cache, root)
+      return dir ? [dir] : []
+    },
     configure(ctx) {
       setActiveMarkdownContext({ ...ctx, ...optionMeta })
     },

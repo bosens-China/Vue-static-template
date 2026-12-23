@@ -83,6 +83,7 @@ export async function compileViteRoute(params: {
         explicitBase: routeBase,
         resolveAssetUrl: resolver.resolveAssetUrl,
         resolveImport: resolver.resolveImport,
+        ...(resolver.resolvePublicAsset ? { resolvePublicAsset: resolver.resolvePublicAsset } : {}),
         ...(resolver.resolveImageDimensions
           ? { resolveImageDimensions: resolver.resolveImageDimensions }
           : {}),

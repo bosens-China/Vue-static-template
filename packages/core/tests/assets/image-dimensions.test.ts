@@ -4,6 +4,7 @@ import { compilePage, type StaticDataResolver } from '../../src/index.js'
 function makeResolver(
   files: Record<string, string>,
   dims?: Record<string, { width: number; height: number } | null>,
+  publicAssets?: Record<string, string>,
 ): StaticDataResolver {
   return {
     resolveImport(specifier, importer) {
@@ -21,6 +22,13 @@ function makeResolver(
     async loadStaticData() {
       return {}
     },
+    ...(publicAssets
+      ? {
+          resolvePublicAsset(urlPath) {
+            return publicAssets[urlPath] ?? null
+          },
+        }
+      : {}),
     ...(dims
       ? {
           resolveImageDimensions(filePath) {
@@ -82,5 +90,32 @@ const extra = { loading: 'lazy' }
     expect(res.html).not.toMatch(/id="e"[^>]*height=/)
     expect(res.html).not.toMatch(/id="f"[^>]*width=/)
     expect(res.html).not.toMatch(/id="g"[^>]*width=/)
+  })
+
+  it('tracks literal relative and public <img> files in usedFiles and injects public image dimensions', async () => {
+    const literalFiles: Record<string, string> = {
+      '/src/pages/logo.svg': '<svg viewBox="0 0 120 40"></svg>',
+      '/src/pages/index.vue': `<template>
+  <img id="rel" src="./logo.svg" alt="Logo" />
+  <img id="pub" src="/hero.png" alt="Hero" />
+</template>
+`,
+    }
+    const res = await compilePage({
+      entryFile: '/src/pages/index.vue',
+      resolver: makeResolver(
+        literalFiles,
+        {
+          '/src/pages/logo.svg': { width: 120, height: 40 },
+          '/public/hero.png': { width: 1280, height: 720 },
+        },
+        { '/hero.png': '/public/hero.png' },
+      ),
+      format: false,
+    })
+    expect(res.html).toMatch(/id="rel"[^>]*width="120"[^>]*height="40"/)
+    expect(res.html).toMatch(/id="pub"[^>]*src="\/hero\.png"[^>]*width="1280"[^>]*height="720"/)
+    expect(res.usedFiles).toContain('/src/pages/logo.svg')
+    expect(res.usedFiles).toContain('/public/hero.png')
   })
 })

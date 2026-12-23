@@ -48,6 +48,7 @@ export interface ContentTransformContext {
   explicitBase: string | null
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
   resolveImport?: StaticDataResolver['resolveImport']
+  resolvePublicAsset?: StaticDataResolver['resolvePublicAsset']
   resolveImageDimensions?: StaticDataResolver['resolveImageDimensions']
 }
 
@@ -78,6 +79,8 @@ export interface ContentExtension {
   transformPage(
     ctx: ContentTransformContext,
   ): Promise<ContentTransformResult> | ContentTransformResult
+  /** Optional directories (absolute or root-relative) written by this extension that watchers should ignore. */
+  getCacheDirs?(root: string): readonly string[]
 }
 
 export type StaticFileValue =

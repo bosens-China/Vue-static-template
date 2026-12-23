@@ -13,6 +13,10 @@ import {
   type ParsedLocalModuleInfo,
 } from '../assets/report/audit/large-page-script.js'
 import {
+  collectImageDimensionDiagnostics,
+  createImageDimensionResolverOptions,
+} from '../assets/report/media/image-dimension-diagnostics.js'
+import {
   resolveLargeImageThreshold,
   scanProjectLargeImages,
 } from '../assets/report/media/large-image.js'
@@ -179,6 +183,11 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         referencedSrcImages.add(filePath)
         return baseResolveAssetUrl(filePath, resolveOpts)
       },
+      ...createImageDimensionResolverOptions({
+        enabled: pluginOptions.imageDimensions,
+        publicDir: resolvedConfig.publicDir,
+        explicitBase,
+      }),
     })
     const imageCollector = createReferencedImageCollector({
       root: resolvedConfig.root,
@@ -330,6 +339,15 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         }
       }
       stopLinks({ count: compiledPages.length })
+      for (const diag of collectImageDimensionDiagnostics({
+        renderedHtmlPages: compiledPages,
+        extraAssets: session.emittedStaticAssets.values(),
+        explicitBase,
+        resolvedConfig,
+        pluginOptions,
+      })) {
+        pushDiag(diag, diag.severity ?? 'warn')
+      }
     } finally {
       await session.closeModuleRunner()
     }

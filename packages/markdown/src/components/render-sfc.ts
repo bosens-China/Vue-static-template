@@ -99,6 +99,7 @@ export async function renderMarkdownWithComponents(params: {
     | 'rootPrefix'
     | 'cleanUrls'
     | 'resolveAssetUrl'
+    | 'resolvePublicAsset'
     | 'resolveImageDimensions'
   >
   handledExts: readonly string[]

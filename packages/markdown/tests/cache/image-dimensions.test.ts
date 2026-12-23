@@ -101,4 +101,53 @@ describe('Markdown local <img> dimension auto-fill', () => {
     expect(otherDims.html).toContain('width="640" height="480"')
     expect(getMarkdownCacheStats().componentsMisses).toBe(3)
   })
+
+  it('fills dimensions for public/ root-relative images, tracks usedFiles/probes, and skips resolveAssetUrl', async () => {
+    const root = makeTempDir({
+      'public/hero.png': 'v1',
+      'src/pages/post.md': '![Hero](/hero.png)\n',
+    })
+    const publicHero = path.join(root, 'public/hero.png')
+    const resolveAssetUrl = vi.fn((abs: string) => `./assets/${path.basename(abs)}`)
+    const resolvePublicAsset = (raw: string) =>
+      raw === '/hero.png' && fs.existsSync(publicHero) ? publicHero : null
+    const resolveImageDimensions = (abs: string) =>
+      fs.readFileSync(abs, 'utf-8') === 'v1'
+        ? { width: 1200, height: 600 }
+        : { width: 800, height: 400 }
+
+    const ext = markdown({ components: { code: '@/components/Code.vue' } })
+    const ctx = {
+      filePath: path.join(root, 'src/pages/post.md'),
+      source: '![Hero](/hero.png)\n',
+      root,
+      pagesRoot: path.join(root, 'src/pages'),
+      routePath: '/post',
+      htmlFileName: 'post.html',
+      rootPrefix: './',
+      cleanUrls: false,
+      explicitBase: null,
+      resolveAssetUrl,
+      resolvePublicAsset,
+      resolveImageDimensions,
+    }
+
+    const first = await ext.transformPage(ctx)
+    expect(first.html).toContain('src="/hero.png"')
+    expect(first.html).toContain('width="1200" height="600"')
+    expect(first.usedFiles).toContain(publicHero)
+    expect(resolveAssetUrl).not.toHaveBeenCalled()
+
+    // Cached hit when public/hero.png is unchanged
+    const hit = await ext.transformPage(ctx)
+    expect(hit.html).toContain('width="1200" height="600"')
+    expect(getMarkdownCacheStats().componentsHits).toBe(1)
+    expect(resolveAssetUrl).not.toHaveBeenCalled()
+
+    // Modifying public/hero.png invalidates the components cache via stat signature
+    fs.writeFileSync(publicHero, 'v2-changed', 'utf-8')
+    const updated = await ext.transformPage(ctx)
+    expect(updated.html).toContain('width="800" height="400"')
+    expect(getMarkdownCacheStats().componentsMisses).toBe(2)
+  })
 })

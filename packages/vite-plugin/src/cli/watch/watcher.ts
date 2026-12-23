@@ -8,6 +8,7 @@ const IGNORED_SEGMENTS = new Set([
   '.git',
   '.vite',
   '.vue-static',
+  '.cache',
   'coverage',
 ])
 const WATCHED_EXT_RE = /\.(?:vue|[cm]?[jt]s|json|css|html|mdx?)$/i

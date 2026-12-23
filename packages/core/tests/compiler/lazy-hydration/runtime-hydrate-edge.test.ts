@@ -274,4 +274,46 @@ describe('load failure and retry', () => {
     await flush()
     expect(form.submit).toHaveBeenCalledTimes(1)
   })
+
+  it('recursively expands nested display:contents hosts (inline, computed, and cyclic-safe)', () => {
+    const { instances } = stubIntersectionObserver()
+    const leafA = { nodeType: 1, id: 'leaf-a' }
+    const leafB = { nodeType: 1, id: 'leaf-b' }
+    const computedWrapper = { nodeType: 1, id: 'css-contents', children: [leafB] }
+    const innerWrapper = {
+      nodeType: 1,
+      style: { display: 'contents' },
+      children: [leafA, computedWrapper],
+    }
+    const outerWrapper = {
+      nodeType: 1,
+      style: { display: 'contents' },
+      children: [innerWrapper],
+    }
+    ;(
+      globalThis as { getComputedStyle?: (target: unknown) => { display?: string } }
+    ).getComputedStyle = (target) => ({
+      display: target === computedWrapper ? 'contents' : 'block',
+    })
+
+    hydrateOnVisible(
+      outerWrapper,
+      () => Promise.resolve({}),
+      () => {},
+    )
+    expect(instances[0]!.observed).toEqual([leafA, leafB])
+
+    // Cyclic display:contents graph must terminate safely without stack overflow
+    const cyclic: { style: { display: string }; children: unknown[] } = {
+      style: { display: 'contents' },
+      children: [],
+    }
+    cyclic.children.push(cyclic, leafA)
+    hydrateOnVisible(
+      cyclic,
+      () => Promise.resolve({}),
+      () => {},
+    )
+    expect(instances[1]!.observed).toEqual([leafA])
+  })
 })

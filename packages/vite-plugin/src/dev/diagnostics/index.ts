@@ -1,4 +1,5 @@
 export {
+  attachViteErrorOverlayFields,
   buildErrorOverlayPayload,
   checkVueEditForOverlay,
   clearDevOverlayError,

@@ -37,6 +37,7 @@ type ComponentsCtx = Pick<
   | 'rootPrefix'
   | 'cleanUrls'
   | 'resolveAssetUrl'
+  | 'resolvePublicAsset'
   | 'resolveImageDimensions'
 >
 
@@ -87,20 +88,33 @@ function safeDecode(value: string): string {
 }
 
 /** Conservative superset of local media references that `rewriteMarkdownHtmlAndExcerpt` may probe on disk. */
-function collectMediaProbes(body: string, filePath: string): AssetProbe[] | null {
+function collectMediaProbes(
+  body: string,
+  filePath: string,
+  resolvePublicAsset?: ContentTransformContext['resolvePublicAsset'],
+): AssetProbe[] | null {
   const dir = path.dirname(filePath)
-  const seen = new Set<string>()
+  const seenLocal = new Set<string>()
+  const seenPublic = new Set<string>()
   for (const re of MEDIA_REF_RES) {
     for (const match of body.matchAll(re)) {
       const raw = (match[1] ?? '').trim()
-      if (!raw || raw.startsWith('#') || raw.startsWith('/') || SCHEME_RE.test(raw)) continue
-      const cut = raw.search(/[?#]/)
-      const pathPart = cut === -1 ? raw : raw.slice(0, cut)
-      if (pathPart) seen.add(path.resolve(dir, safeDecode(pathPart)))
-      if (seen.size > MAX_ASSET_PROBES) return null
+      if (!raw || raw.startsWith('#') || raw.startsWith('//') || SCHEME_RE.test(raw)) continue
+      if (raw.startsWith('/')) {
+        if (resolvePublicAsset) seenPublic.add(raw)
+      } else {
+        const cut = raw.search(/[?#]/)
+        const pathPart = cut === -1 ? raw : raw.slice(0, cut)
+        if (pathPart) seenLocal.add(path.resolve(dir, safeDecode(pathPart)))
+      }
+      if (seenLocal.size + seenPublic.size > MAX_ASSET_PROBES) return null
     }
   }
-  return [...seen].map((abs) => ({ abs, exists: fs.existsSync(abs) }))
+  const probes: AssetProbe[] = [...seenLocal].map((abs) => ({ abs, exists: fs.existsSync(abs) }))
+  for (const publicRaw of seenPublic) {
+    probes.push({ publicRaw, publicResolved: resolvePublicAsset?.(publicRaw) ?? null })
+  }
+  return probes
 }
 
 function statSignature(abs: string): string | null {
@@ -114,27 +128,38 @@ function statSignature(abs: string): string | null {
 
 function snapshotAssets(
   result: RenderWithComponentsResult,
+  probes: readonly AssetProbe[],
   ctx: ComponentsCtx,
 ): UsedAsset[] | null {
+  const publicResolvedFiles = new Set<string>()
+  for (const probe of probes) {
+    if (probe.publicResolved) publicResolvedFiles.add(probe.publicResolved)
+  }
   const assets: UsedAsset[] = []
   for (const abs of result.usedFiles) {
     const sig = statSignature(abs)
     if (sig === null) return null
-    const url = ctx.resolveAssetUrl
-      ? ctx.resolveAssetUrl(abs, { rootPrefix: ctx.rootPrefix, mode: 'asset' })
-      : ''
-    assets.push({ abs, sig, url })
+    const skipUrlCheck = publicResolvedFiles.has(abs)
+    const url =
+      !skipUrlCheck && ctx.resolveAssetUrl
+        ? ctx.resolveAssetUrl(abs, { rootPrefix: ctx.rootPrefix, mode: 'asset' })
+        : ''
+    assets.push(skipUrlCheck ? { abs, sig, url, skipUrlCheck: true } : { abs, sig, url })
   }
   return assets
 }
 
 function isFresh(probes: AssetProbe[], assets: UsedAsset[], ctx: ComponentsCtx): boolean {
   for (const probe of probes) {
-    if (fs.existsSync(probe.abs) !== probe.exists) return false
+    if (probe.publicRaw !== undefined) {
+      if ((ctx.resolvePublicAsset?.(probe.publicRaw) ?? null) !== probe.publicResolved) return false
+    } else if (probe.abs !== undefined && fs.existsSync(probe.abs) !== probe.exists) {
+      return false
+    }
   }
   for (const asset of assets) {
     if (statSignature(asset.abs) !== asset.sig) return false
-    if (ctx.resolveAssetUrl) {
+    if (!asset.skipUrlCheck && ctx.resolveAssetUrl) {
       const url = ctx.resolveAssetUrl(asset.abs, { rootPrefix: ctx.rootPrefix, mode: 'asset' })
       if (url !== asset.url) return false
     }
@@ -187,6 +212,7 @@ export async function getCachedComponentsRender(
     ctx.rootPrefix,
     ctx.cleanUrls ? 1 : 0,
     ctx.resolveAssetUrl ? 1 : 0,
+    getFunctionId(ctx.resolvePublicAsset ?? null),
     getFunctionId(ctx.resolveImageDimensions ?? null),
     JSON.stringify([
       frontmatterString(frontmatter.description),
@@ -202,9 +228,9 @@ export async function getCachedComponentsRender(
   }
 
   store.counters.componentsMisses++
-  const probes = collectMediaProbes(body, ctx.filePath)
+  const probes = collectMediaProbes(body, ctx.filePath, ctx.resolvePublicAsset)
   const result = await compute()
-  const assets = probes ? snapshotAssets(result, ctx) : null
+  const assets = probes ? snapshotAssets(result, probes, ctx) : null
   const size = result.html.length + (result.sfc?.length ?? 0)
   if (probes && assets && size <= MAX_CACHEABLE_TEXT_LENGTH * 2) {
     lruSet(

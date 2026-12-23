@@ -47,14 +47,17 @@ export interface ValidationCacheEntry {
 }
 
 export interface AssetProbe {
-  abs: string
-  exists: boolean
+  abs?: string
+  exists?: boolean
+  publicRaw?: string
+  publicResolved?: string | null
 }
 
 export interface UsedAsset {
   abs: string
   sig: string
   url: string
+  skipUrlCheck?: boolean
 }
 
 export interface ComponentsCacheEntry {

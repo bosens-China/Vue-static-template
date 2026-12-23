@@ -2,6 +2,7 @@ import path from 'node:path'
 import { resolveConfig } from 'vite'
 import { createSiteCompileSession } from '../../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../../assets/helpers/static-assets.js'
+import { createImageDimensionResolverOptions } from '../../assets/report/media/image-dimension-diagnostics.js'
 import { collectProjectFiles } from '../../cli/scan.js'
 import { compileViteRoute } from '../../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../../extensions/index.js'
@@ -87,6 +88,11 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
       resolvedConfig,
       hashStrategy: pluginOptions.hash ?? 'external',
       emittedStaticAssets: session.emittedStaticAssets,
+    }),
+    ...createImageDimensionResolverOptions({
+      enabled: pluginOptions.imageDimensions,
+      publicDir: resolvedConfig.publicDir,
+      explicitBase,
     }),
   })
 

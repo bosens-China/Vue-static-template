@@ -12,6 +12,11 @@ function isRelativeLocalSrc(src: string): boolean {
   return true
 }
 
+function isRootRelativeSrc(src: string): boolean {
+  const trimmed = src.trim()
+  return trimmed.startsWith('/') && !trimmed.startsWith('//')
+}
+
 function stripQueryAndHash(url: string): string {
   const qIdx = url.indexOf('?')
   const hIdx = url.indexOf('#')
@@ -103,13 +108,19 @@ export function applyAutoImageDimensions(
   if (typeof rawSrc !== 'string' || !rawSrc.trim()) return
 
   let absPath = opts.pageCtx.getResolvedAssetFile(rawSrc)
-  if (!absPath && isRelativeLocalSrc(rawSrc)) {
-    const clean = safeDecode(stripQueryAndHash(rawSrc.trim()))
-    if (clean) {
-      absPath = opts.pageCtx.resolver?.resolveImport(clean, opts.sfc.filePath) ?? undefined
+  if (!absPath) {
+    const trimmed = rawSrc.trim()
+    if (isRelativeLocalSrc(trimmed)) {
+      const clean = safeDecode(stripQueryAndHash(trimmed))
+      if (clean) {
+        absPath = opts.pageCtx.resolver?.resolveImport(clean, opts.sfc.filePath) ?? undefined
+      }
+    } else if (isRootRelativeSrc(trimmed)) {
+      absPath = opts.pageCtx.resolver?.resolvePublicAsset?.(trimmed) ?? undefined
     }
   }
   if (!absPath) return
+  opts.pageCtx.usedFiles.add(absPath)
 
   const dims = normalizePositiveDimensions(resolveDims(absPath))
   if (!dims) return

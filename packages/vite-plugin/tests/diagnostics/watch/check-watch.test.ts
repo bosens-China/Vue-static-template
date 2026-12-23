@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
+import { markdown } from '../../../../markdown/src/index.js'
 import { watchCheckSite, type WatchCheckRunEvent } from '../../../src/cli/watch/index.js'
 import { isWatchRelevantPath } from '../../../src/cli/watch/watcher.js'
 import { createTempTracker } from '../../helpers.js'
@@ -43,7 +44,10 @@ describe('isWatchRelevantPath', () => {
     expect(isWatchRelevantPath('.git/HEAD')).toBe(false)
     expect(isWatchRelevantPath('.vite/deps/chunk.js')).toBe(false)
     expect(isWatchRelevantPath('.vue-static/routes.d.ts')).toBe(false)
+    expect(isWatchRelevantPath('.cache/md/entry.json')).toBe(false)
     expect(isWatchRelevantPath('coverage/index.html')).toBe(false)
+    expect(isWatchRelevantPath('custom-out/index.html', new Set(['custom-out']))).toBe(false)
+    expect(isWatchRelevantPath('tmp/md-cache/hash.json', new Set(['tmp/md-cache']))).toBe(false)
     expect(isWatchRelevantPath('public/hero.png')).toBe(false)
   })
 })
@@ -144,6 +148,70 @@ describe('watchCheckSite', () => {
       expect(parsed[1]).toMatchObject({ type: 'check', trigger: 'change', ok: true })
     } finally {
       controller.abort()
+      await handle.close()
+    }
+  })
+
+  it('ignores custom markdown({ cache }) dir and custom build.outDir / extraIgnoredDirs without spurious reruns', async () => {
+    const root = createTempProject({
+      'src/pages/post.md': `---\ntitle: Hello\n---\n\n# Hello Watch\n`,
+    })
+    const events: WatchCheckRunEvent[] = []
+    const handle = watchCheckSite({
+      root,
+      configFile: false,
+      full: true,
+      debounceMs: 50,
+      extraIgnoredDirs: ['custom-out'],
+      pluginOptions: {
+        extensions: [markdown({ cache: 'custom-md-cache' })],
+      },
+      stdout: { write: () => {} },
+      stderr: { write: () => {} },
+      onRun: (e) => events.push(e),
+    })
+
+    try {
+      const initial = await handle.ready
+      expect(initial.ok).toBe(true)
+      // Verify markdown disk cache was actually written inside root/custom-md-cache
+      const cacheDir = path.join(root, 'custom-md-cache')
+      expect(fs.existsSync(cacheDir)).toBe(true)
+      expect(fs.readdirSync(cacheDir).some((f) => f.endsWith('.json'))).toBe(true)
+
+      // Writes into custom outDir and custom cache dir must not trigger follow-up runs
+      fs.mkdirSync(path.join(root, 'custom-out'), { recursive: true })
+      fs.writeFileSync(path.join(root, 'custom-out/index.html'), '<html></html>')
+      fs.writeFileSync(path.join(cacheDir, 'extra.json'), '{}')
+      await new Promise((resolve) => setTimeout(resolve, 220))
+      expect(events).toHaveLength(1)
+    } finally {
+      await handle.close()
+    }
+  })
+
+  it('automatically ignores custom build.outDir resolved from vite.config.mjs', async () => {
+    const root = createTempProject({
+      'vite.config.mjs': `export default { build: { outDir: 'site-output' } }\n`,
+      'src/pages/index.vue': `<template><main>OK</main></template>\n`,
+    })
+    const events: WatchCheckRunEvent[] = []
+    const handle = watchCheckSite({
+      root,
+      debounceMs: 50,
+      stdout: { write: () => {} },
+      stderr: { write: () => {} },
+      onRun: (e) => events.push(e),
+    })
+
+    try {
+      const initial = await handle.ready
+      expect(initial.ok).toBe(true)
+      fs.mkdirSync(path.join(root, 'site-output'), { recursive: true })
+      fs.writeFileSync(path.join(root, 'site-output/index.html'), '<html></html>')
+      await new Promise((resolve) => setTimeout(resolve, 220))
+      expect(events).toHaveLength(1)
+    } finally {
       await handle.close()
     }
   })

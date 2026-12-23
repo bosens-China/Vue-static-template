@@ -5,6 +5,8 @@ import { build } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CompileDiagnostic } from '@vue-static-template/core'
 import { markdown } from '../../../markdown/src/index.js'
+import { checkSite } from '../../src/cli/check.js'
+import { inspectSite } from '../../src/dev/devtools/site.js'
 import { vueStatic } from '../../src/index.js'
 
 const tempDirs: string[] = []
@@ -156,5 +158,114 @@ import huge from './huge.png'
         plugins: [vueStatic({ diagnostics: { rules: { MISSING_IMAGE_DIMENSIONS: 'error' } } })],
       }),
     ).rejects.toThrow(/MISSING_IMAGE_DIMENSIONS/)
+  })
+
+  it('auto-fills public/ root-relative images (with base stripping and traversal guard) in .vue and Markdown without failing MISSING_IMAGE_DIMENSIONS', async () => {
+    const root = makeProject({
+      'index.html': SHELL,
+      'secret.png': makePng(999, 888),
+      'public/hero.png': makePng(1280, 720),
+      'public/banner.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60"></svg>',
+      'src/pages/index.vue': `<template>
+  <img id="pub-root" src="/hero.png" alt="Hero" />
+  <img id="pub-base" src="/docs/banner.svg" alt="Banner" />
+  <img id="traversal" src="/../secret.png" width="10" height="10" alt="Blocked" />
+</template>
+`,
+      'src/pages/post.md': `![Hero](/hero.png)
+
+<img id="md-base" src="/docs/banner.svg" alt="Banner" />
+`,
+    })
+    const outDir = path.join(root, 'dist')
+    await build({
+      root,
+      base: '/docs/',
+      logLevel: 'silent',
+      build: { outDir, emptyOutDir: true },
+      plugins: [
+        vueStatic({
+          imageDimensions: true,
+          extensions: [markdown()],
+          diagnostics: { rules: { MISSING_IMAGE_DIMENSIONS: 'error' } },
+        }),
+      ],
+    })
+    const indexHtml = fs.readFileSync(path.join(outDir, 'index.html'), 'utf-8')
+    expect(indexHtml).toMatch(
+      /id="pub-root"[^>]*src="\/hero\.png"[^>]*width="1280"[^>]*height="720"/,
+    )
+    expect(indexHtml).toMatch(
+      /id="pub-base"[^>]*src="\/docs\/banner\.svg"[^>]*width="240"[^>]*height="60"/,
+    )
+    expect(indexHtml).toMatch(/id="traversal"[^>]*width="10"[^>]*height="10"/)
+
+    const postHtml = fs.readFileSync(path.join(outDir, 'post.html'), 'utf-8')
+    expect(postHtml).toMatch(
+      /<img[^>]*src="\/hero\.png"[^>]*alt="Hero"[^>]*width="1280"[^>]*height="720"/,
+    )
+    expect(postHtml).toMatch(
+      /id="md-base"[^>]*src="\/docs\/banner\.svg"[^>]*width="240"[^>]*height="60"/,
+    )
+  })
+
+  it('wires resolveImageDimensions in checkSite({ full: true }) and inspectSite() and audits image dimension rules in check --full', async () => {
+    const root = makeProject({
+      'index.html': SHELL,
+      'public/hero.png': makePng(1000, 500),
+      'src/pages/huge.png': makePng(5000, 3000),
+      'src/pages/index.vue': `<script setup lang="ts">
+import huge from './huge.png'
+</script>
+<template>
+  <img src="/hero.png" alt="Hero" />
+  <img :src="huge" alt="Huge" />
+</template>
+`,
+    })
+
+    // Without imageDimensions, checkSite({ full: true }) reports MISSING_IMAGE_DIMENSIONS as error
+    const missingRes = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: {
+        diagnostics: {
+          rules: { MISSING_IMAGE_DIMENSIONS: 'error', OVERSIZED_IMAGE_DIMENSIONS: 'warn' },
+        },
+      },
+    })
+    expect(missingRes.ok).toBe(false)
+    expect(missingRes.diagnostics.some((d) => d.code === 'MISSING_IMAGE_DIMENSIONS')).toBe(true)
+    expect(missingRes.diagnostics.some((d) => d.code === 'OVERSIZED_IMAGE_DIMENSIONS')).toBe(true)
+
+    // With imageDimensions: true, checkSite({ full: true }) auto-fills both src and public images
+    const filledRes = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: {
+        imageDimensions: true,
+        diagnostics: {
+          rules: { MISSING_IMAGE_DIMENSIONS: 'error', OVERSIZED_IMAGE_DIMENSIONS: 'warn' },
+        },
+      },
+    })
+    expect(filledRes.ok).toBe(true)
+    expect(filledRes.diagnostics.some((d) => d.code === 'MISSING_IMAGE_DIMENSIONS')).toBe(false)
+    expect(filledRes.diagnostics.some((d) => d.code === 'OVERSIZED_IMAGE_DIMENSIONS')).toBe(true)
+
+    // inspectSite() also reflects auto-injected width/height bytes
+    const inspectOff = await inspectSite({
+      root,
+      configFile: false,
+      pluginOptions: { imageDimensions: false },
+    })
+    const inspectOn = await inspectSite({
+      root,
+      configFile: false,
+      pluginOptions: { imageDimensions: true },
+    })
+    expect(inspectOn.pages[0]!.htmlBytes).toBeGreaterThan(inspectOff.pages[0]!.htmlBytes)
   })
 })

@@ -37,6 +37,39 @@ export interface DevServerHelperParams {
   getResolver: () => StaticDataResolver
   getRoutes: () => Promise<PageRoute[]>
   getStaticFiles: () => Promise<Map<string, StaticFileEntry>>
+  pluginOptions?: VueStaticPluginOptions
+}
+
+function handleDevRequestCompileError(params: {
+  err: unknown
+  server: ViteDevServer
+  resolvedConfig: ResolvedConfig
+  pluginOptions?: VueStaticPluginOptions
+  fallbackFile?: string
+  notifyOnDiagnostic: boolean
+}): void {
+  const { err, server, resolvedConfig, pluginOptions, fallbackFile, notifyOnDiagnostic } = params
+  if (!(err instanceof VueStaticCompileError)) return
+  let source: string | undefined
+  const errFile = err.diagnostic.file || fallbackFile
+  if (!err.diagnostic.frame && errFile) {
+    try {
+      source = fs.readFileSync(errFile, 'utf-8')
+    } catch {
+      source = undefined
+    }
+  }
+  emitDevCompileErrorOverlay({
+    server,
+    resolvedConfig,
+    pluginOptions,
+    diagnostic: err.diagnostic,
+    file: errFile,
+    source,
+    notifyOnDiagnostic,
+    error: err,
+    skipLogger: true,
+  })
 }
 
 function isInternalDevUrl(url: string, devPrefix: string): boolean {
@@ -66,6 +99,7 @@ export function attachDevServerMiddlewares(params: DevServerHelperParams): () =>
     getResolver,
     getRoutes,
     getStaticFiles,
+    pluginOptions,
   } = params
 
   server.middlewares.use(async (req, res, next) => {
@@ -118,6 +152,13 @@ export function attachDevServerMiddlewares(params: DevServerHelperParams): () =>
         }
       }
     } catch (err) {
+      handleDevRequestCompileError({
+        err,
+        server,
+        resolvedConfig,
+        pluginOptions,
+        notifyOnDiagnostic: true,
+      })
       return next(err)
     }
     next()
@@ -152,6 +193,13 @@ export function attachDevServerMiddlewares(params: DevServerHelperParams): () =>
           }
         }
       } catch (err) {
+        handleDevRequestCompileError({
+          err,
+          server,
+          resolvedConfig,
+          pluginOptions,
+          notifyOnDiagnostic: true,
+        })
         return next(err)
       }
       next()
@@ -186,7 +234,19 @@ export async function transformDevIndexHtml(params: {
   const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
   const devBasePrefix = devBase.slice(1)
   const devPrefixHref = `${devBase}${devPrefix.slice(1)}`
-  const routes = await getRoutes()
+  let routes: PageRoute[]
+  try {
+    routes = await getRoutes()
+  } catch (err) {
+    handleDevRequestCompileError({
+      err,
+      server,
+      resolvedConfig,
+      pluginOptions,
+      notifyOnDiagnostic: true,
+    })
+    throw err
+  }
   const reqPath = stripDevBase(originalUrl, devBase)
   const route =
     matchDevRoute(reqPath, routes) ??
@@ -200,25 +260,14 @@ export async function transformDevIndexHtml(params: {
   try {
     compiled = existing ?? (await compileRoute(route))
   } catch (err) {
-    if (err instanceof VueStaticCompileError) {
-      let source: string | undefined
-      const errFile = err.diagnostic.file || route.entryFile
-      if (!err.diagnostic.frame && errFile) {
-        try {
-          source = fs.readFileSync(errFile, 'utf-8')
-        } catch {
-          source = undefined
-        }
-      }
-      emitDevCompileErrorOverlay({
-        server,
-        resolvedConfig,
-        pluginOptions,
-        diagnostic: err.diagnostic,
-        file: route.entryFile,
-        source,
-      })
-    }
+    handleDevRequestCompileError({
+      err,
+      server,
+      resolvedConfig,
+      pluginOptions,
+      fallbackFile: route.entryFile,
+      notifyOnDiagnostic: false,
+    })
     throw err
   }
   clearDevOverlayError(server, route.entryFile)

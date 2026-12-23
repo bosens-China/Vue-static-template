@@ -1,7 +1,9 @@
 import path from 'node:path'
 import { formatCompileDiagnostic } from '@vue-static-template/core'
+import { resolveConfig } from 'vite'
 import { formatTimings } from '../../assets/timings/index.js'
-import type { CheckSiteResult } from '../../types.js'
+import { normalizeFsPath } from '../../path-utils.js'
+import type { CheckSiteResult, VueStaticPluginOptions } from '../../types.js'
 import { checkSite } from '../check.js'
 import { typecheckSite, type TypecheckSiteResult } from '../typecheck.js'
 import { createProjectWatcher, type ProjectWatcherHandle } from './watcher.js'
@@ -23,6 +25,8 @@ export interface WatchCheckSiteOptions {
   timings?: boolean
   format?: 'text' | 'json'
   debounceMs?: number
+  pluginOptions?: VueStaticPluginOptions
+  extraIgnoredDirs?: readonly string[]
   signal?: AbortSignal
   stdout?: { write: (chunk: string) => unknown }
   stderr?: { write: (chunk: string) => unknown }
@@ -126,6 +130,7 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
         root,
         configFile: options.configFile,
         full: options.full,
+        pluginOptions: options.pluginOptions,
         timings: options.timings,
       })
       const tcRes = options.typecheck
@@ -226,9 +231,45 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     return { ready: Promise.resolve(empty), trigger: () => {}, close }
   }
 
-  watcher = createProjectWatcher(root, (rel) => schedule(rel))
+  const ignoredDirs = new Set<string>()
+  const addIgnoredDir = (dir: string | undefined): void => {
+    if (!dir) return
+    const abs = path.isAbsolute(dir) ? path.resolve(dir) : path.resolve(root, dir)
+    const rel = normalizeFsPath(path.relative(root, abs)).replace(/\/+$/, '')
+    if (rel && rel !== '.' && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      ignoredDirs.add(rel)
+    }
+  }
+  for (const dir of options.extraIgnoredDirs ?? []) addIgnoredDir(dir)
+  for (const ext of options.pluginOptions?.extensions ?? []) {
+    for (const dir of ext.getCacheDirs?.(root) ?? []) addIgnoredDir(dir)
+  }
+
   options.signal?.addEventListener('abort', onAbort, { once: true })
-  const ready = flush('initial')
+  const ready = (async (): Promise<WatchCheckRunEvent> => {
+    try {
+      const resolvedConfig = await resolveConfig(
+        { root, configFile: options.configFile, logLevel: 'silent' },
+        'build',
+      )
+      addIgnoredDir(resolvedConfig.build.outDir)
+      for (const plugin of resolvedConfig.plugins) {
+        if (plugin.name !== 'vite-plugin-vue-static') continue
+        const api = plugin.api as { getOptions?: () => VueStaticPluginOptions } | undefined
+        for (const ext of api?.getOptions?.()?.extensions ?? []) {
+          for (const dir of ext.getCacheDirs?.(resolvedConfig.root) ?? []) addIgnoredDir(dir)
+        }
+      }
+    } catch {
+      // Config errors will be reported by the initial checkSite() run.
+    }
+    if (closed) {
+      return { trigger: 'initial', changedFiles: [], ok: true }
+    }
+    watcher = createProjectWatcher(root, (rel) => schedule(rel), ignoredDirs)
+    return flush('initial')
+  })()
+  activeRun = ready
 
   return {
     ready,
