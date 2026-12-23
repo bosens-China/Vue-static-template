@@ -56,6 +56,7 @@ function collectTemplateRefs(
       if (node.type === NODE_TYPES.INTERPOLATION) {
         addExprGlobals(node.content.content, usedExprIdents)
       } else if (node.type === NODE_TYPES.ELEMENT) {
+        if (node.isVPre) continue
         const isComp = Boolean(resolveComponentIdentifier(node.tag, componentBindings))
         for (const prop of node.props) {
           if (prop.type !== NODE_TYPES.DIRECTIVE) continue
@@ -210,6 +211,10 @@ function emitSiblingNodes(
         appendExpr(builder, node.content)
         builder.appendLine(');')
       }
+      i++
+      continue
+    }
+    if (node.isVPre) {
       i++
       continue
     }

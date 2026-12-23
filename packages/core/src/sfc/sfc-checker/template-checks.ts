@@ -226,6 +226,10 @@ export function checkTemplateAgainstScript(params: {
         prevMeaningful = node
         continue
       }
+      if (node.isVPre) {
+        prevMeaningful = node
+        continue
+      }
 
       const hasIf = hasDirective(node, 'if')
       const elseIfDir = node.props.find(

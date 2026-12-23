@@ -59,7 +59,7 @@ export interface ElementPlan {
 export function canUseTemplateClone(rootEl: TemplateElementNode): boolean {
   let elementCount = 0
   const visit = (el: TemplateElementNode, insideP: boolean): boolean => {
-    if (isDynamicMountNode(el)) return false
+    if (el.isVPre || isDynamicMountNode(el)) return false
     const tagLower = el.tag.toLowerCase()
     if (DISALLOWED_TAGS.has(tagLower) || isSvgOnlyTag(tagLower)) return false
     if (insideP && BLOCK_IN_P_TAGS.has(tagLower)) return false

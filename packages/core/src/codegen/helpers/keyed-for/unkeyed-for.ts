@@ -10,6 +10,7 @@ import {
 } from '../../../sfc/parse.js'
 import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
 import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
+import { serializeVPreElementHtml } from '../../../utils/html.js'
 import type { DynamicRenderCodegenContext } from '../../dynamic-render.js'
 import { rewriteTemplateExpr } from '../../signal-codegen.js'
 import {
@@ -271,6 +272,25 @@ function emitSingleElement(
 ): void {
   if (el.tag === 'template') {
     emitDomNodes(el.children, parentVar, localVars, alloc, env, indent, inSvg)
+    return
+  }
+  if (el.isVPre) {
+    const scopeAttrs: string[] = []
+    const isolated = isIsolatedInlinedElement(el)
+    if (!isolated && env.ctx.scopeAttr && shouldScopeTemplateElement(el, env.ctx.scopeMatcher)) {
+      scopeAttrs.push(env.ctx.scopeAttr)
+    }
+    if (!isolated) {
+      for (const s of env.ctx.slottedScopes ?? []) {
+        if (shouldScopeTemplateElement(el, s.matcher)) scopeAttrs.push(s.attr)
+      }
+    }
+    const tplVar = alloc.allocateNumbered('tpl')
+    env.lines.push(
+      `${indent}const ${tplVar} = document.createElement('template')`,
+      `${indent}${tplVar}.innerHTML = ${JSON.stringify(serializeVPreElementHtml(el, scopeAttrs))}`,
+      `${indent}${parentVar}.appendChild(${tplVar}.content)`,
+    )
     return
   }
   const tagLower = el.tag.toLowerCase()

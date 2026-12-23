@@ -250,7 +250,7 @@ async function inlineNodesInternal(
 ): Promise<TemplateChildNode[]> {
   const out: TemplateChildNode[] = []
   for (const node of nodes) {
-    if (node.type !== NODE_TYPES.ELEMENT) {
+    if (node.type !== NODE_TYPES.ELEMENT || node.isVPre) {
       out.push(node)
       continue
     }

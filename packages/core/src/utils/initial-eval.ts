@@ -195,7 +195,7 @@ export function templateHasInteractiveNodes(
   analyzed: AnalyzedScript,
 ): boolean {
   for (const node of nodes) {
-    if (node.type !== NODE_TYPES.ELEMENT) continue
+    if (node.type !== NODE_TYPES.ELEMENT || node.isVPre) continue
     if (isImportedComponentTag(node, analyzed)) return true
     for (const prop of node.props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE && prop.name === 'ref') return true

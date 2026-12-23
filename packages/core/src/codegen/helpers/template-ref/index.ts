@@ -13,7 +13,7 @@ export function collectConditionalTemplateRefKeys(
 
   const visit = (nodes: readonly TemplateChildNode[], insideConditional: boolean): void => {
     for (const node of nodes) {
-      if (node.type !== NODE_TYPES.ELEMENT) continue
+      if (node.type !== NODE_TYPES.ELEMENT || node.isVPre) continue
       const isConditional =
         insideConditional ||
         node.props.some(
@@ -99,7 +99,7 @@ export function collectMatchingDynamicTemplateRefs(
   const out: TemplateRefDefInfo[] = []
   const visit = (list: readonly TemplateChildNode[]): void => {
     for (const node of list) {
-      if (node.type !== NODE_TYPES.ELEMENT) continue
+      if (node.type !== NODE_TYPES.ELEMENT || node.isVPre) continue
       for (const prop of node.props) {
         if (prop.type === NODE_TYPES.ATTRIBUTE && prop.name === 'ref' && prop.value?.content) {
           for (const tplRef of byKey.get(prop.value.content) ?? []) {

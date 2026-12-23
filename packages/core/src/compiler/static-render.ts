@@ -97,27 +97,29 @@ export async function renderTemplateNodes(
     }
 
     if (node.type === NODE_TYPES.ELEMENT) {
-      const ifDir = findDirective(node, 'if')
-      if (ifDir) {
-        const { branchHtml, consumedTo, appliedRoot } = await renderIfChain(
-          nodes,
-          i,
-          scope,
-          opts,
-          localStaticVars,
-          applyParentScope && i === firstMeaningfulIdx,
-          lastMeaningfulIdx,
-        )
-        if (appliedRoot) handledRootInstance = true
-        html += branchHtml
-        i = consumedTo
-        continue
-      }
+      if (!node.isVPre) {
+        const ifDir = findDirective(node, 'if')
+        if (ifDir) {
+          const { branchHtml, consumedTo, appliedRoot } = await renderIfChain(
+            nodes,
+            i,
+            scope,
+            opts,
+            localStaticVars,
+            applyParentScope && i === firstMeaningfulIdx,
+            lastMeaningfulIdx,
+          )
+          if (appliedRoot) handledRootInstance = true
+          html += branchHtml
+          i = consumedTo
+          continue
+        }
 
-      const forDir = findDirective(node, 'for')
-      if (forDir) {
-        html += await renderForElement(node, forDir, scope, opts, localStaticVars)
-        continue
+        const forDir = findDirective(node, 'for')
+        if (forDir) {
+          html += await renderForElement(node, forDir, scope, opts, localStaticVars)
+          continue
+        }
       }
 
       const inheritParent = applyParentScope && isSingleElementRoot

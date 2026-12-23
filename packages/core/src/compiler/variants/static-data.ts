@@ -82,6 +82,7 @@ function collectElementStaticIds(
   reactiveVars: ReadonlySet<string>,
   out: Set<string>,
 ): void {
+  if (el.isVPre) return
   const addExpr = (expr: string | undefined): void => {
     if (!expr) return
     for (const id of extractFreeIdentifiers(expr)) {

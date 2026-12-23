@@ -1,7 +1,9 @@
 import { resolveModelTarget, validateModelModifiers } from '../../../compiler/fallthrough/model.js'
+import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
 import { NODE_TYPES, getModifierName, type TemplateElementNode } from '../../../sfc/parse.js'
 import { VueStaticCompileError } from '../../../types.js'
-import { BOOLEAN_HTML_ATTRS, toCamelCase } from '../../../utils/html.js'
+import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
+import { BOOLEAN_HTML_ATTRS, serializeVPreElementHtml, toCamelCase } from '../../../utils/html.js'
 import {
   buildEventListenerStatement,
   buildNativeModelListenerLine,
@@ -280,4 +282,36 @@ export function emitFineGrainedAttrsAndDirectives(
 
   state.createLines.push(...deferredShowLines)
   return { hasHtmlDirective, modelSyncLines, listenerLines }
+}
+
+export function emitVPreFineGrainedElement(
+  el: TemplateElementNode,
+  varName: string,
+  parentVar: string,
+  adoptExpr: string | null,
+  state: SubtreeEmitState,
+  indent: string,
+  isTopRoot: boolean,
+): string {
+  const scopeAttrs: string[] = []
+  const isolated = isIsolatedInlinedElement(el)
+  if (!isolated && state.ctx.scopeAttr && shouldScopeTemplateElement(el, state.ctx.scopeMatcher)) {
+    scopeAttrs.push(state.ctx.scopeAttr)
+  }
+  if (!isolated && isTopRoot) {
+    for (const s of state.ctx.slottedScopes ?? []) {
+      if (shouldScopeTemplateElement(el, s.matcher)) scopeAttrs.push(s.attr)
+    }
+  }
+  const tplVar = state.allocator.allocateNumbered('tpl')
+  state.createLines.push(
+    `${indent}const ${tplVar} = document.createElement('template')`,
+    `${indent}${tplVar}.innerHTML = ${JSON.stringify(serializeVPreElementHtml(el, scopeAttrs))}`,
+    `${indent}const ${varName} = ${tplVar}.content.firstElementChild`,
+  )
+  if (!isTopRoot || parentVar !== '__roots') {
+    state.createLines.push(`${indent}${parentVar}.appendChild(${varName})`)
+  }
+  if (adoptExpr) state.adoptLines.push(`${indent}const ${varName} = ${adoptExpr}`)
+  return varName
 }

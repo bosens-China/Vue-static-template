@@ -94,9 +94,8 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   let mergedMeta: ReturnType<typeof mergePageMeta>
   try {
     pageRendered =
-      options.rawHtml !== undefined
-        ? createRawHtmlRenderedStage(ctx, options.entryFile, options.rawHtml, preferredRootKebab)
-        : await renderComponentStage({
+      options.inlineSource !== undefined
+        ? await renderComponentStage({
             ctx,
             filePath: options.entryFile,
             passedProps: { rootPrefix, ...(options.props ?? {}) },
@@ -104,8 +103,21 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
             parentScopeAttr: null,
             parentScopeMatcher: null,
             isRoot: true,
+            inlineSource: options.inlineSource,
             preferredKebab: preferredRootKebab,
           })
+        : options.rawHtml !== undefined
+          ? createRawHtmlRenderedStage(ctx, options.entryFile, options.rawHtml, preferredRootKebab)
+          : await renderComponentStage({
+              ctx,
+              filePath: options.entryFile,
+              passedProps: { rootPrefix, ...(options.props ?? {}) },
+              slots: new Map(),
+              parentScopeAttr: null,
+              parentScopeMatcher: null,
+              isRoot: true,
+              preferredKebab: preferredRootKebab,
+            })
     finalHtml = pageRendered.html
     const rawMergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
     mergedMeta = options.transformMeta ? options.transformMeta(rawMergedMeta) : rawMergedMeta

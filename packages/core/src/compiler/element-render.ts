@@ -1,6 +1,12 @@
 import { NODE_TYPES, type TemplateElementNode } from '../sfc/parse.js'
 import { hasSvgChildren } from '../sfc/sfc-checker/constants.js'
-import { VOID_HTML_TAGS, escapeHtml, serializeAttributes } from '../utils/html.js'
+import {
+  VOID_HTML_TAGS,
+  escapeHtml,
+  serializeAttributes,
+  serializeVPreElementHtml,
+} from '../utils/html.js'
+import { elementMatchesScopedCss } from '../utils/css-match.js'
 import { isDynamicExpression } from '../utils/expr.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
 import { nextScopedCounter, registerElementRef } from './context.js'
@@ -40,6 +46,10 @@ export async function renderElement(
   instanceAttr: string | undefined,
   renderNodes: NodesRenderer,
 ): Promise<string> {
+  if (el.isVPre) {
+    return renderVPreElement(el, opts, inheritParentScope, instanceAttr)
+  }
+
   if (el.tag === 'template') {
     return renderNodes(el.children, scope, opts, localStaticVars, inheritParentScope)
   }
@@ -230,4 +240,50 @@ export async function renderElement(
 
   const bodyHtml = formatPreservingLeadingNewline(tagLower, childrenHtml)
   return `<${el.tag}${serializeAttributes(attrs)}>${bodyHtml}</${el.tag}>`
+}
+
+function renderVPreElement(
+  el: TemplateElementNode,
+  opts: RenderComponentOptions,
+  inheritParentScope: boolean,
+  instanceAttr: string | undefined,
+): string {
+  const attrs = new Map<string, string | boolean>()
+  for (const prop of el.props) {
+    if (prop.type === NODE_TYPES.ATTRIBUTE) {
+      if (prop.name === 'v-pre') continue
+      attrs.set(prop.name, prop.value ? prop.value.content : true)
+    }
+  }
+  const tagLower = el.tag.toLowerCase()
+  const rawClass = typeof attrs.get('class') === 'string' ? (attrs.get('class') as string) : ''
+  const rawId = typeof attrs.get('id') === 'string' ? (attrs.get('id') as string) : ''
+  const matchInput = {
+    tag: tagLower,
+    classes: new Set(rawClass.split(/\s+/).filter(Boolean)),
+    id: rawId || null,
+    attrNames: new Set([...attrs.keys()].map((k) => k.toLowerCase())),
+    hasDynamicClass: false,
+    hasDynamicId: false,
+    hasDynamicAttr: false,
+  }
+  const extraAttrs: string[] = []
+  if (
+    opts.scopeAttr &&
+    (!opts.scopeMatcher || elementMatchesScopedCss(opts.scopeMatcher, matchInput))
+  ) {
+    extraAttrs.push(opts.scopeAttr)
+  }
+  if (
+    inheritParentScope &&
+    opts.parentScopeAttr &&
+    (!opts.parentScopeMatcher || elementMatchesScopedCss(opts.parentScopeMatcher, matchInput))
+  ) {
+    extraAttrs.push(opts.parentScopeAttr)
+  }
+  if (instanceAttr) {
+    const html = serializeVPreElementHtml(el, extraAttrs)
+    return html.replace(/^<([^\s/>]+)/, `<$1 data-c="${instanceAttr.replace(/"/g, '&quot;')}"`)
+  }
+  return serializeVPreElementHtml(el, extraAttrs)
 }

@@ -81,6 +81,7 @@ export interface TemplateElementNode {
   props: TemplatePropNode[]
   children: TemplateChildNode[]
   isSelfClosing: boolean
+  isVPre?: boolean
   loc: AstLoc
 }
 
@@ -113,6 +114,51 @@ export interface ParsedSfc {
   scriptStartOffset?: number
   scriptGeneric?: string
   styles: ParsedStyleBlock[]
+}
+
+function hasVPreAttribute(source: string): boolean {
+  let i = 1
+  const len = source.length
+  // Skip tag name
+  while (i < len && !/[\s/>]/.test(source[i]!)) i++
+  while (i < len) {
+    while (i < len && /\s/.test(source[i]!)) i++
+    const ch = source[i]
+    if (ch === '>' || (ch === '/' && source[i + 1] === '>')) return false
+    const start = i
+    while (i < len && !/[\s=/>]/.test(source[i]!)) i++
+    if (i === start) {
+      i++
+      continue
+    }
+    const name = source.slice(start, i)
+    if (name === 'v-pre') return true
+    while (i < len && /\s/.test(source[i]!)) i++
+    if (source[i] === '=') {
+      i++
+      while (i < len && /\s/.test(source[i]!)) i++
+      const quote = source[i]
+      if (quote === '"' || quote === "'") {
+        i++
+        while (i < len && source[i] !== quote) i++
+        if (i < len) i++
+      } else {
+        while (i < len && !/[\s/>]/.test(source[i]!)) i++
+      }
+    }
+  }
+  return false
+}
+
+function markVPreElements(nodes: TemplateChildNode[]): void {
+  for (const node of nodes) {
+    if (node.type !== NODE_TYPES.ELEMENT) continue
+    if (hasVPreAttribute(node.loc.source)) {
+      node.isVPre = true
+      continue
+    }
+    markVPreElements(node.children)
+  }
 }
 
 export function extractScriptGeneric(
@@ -314,6 +360,9 @@ export function parseSfc(
   const templateAst = descriptor.template?.ast
     ? (descriptor.template.ast as unknown as TemplateRootNode)
     : null
+  if (templateAst) {
+    markVPreElements(templateAst.children)
+  }
   const templateLineOffset = descriptor.template ? descriptor.template.loc.start.line - 1 : 0
 
   return {

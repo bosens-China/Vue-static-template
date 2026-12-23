@@ -182,6 +182,8 @@ export interface CompilePageOptions {
   indexRoutes?: ReadonlySet<string>
   pageContext?: Partial<PageContext>
   rawHtml?: string
+  /** Optional inline SFC source to compile instead of reading `entryFile` from disk (e.g. virtual SFC from a content extension). Keeps `entryFile` as the logical page path and bypasses the disk-path cache. */
+  inlineSource?: string
   runtime?: CompilerRuntime
   identityRegistry?: ComponentIdentityRegistry
   compileCache?: CompilePageCache

@@ -169,6 +169,7 @@ export function walkTemplateNodeExpressions(
     if (node.type === NODE_TYPES.INTERPOLATION) {
       onExpr(node.content.content.trim(), localVars)
     } else if (node.type === NODE_TYPES.ELEMENT) {
+      if (node.isVPre) continue
       const forDir = findForDirective(node)
       let childLocals = localVars
       if (forDir) {

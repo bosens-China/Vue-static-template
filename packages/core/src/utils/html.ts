@@ -206,3 +206,85 @@ export function serializeAttributes(attrs: Map<string, string | boolean>): strin
   }
   return parts.length > 0 ? ' ' + parts.join(' ') : ''
 }
+
+interface VPreNodeLike {
+  type: number
+  tag?: string
+  content?: string | { content: string }
+  props?: ReadonlyArray<{
+    type: number
+    name: string
+    rawName?: string
+    value?: { content: string }
+    exp?: { content: string }
+  }>
+  children?: ReadonlyArray<VPreNodeLike>
+}
+
+function preservePreLeadingNewline(tagLower: string, innerHtml: string): string {
+  if (
+    (tagLower === 'textarea' || tagLower === 'pre') &&
+    (innerHtml.startsWith('\n') || innerHtml.startsWith('\r\n'))
+  ) {
+    return `\n${innerHtml}`
+  }
+  return innerHtml
+}
+
+export function serializeVPreChildrenHtml(nodes: ReadonlyArray<VPreNodeLike>): string {
+  let out = ''
+  for (const node of nodes) {
+    if (node.type === 3) {
+      out += `<!--${typeof node.content === 'string' ? node.content : ''}-->`
+    } else if (node.type === 2) {
+      out += escapeTextNode(typeof node.content === 'string' ? node.content : '')
+    } else if (node.type === 5) {
+      const expr = typeof node.content === 'object' && node.content ? node.content.content : ''
+      out += escapeTextNode(`{{ ${expr} }}`)
+    } else if (node.type === 1 && node.tag) {
+      const attrs = new Map<string, string | boolean>()
+      for (const prop of node.props ?? []) {
+        if (prop.type === 6) {
+          attrs.set(prop.name, prop.value ? prop.value.content : true)
+        } else {
+          const name = prop.rawName ?? `v-${prop.name}`
+          attrs.set(name, prop.exp ? prop.exp.content : true)
+        }
+      }
+      const tagLower = node.tag.toLowerCase()
+      if (VOID_HTML_TAGS.has(tagLower)) {
+        out += `<${node.tag}${serializeAttributes(attrs)}>`
+      } else {
+        const inner = preservePreLeadingNewline(
+          tagLower,
+          serializeVPreChildrenHtml(node.children ?? []),
+        )
+        out += `<${node.tag}${serializeAttributes(attrs)}>${inner}</${node.tag}>`
+      }
+    }
+  }
+  return out
+}
+
+export function serializeVPreElementHtml(
+  el: VPreNodeLike & { tag: string },
+  extraAttrs: ReadonlyArray<string> = [],
+): string {
+  const attrs = new Map<string, string | boolean>()
+  for (const prop of el.props ?? []) {
+    if (prop.type === 6) {
+      if (prop.name === 'v-pre') continue
+      attrs.set(prop.name, prop.value ? prop.value.content : true)
+    } else if (prop.name !== 'pre') {
+      const name = prop.rawName ?? `v-${prop.name}`
+      attrs.set(name, prop.exp ? prop.exp.content : true)
+    }
+  }
+  for (const attr of extraAttrs) attrs.set(attr, true)
+  const tagLower = el.tag.toLowerCase()
+  if (VOID_HTML_TAGS.has(tagLower)) {
+    return `<${el.tag}${serializeAttributes(attrs)}>`
+  }
+  const inner = preservePreLeadingNewline(tagLower, serializeVPreChildrenHtml(el.children ?? []))
+  return `<${el.tag}${serializeAttributes(attrs)}>${inner}</${el.tag}>`
+}

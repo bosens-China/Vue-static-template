@@ -14,7 +14,7 @@ import { collectNestedIfChain, findForDirective } from '../dynamic-for.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { resolveRowKeyExpr } from '../keyed-for/codegen.js'
 import { emitInlineKeyedFor } from '../keyed-for/inline-keyed.js'
-import { emitFineGrainedAttrsAndDirectives } from './subtree-attrs.js'
+import { emitFineGrainedAttrsAndDirectives, emitVPreFineGrainedElement } from './subtree-attrs.js'
 import { emitSoleChildUnkeyedFor } from './sole-for.js'
 import { allocateBranchKeep } from './branch-keep.js'
 import {
@@ -283,6 +283,10 @@ export function emitFineGrainedElement(
   const tagLower = el.tag.toLowerCase()
   const isSvgNode = inSvg || isSvgOnlyTag(tagLower)
   const varName = state.allocator.allocateNumbered('el')
+
+  if (el.isVPre) {
+    return emitVPreFineGrainedElement(el, varName, parentVar, adoptExpr, state, indent, isTopRoot)
+  }
 
   state.createLines.push(
     isSvgNode

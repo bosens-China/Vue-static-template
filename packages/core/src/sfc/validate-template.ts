@@ -32,6 +32,7 @@ const ALLOWED_DIRECTIVES = new Set([
   'html',
   'model',
   'slot',
+  'pre',
 ])
 
 const ALLOWED_EVENT_MODIFIERS = new Set(['prevent', 'stop', 'once'])
@@ -123,6 +124,7 @@ export function validateTemplate(
       if (node.type === NODE_TYPES.INTERPOLATION) {
         checkNonEventExpr(node.content.content, locals, node.loc)
       } else if (node.type === NODE_TYPES.ELEMENT) {
+        if (node.isVPre) continue
         const childLocals = validateElement(node, locals)
         visitNodes(node.children, childLocals)
       }
@@ -233,7 +235,7 @@ export function validateTemplate(
       return
     }
 
-    if (dir.name === 'slot') {
+    if (dir.name === 'slot' || dir.name === 'pre') {
       return
     }
 
