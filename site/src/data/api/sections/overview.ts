@@ -26,7 +26,7 @@ export const apiOverviewDoc: DocEntry = {
           ],
           [
             '**进阶按需**',
-            '`shallowRef`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOn*`、`@vue-static-template/use`；插件选项 `files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight })`；`vue-static check`、`typecheck` 和 `inspect`',
+            '`shallowRef`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOn*`、`@vue-static-template/use`；插件选项 `files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight, components, containers })`；`vue-static check`、`typecheck` 和 `inspect`',
             '遇到具体需求或需要治理站点质量时查阅',
           ],
           [

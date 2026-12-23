@@ -1,4 +1,5 @@
 import type { DocEntry } from '../doc-types.js'
+import { markdownComponentsSections } from './markdown/components.js'
 
 export const markdownApiDoc: DocEntry = {
   slug: 'markdown',
@@ -33,6 +34,8 @@ export interface MarkdownExtensionOptions {
   headingIds?: boolean
   html?: MarkdownHtmlPolicy
   highlight?: false | MarkdownHighlightFn
+  components?: MarkdownComponentsOption
+  containers?: Record<string, MarkdownContainerMapping>
   extensions?: readonly string[]
   validateFrontmatter?: MarkdownFrontmatterValidator
 }
@@ -81,6 +84,16 @@ export interface MarkdownFrontmatterContext {
             '可选同步或异步代码高亮回调（如接入 Shiki），返回渲染后的 HTML 字符串',
           ],
           [
+            'components?',
+            'MarkdownComponentsOption',
+            '将 code、blockquote、table、img 和 a 编译期映射为 Vue SFC 组件（详见下方专节）',
+          ],
+          [
+            'containers?',
+            'Record<string, MarkdownContainerMapping>',
+            '将自定义 :::name ... ::: 容器编译期映射为 Vue SFC 组件（详见下方专节）',
+          ],
+          [
             'validateFrontmatter?',
             '(data, context) => data | Promise<data>',
             '可选校验与归一化钩子，不绑定任何校验库（可接 Zod、Valibot 或手写函数）。返回值同时用于页面渲染、usePage().frontmatter 和 getPages()；抛出的错误会转换为带文件路径和路由的 INVALID_FRONTMATTER 诊断',
@@ -118,6 +131,7 @@ export default defineConfig({
         body: '同一路由下若同时存在 foo.md 和 foo.vue，构建与 vue-static check 会报 ROUTE_CONFLICT。相对图片和媒体路径仅允许解析到项目根目录内的静态资源文件（通过 realpath 校验并拦截路径穿越和非媒体文件）。',
       },
     },
+    ...markdownComponentsSections,
     {
       id: 'validate-frontmatter',
       heading: 'validateFrontmatter(data, context)',
