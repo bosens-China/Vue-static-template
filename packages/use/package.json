@@ -1,0 +1,62 @@
+{
+  "name": "@vue-static-template/use",
+  "version": "0.17.0",
+  "description": "Tree-shakable, zero-VDOM browser and reactivity composables for Vue Static Template built directly on @vue-static-template/core/reactivity.",
+  "type": "module",
+  "sideEffects": false,
+  "author": "yliu",
+  "license": "MIT",
+  "homepage": "https://bosens-china.github.io/Vue-static-template/",
+  "bugs": {
+    "url": "https://github.com/bosens-China/Vue-static-template/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bosens-China/Vue-static-template.git",
+    "directory": "packages/use"
+  },
+  "keywords": [
+    "vue",
+    "vue3",
+    "ssg",
+    "static",
+    "composables",
+    "hooks",
+    "reactivity",
+    "zero-vdom"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vue-static-template/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.10",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

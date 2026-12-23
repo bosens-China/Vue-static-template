@@ -79,6 +79,7 @@ jobs:
         run: |
           mkdir -p .release-tarballs
           pnpm --filter @vue-static-template/core pack --pack-destination "$PWD/.release-tarballs"
+          pnpm --filter @vue-static-template/use pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter @vue-static-template/node pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter vite-plugin-vue-static pack --pack-destination "$PWD/.release-tarballs"
           pnpm --filter @vue-static-template/markdown pack --pack-destination "$PWD/.release-tarballs"
@@ -101,8 +102,9 @@ jobs:
               npm publish "$tgz" --access public
             fi
           }
-          # Dependency order: core -> node -> vite-plugin -> markdown -> create-vue-static
+          # Dependency order: core -> use -> node -> vite-plugin -> markdown -> create-vue-static
           publish_pkg "@vue-static-template/core" "$(ls .release-tarballs/vue-static-template-core-*.tgz)"
+          publish_pkg "@vue-static-template/use" "$(ls .release-tarballs/vue-static-template-use-*.tgz)"
           publish_pkg "@vue-static-template/node" "$(ls .release-tarballs/vue-static-template-node-*.tgz)"
           publish_pkg "vite-plugin-vue-static" "$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)"
           publish_pkg "@vue-static-template/markdown" "$(ls .release-tarballs/vue-static-template-markdown-*.tgz)"
