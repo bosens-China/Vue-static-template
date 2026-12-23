@@ -17,6 +17,7 @@ export interface GeneratedDynamicIfBundle {
   innerPatchEntries: Array<{ line: string; deps: Set<string> }>
   usesEffect: boolean
   needsKeyedForHelper: boolean
+  stopCode?: string
 }
 
 export function generateDynamicIfBundle(params: {
@@ -69,10 +70,14 @@ export function generateDynamicIfBundle(params: {
 
   const idxVar = allocator.allocateNumbered('__ifIdx')
   const ctxVar = allocator.allocateNumbered('__ifCtx')
+  const stopVar = !useSignal ? allocator.allocateNumbered('__ifStop') : ''
   const mountFnName = allocator.allocateNumbered('mountIf')
   const hasPrerenderIdx = block.prerendered && canSkipInitial
-  const initialIdx = hasPrerenderIdx ? (block.prerenderedBranchIndex ?? -1) : -1
+  const initialIdx = hasPrerenderIdx
+    ? (block.prerenderedBranchIndex ?? -1)
+    : (block.adoptableBranchIndex ?? -1)
   const stateInitLines = [`let ${idxVar} = ${initialIdx}`, `let ${ctxVar} = null`]
+  let hasErasedDisposables = false
 
   const conditionDeps = new Set<string>()
   const condTerms: string[] = []
@@ -116,6 +121,7 @@ export function generateDynamicIfBundle(params: {
       createLines: [],
       adoptLines: [],
       bindings: [],
+      disposables: [],
       canAdopt: true,
       deferInitialSyncToEffect: useSignal,
       templateRefSyncs: useSignal ? [] : undefined,
@@ -143,10 +149,16 @@ export function generateDynamicIfBundle(params: {
     }
 
     const buildReturnTail = (indent: string): string[] => {
+      const disposables = subState.disposables ?? []
       if (useSignal) {
         const refSyncs = subState.templateRefSyncs ?? []
         const postMount = subState.postMountLines ?? []
-        if (subState.bindings.length === 0 && refSyncs.length === 0 && postMount.length === 0) {
+        if (
+          subState.bindings.length === 0 &&
+          refSyncs.length === 0 &&
+          postMount.length === 0 &&
+          disposables.length === 0
+        ) {
           return [`${indent}return {}`]
         }
         const tail: string[] = []
@@ -154,7 +166,7 @@ export function generateDynamicIfBundle(params: {
           tail.push(`${indent}${refVarName}.value = ${elVarName}`)
         }
         for (const line of postMount) tail.push(`${indent}${line}`)
-        if (subState.bindings.length === 0 && refSyncs.length === 0) {
+        if (subState.bindings.length === 0 && refSyncs.length === 0 && disposables.length === 0) {
           tail.push(`${indent}return {}`)
           return tail
         }
@@ -170,6 +182,9 @@ export function generateDynamicIfBundle(params: {
             scopeLines.push(`${indent}  ${onDisposeFnName}(() => { ${bd.cleanupCode} })`)
           }
         }
+        for (const disp of disposables) {
+          scopeLines.push(`${indent}  ${onDisposeFnName}(() => { ${disp} })`)
+        }
         for (const { refVarName, elVarName } of refSyncs) {
           scopeLines.push(
             `${indent}  ${onDisposeFnName}(() => { if (${refVarName}.value === ${elVarName}) ${refVarName}.value = null })`,
@@ -178,9 +193,14 @@ export function generateDynamicIfBundle(params: {
         scopeLines.push(`${indent}})`, `${indent}return ${scopeVar}`)
         return scopeLines
       }
-      if (subState.bindings.length === 0) return [`${indent}return []`]
+      const stopAssign: string[] = []
+      if (disposables.length > 0) {
+        hasErasedDisposables = true
+        stopAssign.push(`${indent}${stopVar} = () => { ${disposables.join('; ')} }`)
+      }
+      if (subState.bindings.length === 0) return [...stopAssign, `${indent}return []`]
       const patchFns = subState.bindings.map((bd) => `() => { ${bd.code} }`).join(', ')
-      return [`${indent}return [${patchFns}]`]
+      return [...stopAssign, `${indent}return [${patchFns}]`]
     }
 
     if (subState.canAdopt && topRoots.length > 0) {
@@ -236,8 +256,11 @@ export function generateDynamicIfBundle(params: {
     `    return`,
     `  }`,
   )
+  if (hasErasedDisposables) stateInitLines.push(`let ${stopVar} = null`)
   if (useSignal) {
     renderLines.push(`  ${ctxVar}?.stop?.()`)
+  } else if (hasErasedDisposables) {
+    renderLines.push(`  ${stopVar}?.(); ${stopVar} = null`)
   }
   renderLines.push(
     `  ${idxVar} = __next`,
@@ -275,6 +298,12 @@ export function generateDynamicIfBundle(params: {
     })
   }
 
+  const stopCode = useSignal
+    ? `${ctxVar}?.stop?.()`
+    : hasErasedDisposables
+      ? `${stopVar}?.(); ${stopVar} = null`
+      : undefined
+
   return {
     stateInitLines,
     fnCode: fnParts.join('\n\n'),
@@ -283,5 +312,6 @@ export function generateDynamicIfBundle(params: {
     innerPatchEntries,
     usesEffect,
     needsKeyedForHelper,
+    ...(stopCode ? { stopCode } : {}),
   }
 }

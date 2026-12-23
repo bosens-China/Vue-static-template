@@ -2,6 +2,12 @@ import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/re
 import { maybePushHrefHelper, resolveRootPrefixAndChunks } from '../compiler/routing/index.js'
 import { allocateElementQueryLines, collectDomHelperBlocks } from './dom-helpers.js'
 import { buildDynamicRenderPlan } from './dynamic-render.js'
+import {
+  buildComponentReturnBlock,
+  emitAndAssembleChildModule,
+  resolveChildMountAndStop,
+} from './helpers/dynamic-mount/child-export.js'
+import { collectAllChildComponentImports } from './helpers/dynamic-mount/parent-imports.js'
 import type { JsCodegenOptions, JsCodegenResult } from './helpers/dom-templates.js'
 import { detectTopLevelMutatedRefs } from './helpers/erasure/sync-and-coalesce.js'
 import { IdentifierAllocator, buildSfcHygienePlan } from './helpers/hygiene/index.js'
@@ -60,13 +66,15 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const usedNpmPackages: string[] = []
   const bodyChunks: string[] = []
 
-  const importedChildAlias = propsCodegen.collectChildInitImports(
-    bindings.childInits,
+  const { importedChildAlias, importedMountAlias } = collectAllChildComponentImports({
+    childInits: bindings.childInits,
+    dynamicIfBlocks: bindings.dynamicIfBlocks,
+    dynamicForBlocks: bindings.dynamicForBlocks,
     compImportPrefix,
     topImports,
-    hygiene.allUsed,
-  )
-  for (const alias of importedChildAlias.values()) allocator.reserve(alias)
+    hygieneAllUsed: hygiene.allUsed,
+    allocator,
+  })
 
   const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, !isRoot)
   const baseExcluded = isRoot ? EMPTY_SET : new Set([...propNames, ...propDerivedConsts.keys()])
@@ -123,6 +131,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       filePath: sfc.filePath,
       queryRoot,
       needsAnchorHelper: bindings.needsAnchorHelper,
+      importedMountAlias,
+      rootPrefixExpr: isRoot ? JSON.stringify(opts.rootPrefix ?? './') : 'rootPrefix',
     },
     allocator,
     domHelpers: hygiene.domHelpers,
@@ -299,6 +309,33 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     ...propDerivedChunks,
   )
 
+  const secondParam = isRoot
+    ? ''
+    : propsCodegen.buildChildSecondParam({
+        analyzed,
+        runtimePropNames,
+        useSignalPropBox,
+        propsParamName,
+        implicitRootPrefixParam: rpPlan.implicitRootPrefixParam,
+      })
+  const { scopeStopLine, mountExportCode, emittedCodeParts } = resolveChildMountAndStop({
+    isRoot,
+    useSignalRuntime,
+    componentPascalName,
+    secondParam,
+    emitMountTemplateHtml: opts.emitMountTemplateHtml,
+    stopLines: dynamicPlan.stopLines,
+    scopeFnName: hygiene.reactivityAliases._createScope,
+    onDisposeFnName: hygiene.reactivityAliases._onScopeDispose,
+    allocator,
+    baseEmittedParts: [
+      ...signalEffectLines,
+      ...dynamicPlan.dynamicFnLines,
+      ...listenerLines,
+      ...childBuild.childInitLines,
+      ...childBuild.childSyncLines,
+    ],
+  })
   maybeAddSignalRuntimeImports({
     useSignalRuntime,
     useSignalPropBox,
@@ -311,29 +348,22 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     domHelpers: hygiene.domHelpers,
     analyzed,
     signalEffectLines,
-    emittedCodeParts: [
-      ...signalEffectLines,
-      ...dynamicPlan.dynamicFnLines,
-      ...listenerLines,
-      ...childBuild.childInitLines,
-      ...childBuild.childSyncLines,
-    ],
+    emittedCodeParts,
     reactivityAliases: hygiene.reactivityAliases,
     vendorPrefix,
     topImports,
     usedNpmPackages,
   })
-
-  const returnBlock =
-    !isRoot && (activeReactiveProps.length > 0 || modelBoxMap.size > 0)
-      ? propsCodegen.buildChildUpdateReturnBlock({
-          activeReactiveProps,
-          useSignalRuntime,
-          propSignalMap,
-          modelBoxMap,
-          refUpdateFnMap: updatePlan?.refUpdateFnMap,
-        })
-      : ''
+  const returnBlock = buildComponentReturnBlock({
+    isRoot,
+    useSignalRuntime,
+    activeReactiveProps,
+    propSignalMap,
+    modelBoxMap,
+    refUpdateFnMap: updatePlan?.refUpdateFnMap,
+    stopLines: dynamicPlan.stopLines,
+    buildUpdateBlock: propsCodegen.buildChildUpdateReturnBlock,
+  })
   localImports.appendComponentBodyTail(bodyChunks, {
     queryLines,
     childHandleDecls: childBuild.childHandleDecls,
@@ -346,20 +376,12 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     updateInitLines: updatePlan?.initLines,
     listenerLines,
     childInitLines: childBuild.childInitLines,
-    childSyncLines: childBuild.childSyncLines,
+    childSyncLines: scopeStopLine
+      ? [...childBuild.childSyncLines, scopeStopLine]
+      : childBuild.childSyncLines,
     returnBlock,
   })
-
-  const secondParam = isRoot
-    ? ''
-    : propsCodegen.buildChildSecondParam({
-        analyzed,
-        runtimePropNames,
-        useSignalPropBox,
-        propsParamName,
-        implicitRootPrefixParam: rpPlan.implicitRootPrefixParam,
-      })
-  return localImports.assembleAndAssertCode({
+  return emitAndAssembleChildModule({
     isRoot,
     componentPascalName,
     queryRoot,
@@ -369,7 +391,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     bodyChunks,
     usedNpmPackages,
     needsRootPrefix: rpPlan.needsDynamicRootPrefix,
+    mountExportCode,
     filePath: sfc.filePath,
+    assembleAndAssert: localImports.assembleAndAssertCode,
     assertValid: assertValidGeneratedJs,
   })
 }

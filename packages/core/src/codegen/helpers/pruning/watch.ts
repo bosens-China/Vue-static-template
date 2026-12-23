@@ -1,4 +1,5 @@
 import type { CallExpression, Expression, Node, Statement } from 'oxc-parser'
+import { getDynamicMountSpec } from '../../../compiler/dynamic-mount/types.js'
 import { parseForDirective } from '../../../compiler/fallthrough/html-anchors.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import { NODE_TYPES, type TemplateChildNode } from '../../../sfc/parse.js'
@@ -194,6 +195,21 @@ export function walkTemplateNodeExpressions(
         } else if (prop.name === 'bind' && prop.arg && prop.arg.content !== 'key') {
           const shorthand = toCamelCase(prop.arg.content)
           if (shorthand) onExpr(shorthand, scope, 'bind')
+        }
+      }
+      const mountSpec = getDynamicMountSpec(node)
+      if (mountSpec) {
+        for (const rp of mountSpec.runtimeProps) {
+          if (rp.isDynamic) onExpr(rp.rawExpr, childLocals, rp.isModel ? 'model' : 'bind')
+        }
+        for (const cb of mountSpec.eventCallbacks) {
+          if (cb.isModel) onExpr(cb.rawHandlerExpr, childLocals, 'model')
+          else if (includeEvents) onExpr(cb.rawHandlerExpr, childLocals, 'on')
+        }
+        for (const prop of mountSpec.fallthroughProps) {
+          if (prop.type !== NODE_TYPES.DIRECTIVE) continue
+          if (!includeEvents && prop.name === 'on') continue
+          if (prop.exp) onExpr(prop.exp.content.trim(), childLocals, prop.name)
         }
       }
       walkTemplateNodeExpressions(node.children, childLocals, onExpr, includeEvents)

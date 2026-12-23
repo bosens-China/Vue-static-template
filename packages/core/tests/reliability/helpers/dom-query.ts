@@ -113,6 +113,29 @@ export function parseHtmlIntoTarget(
   }
 }
 
+export function syncStyleAttrFromObj(attrs: Map<string, string>, t: Record<string, string>): void {
+  const parts = Object.entries(t)
+    .filter(([, v]) => Boolean(v))
+    .map(([k, v]) => `${k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}: ${v}`)
+  if (parts.length > 0) attrs.set('style', parts.join('; '))
+  else attrs.delete('style')
+}
+
+export function syncStyleObjFromAttr(style: Record<string, string>, raw: string | null): void {
+  for (const k of Object.keys(style)) delete (style as Record<string, unknown>)[k]
+  if (!raw) return
+  for (const seg of raw.split(';')) {
+    const idx = seg.indexOf(':')
+    if (idx === -1) continue
+    const prop = seg
+      .slice(0, idx)
+      .trim()
+      .replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
+    const val = seg.slice(idx + 1).trim()
+    if (prop && val) style[prop] = val
+  }
+}
+
 export function cloneMiniNode(
   node: MiniNode,
   deep: boolean,

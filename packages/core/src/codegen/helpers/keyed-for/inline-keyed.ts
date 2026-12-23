@@ -90,6 +90,7 @@ export function emitInlineKeyedFor(params: {
     createLines: [],
     adoptLines: [],
     bindings: [],
+    disposables: [],
     canAdopt: allowHydrate,
     keyedRowSlices: [],
     usesKeyedRowFrag: false,
@@ -123,19 +124,20 @@ export function emitInlineKeyedFor(params: {
     ? `get nodes() { return [${rowState.keyedRowSlices!.join(', ')}] }`
     : `nodes: [${topRoots.join(', ')}]`
   const rowSyncLines = rowState.bindings.map((b) => `${indent}      ${b.code}`)
-  const rowCleanups = rowState.bindings
-    .map((b) => b.cleanupCode)
-    .filter((c): c is string => Boolean(c))
+  const rowCleanups = [
+    ...rowState.bindings.map((b) => b.cleanupCode).filter((c): c is string => Boolean(c)),
+    ...(rowState.disposables ?? []),
+  ]
+  const cleanupBody = rowCleanups.join('; ')
   const scopeVar = rowAlloc.allocate('__scope')
 
   const buildRowTail = (): string[] => {
     if (useRowEffects) {
       if (rowState.bindings.length === 0) {
         return [
-          `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+          `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
         ]
       }
-      const cleanupBody = rowCleanups.join('; ')
       const initRunLines = cleanupBody
         ? [
             `${indent}    const ${scopeVar} = ${scopeFnName}()`,
@@ -166,12 +168,12 @@ export function emitInlineKeyedFor(params: {
     }
     if (rowState.bindings.length === 0) {
       return [
-        `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} } }`,
+        `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
       ]
     }
     return [
       `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
-      `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine}; __sync() } }`,
+      `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine}; __sync() }${cleanupBody ? `, stop() { ${cleanupBody} }` : ''} }`,
     ]
   }
 
@@ -225,6 +227,12 @@ export function emitInlineKeyedFor(params: {
   } else {
     state.createLines.push(...defLines, `${indent}${syncFnVar}()`)
     if (allowHydrate) state.adoptLines.push(...defLines, `${indent}${syncFnVar}()`)
+    if (cleanupBody) {
+      if (!state.disposables) state.disposables = []
+      state.disposables.push(
+        `for (const __r of ${kStateVar}.map.values()) __r.stop?.(); ${kStateVar}.map.clear()`,
+      )
+    }
     if (dynRefs.length > 0) {
       state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
     }

@@ -1,4 +1,6 @@
+import { getDynamicMountSpec } from '../../../compiler/dynamic-mount/types.js'
 import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
+import { emitDynamicMountInSubtree } from '../dynamic-mount/emit-mount.js'
 import {
   NODE_TYPES,
   type TemplateChildNode,
@@ -11,12 +13,8 @@ import { collectNestedIfChain, findForDirective } from '../dynamic-for.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { extractKeyDirectiveExpr } from '../keyed-for/codegen.js'
 import { emitInlineKeyedFor } from '../keyed-for/inline-keyed.js'
-import {
-  buildDynamicTemplateRefNullStmts,
-  buildDynamicTemplateRefQuerySyncLines,
-  collectMatchingDynamicTemplateRefs,
-} from '../template-ref/index.js'
 import { emitFineGrainedAttrsAndDirectives } from './subtree-attrs.js'
+import { emitSoleChildUnkeyedFor } from './sole-for.js'
 import {
   consumeContiguousTextRun,
   emitNestedDynamicRange,
@@ -37,11 +35,12 @@ export interface SubtreeEmitState {
   allocator: IdentifierAllocator
   domHelpers: DomHelperNames
   collectDeps: (rawExpr: string, locals: ReadonlySet<string>) => Set<string>
-  rwExpr: (rawExpr: string, locals: ReadonlySet<string>, isEvent?: boolean) => string
+  rwExpr: (rawExpr: string, locals: ReadonlySet<string>, isEvent?: boolean | 'callback') => string
   refUpdateFnMap: ReadonlyMap<string, string>
   createLines: string[]
   adoptLines: string[]
   bindings: FineGrainedBinding[]
+  disposables?: string[]
   canAdopt: boolean
   needsKeyedForHelper?: boolean
   keyedRowSlices?: string[]
@@ -127,7 +126,7 @@ export function emitSubtreeNodes(
           state,
           indent,
           topRootVarsOut,
-          (fragVar, rangeDeps, rangeIndent) => {
+          (fragVar, rangeDeps, rangeIndent, stopsVar, markHasStops) => {
             const out: string[] = []
             branches.forEach((br, bIdx) => {
               if (br.cond !== null) mergeUnionDeps(rangeDeps, state.collectDeps(br.cond, locals))
@@ -143,6 +142,8 @@ export function emitSubtreeNodes(
                 rangeIndent + '  ',
                 inSvg,
                 rangeDeps,
+                stopsVar,
+                markHasStops,
               )
               out.push(`${rangeIndent}}`)
             })
@@ -188,7 +189,7 @@ export function emitSubtreeNodes(
           state,
           indent,
           topRootVarsOut,
-          (fragVar, rangeDeps, rangeIndent) => {
+          (fragVar, rangeDeps, rangeIndent, stopsVar, markHasStops) => {
             const out: string[] = []
             emitPlainImperativeElementOrFor(
               node,
@@ -199,6 +200,8 @@ export function emitSubtreeNodes(
               rangeIndent,
               inSvg,
               rangeDeps,
+              stopsVar,
+              markHasStops,
             )
             return out
           },
@@ -227,16 +230,28 @@ export function emitSubtreeNodes(
           ? `${adoptSourceExpr}[${childElementIdx}]`
           : `${adoptSourceExpr}?.children?.[${childElementIdx}]`
         : null
-      const elVar = emitFineGrainedElement(
-        node,
-        parentVar,
-        elemAdoptExpr,
-        locals,
-        state,
-        indent,
-        inSvg,
-        Boolean(topRootVarsOut),
-      )
+      const mountSpec = getDynamicMountSpec(node)
+      const elVar = mountSpec
+        ? emitDynamicMountInSubtree({
+            el: node,
+            spec: mountSpec,
+            parentVar,
+            adoptExpr: elemAdoptExpr,
+            locals,
+            state,
+            indent,
+            isTopRoot: Boolean(topRootVarsOut),
+          })
+        : emitFineGrainedElement(
+            node,
+            parentVar,
+            elemAdoptExpr,
+            locals,
+            state,
+            indent,
+            inSvg,
+            Boolean(topRootVarsOut),
+          )
       if (topRootVarsOut) {
         topRootVarsOut.push(elVar)
         state.keyedRowSlices?.push(elVar)
@@ -319,43 +334,13 @@ export function emitFineGrainedElement(
         isCommentAnchor: false,
       })
     } else {
-      const rangeDeps = new Set<string>()
-      const fragVar = state.allocator.allocateNumbered('__f')
-      const syncForFn = state.allocator.allocateNumbered('__syncFor')
-      const bodyOut: string[] = []
-      emitPlainImperativeElementOrFor(
+      emitSoleChildUnkeyedFor({
         childForEl,
-        fragVar,
+        hostVar: varName,
         locals,
         state,
-        bodyOut,
-        indent + '  ',
-        isSvgNode && tagLower !== 'foreignobject',
-        rangeDeps,
-      )
-      const dynRefs = collectMatchingDynamicTemplateRefs([childForEl], state.ctx.analyzed)
-      const qRoot = state.ctx.queryRoot ?? 'document'
-      const refSyncLines = buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, indent + '  ')
-      const defLines = [
-        `${indent}const ${syncForFn} = () => {`,
-        `${indent}  if (!${varName}) return`,
-        `${indent}  const ${fragVar} = document.createDocumentFragment()`,
-        ...bodyOut,
-        `${indent}  ${varName}.replaceChildren(${fragVar})`,
-        ...refSyncLines,
-        `${indent}}`,
-      ]
-      state.createLines.push(...defLines, `${indent}${syncForFn}()`)
-      state.adoptLines.push(...defLines)
-      if (dynRefs.length > 0) {
-        state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
-      }
-      state.bindings.push({
-        code: `${syncForFn}()`,
-        deps: rangeDeps,
-        ...(dynRefs.length > 0
-          ? { cleanupCode: buildDynamicTemplateRefNullStmts(dynRefs).join('; ') }
-          : {}),
+        indent,
+        inSvg: isSvgNode && tagLower !== 'foreignobject',
       })
     }
   } else if (!hasHtmlDirective && el.children.length > 0) {

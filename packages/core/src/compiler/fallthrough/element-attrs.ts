@@ -62,6 +62,7 @@ export function resolveElementAttributesAndBindings(
   const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
+  const isCompRootEl = Boolean(instanceAttr || (inheritParentScope && !opts.isRoot))
   let explicitRefValue: string | null = null
   let htmlDirectiveContent: string | null = null
   let modelTextareaBody: string | null = null
@@ -78,7 +79,7 @@ export function resolveElementAttributesAndBindings(
       } else if (prop.name === 'ref') {
         explicitRefValue = prop.value?.content ?? ''
         state.attrs.set('data-ref', explicitRefValue)
-        if (instanceAttr) {
+        if (isCompRootEl) {
           opts.bindings.rootElementSelectors.add(`data-ref=${explicitRefValue}`)
         }
       } else {
@@ -142,18 +143,18 @@ export function resolveElementAttributesAndBindings(
         explicitRefValue,
         explicitRefValue,
       )
-      if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${explicitRefValue}`)
+      if (isCompRootEl) opts.bindings.rootElementSelectors.add(`data-ref=${explicitRefValue}`)
       return { attrName: 'data-ref', attrValue: explicitRefValue, varName }
     }
     const existingRef = state.attrs.get('data-ref')
     if (typeof existingRef === 'string') {
       const varName = registerElementRef(opts.bindings, 'data-ref', existingRef, preferred)
-      if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${existingRef}`)
+      if (isCompRootEl) opts.bindings.rootElementSelectors.add(`data-ref=${existingRef}`)
       return { attrName: 'data-ref', attrValue: existingRef, varName }
     }
     const id = `${opts.componentPrefix}-${el.tag}-${nextScopedCounter(opts.bindings, el.tag)}`
     state.attrs.set('data-ref', id)
-    if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-ref=${id}`)
+    if (isCompRootEl) opts.bindings.rootElementSelectors.add(`data-ref=${id}`)
     const varName = registerElementRef(opts.bindings, 'data-ref', id, preferred)
     return { attrName: 'data-ref', attrValue: id, varName }
   }

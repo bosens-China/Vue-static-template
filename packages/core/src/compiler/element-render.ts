@@ -27,6 +27,8 @@ import {
 } from './fallthrough/model.js'
 import { inlineDynamicForItemElement } from './inline/index.js'
 import { tryRenderSoleSlotDynamicFor } from './variants/slot-for.js'
+import { renderDynamicMountPrerender } from './dynamic-mount/prepare.js'
+import { getDynamicMountSpec } from './dynamic-mount/types.js'
 
 export async function renderElement(
   el: TemplateElementNode,
@@ -47,6 +49,11 @@ export async function renderElement(
       return `<div data-c="${instanceAttr}" style="display: contents">${slotHtml}</div>`
     }
     return slotHtml
+  }
+
+  const dynMountSpec = getDynamicMountSpec(el)
+  if (dynMountSpec) {
+    return renderDynamicMountPrerender(dynMountSpec, scope, opts)
   }
 
   const childComp = resolveImportedComponent(el.tag, opts.analyzed)
@@ -156,7 +163,9 @@ export async function renderElement(
           )
           const listId = `${opts.componentPrefix}-list-${nextScopedCounter(opts.bindings, 'list')}`
           attrs.set('data-list', listId)
-          if (instanceAttr) opts.bindings.rootElementSelectors.add(`data-list=${listId}`)
+          if (instanceAttr || (inheritParentScope && !opts.isRoot)) {
+            opts.bindings.rootElementSelectors.add(`data-list=${listId}`)
+          }
           const varName = registerElementRef(opts.bindings, 'data-list', listId, listId)
           const prerender = await tryPrerenderDynamicFor(
             inlined,

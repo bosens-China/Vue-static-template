@@ -6,6 +6,7 @@ import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import type { FallthroughLayer } from '../fallthrough/index.js'
 import type { ModelMemberTarget } from '../fallthrough/model.js'
 import type { CompilePageContext } from '../context.js'
+import type { DynamicMountChildCompiler, DynamicMountPrerenderer } from '../dynamic-mount/types.js'
 
 export interface SlottedScopeEntry {
   attr: string
@@ -26,6 +27,7 @@ export interface InternalCompileArgs {
   fallthroughLayers?: FallthroughLayer[]
   reactivePropKeys?: ReadonlySet<string>
   slottedScopes?: readonly SlottedScopeEntry[]
+  emitMountFactory?: boolean
 }
 
 export interface InternalCompileResult {
@@ -110,6 +112,7 @@ export interface DynamicIfBlock {
   branches: DynamicIfBranch[]
   prerendered?: boolean
   prerenderedBranchIndex?: number
+  adoptableBranchIndex?: number
   slottedScopes?: readonly SlottedScopeEntry[]
 }
 
@@ -205,6 +208,8 @@ export interface RenderComponentOptions {
   bindings: ComponentRenderBindings
   pageCtx: CompilePageContext
   compileChildComponent: ChildComponentCompiler
+  compileDynamicMountChild?: DynamicMountChildCompiler
+  prerenderDynamicMountChild?: DynamicMountPrerenderer
   instanceAttr?: string
   fallthroughLayers?: FallthroughLayer[]
   parentTag?: string

@@ -6,7 +6,6 @@ import {
   type TemplateChildNode,
   type TemplateElementNode,
 } from '../../sfc/parse.js'
-import { VueStaticCompileError } from '../../types.js'
 import { isDynamicExpression } from '../../utils/expr.js'
 import type { DynamicIfBranch, RenderComponentOptions } from '../context.js'
 import {
@@ -28,8 +27,10 @@ import {
   registerComponentImportedStyles,
   registerHoistedChildImports,
 } from './scope-isolation.js'
+import { prepareDynamicMountElement } from '../dynamic-mount/prepare.js'
 import {
   checkStatelessInlinableComponent,
+  resolveInlineChildFilePath,
   throwDynamicBlockComponentError,
 } from './stateless-check.js'
 
@@ -98,26 +99,17 @@ async function inlineSingleComponentElement(
   specifier: string,
   walkCtx: InlineWalkContext,
   resolvedPath?: string,
+  isAsyncHydrate = false,
 ): Promise<TemplateChildNode[]> {
   const { opts, blockKind } = walkCtx
-  if (!opts.pageCtx.resolver) {
-    throw new VueStaticCompileError({
-      code: 'RESOLVER_REQUIRED',
-      message: `Component \`${el.tag}\` (\`${specifier}\`) requires a \`resolver\` option in \`compilePage()\`.`,
-      file: walkCtx.sfc.filePath,
-      line: el.loc.start.line,
-    })
-  }
-  const childFilePath =
-    resolvedPath ?? opts.pageCtx.resolver.resolveImport(specifier, walkCtx.sfc.filePath)
-  if (!childFilePath) {
-    throw new VueStaticCompileError({
-      code: 'COMPONENT_NOT_FOUND',
-      message: `Cannot find child component \`${specifier}\` imported from ${walkCtx.sfc.filePath}.`,
-      file: walkCtx.sfc.filePath,
-      line: el.loc.start.line,
-    })
-  }
+  const childFilePath = resolveInlineChildFilePath({
+    tag: el.tag,
+    specifier,
+    resolvedPath,
+    filePath: walkCtx.sfc.filePath,
+    line: el.loc.start.line,
+    resolver: opts.pageCtx.resolver,
+  })
   const fail = (reason: string): never =>
     throwDynamicBlockComponentError({
       tag: el.tag,
@@ -127,12 +119,15 @@ async function inlineSingleComponentElement(
       line: el.loc.start.line,
       column: el.loc.start.column,
     })
+  if (isAsyncHydrate) fail('uses `defineAsyncComponent()` lazy hydration in a dynamic block')
   if (walkCtx.visiting.has(childFilePath)) fail('contains recursive self-reference')
 
   const childIdentity = opts.pageCtx.getIdentity(childFilePath)
   const { sfc: childSfc, analyzed: rawChildAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
+  const mountDynamic = (childAnalyzed: AnalyzedScript) =>
+    prepareDynamicMountElement({ el, childFilePath, childSfc, childAnalyzed, blockKind, walkCtx })
   const check = checkStatelessInlinableComponent(childSfc, rawChildAnalyzed)
-  if (!check.ok) return fail(check.reason)
+  if (!check.ok) return mountDynamic(rawChildAnalyzed)
 
   registerComponentImportedStyles(opts.pageCtx, childFilePath, rawChildAnalyzed)
   const compiledStyles = registerChildComponentCss(
@@ -149,7 +144,7 @@ async function inlineSingleComponentElement(
     rawChildAnalyzed,
   )
   const recheck = checkStatelessInlinableComponent(childSfc, childAnalyzed)
-  if (!recheck.ok) return fail(recheck.reason)
+  if (!recheck.ok) return mountDynamic(childAnalyzed)
 
   const providedSlots = await collectAndInlineProvidedSlots(el, walkCtx)
   const { passedPropExprs, emitHandlers, controlDirectives, fallthroughProps, keyProp } =
@@ -285,6 +280,7 @@ async function inlineNodesInternal(
           imported.specifier,
           nodeWalkCtx,
           imported.resolvedPath,
+          Boolean(imported.hydrateStrategy),
         )),
       )
       continue

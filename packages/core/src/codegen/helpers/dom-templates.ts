@@ -19,6 +19,7 @@ export interface JsCodegenOptions {
   rootPrefix?: string
   cleanUrls?: boolean
   indexRoutes?: ReadonlySet<string>
+  emitMountTemplateHtml?: string
 }
 
 export interface JsCodegenResult {

@@ -77,62 +77,56 @@ const items = ref(['Alpha', 'Beta'])
     expect(result.scripts.filter((s) => s.fileName.startsWith('assets/js/components/'))).toEqual([])
   })
 
-  it('throws NO_COMPONENT_IN_DYNAMIC_BLOCK for stateful components (ref, watch, useTemplateRef, nested stateful) inside reactive v-if / v-for', async () => {
-    const statelessOuterWrappingStateful = `<script setup lang="ts">
-import StatefulDialog from './StatefulDialog.vue'
-</script><template><section><StatefulDialog /></section></template>`
+  it('compiles single-root stateful components inside reactive v-if / v-for and rejects unsupported dynamic component cases with NO_COMPONENT_IN_DYNAMIC_BLOCK', async () => {
+    const outerWrap = `<script setup lang="ts">import StatefulDialog from './StatefulDialog.vue'</script><template><section><StatefulDialog /></section></template>`
+    const multiRoot = `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nconst c = ref(0)</script><template><p>{{ c }}</p><span>x</span></template>`
+    const slotted = `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nconst c = ref(0)</script><template><div><slot /><span>{{ c }}</span></div></template>`
 
-    const cases: Array<{ blockKind: 'v-if' | 'v-for'; source: string }> = [
-      {
-        blockKind: 'v-if',
-        source: `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-import StatefulDialog from '../components/StatefulDialog.vue'
-const open = ref(true)
-</script><template><StatefulDialog v-if="open" /></template>`,
-      },
-      {
-        blockKind: 'v-if',
-        source: `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-import StatefulWatch from '../components/StatefulWatch.vue'
-const show = ref(false)
-</script><template><div v-if="show"><StatefulWatch :active="show" /></div></template>`,
-      },
-      {
-        blockKind: 'v-for',
-        source: `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-import StatefulTplRef from '../components/StatefulTplRef.vue'
-const items = ref(['a'])
-</script><template><StatefulTplRef v-for="x in items" :key="x" /></template>`,
-      },
-      {
-        blockKind: 'v-for',
-        source: `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-import OuterWrap from '../components/OuterWrap.vue'
-const items = ref(['a'])
-</script><template><div v-for="x in items"><OuterWrap /></div></template>`,
-      },
+    const supported = [
+      `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport StatefulDialog from '../components/StatefulDialog.vue'\nconst open = ref(true)</script><template><StatefulDialog v-if="open" /></template>`,
+      `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport StatefulWatch from '../components/StatefulWatch.vue'\nconst show = ref(false)</script><template><div v-if="show"><StatefulWatch :active="show" /></div></template>`,
+      `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport StatefulTplRef from '../components/StatefulTplRef.vue'\nconst items = ref(['a'])</script><template><StatefulTplRef v-for="x in items" :key="x" /></template>`,
+      `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport OuterWrap from '../components/OuterWrap.vue'\nconst items = ref(['a'])</script><template><div v-for="x in items"><OuterWrap /></div></template>`,
     ]
-
-    for (const { blockKind, source } of cases) {
+    for (const source of supported) {
       const resolver = createMemoryResolver({
         '/src/components/StatefulDialog.vue': STATEFUL_DIALOG,
         '/src/components/StatefulWatch.vue': STATEFUL_WATCH,
         '/src/components/StatefulTplRef.vue': STATEFUL_TPL_REF,
-        '/src/components/OuterWrap.vue': statelessOuterWrappingStateful,
+        '/src/components/OuterWrap.vue': outerWrap,
         '/src/pages/index.vue': source,
       })
+      const result = await compilePage({ entryFile: '/src/pages/index.vue', resolver })
+      expect(result.scripts.some((s) => /export function mount[A-Z]/.test(s.code))).toBe(true)
+    }
 
+    const unsupported: Array<{ blockKind: 'v-if' | 'v-for'; source: string }> = [
+      {
+        blockKind: 'v-if',
+        source: `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport MultiRoot from '../components/MultiRoot.vue'\nconst open = ref(true)</script><template><MultiRoot v-if="open" /></template>`,
+      },
+      {
+        blockKind: 'v-if',
+        source: `<script setup lang="ts">import { defineAsyncComponent, hydrateOnVisible, ref } from 'vite-plugin-vue-static'\nconst Lazy = defineAsyncComponent({ loader: () => import('../components/StatefulDialog.vue'), hydrate: hydrateOnVisible() })\nconst open = ref(true)</script><template><Lazy v-if="open" /></template>`,
+      },
+      {
+        blockKind: 'v-for',
+        source: `<script setup lang="ts">import { ref } from 'vite-plugin-vue-static'\nimport Slotted from '../components/Slotted.vue'\nconst items = ref(['a'])</script><template><Slotted v-for="x in items" :key="x"><b>{{ x }}</b></Slotted></template>`,
+      },
+    ]
+    for (const { blockKind, source } of unsupported) {
+      const resolver = createMemoryResolver({
+        '/src/components/StatefulDialog.vue': STATEFUL_DIALOG,
+        '/src/components/MultiRoot.vue': multiRoot,
+        '/src/components/Slotted.vue': slotted,
+        '/src/pages/index.vue': source,
+      })
       await expect(compilePage({ entryFile: '/src/pages/index.vue', resolver })).rejects.toSatisfy(
         (err: unknown) => {
           expect(err).toBeInstanceOf(VueStaticCompileError)
           const diag = (err as VueStaticCompileError).diagnostic
           expect(diag.code).toBe('NO_COMPONENT_IN_DYNAMIC_BLOCK')
           expect(diag.message).toContain(blockKind)
-          expect(diag.message).toContain('v-show')
           expect(/[\u4e00-\u9fa5]/.test(diag.message)).toBe(false)
           return true
         },

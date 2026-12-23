@@ -215,6 +215,7 @@ async function renderIfChain(
       branches,
       prerendered: prerender.ok,
       prerenderedBranchIndex: prerender.branchIndex,
+      ...(prerender.adoptable ? { adoptableBranchIndex: prerender.branchIndex } : {}),
       ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
     checkDynamicTreeHelpers(branchTopEls, opts.bindings)

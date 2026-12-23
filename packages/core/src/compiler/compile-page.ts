@@ -45,6 +45,11 @@ import {
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 import { probeLocalComposables } from './variants/probe/composable-probe.js'
+import {
+  collectUndefinedReactivePropConstNames,
+  runDynamicMountChildCompile,
+  runDynamicMountChildPrerender,
+} from './dynamic-mount/prepare.js'
 
 function rethrowWithOwnerStack(err: unknown, stack: readonly OwnerStackFrame[]): never {
   if (err instanceof VueStaticCompileError) {
@@ -199,7 +204,13 @@ async function renderComponentStage(args: InternalCompileArgs) {
             indexRoutes: ctx.indexRoutes,
           })
       }
-      const demoted = evaluateStaticConstsWithDemotion(rawAnalyzed, scope, filePath, undefined, sfc)
+      const demoted = evaluateStaticConstsWithDemotion(
+        rawAnalyzed,
+        scope,
+        filePath,
+        collectUndefinedReactivePropConstNames(rawAnalyzed, scope, args.reactivePropKeys),
+        sfc,
+      )
       currentAnalyzed = demoted
       const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
       const effective = {
@@ -258,6 +269,10 @@ async function renderComponentStage(args: InternalCompileArgs) {
             instanceAttr,
             fallthroughLayers,
             compileChildComponent: (childArgs) => compileAndRegisterChild(ctx, childArgs),
+            compileDynamicMountChild: (a) =>
+              runDynamicMountChildCompile(ctx, a, compileComponentInternal),
+            prerenderDynamicMountChild: (a) =>
+              runDynamicMountChildPrerender(ctx, a, renderComponentStage),
           },
           new Set(),
           !isRoot,
@@ -348,11 +363,18 @@ async function compileAndRegisterChild(
 
 async function compileComponentInternal(args: InternalCompileArgs): Promise<InternalCompileResult> {
   const rendered = await renderComponentStage(args)
-  const { ctx, filePath, isRoot } = args
+  const { ctx, filePath, isRoot, emitMountFactory } = args
   const compJsFile = isRoot
     ? 'assets/js/pages/index.js'
     : `assets/js/components/${rendered.identity.kebabName}.js`
-  const script = compileRenderedScript(ctx, rendered, filePath, compJsFile, isRoot)
+  const script = compileRenderedScript(
+    ctx,
+    rendered,
+    filePath,
+    compJsFile,
+    isRoot,
+    emitMountFactory ? rendered.html : undefined,
+  )
   const scriptKebab =
     !isRoot && script.js.trim()
       ? registerComponentScriptVariant(

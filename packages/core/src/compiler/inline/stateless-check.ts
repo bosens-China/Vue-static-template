@@ -208,6 +208,35 @@ export function checkStatelessInlinableComponent(
   return { ok: true, emitHelpers }
 }
 
+export function resolveInlineChildFilePath(params: {
+  tag: string
+  specifier: string
+  resolvedPath?: string
+  filePath: string
+  line: number
+  resolver: { resolveImport(specifier: string, importer: string): string | null } | null
+}): string {
+  const { tag, specifier, resolvedPath, filePath, line, resolver } = params
+  if (!resolver) {
+    throw new VueStaticCompileError({
+      code: 'RESOLVER_REQUIRED',
+      message: `Component \`${tag}\` (\`${specifier}\`) requires a \`resolver\` option in \`compilePage()\`.`,
+      file: filePath,
+      line,
+    })
+  }
+  const childFilePath = resolvedPath ?? resolver.resolveImport(specifier, filePath)
+  if (!childFilePath) {
+    throw new VueStaticCompileError({
+      code: 'COMPONENT_NOT_FOUND',
+      message: `Cannot find child component \`${specifier}\` imported from ${filePath}.`,
+      file: filePath,
+      line,
+    })
+  }
+  return childFilePath
+}
+
 export function throwDynamicBlockComponentError(params: {
   tag: string
   blockKind: 'v-if' | 'v-for'

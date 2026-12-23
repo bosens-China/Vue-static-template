@@ -1,4 +1,5 @@
 import type { DynamicForBlock } from '../../../compiler/context.js'
+import { getDynamicMountSpec, hasDynamicMountNodes } from '../../../compiler/dynamic-mount/types.js'
 import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
 import { extractRootRefsFromExpr } from '../../../compiler/fallthrough/model.js'
 import { buildStaticSubstitutions } from '../../../compiler/render-helpers.js'
@@ -17,6 +18,10 @@ import {
   emitNestedForLoop,
   findForDirective,
 } from '../dynamic-for.js'
+import {
+  emitDynamicMountInUnkeyed,
+  emitUnkeyedDirectMountAdoptBlock,
+} from '../dynamic-mount/emit-mount.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { emitDynamicElementPropsAndDirectives } from '../listeners.js'
 import { wrapNullishFallback } from '../shared-transform.js'
@@ -29,17 +34,31 @@ import { emitUnkeyedTrackNodes } from './unkeyed-track.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
+interface UnkeyedEmitEnv {
+  staticSubs: ReadonlyMap<string, unknown>
+  ctx: DynamicRenderCodegenContext
+  domHelpers: DomHelperNames
+  lines: string[]
+  stopsExpr: string | null
+}
+
 function rwDynExpr(
   raw: string,
   ctx: DynamicRenderCodegenContext,
   staticSubs: ReadonlyMap<string, unknown>,
   localVars?: ReadonlySet<string>,
-  isEvent = false,
+  isEvent: boolean | 'callback' = false,
 ): string {
   return rewriteTemplateExpr(raw, ctx.analyzed, staticSubs, localVars, isEvent)
 }
 
-export function generateUnkeyedForFunction(params: {
+export interface GeneratedUnkeyedForBundle {
+  stateInitLines: string[]
+  fnCode: string
+  stopCode?: string
+}
+
+export function generateUnkeyedForBundle(params: {
   block: DynamicForBlock
   fnName: string
   hostElVar: string
@@ -49,24 +68,19 @@ export function generateUnkeyedForFunction(params: {
   ctx: DynamicRenderCodegenContext
   hoistedHelpers?: string[]
   templateCache?: Map<string, string>
-}): string {
-  const {
-    block,
-    fnName,
-    hostElVar,
-    canSkipInitial,
-    allocator,
-    domHelpers,
-    ctx,
-    hoistedHelpers,
-    templateCache,
-  } = params
+}): GeneratedUnkeyedForBundle {
+  const { block, fnName, hostElVar, canSkipInitial, allocator, domHelpers, ctx } = params
+  const { hoistedHelpers, templateCache } = params
   const staticSubs = buildStaticSubstitutions(
     block.staticScope,
     ctx.reactiveVarNames,
     ctx.excludedStaticNames,
   )
   const localVars = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
+  const hasMounts = hasDynamicMountNodes([block.templateNode])
+  const stateVar = hasMounts ? allocator.allocateNumbered('__forState') : ''
+  const stateInitLines = hasMounts ? [`const ${stateVar} = { stops: [], hydrated: false }`] : []
+  const stopsExpr = hasMounts ? `${stateVar}.stops` : null
   const fnAlloc = allocator.fork(localVars)
   const fragVar = fnAlloc.allocate('frag')
   const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
@@ -90,15 +104,43 @@ export function generateUnkeyedForFunction(params: {
   ]
 
   const patternHead = `[${block.valueVar}${block.indexVar ? `, ${block.indexVar}` : ''}${block.keyVar ? `, ${block.keyVar}` : ''}]`
+  const directSpec = hasMounts ? getDynamicMountSpec(block.templateNode) : undefined
+  const rwFor = (
+    raw: string,
+    lcs: ReadonlySet<string> = localVars,
+    isEvt: boolean | 'callback' = false,
+  ) => rwDynExpr(raw, blockCtx, staticSubs, lcs, isEvt)
+  if (
+    directSpec &&
+    !block.templateNode.props.some((p) => p.type === NODE_TYPES.DIRECTIVE && p.name === 'if')
+  ) {
+    lines.push(
+      ...emitUnkeyedDirectMountAdoptBlock({
+        block,
+        spec: directSpec,
+        hostElVar,
+        stateVar,
+        entriesVar,
+        patternHead,
+        useAnchor: Boolean(ctx.needsAnchorHelper),
+        staticSubs,
+        localVars,
+        ctx: blockCtx,
+        alloc: fnAlloc,
+        domHelpers,
+        rwExpr: rwFor,
+      }),
+    )
+  }
+  if (hasMounts) lines.push(`  for (const __s of ${stateVar}.stops) __s(); ${stateVar}.stops = []`)
   if (skipParam) {
     const trackLines: string[] = []
-    const trackAlloc = fnAlloc.fork(localVars)
     emitUnkeyedTrackNodes(
       [block.templateNode],
       staticSubs,
       localVars,
       blockCtx,
-      trackAlloc,
+      fnAlloc.fork(localVars),
       trackLines,
       '      ',
     )
@@ -131,24 +173,13 @@ export function generateUnkeyedForFunction(params: {
     domHelpers,
     lines,
     indent: '    ',
-    rwExpr: (raw, locals = localVars, isEvent = false) =>
-      rwDynExpr(raw, blockCtx, staticSubs, locals, isEvent),
+    rwExpr: rwFor,
     hoistedHelpers,
     templateCache,
   })
   if (!usedClone) {
-    emitDomNodes(
-      [block.templateNode],
-      fragVar,
-      staticSubs,
-      localVars,
-      blockCtx,
-      fnAlloc,
-      domHelpers,
-      lines,
-      '    ',
-      false,
-    )
+    const env: UnkeyedEmitEnv = { staticSubs, ctx: blockCtx, domHelpers, lines, stopsExpr }
+    emitDomNodes([block.templateNode], fragVar, localVars, fnAlloc, env, '    ', false)
   }
   const mountCall = ctx.needsAnchorHelper
     ? `${domHelpers.replaceAnchor}(${hostElVar}, ${fragVar})`
@@ -162,18 +193,24 @@ export function generateUnkeyedForFunction(params: {
     '  ',
   )
   lines.push(`  }`, `  ${mountCall}`, ...refSyncLines, `}`)
-  return lines.join('\n')
+  const stopCode = hasMounts
+    ? `for (const __s of ${stateVar}.stops) __s(); ${stateVar}.stops = []`
+    : undefined
+  return { stateInitLines, fnCode: lines.join('\n'), ...(stopCode ? { stopCode } : {}) }
+}
+
+export function generateUnkeyedForFunction(
+  params: Parameters<typeof generateUnkeyedForBundle>[0],
+): string {
+  return generateUnkeyedForBundle(params).fnCode
 }
 
 function emitDomNodes(
   nodes: TemplateChildNode[],
   parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
   alloc: IdentifierAllocator,
-  domHelpers: DomHelperNames,
-  lines: string[],
+  env: UnkeyedEmitEnv,
   indent: string,
   inSvg: boolean,
 ): void {
@@ -182,14 +219,14 @@ function emitDomNodes(
     if (node.type === NODE_TYPES.COMMENT) continue
     if (node.type === NODE_TYPES.TEXT) {
       if (!node.content.trim() && node.content.includes('\n')) continue
-      lines.push(
+      env.lines.push(
         `${indent}${parentVar}.appendChild(document.createTextNode(${JSON.stringify(node.content)}))`,
       )
       continue
     }
     if (node.type === NODE_TYPES.INTERPOLATION) {
-      const exprCode = rwDynExpr(node.content.content.trim(), ctx, staticSubs, localVars)
-      lines.push(
+      const exprCode = rwDynExpr(node.content.content.trim(), env.ctx, env.staticSubs, localVars)
+      env.lines.push(
         `${indent}${parentVar}.appendChild(document.createTextNode(String(${wrapNullishFallback(exprCode, "''")})))`,
       )
       continue
@@ -204,36 +241,14 @@ function emitDomNodes(
         branches.forEach((br, bIdx) => {
           const kw = bIdx === 0 ? 'if' : br.cond !== null ? 'else if' : 'else'
           const condCode =
-            br.cond !== null ? ` (${rwDynExpr(br.cond, ctx, staticSubs, localVars)})` : ''
-          lines.push(`${indent}${kw}${condCode} {`)
-          emitElementOrFor(
-            br.el,
-            parentVar,
-            staticSubs,
-            localVars,
-            ctx,
-            alloc,
-            domHelpers,
-            lines,
-            indent + '  ',
-            inSvg,
-          )
-          lines.push(`${indent}}`)
+            br.cond !== null ? ` (${rwDynExpr(br.cond, env.ctx, env.staticSubs, localVars)})` : ''
+          env.lines.push(`${indent}${kw}${condCode} {`)
+          emitElementOrFor(br.el, parentVar, localVars, alloc, env, indent + '  ', inSvg)
+          env.lines.push(`${indent}}`)
         })
         continue
       }
-      emitElementOrFor(
-        node,
-        parentVar,
-        staticSubs,
-        localVars,
-        ctx,
-        alloc,
-        domHelpers,
-        lines,
-        indent,
-        inSvg,
-      )
+      emitElementOrFor(node, parentVar, localVars, alloc, env, indent, inSvg)
     }
   }
 }
@@ -241,12 +256,9 @@ function emitDomNodes(
 function emitElementOrFor(
   el: TemplateElementNode,
   parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
   alloc: IdentifierAllocator,
-  domHelpers: DomHelperNames,
-  lines: string[],
+  env: UnkeyedEmitEnv,
   indent: string,
   inSvg: boolean,
 ): void {
@@ -258,29 +270,30 @@ function emitElementOrFor(
       forDir,
       localVars,
       counter,
-      lines,
+      lines: env.lines,
       indent,
-      rewriteExpr: (raw, locals) => rwDynExpr(raw, ctx, staticSubs, locals),
+      rewriteExpr: (raw, locals) => rwDynExpr(raw, env.ctx, env.staticSubs, locals),
       emitBody: (nextLocalVars, bodyIndent, nestedSourceExpr) => {
         const innerRootRefs = extractRootRefsFromExpr(
           nestedSourceExpr,
-          ctx.analyzed,
+          env.ctx.analyzed,
           localVars,
-          ctx.enclosingForRootRefs,
+          env.ctx.enclosingForRootRefs,
         )
+        const nextEnv: UnkeyedEmitEnv = {
+          ...env,
+          ctx: {
+            ...env.ctx,
+            enclosingForRootRefs:
+              innerRootRefs.length > 0 ? innerRootRefs : env.ctx.enclosingForRootRefs,
+          },
+        }
         emitSingleElement(
           el,
           parentVar,
-          staticSubs,
           nextLocalVars,
-          {
-            ...ctx,
-            enclosingForRootRefs:
-              innerRootRefs.length > 0 ? innerRootRefs : ctx.enclosingForRootRefs,
-          },
           alloc.fork(nextLocalVars),
-          domHelpers,
-          lines,
+          nextEnv,
           bodyIndent,
           inSvg,
         )
@@ -288,63 +301,58 @@ function emitElementOrFor(
     })
     return
   }
-  emitSingleElement(
-    el,
-    parentVar,
-    staticSubs,
-    localVars,
-    ctx,
-    alloc,
-    domHelpers,
-    lines,
-    indent,
-    inSvg,
-  )
+  emitSingleElement(el, parentVar, localVars, alloc, env, indent, inSvg)
 }
 
 function emitSingleElement(
   el: TemplateElementNode,
   parentVar: string,
-  staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string>,
-  ctx: DynamicRenderCodegenContext,
   alloc: IdentifierAllocator,
-  domHelpers: DomHelperNames,
-  lines: string[],
+  env: UnkeyedEmitEnv,
   indent: string,
   inSvg: boolean,
 ): void {
-  if (el.tag === 'template') {
-    emitDomNodes(
-      el.children,
+  const mountSpec = getDynamicMountSpec(el)
+  if (mountSpec) {
+    emitDynamicMountInUnkeyed({
+      el,
+      spec: mountSpec,
       parentVar,
-      staticSubs,
+      adoptExpr: null,
+      stopsExpr: env.stopsExpr,
+      staticSubs: env.staticSubs,
       localVars,
-      ctx,
+      ctx: env.ctx,
       alloc,
-      domHelpers,
-      lines,
+      domHelpers: env.domHelpers,
+      lines: env.lines,
       indent,
-      inSvg,
-    )
+      rwExpr: (raw, lcs = localVars, isEvt = false) =>
+        rwDynExpr(raw, env.ctx, env.staticSubs, lcs, isEvt),
+    })
+    return
+  }
+  if (el.tag === 'template') {
+    emitDomNodes(el.children, parentVar, localVars, alloc, env, indent, inSvg)
     return
   }
   const tagLower = el.tag.toLowerCase()
   const isSvgNode = inSvg || tagLower === 'svg'
   const varName = alloc.allocateNumbered('el')
-  lines.push(
+  env.lines.push(
     isSvgNode
       ? `${indent}const ${varName} = document.createElementNS('http://www.w3.org/2000/svg', ${JSON.stringify(el.tag)})`
       : `${indent}const ${varName} = document.createElement(${JSON.stringify(el.tag)})`,
   )
   const isolated = isIsolatedInlinedElement(el)
-  if (!isolated && ctx.scopeAttr && shouldScopeTemplateElement(el, ctx.scopeMatcher)) {
-    lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(ctx.scopeAttr)}, '')`)
+  if (!isolated && env.ctx.scopeAttr && shouldScopeTemplateElement(el, env.ctx.scopeMatcher)) {
+    env.lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(env.ctx.scopeAttr)}, '')`)
   }
   if (!isolated) {
-    for (const s of ctx.slottedScopes ?? []) {
+    for (const s of env.ctx.slottedScopes ?? []) {
       if (shouldScopeTemplateElement(el, s.matcher)) {
-        lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(s.attr)}, '')`)
+        env.lines.push(`${indent}${varName}.setAttribute(${JSON.stringify(s.attr)}, '')`)
       }
     }
   }
@@ -354,34 +362,31 @@ function emitSingleElement(
       tagLower,
       varName,
       indent,
-      filePath: ctx.filePath,
-      analyzed: ctx.analyzed,
-      computedNames: ctx.computedNames,
-      templateRefNames: ctx.templateRefNames,
-      staticSubs,
+      filePath: env.ctx.filePath,
+      analyzed: env.ctx.analyzed,
+      computedNames: env.ctx.computedNames,
+      templateRefNames: env.ctx.templateRefNames,
+      staticSubs: env.staticSubs,
       localVars,
-      enclosingForRootRefs: ctx.enclosingForRootRefs,
-      refUpdateFnMap: ctx.refUpdateFnMap,
-      mutatedRefs: ctx.mutatedRefs,
-      domHelpers,
-      lines,
+      enclosingForRootRefs: env.ctx.enclosingForRootRefs,
+      refUpdateFnMap: env.ctx.refUpdateFnMap,
+      mutatedRefs: env.ctx.mutatedRefs,
+      domHelpers: env.domHelpers,
+      lines: env.lines,
       rwExpr: (raw, locals = localVars, isEvent = false) =>
-        rwDynExpr(raw, ctx, staticSubs, locals, isEvent),
+        rwDynExpr(raw, env.ctx, env.staticSubs, locals, isEvent),
     })
   if (!hasHtmlDirective && el.children.length > 0) {
     emitDomNodes(
       el.children,
       varName,
-      staticSubs,
       localVars,
-      { ...ctx, slottedScopes: undefined },
       alloc,
-      domHelpers,
-      lines,
+      { ...env, ctx: { ...env.ctx, slottedScopes: undefined } },
       indent,
       isSvgNode && tagLower !== 'foreignobject',
     )
   }
-  lines.push(...deferredModelSyncLines, ...deferredModelListenerLines)
-  lines.push(`${indent}${parentVar}.appendChild(${varName})`)
+  env.lines.push(...deferredModelSyncLines, ...deferredModelListenerLines)
+  env.lines.push(`${indent}${parentVar}.appendChild(${varName})`)
 }

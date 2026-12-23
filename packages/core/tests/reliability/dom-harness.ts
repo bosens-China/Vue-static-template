@@ -3,6 +3,8 @@ import {
   parseHtmlIntoTarget,
   queryMiniDescendants,
   serializeMiniNodeOuterHtml,
+  syncStyleAttrFromObj,
+  syncStyleObjFromAttr,
 } from './helpers/dom-query.js'
 
 export interface MiniEvent {
@@ -56,34 +58,11 @@ export class MiniNode {
         set: (t, k: string, v: string) => {
           if (!v) delete t[k]
           else t[k] = String(v)
-          this.syncStyleAttrFromObj(t)
+          syncStyleAttrFromObj(this.attrs, t)
           return true
         },
       },
     )
-  }
-
-  private syncStyleAttrFromObj(t: Record<string, string>): void {
-    const parts = Object.entries(t)
-      .filter(([, v]) => Boolean(v))
-      .map(([k, v]) => `${k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}: ${v}`)
-    if (parts.length > 0) this.attrs.set('style', parts.join('; '))
-    else this.attrs.delete('style')
-  }
-
-  private syncStyleObjFromAttr(raw: string | null): void {
-    for (const k of Object.keys(this.style)) delete (this.style as Record<string, unknown>)[k]
-    if (!raw) return
-    for (const seg of raw.split(';')) {
-      const idx = seg.indexOf(':')
-      if (idx === -1) continue
-      const prop = seg
-        .slice(0, idx)
-        .trim()
-        .replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
-      const val = seg.slice(idx + 1).trim()
-      if (prop && val) (this.style as Record<string, string>)[prop] = val
-    }
   }
 
   get children(): MiniNode[] {
@@ -93,16 +72,12 @@ export class MiniNode {
   get firstChild(): MiniNode | null {
     return this.childNodes[0] ?? null
   }
-
   get firstElementChild(): MiniNode | null {
     return this.children[0] ?? null
   }
-
   get content(): MiniNode {
-    if (!this._content) this._content = new MiniNode(this.ownerDocument, 11, '#FRAGMENT')
-    return this._content
+    return (this._content ??= new MiniNode(this.ownerDocument, 11, '#FRAGMENT'))
   }
-
   cloneNode(deep = false): MiniNode {
     return cloneMiniNode(this, deep, makeMiniNode)
   }
@@ -213,6 +188,13 @@ export class MiniNode {
     }
   }
 
+  contains(other: unknown): boolean {
+    for (let cur = other as MiniNode | null; cur && typeof cur === 'object'; cur = cur.parentNode) {
+      if (cur === this) return true
+    }
+    return false
+  }
+
   private detachSubtreeFocus(node: MiniNode): void {
     node.parentNode = null
     const check = (n: MiniNode): void => {
@@ -231,7 +213,7 @@ export class MiniNode {
     if (name === 'value' && this.valueWriteCount === 0) this._value = str
     if (name === 'checked') this._checked = true
     if (name === 'selected') this._selected = true
-    if (name === 'style') this.syncStyleObjFromAttr(str)
+    if (name === 'style') syncStyleObjFromAttr(this.style, str)
   }
 
   getAttribute(name: string): string | null {
@@ -247,7 +229,7 @@ export class MiniNode {
     this.attrs.delete(name)
     if (name === 'checked') this._checked = false
     if (name === 'selected') this._selected = false
-    if (name === 'style') this.syncStyleObjFromAttr(null)
+    if (name === 'style') syncStyleObjFromAttr(this.style, null)
   }
 
   toggleAttribute(name: string, force?: boolean): boolean {

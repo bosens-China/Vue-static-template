@@ -1,3 +1,4 @@
+import { isDynamicMountNode } from '../../../compiler/dynamic-mount/types.js'
 import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../../../sfc/parse.js'
 import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
@@ -57,6 +58,7 @@ export interface ElementPlan {
 export function canUseTemplateClone(rootEl: TemplateElementNode): boolean {
   let elementCount = 0
   const visit = (el: TemplateElementNode, insideP: boolean): boolean => {
+    if (isDynamicMountNode(el)) return false
     const tagLower = el.tag.toLowerCase()
     if (DISALLOWED_TAGS.has(tagLower) || (insideP && BLOCK_IN_P_TAGS.has(tagLower))) return false
     elementCount++

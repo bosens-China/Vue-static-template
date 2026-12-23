@@ -97,6 +97,7 @@ export interface GeneratedKeyedForBundle {
   stateInitLines: string[]
   fnCode: string
   usesEffect: boolean
+  stopCode: string
 }
 
 export function generateKeyedForBundle(params: {
@@ -178,6 +179,7 @@ export function generateKeyedForBundle(params: {
     createLines: [],
     adoptLines: [],
     bindings: [],
+    disposables: [],
     canAdopt: true,
     keyedRowSlices: [],
     deferInitialSyncToEffect: useSignal,
@@ -221,10 +223,10 @@ export function generateKeyedForBundle(params: {
     ? `get nodes() { return [${subState.keyedRowSlices!.join(', ')}] }`
     : `nodes: [${topRoots.join(', ')}]`
   const syncLines = subState.bindings.map((b) => `      ${b.code}`)
-  const cleanupBody = subState.bindings
-    .map((b) => b.cleanupCode)
-    .filter((c): c is string => Boolean(c))
-    .join('; ')
+  const cleanupBody = [
+    ...subState.bindings.map((b) => b.cleanupCode).filter((c): c is string => Boolean(c)),
+    ...(subState.disposables ?? []),
+  ].join('; ')
   let usesEffect = false
   const scopeVar = rowAlloc.allocate('__scope')
 
@@ -329,5 +331,6 @@ export function generateKeyedForBundle(params: {
     stateInitLines,
     fnCode: lines.join('\n'),
     usesEffect,
+    stopCode: `for (const __r of ${stateVar}.map.values()) __r.stop?.(); ${stateVar}.map.clear()`,
   }
 }

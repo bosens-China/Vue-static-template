@@ -29,6 +29,7 @@ import {
 } from './variants/slot-for.js'
 import { partitionChildProps } from './fallthrough/partition.js'
 import { isComponentInteractiveRecursive } from './variants/component-variants.js'
+import { hasDynamicMountNodes, isDynamicMountNode } from './dynamic-mount/types.js'
 
 export type NodesRenderer = (
   nodes: TemplateChildNode[],
@@ -258,7 +259,7 @@ function assertNoComponentsInDynamicBlock(
   blockKind: 'v-if' | 'v-for',
 ): void {
   for (const node of nodes) {
-    if (node.type !== NODE_TYPES.ELEMENT) continue
+    if (node.type !== NODE_TYPES.ELEMENT || isDynamicMountNode(node)) continue
     if (resolveImportedComponent(node.tag, opts.analyzed)) {
       throw new VueStaticCompileError({
         code: 'NO_COMPONENT_IN_DYNAMIC_BLOCK',
@@ -280,7 +281,7 @@ export async function tryPrerenderDynamicIf(
   opts: RenderComponentOptions,
   localStaticVars: ReadonlySet<string>,
   renderNodes: NodesRenderer,
-): Promise<{ ok: boolean; html: string; branchIndex: number }> {
+): Promise<{ ok: boolean; html: string; branchIndex: number; adoptable?: boolean }> {
   assertNoComponentsInDynamicBlock(
     branches.flatMap((b) => b.nodes),
     opts,
@@ -301,7 +302,8 @@ export async function tryPrerenderDynamicIf(
       if (!evaluated.ok) return { ok: false, html: '', branchIndex: -1 }
       if (!evaluated.value) continue
     }
-    if (templateHasInteractiveNodes(branch.nodes, opts.analyzed)) {
+    const hasDynMount = hasDynamicMountNodes(branch.nodes)
+    if (!hasDynMount && templateHasInteractiveNodes(branch.nodes, opts.analyzed)) {
       return { ok: false, html: '', branchIndex: -1 }
     }
     try {
@@ -312,7 +314,9 @@ export async function tryPrerenderDynamicIf(
         localStaticVars,
         false,
       )
-      return { ok: true, html, branchIndex: bIdx }
+      return hasDynMount
+        ? { ok: false, html, branchIndex: bIdx, adoptable: true }
+        : { ok: true, html, branchIndex: bIdx }
     } catch {
       return { ok: false, html: '', branchIndex: -1 }
     }
@@ -354,7 +358,8 @@ export async function tryPrerenderDynamicFor(
 
   const entries = buildForEntries(evaluated.value)
   if (entries.length === 0) return { ok: true, html: '' }
-  if (templateHasInteractiveNodes([strippedEl], opts.analyzed)) {
+  const hasDynMount = hasDynamicMountNodes([strippedEl])
+  if (!hasDynMount && templateHasInteractiveNodes([strippedEl], opts.analyzed)) {
     return { ok: false, html: '' }
   }
 
@@ -368,7 +373,7 @@ export async function tryPrerenderDynamicFor(
       localStaticVars,
       line,
     )
-    return { ok: true, html }
+    return { ok: !hasDynMount, html }
   } catch {
     return { ok: false, html: '' }
   }

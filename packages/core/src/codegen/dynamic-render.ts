@@ -7,7 +7,10 @@ import { emitForLoopHeader } from './helpers/dynamic-for.js'
 import { generateDynamicIfBundle } from './helpers/dynamic-if/codegen.js'
 import { IdentifierAllocator, type DomHelperNames } from './helpers/hygiene/index.js'
 import { extractKeyDirectiveExpr, generateKeyedForBundle } from './helpers/keyed-for/codegen.js'
-import { generateUnkeyedForFunction } from './helpers/keyed-for/unkeyed-for.js'
+import {
+  generateUnkeyedForBundle,
+  generateUnkeyedForFunction,
+} from './helpers/keyed-for/unkeyed-for.js'
 import { buildComputedRefDeps, collectForBlockRefDeps } from './ref-deps.js'
 
 export { emitForLoopHeader }
@@ -39,12 +42,15 @@ export interface DynamicRenderCodegenContext {
   slottedScopes?: readonly SlottedScopeEntry[]
   refUpdateFnMap?: ReadonlyMap<string, string>
   mutatedRefs?: Set<string>
+  importedMountAlias?: ReadonlyMap<string, string>
+  rootPrefixExpr?: string
 }
 
 export interface DynamicRenderPlan {
   stateInitLines: string[]
   dynamicFnLines: string[]
   hoistedHelpers: string[]
+  stopLines: string[]
   ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
   forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
   mutatedRefs: Set<string>
@@ -102,6 +108,7 @@ export function buildDynamicRenderPlan(params: {
   const stateInitLines: string[] = []
   const dynamicFnLines: string[] = []
   const hoistedHelpers: string[] = []
+  const stopLines: string[] = []
   const templateCache = new Map<string, string>()
   const ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
   const forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
@@ -139,6 +146,7 @@ export function buildDynamicRenderPlan(params: {
     })
     stateInitLines.push(...bundle.stateInitLines)
     dynamicFnLines.push(bundle.fnCode)
+    if (bundle.stopCode) stopLines.push(bundle.stopCode)
     if (bundle.usesEffect) usesEffect = true
     if (bundle.needsKeyedForHelper) needsKeyedForHelper = true
     ifEntries.push({
@@ -180,21 +188,23 @@ export function buildDynamicRenderPlan(params: {
       })
       stateInitLines.push(...keyed.stateInitLines)
       dynamicFnLines.push(keyed.fnCode)
+      stopLines.push(keyed.stopCode)
       if (keyed.usesEffect) usesEffect = true
     } else {
-      dynamicFnLines.push(
-        generateUnkeyedForFunction({
-          block,
-          fnName: renderFnName,
-          hostElVar,
-          canSkipInitial: canSkip,
-          allocator,
-          domHelpers,
-          ctx: ctxWithUpdates,
-          hoistedHelpers,
-          templateCache,
-        }),
-      )
+      const unkeyed = generateUnkeyedForBundle({
+        block,
+        fnName: renderFnName,
+        hostElVar,
+        canSkipInitial: canSkip,
+        allocator,
+        domHelpers,
+        ctx: ctxWithUpdates,
+        hoistedHelpers,
+        templateCache,
+      })
+      stateInitLines.push(...unkeyed.stateInitLines)
+      dynamicFnLines.push(unkeyed.fnCode)
+      if (unkeyed.stopCode) stopLines.push(unkeyed.stopCode)
     }
 
     forEntries.push({ line: `${renderFnName}()`, deps, skipInitial: canSkip })
@@ -204,6 +214,7 @@ export function buildDynamicRenderPlan(params: {
     stateInitLines,
     dynamicFnLines,
     hoistedHelpers,
+    stopLines,
     ifEntries,
     forEntries,
     mutatedRefs,

@@ -169,7 +169,7 @@ export async function mountCompiledPage(
     exportsByPath.set(fileName.replace(/^assets\/js\/components\//, ''), __exports)
   }
 
-  for (const mod of localMods) evalMod(mod.fileName, mod.code)
+  for (const mod of localMods) evalMod(mod.fileName, files[mod.sourcePath] ?? '')
   const pending = [...compScripts]
   for (let pass = 0; pass <= compScripts.length && pending.length > 0; pass++) {
     for (let i = pending.length - 1; i >= 0; i--) {

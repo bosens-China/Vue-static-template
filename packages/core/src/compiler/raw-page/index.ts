@@ -1,5 +1,7 @@
 import { applyFormatOption } from '../../format.js'
 import { generateComponentJs } from '../../codegen/js-codegen.js'
+import { buildMountFactoryExport } from '../../codegen/helpers/dynamic-mount/child-export.js'
+import { IdentifierAllocator } from '../../codegen/helpers/hygiene/index.js'
 import { pruneDeadScriptState } from '../../codegen/helpers/pruning/index.js'
 import type { FormatOption } from '../../runtime/adapter.js'
 import { analyzeScript, type AnalyzedScript } from '../../sfc/analyze-script.js'
@@ -34,6 +36,7 @@ export function compileRenderedScript(
   filePath: string,
   jsFileName: string,
   isRoot: boolean,
+  emitMountTemplateHtml?: string,
 ) {
   const pruned = ctx.withRuntime(() =>
     pruneDeadScriptState(rendered.sfc, rendered.analyzed, rendered.bindings),
@@ -66,12 +69,23 @@ export function compileRenderedScript(
         rootPrefix: ctx.rootPrefix,
         cleanUrls: ctx.cleanUrls,
         indexRoutes: ctx.indexRoutes,
+        ...(emitMountTemplateHtml !== undefined ? { emitMountTemplateHtml } : {}),
       }),
     )
     js = jsRes.code
     usedNpmPackages = jsRes.usedNpmPackages
     needsRootPrefix = Boolean(jsRes.needsRootPrefix)
     for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
+  } else if (emitMountTemplateHtml !== undefined && !isRoot) {
+    js = buildMountFactoryExport({
+      componentPascalName: rendered.identity.pascalName,
+      templateHtml: emitMountTemplateHtml,
+      hasInitFn: false,
+      hasSecondParam: false,
+      useSignalRuntime: false,
+      scopeFnName: '_createScope',
+      allocator: new IdentifierAllocator(),
+    })
   }
   return {
     js,
