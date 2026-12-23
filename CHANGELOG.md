@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.19.0](https://github.com/bosens-China/Vue-static-template/compare/v0.18.0...v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **core:** support v-pre directive and CompilePageOptions.inlineSource ([0cfc983](https://github.com/bosens-China/Vue-static-template/commit/0cfc983724690ed7ec490266f70880723f333da9))
+* **images:** add opt-in local image dimensions auto-fill and diagnostics ([3a44dfa](https://github.com/bosens-China/Vue-static-template/commit/3a44dfa3077bdebd6affa9d507d9cdbb976be154))
+* **markdown:** cache components/containers pipeline, align getPages/transformPage render cache, dedupe frontmatter validation, add opt-in disk cache ([3fec7ef](https://github.com/bosens-China/Vue-static-template/commit/3fec7efbf92559dea350971538018cc2b3317703))
+* **markdown:** support compile-time component and custom container mapping ([2915caa](https://github.com/bosens-China/Vue-static-template/commit/2915caa40d55987e7202e8c8d4374b278de270e5))
+* **vite-plugin:** add opt-in build, check, and inspect phase timings ([b4262d6](https://github.com/bosens-China/Vue-static-template/commit/b4262d685245dd827009f2b60701f22500221173))
+* **vite-plugin:** add structured dev error overlay and check --watch CLI ([a0bd9e3](https://github.com/bosens-China/Vue-static-template/commit/a0bd9e3b852822db0663bee4866cc266e7720c90))
+* **vite-plugin:** support virtual SFC output in ContentTransformResult ([2cbad85](https://github.com/bosens-China/Vue-static-template/commit/2cbad85f14fef7ce779ae8102171d0eb0c725587))
+
+
+### Bug Fixes
+
+* **core:** buffer pre-hydration props, retry failed lazy loads, and align interaction hydration targets ([6d25a31](https://github.com/bosens-China/Vue-static-template/commit/6d25a3120dbe6f3362c89dbfbf76fc9e63210b03))
+* **core:** harden hydrateOnInteraction event replay and form control preservation ([76cef61](https://github.com/bosens-China/Vue-static-template/commit/76cef616e1d8fd3ae6fa0367cec297e1f327014e))
+* **create-vue-static:** reuse shared posts data module in blog search index ([c8b27b6](https://github.com/bosens-China/Vue-static-template/commit/c8b27b6086e84d946c7b1fc6f708de97e8d1b23d))
+* resolve v0.19 review edge cases for image dimensions, dev overlay, check watch, and hydration ([705ee37](https://github.com/bosens-China/Vue-static-template/commit/705ee37046fe091656e3de514b473fea5fd537ce))
+* **typecheck:** align compiler and vue-static typecheck parity ([43b47f7](https://github.com/bosens-China/Vue-static-template/commit/43b47f7c50f4f7bca0bf01c74a9617b95a1bac2e))
+* **vite-plugin:** ignore Vite temp config files in check --watch ([402d37f](https://github.com/bosens-China/Vue-static-template/commit/402d37f5aa508ab11ec035ce8236167a0316e316))
+
+
+### Performance Improvements
+
+* **markdown:** add bounded internal cache for frontmatter and rendered body ([a84b364](https://github.com/bosens-China/Vue-static-template/commit/a84b3644733715aec9dcdbd510b237949a4b842b))
+
 ## [0.18.0](https://github.com/bosens-China/Vue-static-template/compare/v0.17.0...v0.18.0) (2026-12-23)
 
 
