@@ -32,8 +32,9 @@ function reset() {
     <div class="starter-info">
       <p class="starter-label">{{ label }}</p>
       <p class="starter-meta">
-        当前值：<strong class="starter-num">{{ count }}</strong
-        >，双倍值：<strong>{{ doubled }}</strong>
+        当前值：<strong class="starter-num">{{ count }}</strong>，双倍值：<strong>{{
+          doubled
+        }}</strong>
       </p>
     </div>
 

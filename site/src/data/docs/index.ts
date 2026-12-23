@@ -1,5 +1,5 @@
 import { buildNavGroups, type DocEntry } from '../doc-types.js'
-import { eslintDocs } from './advanced/eslint.js'
+import { oxlintDocs } from './advanced/oxlint.js'
 import { migrationAndTroubleshootingDocs } from './advanced/migration-and-troubleshooting.js'
 import { runtimeDocs } from './advanced/runtime.js'
 import { formattingDocs, typescriptDocs } from './advanced/tooling.js'
@@ -31,7 +31,7 @@ export const docArticles: DocEntry[] = [
   ...deployRecipeDocs,
   ...migrationAndTroubleshootingDocs,
   ...typescriptDocs,
-  ...eslintDocs,
+  ...oxlintDocs,
   ...formattingDocs,
   ...runtimeDocs,
 ]

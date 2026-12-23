@@ -1,6 +1,6 @@
 # `create-vue-static`
 
-Zero-interaction scaffolding CLI for Vue Static Template projects. Every template ships with ready-to-use AI guardrails (`AGENTS.md`), standalone linting (`@vue-static-template/eslint-plugin`), and route-aware TypeScript config (`.vue-static/**/*.d.ts`).
+Zero-interaction scaffolding CLI for Vue Static Template projects. Every template ships with ready-to-use AI guardrails (`AGENTS.md`), fast linting (`oxlint` + `vue-static check`), and route-aware TypeScript config (`.vue-static/**/*.d.ts`).
 
 ## Usage
 

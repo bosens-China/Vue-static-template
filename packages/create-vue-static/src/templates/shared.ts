@@ -21,10 +21,8 @@ function buildVerifyScript(pm: PackageManager): string {
 
 export function buildPackageJson(ctx: SharedTemplateContext): string {
   const devDependencies: Record<string, string> = {
-    '@vue-static-template/eslint-plugin': `^${VERSION}`,
-    eslint: '^9.22.0',
-    typescript: '^5.8.2',
-    'typescript-eslint': '^8.26.1',
+    oxlint: '^1.99.0',
+    typescript: '^7.1.2',
     vite: '^8.4.4',
     'vite-plugin-vue-static': `^${VERSION}`,
   }
@@ -52,7 +50,7 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
           build: 'vite build',
           preview: 'vite preview',
           check: 'vue-static check --full',
-          lint: 'eslint .',
+          lint: 'oxlint .',
           typecheck: 'tsc -p tsconfig.json --noEmit',
           verify: buildVerifyScript(ctx.pm),
         },
@@ -92,16 +90,28 @@ dist/
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
 }
 `,
-    'eslint.config.mjs': `import tseslint from 'typescript-eslint'
-import vueStaticEslint from '@vue-static-template/eslint-plugin'
-
-export default [
-  {
-    ignores: ['dist/**', 'node_modules/**', '.vue-static/**'],
+    '.oxlintrc.json': `{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "vue"],
+  "categories": {
+    "correctness": "error"
   },
-  ...tseslint.configs.recommended,
-  ...vueStaticEslint.configs.recommended,
-]
+  "env": {
+    "builtin": true,
+    "browser": true
+  },
+  "ignorePatterns": ["dist/**", "node_modules/**", ".vue-static/**"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ]
+  }
+}
 `,
     'src/env.d.ts': `/// <reference types="vite/client" />
 /// <reference types="vite-plugin-vue-static/client" />

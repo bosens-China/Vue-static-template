@@ -53,9 +53,8 @@
   "devDependencies": {
     "@types/node": "^22.13.10",
     "@vue-static-template/core": "workspace:*",
-    "@vue-static-template/eslint-plugin": "workspace:*",
-    "eslint": "^9.22.0",
-    "typescript": "^5.8.2",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }

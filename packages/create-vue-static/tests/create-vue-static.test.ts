@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -6,12 +8,13 @@ import {
   findCompileOnlyMacroImports,
   scanModuleMetadata,
 } from '@vue-static-template/core'
-import vueStaticEslint from '@vue-static-template/eslint-plugin'
-import { Linter } from 'eslint'
 import { afterEach, describe, expect, it } from 'vitest'
 import { version as cliVersion } from '../package.json'
 import { scaffoldProject, toValidPackageName, type TemplateName } from '../src/index.js'
 import { formatCdTarget } from '../src/scaffold.js'
+
+const require = createRequire(import.meta.url)
+const oxlintBin = path.join(path.dirname(require.resolve('oxlint/package.json')), 'bin/oxlint')
 
 const tempDirs: string[] = []
 
@@ -33,7 +36,7 @@ function collectFiles(dir: string, out: string[] = []): string[] {
 function assertGeneratedProjectValid(root: string, template: TemplateName): void {
   const requiredFiles = [
     'AGENTS.md',
-    'eslint.config.mjs',
+    '.oxlintrc.json',
     'tsconfig.json',
     'src/env.d.ts',
     '.gitignore',
@@ -46,6 +49,16 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   for (const rel of requiredFiles) {
     expect(fs.existsSync(path.join(root, rel)), `${template} missing ${rel}`).toBe(true)
   }
+  expect(fs.existsSync(path.join(root, 'eslint.config.mjs'))).toBe(false)
+
+  const oxlintConfig = JSON.parse(fs.readFileSync(path.join(root, '.oxlintrc.json'), 'utf-8')) as {
+    plugins: string[]
+    categories: Record<string, string>
+    ignorePatterns: string[]
+  }
+  expect(oxlintConfig.plugins).toEqual(['typescript', 'vue'])
+  expect(oxlintConfig.categories.correctness).toBe('error')
+  expect(oxlintConfig.ignorePatterns).toContain('.vue-static/**')
 
   const tsconfig = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf-8')) as {
     include: string[]
@@ -57,7 +70,7 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     devDependencies: Record<string, string>
   }
   expect(pkg.scripts.check).toBe('vue-static check --full')
-  expect(pkg.scripts.lint).toBe('eslint .')
+  expect(pkg.scripts.lint).toBe('oxlint .')
   expect(pkg.scripts.typecheck).toBe('tsc -p tsconfig.json --noEmit')
   expect(pkg.scripts.prepare).toBeUndefined()
   expect(pkg.scripts.postinstall).toBeUndefined()
@@ -70,13 +83,15 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     'build',
   ])
   for (const step of verifySteps) expect(pkg.scripts[step.split(' ').at(-1)!]).toBeDefined()
-  expect(pkg.devDependencies['@vue-static-template/eslint-plugin']).toBe(`^${cliVersion}`)
+  expect(pkg.devDependencies.oxlint).toBe('^1.99.0')
+  expect(pkg.devDependencies.eslint).toBeUndefined()
+  expect(pkg.devDependencies['typescript-eslint']).toBeUndefined()
+  expect(pkg.devDependencies['@vue-static-template/eslint-plugin']).toBeUndefined()
   expect(pkg.devDependencies['vite-plugin-vue-static']).toBe(`^${cliVersion}`)
   if (template === 'blog') {
     expect(pkg.devDependencies['@vue-static-template/markdown']).toBe(`^${cliVersion}`)
   }
 
-  const linter = new Linter()
   const files = collectFiles(root)
   const vueFiles = files.filter((f) => f.endsWith('.vue'))
   const scriptFiles = files.filter((f) => /\.[cm]?[jt]s$/.test(f) && !f.endsWith('.d.ts'))
@@ -87,11 +102,6 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     const rel = path.relative(root, vueFile)
     const checked = checkSfc(source, { filename: vueFile })
     expect(checked.errors, `checkSfc errors in ${template}/${rel}`).toEqual([])
-
-    const messages = linter.verify(source, vueStaticEslint.configs.recommended, {
-      filename: rel,
-    })
-    expect(messages, `ESLint errors in ${template}/${rel}`).toEqual([])
   }
 
   for (const scriptFile of scriptFiles) {
@@ -103,13 +113,13 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
       findCompileOnlyMacroImports(meta.imports),
       `Forbidden macro import in ${template}/${rel}`,
     ).toEqual([])
-    if (scriptFile.endsWith('.js') || scriptFile.endsWith('.mjs')) {
-      const messages = linter.verify(source, vueStaticEslint.configs.recommended, {
-        filename: rel,
-      })
-      expect(messages, `ESLint errors in ${template}/${rel}`).toEqual([])
-    }
   }
+
+  const lintOut = execFileSync(process.execPath, [oxlintBin, '.'], {
+    cwd: root,
+    encoding: 'utf-8',
+  })
+  expect(lintOut.trim()).toBe('')
 }
 
 afterEach(() => {
@@ -126,7 +136,7 @@ describe('create-vue-static', () => {
     expect(toValidPackageName('   ')).toBe('vue-static-app')
   })
 
-  it('scaffolds minimal template passing checkSfc and eslint-plugin', () => {
+  it('scaffolds minimal template passing checkSfc and oxlint', () => {
     const targetDir = path.join(makeTempDir('cvs-minimal-'), 'demo-site')
     const result = scaffoldProject({
       targetDir,
@@ -140,7 +150,7 @@ describe('create-vue-static', () => {
     assertGeneratedProjectValid(targetDir, 'minimal')
   })
 
-  it('scaffolds blog template with markdown posts and search index passing checkSfc and eslint-plugin', () => {
+  it('scaffolds blog template with markdown posts and search index passing checkSfc and oxlint', () => {
     const targetDir = path.join(makeTempDir('cvs-blog-'), 'my-blog')
     const result = scaffoldProject({
       targetDir,

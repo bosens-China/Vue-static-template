@@ -4,12 +4,12 @@
 
 ## 1. 产品定位与非目标红线
 
-- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层核心包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）以及可选官方内容扩展包 `@vue-static-template/markdown`，并配套两个工具链包：薄桥 ESLint 插件 `@vue-static-template/eslint-plugin` 和脚手架 `create-vue-static`。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
+- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层核心包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）以及可选官方内容扩展包 `@vue-static-template/markdown`，并配套零依赖脚手架 `create-vue-static`。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
 - **明确不做**：
-  - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本，且不劫持 `'vue'` 包（本项目仅对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 等工具链，`.vue` 外交由 Vite 原生解析）；
+  - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本，且不劫持 `'vue'` 包（本项目仅对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 等工具链，`.vue` 外交由 Vite 原生解析）；
   - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
   - 不在核心编译器或 Vite 插件包内绑定 Markdown、代码高亮等文档内容库（如 `shiki`、`marked`），可选 Markdown 页面支持统一通过独立包 `@vue-static-template/markdown` 与 `extensions: [markdown()]` 钩子接入；
-  - 不维护第二套 ESLint 规则：官方 `@vue-static-template/eslint-plugin` 只做薄桥接，零捆绑 `eslint-plugin-vue` 与解析器，`vue-static/valid-sfc` 和 `vue-static/no-external-compile-macro` 100% 委托 `@vue-static-template/core` 的 `checkSfc()` 与模块元数据扫描（单一事实来源），新增语法红线只改编译器。
+  - 不维护重型 ESLint 生态与自定义模板解析器：`.vue` 模板与脚本双向静态校验统一沉淀在 `@vue-static-template/core` 的 `checkSfc()` 与 `vue-static check`（单一事实来源），通用 JS/TS/Vue 脚本检查采用 Rust 原生 Oxlint（并经 `vite-plugin-vue-static/oxlint` 提供外部编译期宏导入检测）。
 - **工程实现原则**：涉及语法解析、CSS 处理、模块解析与资源重写时，优先复用成熟库和 Vite / PostCSS / `@vue/compiler-sfc` 原生能力，避免手写脆弱的正则或字符串拼接方案；插件层保持「纯 TS 编排 + 宿主 Rust N-API 原生能力 + Rolldown Hook Filters（`filter: { id, code }`）」架构，不迁移为 `.wasm` 插件，也不在大版本内保留旧小版本特性嗅探双分支；调用 Oxc `parseSync` 仅做语法校验或提取 `import`/`export`/`import.meta` 元数据时，须只读 `res.errors` 或 `res.module` 而严禁访问 `res.program`（避免整棵 AST 跨界 JSON 反序列化）。
 - **拒绝头疼医头打补丁（对齐根因与行业标准模型）**：修复缺陷、优化产物体积或收敛边界问题时，严禁只针对单一复现加拍脑袋阈值、文件名特判或表层绕路补丁；动手前须先上浮一层定位结构性根因，对照主流编译器与构建工具（如 Vite / Rolldown、Next.js、Astro、VitePress、Svelte / Solid、Marko / Qwik）处理同类问题的标准模型（如按布局/前缀树分层拆包、基于作用域与数据流证明安全才做编译期擦除），在架构方案沟通中简明交代标准做法依据。
 
@@ -25,8 +25,7 @@
 - **三层包边界与核心浏览器兼容**：
   - `packages/core`（`@vue-static-template/core`）：纯编译内核，严禁包含文件系统读取或 HTML 壳组装；核心编译路径不得直接依赖 `node:*` 或原生 `oxc-*`，统一经由 `CompilerRuntime` 适配层隔离，双端共用零依赖内置轻量排版器，保证 `@vue-static-template/core/browser` 无 Node.js 泄漏；`exports['.']` 与上层两包对齐提供 `"browser": "./dist/reactivity.js"` 条件，三层包的 `./reactivity` 子入口均同步导出 `type TemplateRef`；编译期静态求值（如 `definePageMeta`）不得依赖 Node 下 `ReferenceError` 兜底，须在求值前显式拦截 `BROWSER_SIDE_EFFECT_GLOBALS`、`process` 和 `globalThis`，确保 Node 与 Browser 入口校验一致。
   - `packages/node`（`@vue-static-template/node`）：独立 Node.js 编程式编译包，零 Vite 依赖、纯内存返回 `NodeCompileResult`（不强制写盘）；提供 `compileFile`、`compileSource`、`createCompiler`（内置共享 `CompilePageCache`）、`createNodeResolver`（支持 `.vue`、`.css`、静态资源、`.json`、`.ts`、`.mts`、`.js`、`.mjs`、`.cjs`、`alias`、`resolveAssetUrl` 和 `node_modules` 包）及 `injectHtmlShell`，暴露 `./client` 和 `./reactivity` 子入口，支持可选 `template`、`inlineCss` 以及 `htmlAttrs`、`head` 和 `body` 结构化注入，并保留标准裸 ESM 依赖（支持 `resolveImport` 重写）。
-  - `packages/eslint-plugin`（`@vue-static-template/eslint-plugin`）：仅依赖 `@vue-static-template/core`（`peerDependencies: { "eslint": ">=9.0.0" }`），内置零依赖 `.vue` 透传解析器并读取 `context.sourceCode.text`（兼容 `vue-eslint-parser`），提供 `configs.recommended`；规则只转发核心诊断，严禁复制校验逻辑或访问 Oxc `res.program`。
-  - `packages/create-vue-static`（`create-vue-static`）：零运行时依赖脚手架（`pnpm create vue-static <dir> --template minimal|blog`），给出目录时零交互；每个模板附带 `AGENTS.md`、`eslint.config.mjs`、含 `.vue-static/**/*.d.ts` 的 `tsconfig.json` 和 `check`/`lint`/`typecheck` 脚本，并须通过 `vite build`、`tsc` 与 `vue-static check --full`。
+  - `packages/create-vue-static`（`create-vue-static`）：零运行时依赖脚手架（`pnpm create vue-static <dir> --template minimal|blog`），给出目录时零交互；每个模板附带 `AGENTS.md`、`.oxlintrc.json`、含 `.vue-static/**/*.d.ts` 的 `tsconfig.json` 和 `check`/`lint`/`typecheck` 脚本，并须通过 `vite build`、`tsc`、`oxlint` 与 `vue-static check --full`。
   - `packages/vite-plugin`（`vite-plugin-vue-static`）：仅维护 Vite 8 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等 8.x 版本，不保留旧版兼容兜底分支），直接复用 6 项原生能力：Rolldown `output.codeSplitting.groups` / `OutputChunk.imports`（零二次解析生成 `modulepreload` 与裸副作用 `vendor` 预筛选）、Vite 顶层 Oxc `parseSync` / `minify`、Rolldown 原生 Hook Filters（`filter: { id }`）、`OutputChunk.viteMetadata.importedCss`、Environment API 单实例 `ModuleRunner`（`RunnableDevEnvironment.runner.import` 统一加载 `.paths.ts`、`.ts` 静态端点和静态数据模块），以及 `preprocessCSS` 与 Lightning CSS（`build.cssMinify`、`build.cssTarget` 和 `css.lightningcss`）。严禁将 `'vue'` 加入 `BROWSER_FRAMEWORK_IDS` 或 `resolve.alias`（`.vue` 外交由 Vite 原生处理）；仅对自家框架包配置 `optimizeDeps.exclude` 并在非 SSR 场景放开外部包/monorepo 重定向（同时严守 `!isSsr` 保护 `.paths.ts` 与 `ModuleRunner`），确保 `.vue` 组件、`.ts`/`.js` 组合式函数及第三方源码组件库在开发和构建期共享单份响应式内核实例。开发期内置零依赖编译面板 `<base>__vue-static/`（`devtools?: boolean`，默认开启，生产构建 0 B 注入）与 `<base>__vue-static/api/inspect.json`，编程式 `inspectSite()` 与 CLI `vue-static inspect [--format json]` 共用同一份页面体积、组件响应式档位和擦除原因数据。
 - **缓存与路径边界**：
   - 共享 `CompilePageCache` 仅用于磁盘文件路径编译，内联源码编译（`compileSource`）不得复用或污染磁盘路径缓存；
@@ -52,7 +51,7 @@
 
 ## 5. 质量门禁与提交验证
 
-- **类型与 Lint**：零 `any`、零跳过检查注释；`eslint.config.mjs` 保持克制配置（`globals.browser`、`eslint-plugin-vue` 的 `flat/essential` 和 `typescript-eslint`，零自定义全局变量，仅关闭 `multi-word-component-names`、`require-v-for-key`、`no-v-html` 和 `no-textarea-mustache`），并仅对 `site/src/**` 狗食接入 `@vue-static-template/eslint-plugin` 的两条规则（不作用于 `packages/*/tests/**` 中的故意反例字符串）。
+- **类型、Lint 与排版**：零 `any`、零跳过检查注释；仓库统一使用 TypeScript 7（`tsgo`）、Oxlint（`.oxlintrc.json`，开启 `typescript` 和 `vue` 插件、`correctness` 错误级别、`no-explicit-any` 和 `no-unused-vars`，在 `site/src/**/*.{ts,mts,js,mjs}` 通过 `jsPlugins` 狗食 `vite-plugin-vue-static/oxlint` 的 `vue-static/no-external-compile-macro` 规则，`.vue` SFC 双向规则由 `vue-static check` 校验）与 Oxfmt（`.oxfmtrc.json`）。
 - **体量硬红线**：
   - 所有源码、测试与文档文件严格 **`< 400` 物理行**（CI 由官方 `file-line-audit` + `.line-audit.json` 强制拦截）；
   - 所有非根目录直接文件数 **`<= 6` 个**。

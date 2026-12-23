@@ -329,7 +329,7 @@ Every \`.md\` file under \`src/pages/blog/\` compiles directly into static HTML 
 
 - Frontmatter metadata (\`title\`, \`description\`, \`date\`, \`tags\`) automatically feeds your listing page.
 - \`src/pages/search-index.json.ts\` emits a lightweight JSON search index at build time.
-- \`AGENTS.md\` and \`eslint.config.mjs\` enforce Vue Static Template rules automatically.
+- \`AGENTS.md\`, \`.oxlintrc.json\`, and \`vue-static check\` enforce Vue Static Template rules automatically.
 
 ## Next steps
 

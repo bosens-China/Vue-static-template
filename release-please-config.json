@@ -34,11 +34,6 @@
         },
         {
           "type": "json",
-          "path": "packages/eslint-plugin/package.json",
-          "jsonpath": "$.version"
-        },
-        {
-          "type": "json",
           "path": "packages/vite-plugin/package.json",
           "jsonpath": "$.version"
         },
