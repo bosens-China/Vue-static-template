@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   computed,
   onWatcherCleanup,
   shallowRef,
@@ -43,8 +44,9 @@ export function useThrottle<T>(
       timer = undefined
       if (trailing && hasPending) {
         hasPending = false
-        throttled.value = pendingValue
+        // Start the timer first: a sync subscriber may call `stop()`, which has to find it.
         startCooldown(Math.max(0, resolveValue(interval)))
+        throttled.value = pendingValue
       } else {
         hasPending = false
       }
@@ -64,14 +66,10 @@ export function useThrottle<T>(
       }
 
       if (timer === undefined) {
-        if (leading) {
-          throttled.value = next
-          hasPending = false
-        } else {
-          pendingValue = next
-          hasPending = true
-        }
+        hasPending = !leading
+        pendingValue = next
         startCooldown(ms)
+        if (leading) throttled.value = next
       } else if (trailing) {
         pendingValue = next
         hasPending = true
@@ -86,6 +84,7 @@ export function useThrottle<T>(
   }
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
 
   return Object.assign(
     computed(() => throttled.value),

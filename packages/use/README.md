@@ -28,7 +28,25 @@ pnpm add @vue-static-template/use
 
 ### Async
 
-- `useAsyncAction(fn, options?)` — returns `{ execute, data, error, pending, reset }` with stale-response race-condition protection and `AbortSignal` support.
+`useAsyncAction(fn, options?)` returns `{ execute, data, error, pending, reset }`. Each call to `execute(...args)` invokes `fn({ signal }, ...args)` with a fresh `AbortSignal`.
+
+```ts
+import { useAsyncAction } from '@vue-static-template/use'
+
+const search = useAsyncAction(async ({ signal }, keyword: string, page = 1) => {
+  const query = new URLSearchParams({ keyword, page: String(page) })
+  const response = await fetch(`/api/search?${query}`, { signal })
+  if (!response.ok) throw new Error(response.statusText)
+  return response.json()
+})
+
+search.execute('Vue') // page defaults to 1
+search.execute('Vue', 2) // cancels the previous request
+```
+
+A new call, `reset()`, watcher cleanup, or scope disposal aborts the pending signal. Pass it to `fetch` to cancel the request. The hook ignores stale results even if the operation ignores the signal.
+
+If your action has arguments but does not need cancellation, keep the context slot, e.g. `useAsyncAction(async (_ctx, id: string) => loadItem(id))`. For a separately declared callback, import `type AsyncActionContext` to annotate the first parameter.
 
 ## Usage
 

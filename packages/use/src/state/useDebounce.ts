@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   computed,
   onWatcherCleanup,
   shallowRef,
@@ -75,6 +76,7 @@ export function useDebounce<T>(
   }
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
 
   return Object.assign(
     computed(() => debounced.value),

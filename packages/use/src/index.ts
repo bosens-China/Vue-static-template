@@ -41,6 +41,7 @@ export {
 export {
   useAsyncAction,
   type AsyncActionArgs,
+  type AsyncActionContext,
   type UseAsyncActionOptions,
   type UseAsyncActionReturn,
 } from './async/useAsyncAction.js'

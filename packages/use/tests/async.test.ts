@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import { watchEffect } from '@vue-static-template/core/reactivity'
-import { useAsyncAction } from '../src/index.js'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { _createScope, watchEffect } from '@vue-static-template/core/reactivity'
+import {
+  useAsyncAction,
+  type AsyncActionArgs,
+  type AsyncActionContext,
+  type UseAsyncActionOptions,
+} from '../src/index.js'
 
 interface Deferred<T> {
   promise: Promise<T>
@@ -19,9 +24,55 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 describe('useAsyncAction', () => {
+  it('preserves omitted optional parameters and explicit values', async () => {
+    const options: UseAsyncActionOptions<(string | number)[]> = { resetOnExecute: true }
+    const action = useAsyncAction(async ({ signal }, query: string, page = 1) => {
+      expectTypeOf(signal).toEqualTypeOf<AbortSignal>()
+      expect(signal.aborted).toBe(false)
+      return [query, page]
+    }, options)
+    expectTypeOf(action.execute).parameters.toEqualTypeOf<[string, number?]>()
+    expect(await action.execute('test')).toEqual(['test', 1])
+    expect(await action.execute('test', 3)).toEqual(['test', 3])
+  })
+
+  it('keeps the action context out of execute even with a business AbortSignal argument', async () => {
+    const fn = async ({ signal }: AsyncActionContext, external: AbortSignal) => ({
+      signal,
+      external,
+    })
+    const action = useAsyncAction(fn)
+    expectTypeOf(action.execute).parameters.toEqualTypeOf<AsyncActionArgs<typeof fn>>()
+    expectTypeOf(action.execute).parameters.toEqualTypeOf<[AbortSignal]>()
+    const external = new AbortController().signal
+    const result = await action.execute(external)
+    expect(result?.external).toBe(external)
+    expect(result?.signal).toBeInstanceOf(AbortSignal)
+    expect(result?.signal).not.toBe(external)
+  })
+
+  it('aborts on scope disposal and ignores late results', async () => {
+    const scope = _createScope()
+    const task = createDeferred<string>()
+    let signal!: AbortSignal
+    const action = scope.run(() =>
+      useAsyncAction(async ({ signal: s }) => {
+        signal = s
+        return task.promise
+      }),
+    )!
+    const result = action.execute()
+    scope.stop()
+    expect(signal.aborted).toBe(true)
+    expect(action.pending.value).toBe(false)
+    task.resolve('late')
+    expect(await result).toBeUndefined()
+    expect(action.data.value).toBeUndefined()
+  })
+
   it('tracks pending, data, and error for async actions', async () => {
     const deferred = createDeferred<string>()
-    const action = useAsyncAction(async (name: string) => {
+    const action = useAsyncAction(async (_ctx, name: string) => {
       const suffix = await deferred.promise
       return `${name}:${suffix}`
     })
@@ -46,7 +97,7 @@ describe('useAsyncAction', () => {
     const second = createDeferred<string>()
     const signals: AbortSignal[] = []
 
-    const action = useAsyncAction(async (id: string, signal: AbortSignal) => {
+    const action = useAsyncAction(async ({ signal }, id: string) => {
       signals.push(signal)
       return id === 'first' ? first.promise : second.promise
     })
@@ -71,11 +122,34 @@ describe('useAsyncAction', () => {
     expect(action.error.value).toBeUndefined()
   })
 
+  it('preserves a newer execution started by an abort listener', async () => {
+    const deferred = createDeferred<string>()
+    const calls: string[] = []
+    let newest: AbortSignal | undefined
+    const action = useAsyncAction(async ({ signal }, name: string) => {
+      calls.push(name)
+      if (name === 'first')
+        signal.addEventListener('abort', () => {
+          void action.execute('newest')
+        })
+      if (name === 'newest') newest = signal
+      return deferred.promise
+    })
+    const first = action.execute('first')
+    expect(await action.execute('second')).toBeUndefined()
+    expect(calls).toEqual(['first', 'newest'])
+    action.reset()
+    expect(newest?.aborted).toBe(true)
+    deferred.resolve('late')
+    await first
+    expect(action.data.value).toBeUndefined()
+  })
+
   it('ignores stale rejections from superseded requests without polluting error or pending', async () => {
     const first = createDeferred<string>()
     const second = createDeferred<string>()
 
-    const action = useAsyncAction(async (id: string) =>
+    const action = useAsyncAction(async (_ctx, id: string) =>
       id === 'first' ? first.promise : second.promise,
     )
 
@@ -115,18 +189,19 @@ describe('useAsyncAction', () => {
     expect(strictAction.pending.value).toBe(false)
   })
 
-  it('supports zero-arg AbortSignal functions, reset(), resetOnExecute, and watcher cleanup', async () => {
+  it('supports actions with no business arguments, reset(), resetOnExecute, and watcher cleanup', async () => {
     const d1 = createDeferred<number>()
     const signals: AbortSignal[] = []
 
     const action = useAsyncAction(
-      async (signal: AbortSignal) => {
+      async ({ signal }) => {
         signals.push(signal)
         return d1.promise
       },
       { initialData: 0, resetOnExecute: true },
     )
 
+    expectTypeOf(action.execute).parameters.toEqualTypeOf<[]>()
     expect(action.data.value).toBe(0)
     const p1 = action.execute()
     expect(action.pending.value).toBe(true)
@@ -143,14 +218,15 @@ describe('useAsyncAction', () => {
 
     const d2 = createDeferred<string>()
     let watcherSignal: AbortSignal | undefined
-    const fn = vi.fn(async (signal: AbortSignal) => {
+    const fn = vi.fn(async ({ signal }: AsyncActionContext) => {
       watcherSignal = signal
       return d2.promise
     })
 
-    let scopedAction!: ReturnType<typeof useAsyncAction<typeof fn>>
+    const create = () => useAsyncAction(fn)
+    let scopedAction!: ReturnType<typeof create>
     const stop = watchEffect(() => {
-      scopedAction = useAsyncAction(fn)
+      scopedAction = create()
     })
 
     const p2 = scopedAction.execute()

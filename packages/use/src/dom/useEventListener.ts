@@ -1,6 +1,5 @@
 import {
   _onScopeDispose,
-  isRef,
   onWatcherCleanup,
   watchEffect,
   type WatchStopHandle,
@@ -54,25 +53,17 @@ export function useEventListener<E extends Event = Event>(
 export function useEventListener(...args: unknown[]): WatchStopHandle {
   if (typeof window === 'undefined') return () => {}
 
-  const isWindowDefault =
-    typeof args[0] === 'string' ||
-    (isRef(args[0]) &&
-      typeof args[0].value === 'string' &&
-      typeof args[1] === 'function' &&
-      typeof args[2] !== 'function')
-
-  const target: MaybeRefOrGetter<EventTarget | null | undefined> = isWindowDefault
-    ? () => window
-    : (args[0] as MaybeRefOrGetter<EventTarget | null | undefined>)
-  const event = (isWindowDefault ? args[0] : args[1]) as MaybeRefOrGetter<string>
-  const listener = (isWindowDefault ? args[1] : args[2]) as EventListener
-  const options = (isWindowDefault ? args[2] : args[3]) as EventListenerOptionsParam
-
   const stop = watchEffect(() => {
-    const el = resolveTarget(target)
-    const eventName = resolveValue(event)
-    if (!el || !eventName) return
-
+    const first = resolveTarget(
+      args[0] as MaybeRefOrGetter<EventTarget | string | null | undefined>,
+    )
+    const useWindow = typeof first === 'string'
+    const el = useWindow ? window : first
+    if (!el) return
+    const eventName = useWindow ? first : resolveValue(args[1] as MaybeRefOrGetter<string>)
+    if (!eventName) return
+    const listener = args[useWindow ? 1 : 2] as EventListener
+    const options = args[useWindow ? 2 : 3] as EventListenerOptionsParam
     const rawOptions = resolveValue(options)
     const listenerOptions =
       typeof rawOptions === 'object' && rawOptions !== null ? { ...rawOptions } : rawOptions

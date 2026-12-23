@@ -1,13 +1,16 @@
-import { onWatcherCleanup, shallowRef, type ShallowRef } from '@vue-static-template/core/reactivity'
+import {
+  _onScopeDispose,
+  onWatcherCleanup,
+  shallowRef,
+  type ShallowRef,
+} from '@vue-static-template/core/reactivity'
+
+export interface AsyncActionContext {
+  readonly signal: AbortSignal
+}
 
 export type AsyncActionArgs<TFn extends (...args: never[]) => Promise<unknown>> =
-  Parameters<TFn> extends [...infer Rest, AbortSignal]
-    ? Rest
-    : Parameters<TFn> extends [...infer Rest, AbortSignal | undefined]
-      ? Rest
-      : Required<Parameters<TFn>> extends [...infer Rest, AbortSignal]
-        ? Rest
-        : Parameters<TFn>
+  Parameters<TFn> extends [unknown, ...infer Rest] ? Rest : []
 
 export interface UseAsyncActionOptions<TData> {
   initialData?: TData
@@ -23,13 +26,16 @@ export interface UseAsyncActionReturn<TData, TArgs extends unknown[]> {
   reset: () => void
 }
 
-export function useAsyncAction<TFn extends (...args: never[]) => Promise<unknown>>(
+export function useAsyncAction<
+  TFn extends (context: AsyncActionContext, ...args: never[]) => Promise<unknown>,
+>(
   fn: TFn,
   options?: UseAsyncActionOptions<Awaited<ReturnType<TFn>>>,
-): UseAsyncActionReturn<Awaited<ReturnType<TFn>>, AsyncActionArgs<TFn>> {
-  type TData = Awaited<ReturnType<TFn>>
-  type TArgs = AsyncActionArgs<TFn>
-
+): UseAsyncActionReturn<Awaited<ReturnType<TFn>>, AsyncActionArgs<TFn>>
+export function useAsyncAction<TArgs extends unknown[], TData>(
+  fn: (context: AsyncActionContext, ...args: TArgs) => Promise<TData>,
+  options?: UseAsyncActionOptions<TData>,
+): UseAsyncActionReturn<TData, TArgs> {
   const data = shallowRef<TData | undefined>(options?.initialData)
   const error = shallowRef<unknown>(undefined)
   const pending = shallowRef(false)
@@ -38,10 +44,9 @@ export function useAsyncAction<TFn extends (...args: never[]) => Promise<unknown
   let activeController: AbortController | undefined
 
   const abortCurrent = (): void => {
-    if (activeController) {
-      activeController.abort()
-      activeController = undefined
-    }
+    const controller = activeController
+    activeController = undefined
+    controller?.abort()
   }
 
   const reset = (): void => {
@@ -55,8 +60,10 @@ export function useAsyncAction<TFn extends (...args: never[]) => Promise<unknown
   const execute = async (...args: TArgs): Promise<TData | undefined> => {
     const id = ++requestId
     abortCurrent()
+    // An abort listener may synchronously reset or start a newer action.
+    if (id !== requestId) return undefined
 
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
+    const controller = new AbortController()
     activeController = controller
 
     pending.value = true
@@ -65,10 +72,8 @@ export function useAsyncAction<TFn extends (...args: never[]) => Promise<unknown
       data.value = options.initialData
     }
 
-    const invoke = fn as unknown as (...callArgs: unknown[]) => Promise<TData>
-
     try {
-      const result = controller ? await invoke(...args, controller.signal) : await invoke(...args)
+      const result = await fn({ signal: controller.signal }, ...args)
       if (id !== requestId) return undefined
       data.value = result
       return result
@@ -85,10 +90,13 @@ export function useAsyncAction<TFn extends (...args: never[]) => Promise<unknown
     }
   }
 
-  onWatcherCleanup(() => {
+  const dispose = (): void => {
     requestId++
     abortCurrent()
-  }, true)
+    pending.value = false
+  }
+  onWatcherCleanup(dispose, true)
+  _onScopeDispose(dispose)
 
   return {
     execute,

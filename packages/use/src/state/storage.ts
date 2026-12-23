@@ -1,5 +1,7 @@
 import {
+  _onScopeDispose,
   onWatcherCleanup,
+  shallowRef,
   ref,
   watch,
   type Ref,
@@ -46,17 +48,17 @@ function getDefaultSerializer<T>(defaultValue: T): StorageSerializer<T> {
 function readFromStorage<T>(
   storage: Storage,
   key: string,
-  defaultValue: T,
+  getDefault: () => T,
   serializer: StorageSerializer<T>,
   onError?: (error: unknown) => void,
 ): T {
   try {
     const raw = storage.getItem(key)
-    if (raw === null) return defaultValue
+    if (raw === null) return getDefault()
     return serializer.read(raw)
   } catch (error) {
     onError?.(error)
-    return defaultValue
+    return getDefault()
   }
 }
 
@@ -74,7 +76,18 @@ export function createStorageRef<T>(
 
   const hasCustomSerializer = options?.serializer !== undefined
   const serializer = options?.serializer ?? getDefaultSerializer(defaultValue)
-  const initialValue = readFromStorage(storage, key, defaultValue, serializer, onError)
+  // A deep mutation of the live ref must not change the value restored on clear.
+  const getDefault = (): T => {
+    if (defaultValue === null || typeof defaultValue !== 'object') return defaultValue
+    if (!Array.isArray(defaultValue) && Object.getPrototypeOf(defaultValue) !== Object.prototype)
+      return defaultValue
+    try {
+      return structuredClone(defaultValue)
+    } catch {
+      return defaultValue
+    }
+  }
+  const initialValue = readFromStorage(storage, key, getDefault, serializer, onError)
   const state = ref(initialValue) as Ref<T>
 
   let syncingFromEvent = false
@@ -91,16 +104,25 @@ export function createStorageRef<T>(
     }
   }
 
+  // Identify local changes synchronously, then coalesce only their writes.
+  const revision = shallowRef(0)
+  let pendingWrite = false
+  const flushPending = (): void => {
+    if (!pendingWrite) return
+    pendingWrite = false
+    write(state.value)
+  }
+  const stopPost = options?.flush === 'post' ? watch(revision, flushPending) : undefined
   const stopWatch = watch(
     state,
     (next) => {
       if (syncingFromEvent) return
-      write(next)
+      if (stopPost) {
+        pendingWrite = true
+        revision.value++
+      } else write(next)
     },
-    {
-      deep: true,
-      flush: options?.flush ?? 'sync',
-    },
+    { deep: true, flush: 'sync' },
   )
 
   const listen = options?.listenToStorageChanges ?? type === 'localStorage'
@@ -111,16 +133,17 @@ export function createStorageRef<T>(
       if (event.storageArea && event.storageArea !== storage) return
       if (event.key !== null && event.key !== key) return
 
+      pendingWrite = false
       syncingFromEvent = true
       try {
         if (event.key === null || event.newValue === null) {
-          state.value = defaultValue
+          state.value = getDefault()
         } else {
           state.value = serializer.read(event.newValue)
         }
       } catch (error) {
         onError?.(error)
-        state.value = defaultValue
+        state.value = getDefault()
       } finally {
         syncingFromEvent = false
       }
@@ -132,10 +155,14 @@ export function createStorageRef<T>(
     }
   }
 
-  onWatcherCleanup(() => {
+  const stop = (): void => {
     stopWatch()
+    stopPost?.()
+    flushPending()
     removeStorageListener?.()
-  }, true)
+  }
+  onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
 
   return state
 }

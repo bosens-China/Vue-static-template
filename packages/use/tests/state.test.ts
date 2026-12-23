@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ref, watchEffect } from '@vue-static-template/core/reactivity'
+import {
+  _createScope,
+  nextTick,
+  ref,
+  watchEffect,
+  watch,
+} from '@vue-static-template/core/reactivity'
 import { useDebounce, useLocalStorage, useSessionStorage, useThrottle } from '../src/index.js'
 
 class MemoryStorage implements Storage {
@@ -51,6 +57,51 @@ afterEach(() => {
 })
 
 describe('useLocalStorage & useSessionStorage', () => {
+  it('does not echo post-flush events, including clear, or lose a later local edit', async () => {
+    const { fakeWindow, localStorage } = stubBrowserStorage()
+    const state = useLocalStorage('prefs', { n: 0 }, { flush: 'post' })
+    const sync = (key: string | null, newValue: string | null) =>
+      fakeWindow.dispatchEvent(
+        Object.assign(new Event('storage'), { key, newValue, storageArea: localStorage }),
+      )
+    const write = vi.spyOn(localStorage, 'setItem')
+    state.value.n = 1
+    sync('prefs', '{"n":2}')
+    await nextTick()
+    expect(state.value.n).toBe(2)
+    sync('prefs', null)
+    await nextTick()
+    expect(state.value.n).toBe(0)
+    sync('prefs', '{"n":3}')
+    sync(null, null)
+    await nextTick()
+    expect(write).not.toHaveBeenCalled()
+    sync('prefs', '{"n":4}')
+    state.value.n = 5
+    await nextTick()
+    expect(write).toHaveBeenCalledExactlyOnceWith('prefs', '{"n":5}')
+  })
+
+  it('releases storage listeners and pending timers with the component', () => {
+    vi.useFakeTimers()
+    const { fakeWindow } = stubBrowserStorage()
+    const scope = _createScope()
+    const source = ref(0)
+    const [state, debounced, throttled] = scope.run(
+      () =>
+        [
+          useLocalStorage('n', 0),
+          useDebounce(source, 10),
+          useThrottle(source, 10, { leading: false }),
+        ] as const,
+    )!
+    source.value++
+    scope.stop()
+    fakeWindow.dispatchEvent(Object.assign(new Event('storage'), { key: 'n', newValue: '7' }))
+    expect(vi.getTimerCount()).toBe(0)
+    expect([state.value, debounced.value, throttled.value]).toEqual([0, 0, 0])
+  })
+
   it('initializes safely with defaultValue in SSR when window is absent', () => {
     const theme = useLocalStorage('theme', 'light')
     const draft = useSessionStorage('draft', { text: 'hello' })
@@ -184,6 +235,27 @@ describe('useDebounce', () => {
 })
 
 describe('useThrottle', () => {
+  it.each([
+    ['leading', 1],
+    ['trailing', 2],
+  ])('leaves no timer when a subscriber stops it on the %s update', (_edge, last) => {
+    vi.useFakeTimers()
+    const source = ref(0)
+    const throttled = useThrottle(source, 50)
+    watch(
+      throttled,
+      (value) => {
+        if (value === last) throttled.stop()
+      },
+      { flush: 'sync' },
+    )
+    source.value = 1
+    source.value = 2
+    vi.advanceTimersByTime(50)
+    expect(throttled.value).toBe(last)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('supports leading + trailing, leading-only, trailing-only, and cleanup on stop', () => {
     vi.useFakeTimers()
 

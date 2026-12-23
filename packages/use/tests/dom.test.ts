@@ -76,6 +76,26 @@ describe('DOM composables (SSR safety & zero vue dependency)', () => {
 })
 
 describe('DOM composables (browser behavior & cleanup)', () => {
+  it('distinguishes event getters from target getters without invoking the listener', async () => {
+    const target = new EventTarget()
+    vi.stubGlobal('window', target)
+    const event = ref('resize')
+    const listener = vi.fn()
+    const stop = useEventListener(
+      () => event.value,
+      listener,
+      () => false,
+    )
+    expect(listener).not.toHaveBeenCalled()
+    target.dispatchEvent(new Event('resize'))
+    event.value = 'scroll'
+    await nextTick()
+    target.dispatchEvent(new Event('resize'))
+    target.dispatchEvent(new Event('scroll'))
+    expect(listener).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
   it('useElementEffect mounts, cleans up on target switch/unmount, and stops via parent watcher', async () => {
     vi.stubGlobal('window', new EventTarget())
 
