@@ -83,6 +83,9 @@ export async function compileViteRoute(params: {
         explicitBase: routeBase,
         resolveAssetUrl: resolver.resolveAssetUrl,
         resolveImport: resolver.resolveImport,
+        ...(resolver.resolveImageDimensions
+          ? { resolveImageDimensions: resolver.resolveImageDimensions }
+          : {}),
       })
       // `route` was scanned before later edits, so fields the transform omits come from the current source.
       const inspected = contentMatch.handler.inspectPage?.({

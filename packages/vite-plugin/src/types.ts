@@ -48,6 +48,7 @@ export interface ContentTransformContext {
   explicitBase: string | null
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
   resolveImport?: StaticDataResolver['resolveImport']
+  resolveImageDimensions?: StaticDataResolver['resolveImageDimensions']
 }
 
 export interface ContentTransformResult {
@@ -131,6 +132,8 @@ export interface VueStaticPluginOptions {
   reportStatic?: boolean
   /** Configure severities for policy and audit diagnostics (e.g. `MISSING_REQUIRED_PROP`, `STRICT_STATIC_VIOLATION`, `LARGE_INLINE_DATA`, `LARGE_PAGE_SCRIPT`, `BROKEN_STATIC_LINK`, `LARGE_IMAGE_ASSET`). */
   diagnostics?: VueStaticDiagnosticsOptions
+  /** Auto-inject integer `width` and `height` onto static local `<img>` tags (`.vue` and Markdown) when omitted. Defaults to `false`. */
+  imageDimensions?: boolean
   /** Byte threshold above which static images (png/jpg/gif/bmp/webp/avif/svg/ico) trigger `[LARGE_IMAGE_ASSET]`. Defaults to `500 * 1024` (500 KB). */
   largeImageThreshold?: number
   /** Byte threshold above which a page's entry script, local `utils/` / `composables/` closure, or any single component script triggers `[LARGE_PAGE_SCRIPT]`. Defaults to `48 * 1024` (48 KB). */

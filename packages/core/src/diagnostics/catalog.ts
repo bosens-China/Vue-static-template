@@ -250,6 +250,14 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     hint: 'Compress the image to WebP/AVIF, add explicit `width`/`height` attributes, and use `loading="lazy"` for below-the-fold media.',
     docsPath: '/docs/css-and-unocss.html',
   },
+  MISSING_IMAGE_DIMENSIONS: {
+    hint: 'Add explicit integer `width` and `height` attributes on the `<img>`, or enable `imageDimensions: true` to auto-fill local image dimensions.',
+    docsPath: '/docs/css-and-unocss.html',
+  },
+  OVERSIZED_IMAGE_DIMENSIONS: {
+    hint: 'Resize the image to match its rendered size (typically <= 2x display width) to reduce memory usage and decode time.',
+    docsPath: '/docs/css-and-unocss.html',
+  },
   CODEGEN_SYNTAX_ERROR: {
     hint: 'Check template expressions and `<script setup lang="ts">` syntax near the highlighted line.',
     docsPath: '/docs/syntax.html',

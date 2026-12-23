@@ -68,13 +68,20 @@ function isRelativeOrRootLocal(url: string): boolean {
 export interface MarkdownUrlResolvers {
   usedFiles: string[]
   resolveMediaUrl: (rawUrl: string) => string | null
+  resolveLocalMediaPath: (rawUrl: string) => string | null
   resolveInternalDocHref: (rawUrl: string) => string | null
 }
 
 export function createMarkdownUrlResolvers(params: {
   ctx: Pick<
     ContentTransformContext,
-    'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
+    | 'root'
+    | 'filePath'
+    | 'pagesRoot'
+    | 'rootPrefix'
+    | 'cleanUrls'
+    | 'resolveAssetUrl'
+    | 'resolveImageDimensions'
   >
   handledExts?: readonly string[]
 }): MarkdownUrlResolvers {
@@ -85,9 +92,9 @@ export function createMarkdownUrlResolvers(params: {
   const resolvedRoot = path.resolve(ctx.root)
   const resolvedPagesRoot = path.resolve(ctx.pagesRoot)
 
-  const resolveMediaUrl = (rawUrl: string): string | null => {
-    if (!ctx.resolveAssetUrl || !isRelativeOrRootLocal(rawUrl)) return null
-    const { pathPart, suffix } = splitSuffix(rawUrl.trim())
+  const resolveLocalMediaPath = (rawUrl: string): string | null => {
+    if (!isRelativeOrRootLocal(rawUrl)) return null
+    const { pathPart } = splitSuffix(rawUrl.trim())
     if (!pathPart || pathPart.startsWith('/')) return null
     const absAsset = path.resolve(fileDir, safeDecodeURIComponent(pathPart))
     if (!fs.existsSync(absAsset)) return null
@@ -103,8 +110,14 @@ export function createMarkdownUrlResolvers(params: {
     if (relFromRoot.startsWith('..') || path.isAbsolute(relFromRoot)) return null
     if (!fs.statSync(realAsset).isFile() || !isStaticAssetPath(realAsset)) return null
     const relLogical = path.relative(resolvedRoot, absAsset)
-    const targetAsset =
-      relLogical.startsWith('..') || path.isAbsolute(relLogical) ? realAsset : absAsset
+    return relLogical.startsWith('..') || path.isAbsolute(relLogical) ? realAsset : absAsset
+  }
+
+  const resolveMediaUrl = (rawUrl: string): string | null => {
+    if (!ctx.resolveAssetUrl) return null
+    const targetAsset = resolveLocalMediaPath(rawUrl)
+    if (!targetAsset) return null
+    const { suffix } = splitSuffix(rawUrl.trim())
     usedFiles.push(targetAsset)
     return `${ctx.resolveAssetUrl(targetAsset, { rootPrefix: ctx.rootPrefix, mode: 'asset' })}${suffix}`
   }
@@ -129,7 +142,7 @@ export function createMarkdownUrlResolvers(params: {
     })
   }
 
-  return { usedFiles, resolveMediaUrl, resolveInternalDocHref }
+  return { usedFiles, resolveMediaUrl, resolveLocalMediaPath, resolveInternalDocHref }
 }
 
 export function extractExcerptFromHtml(html: string, frontmatter: Record<string, unknown>): string {
@@ -197,21 +210,30 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
   frontmatter: Record<string, unknown>
   ctx: Pick<
     ContentTransformContext,
-    'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
+    | 'root'
+    | 'filePath'
+    | 'pagesRoot'
+    | 'rootPrefix'
+    | 'cleanUrls'
+    | 'resolveAssetUrl'
+    | 'resolveImageDimensions'
   >
   handledExts?: readonly string[]
 }): { html: string; excerpt: string; usedFiles: string[] } {
   const { html, frontmatter, ctx } = params
   const handledExts = params.handledExts ?? ['.md']
   const s = new MagicString(html)
-  const { usedFiles, resolveMediaUrl, resolveInternalDocHref } = createMarkdownUrlResolvers({
-    ctx,
-    handledExts,
-  })
+  const { usedFiles, resolveMediaUrl, resolveLocalMediaPath, resolveInternalDocHref } =
+    createMarkdownUrlResolvers({
+      ctx,
+      handledExts,
+    })
 
   let parserRef!: Parser
-
   let currentTag = ''
+  let currentImgAbs: string | null = null
+  let currentImgHasWidth = false
+  let currentImgHasHeight = false
   const parser = new Parser(
     {
       onparserinit(instance) {
@@ -219,9 +241,21 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
       },
       onopentagname(name) {
         currentTag = name.toLowerCase()
+        if (currentTag === 'img') {
+          currentImgAbs = null
+          currentImgHasWidth = false
+          currentImgHasHeight = false
+        }
       },
       onattribute(name, value) {
         const lowerAttr = name.toLowerCase()
+        if (currentTag === 'img') {
+          if (lowerAttr === 'width') currentImgHasWidth = true
+          else if (lowerAttr === 'height') currentImgHasHeight = true
+          else if (lowerAttr === 'src' && ctx.resolveImageDimensions) {
+            currentImgAbs = resolveLocalMediaPath(value)
+          }
+        }
         let nextUrl: string | null = null
         if (currentTag === 'a' && lowerAttr === 'href') {
           nextUrl = resolveInternalDocHref(value)
@@ -230,6 +264,35 @@ export function rewriteMarkdownHtmlAndExcerpt(params: {
         }
         if (nextUrl !== null && nextUrl !== value) {
           s.overwrite(parserRef.startIndex, parserRef.endIndex, `${name}="${escapeAttr(nextUrl)}"`)
+        }
+      },
+      onopentag(name) {
+        if (
+          name.toLowerCase() !== 'img' ||
+          !ctx.resolveImageDimensions ||
+          !currentImgAbs ||
+          currentImgHasWidth ||
+          currentImgHasHeight
+        ) {
+          return
+        }
+        const dims = ctx.resolveImageDimensions(currentImgAbs)
+        if (
+          !dims ||
+          !Number.isFinite(dims.width) ||
+          !Number.isFinite(dims.height) ||
+          dims.width <= 0 ||
+          dims.height <= 0
+        ) {
+          return
+        }
+        const w = Math.round(dims.width)
+        const h = Math.round(dims.height)
+        if (w <= 0 || h <= 0) return
+        const end = parserRef.endIndex
+        if (end >= 0 && end < html.length && html[end] === '>') {
+          const insertAt = html[end - 1] === '/' ? end - 1 : end
+          s.appendLeft(insertAt, ` width="${w}" height="${h}"`)
         }
       },
     },

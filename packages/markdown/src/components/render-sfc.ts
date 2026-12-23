@@ -93,7 +93,13 @@ export async function renderMarkdownWithComponents(params: {
   frontmatter: Record<string, unknown>
   ctx: Pick<
     ContentTransformContext,
-    'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
+    | 'root'
+    | 'filePath'
+    | 'pagesRoot'
+    | 'rootPrefix'
+    | 'cleanUrls'
+    | 'resolveAssetUrl'
+    | 'resolveImageDimensions'
   >
   handledExts: readonly string[]
 }): Promise<RenderWithComponentsResult> {

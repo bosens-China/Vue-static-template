@@ -87,6 +87,7 @@ export class CompilePageContext {
   private readonly sharedCache: InternalCompilePageCache | null
   private readonly localModuleBySource = new Map<string, string>()
   private readonly importedStyleBySource = new Map<string, string>()
+  private readonly resolvedAssetFiles = new Map<string, string>()
   private useIdSeq = 0
   buildingMountTemplate = false
 
@@ -334,6 +335,14 @@ export class CompilePageContext {
     const fromDir = posixDirname(jsFileName.replace(/\\/g, '/').replace(/^\/+/, ''))
     const rel = posixRelative(fromDir, targetFile)
     return rel.startsWith('.') ? rel : `./${rel}`
+  }
+
+  recordResolvedAssetFile(url: string, filePath: string): void {
+    if (url && !this.resolvedAssetFiles.has(url)) this.resolvedAssetFiles.set(url, filePath)
+  }
+
+  getResolvedAssetFile(url: string): string | undefined {
+    return this.resolvedAssetFiles.get(url)
   }
 
   resolveLocalBrowserImports(

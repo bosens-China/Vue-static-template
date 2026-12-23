@@ -12,6 +12,7 @@ import { handleDevHotUpdate, type HmrStagingContext } from './assets/helpers/dev
 import { attachDevFileWatchers } from './dev/hmr.js'
 import { createSiteCompileSession } from './assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
+import { createImageDimensionsResolver } from './assets/report/media/image-dimensions.js'
 import { createTimingRecorder, isTimingsEnvEnabled } from './assets/timings/index.js'
 import { assertNoExternalCompileOnlyMacroImports } from './assets/post-process.js'
 import { loadStaticFileEntries } from './assets/static-files.js'
@@ -75,6 +76,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           hashStrategy,
           emittedStaticAssets: session.emittedStaticAssets,
         }),
+        ...(options.imageDimensions
+          ? { resolveImageDimensions: createImageDimensionsResolver() }
+          : {}),
       }),
     )
 

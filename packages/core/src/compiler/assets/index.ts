@@ -205,17 +205,22 @@ export function resolveStaticAssetValue(
     return ctx.resolver.readFile(resolved)
   }
 
+  let result: string
   if (ctx.resolver.resolveAssetUrl) {
-    return ctx.resolver.resolveAssetUrl(resolved, {
+    result = ctx.resolver.resolveAssetUrl(resolved, {
       rootPrefix: ctx.rootPrefix,
       mode,
     })
+  } else {
+    const bytes = ctx.resolver.readBinaryFile
+      ? ctx.resolver.readBinaryFile(resolved)
+      : new TextEncoder().encode(ctx.resolver.readFile(resolved))
+    result = encodeDataUri(bytes, resolved)
   }
-
-  const bytes = ctx.resolver.readBinaryFile
-    ? ctx.resolver.readBinaryFile(resolved)
-    : new TextEncoder().encode(ctx.resolver.readFile(resolved))
-  return encodeDataUri(bytes, resolved)
+  if (ctx.resolver.resolveImageDimensions) {
+    ctx.recordResolvedAssetFile(result, resolved)
+  }
+  return result
 }
 
 export function tryClassifySpecialSfcImport(params: {

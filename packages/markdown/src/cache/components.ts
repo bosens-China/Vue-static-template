@@ -31,7 +31,13 @@ const MEDIA_REF_RES: readonly RegExp[] = [
 type AnyMapping = string | { component: string; props?: (...args: never[]) => unknown }
 type ComponentsCtx = Pick<
   ContentTransformContext,
-  'root' | 'filePath' | 'pagesRoot' | 'rootPrefix' | 'cleanUrls' | 'resolveAssetUrl'
+  | 'root'
+  | 'filePath'
+  | 'pagesRoot'
+  | 'rootPrefix'
+  | 'cleanUrls'
+  | 'resolveAssetUrl'
+  | 'resolveImageDimensions'
 >
 
 /**
@@ -181,6 +187,7 @@ export async function getCachedComponentsRender(
     ctx.rootPrefix,
     ctx.cleanUrls ? 1 : 0,
     ctx.resolveAssetUrl ? 1 : 0,
+    getFunctionId(ctx.resolveImageDimensions ?? null),
     JSON.stringify([
       frontmatterString(frontmatter.description),
       frontmatterString(frontmatter.excerpt),

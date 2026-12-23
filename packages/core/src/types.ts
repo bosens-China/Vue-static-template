@@ -51,6 +51,11 @@ export interface StaticAssetResolveOptions {
   mode: StaticAssetResolveMode
 }
 
+export interface ImageDimensions {
+  width: number
+  height: number
+}
+
 export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
   /** Optional: resolve TypeScript type/declaration imports (including `.d.ts` and `"types"` package exports). */
@@ -63,6 +68,8 @@ export interface StaticDataResolver {
   readBinaryFile?(filePath: string): Uint8Array
   /** Optional: resolve a static asset (`import img from './logo.png'`, `?url`, `?inline`) to its output URL or data URI. */
   resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string
+  /** Optional: read natural pixel dimensions of a local image file (for opt-in `<img>` auto-fill). */
+  resolveImageDimensions?(filePath: string): ImageDimensions | null | undefined
 }
 
 export interface CompiledComponent {

@@ -26,7 +26,7 @@ import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-f
 import { formatTimings, type TimingRecorder } from './timings/index.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
 import { reportLargePageScripts } from './report/audit/large-page-script.js'
-import { reportLargeImageAssets } from './report/media/large-image.js'
+import { reportBuildImageAudits } from './report/media/image-dimension-diagnostics.js'
 import { reportAndEnforceClientJs } from './report/strict-static.js'
 
 export {
@@ -290,9 +290,12 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     }
     reportBuildInlineDataWarnings(commonReport)
     reportLargePageScripts({ ...commonReport, sharedBatchScripts })
-    reportLargeImageAssets({
+    reportBuildImageAudits({
+      renderedHtmlPages,
+      compiledList,
       bundle,
       extraAssets: params.emittedStaticAssets?.values() ?? [],
+      explicitBase,
       resolvedConfig,
       pluginOptions: params.pluginOptions,
     })

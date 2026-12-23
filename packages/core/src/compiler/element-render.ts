@@ -9,6 +9,7 @@ import {
 import { elementMatchesScopedCss } from '../utils/css-match.js'
 import { isDynamicExpression } from '../utils/expr.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
+import { applyAutoImageDimensions } from './assets/image-dimensions.js'
 import { nextScopedCounter, registerElementRef } from './context.js'
 import {
   checkDynamicTreeHelpers,
@@ -99,6 +100,7 @@ export async function renderElement(
     )
 
   if (VOID_HTML_TAGS.has(tagLower)) {
+    applyAutoImageDimensions(el, tagLower, attrs, opts, inheritParentScope)
     return `<${el.tag}${serializeAttributes(attrs)}>`
   }
 

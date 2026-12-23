@@ -29,6 +29,7 @@ export {
   type DiagnosticLocation,
   type DiagnosticSeverity,
   type OwnerStackFrame,
+  type ImageDimensions,
   type StaticAssetResolveMode,
   type StaticAssetResolveOptions,
   type StaticDataResolver,

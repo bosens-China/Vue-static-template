@@ -166,6 +166,7 @@ export interface ResolverOptions {
   moduleCache?: Map<string, Record<string, unknown>>
   loadModule?: ModuleLoader
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
+  resolveImageDimensions?: StaticDataResolver['resolveImageDimensions']
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
@@ -316,6 +317,9 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
     },
 
     ...(options.resolveAssetUrl ? { resolveAssetUrl: options.resolveAssetUrl } : {}),
+    ...(options.resolveImageDimensions
+      ? { resolveImageDimensions: options.resolveImageDimensions }
+      : {}),
 
     async loadStaticData(filePath: string): Promise<Record<string, unknown>> {
       const ext = path.extname(filePath).toLowerCase()
