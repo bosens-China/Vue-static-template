@@ -377,6 +377,11 @@ export function createNodeResolverWithCaches(
   const resolver: StaticDataResolver = {
     resolveImport,
     resolveTypeImport,
+    resolvePackageEntry(specifier, importer) {
+      const importerDir = path.dirname(path.resolve(importer))
+      const entry = resolveFromDirs(localResolver, importerDir, rootDir, specifier)
+      return entry && !DECL_EXT_RE.test(entry) ? tryRealpath(entry) : null
+    },
     readFile,
     readBinaryFile,
     loadStaticData,

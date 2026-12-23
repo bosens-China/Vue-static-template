@@ -51,7 +51,7 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
           preview: 'vite preview',
           check: 'vue-static check --full',
           lint: 'oxlint .',
-          typecheck: 'tsc -p tsconfig.json --noEmit',
+          typecheck: 'vue-static typecheck',
           verify: buildVerifyScript(ctx.pm),
         },
         devDependencies: sortedDevDeps,
@@ -110,7 +110,21 @@ dist/
         "varsIgnorePattern": "^_"
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{ts,mts,js,mjs}"],
+      "jsPlugins": [
+        {
+          "name": "vue-static",
+          "specifier": "vite-plugin-vue-static/oxlint"
+        }
+      ],
+      "rules": {
+        "vue-static/no-external-compile-macro": "error"
+      }
+    }
+  ]
 }
 `,
     'src/env.d.ts': `/// <reference types="vite/client" />
@@ -121,10 +135,16 @@ dist/
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>${ctx.packageName}</title>
   </head>
   <body></body>
 </html>
+`,
+    'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0f172a" />
+  <path d="M14 17L32 48L50 17H41L32 33L23 17Z" fill="#10b981" />
+</svg>
 `,
     'AGENTS.md': `# ${ctx.packageName} — Vue Static Template Guardrails
 
@@ -164,7 +184,7 @@ ${verifyCmd}   # check (routes + SFC rules + links) -> typecheck -> lint -> buil
 ${buildCmd}    # produce the static site in dist/
 \`\`\`
 
-Always run \`verify\` before finishing changes. \`check\` runs first so \`.vue-static/routes.d.ts\` is generated without starting \`vite dev\`; \`typecheck\` (\`tsc\`) covers \`.ts\` modules, while \`.vue\` templates are validated by \`check\` and \`lint\`.
+Always run \`verify\` before finishing changes. \`check\` runs first for SFC template rules and links; \`typecheck\` (\`vue-static typecheck\`) checks both \`.ts\` and \`.vue\` files via \`tsc\`; \`lint\` runs Oxlint on JS/TS/SFC scripts.
 `,
     'package.json': buildPackageJson(ctx),
   }

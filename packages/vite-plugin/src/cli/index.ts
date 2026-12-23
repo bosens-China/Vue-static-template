@@ -2,18 +2,21 @@
 import { formatCompileDiagnostic } from '@vue-static-template/core'
 import { inspectSite } from '../dev/devtools/site.js'
 import { checkSite } from './check.js'
+import { typecheckSite } from './typecheck.js'
 
 function printHelp(): void {
-  process.stdout.write(`Usage: vue-static <check|inspect> [options]
+  process.stdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
 
 Commands:
   check                Validate SFCs, routes, links and assets (add --full for in-memory build checks)
+  typecheck            Run TypeScript checks across .ts and .vue files (syncs routes.d.ts automatically)
   inspect              Print per-page sizes plus per-component reactivity tier and reasons (use --format json)
 
 Options:
   --root <dir>         Project root directory (default: current directory)
   --config <file>      Path to Vite config file
   --full               Run full in-memory route, prop, strictStatic, and link checks (no dist/ writes)
+  --typecheck          Also run TypeScript checks across .ts and .vue files after \`check\`
   --format <type>      Output format: text (default) or json
   -h, --help           Show this help message
 `)
@@ -24,6 +27,7 @@ interface ParsedCliArgs {
   root?: string
   configFile?: string
   full: boolean
+  typecheck: boolean
   format: 'text' | 'json'
   help: boolean
 }
@@ -39,6 +43,7 @@ function readRequiredFlagValue(args: string[], index: number, flag: string): str
 function parseArgs(argv: string[]): ParsedCliArgs {
   const result: ParsedCliArgs = {
     full: false,
+    typecheck: false,
     format: 'text',
     help: false,
   }
@@ -52,6 +57,8 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.help = true
     } else if (arg === '--full') {
       result.full = true
+    } else if (arg === '--typecheck') {
+      result.typecheck = true
     } else if (arg === '--root') {
       result.root = readRequiredFlagValue(args, i++, '--root')
     } else if (arg.startsWith('--root=')) {
@@ -104,8 +111,29 @@ async function main(): Promise<void> {
     }
     return
   }
+  if (parsed.command === 'typecheck') {
+    const res = await typecheckSite({
+      root: parsed.root,
+      configFile: parsed.configFile,
+    })
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+    } else {
+      for (const diag of res.diagnostics) {
+        const out = diag.severity === 'error' ? process.stderr : process.stdout
+        out.write(`${formatCompileDiagnostic(diag)}\n\n`)
+      }
+      const summary = `[vue-static typecheck] ${res.filesChecked} files (${res.vueFilesChecked} .vue), ${res.errorCount} error(s) in ${res.durationMs}ms\n`
+      if (res.ok) process.stdout.write(summary)
+      else process.stderr.write(summary)
+    }
+    process.exitCode = res.ok ? 0 : 1
+    return
+  }
   if (parsed.command !== 'check') {
-    throw new Error(`Unknown command "${parsed.command}". Supported commands: "check", "inspect".`)
+    throw new Error(
+      `Unknown command "${parsed.command}". Supported commands: "check", "typecheck", "inspect".`,
+    )
   }
 
   const res = await checkSite({
@@ -113,20 +141,41 @@ async function main(): Promise<void> {
     configFile: parsed.configFile,
     full: parsed.full,
   })
+  const tcRes = parsed.typecheck
+    ? await typecheckSite({ root: parsed.root, configFile: parsed.configFile })
+    : null
+
+  const combinedDiagnostics = tcRes ? [...res.diagnostics, ...tcRes.diagnostics] : res.diagnostics
+  const combinedErrors = res.errorCount + (tcRes?.errorCount ?? 0)
+  const combinedOk = res.ok && (tcRes ? tcRes.ok : true)
 
   if (parsed.format === 'json') {
-    process.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+    const payload = tcRes
+      ? {
+          ...res,
+          ok: combinedOk,
+          errorCount: combinedErrors,
+          diagnostics: combinedDiagnostics,
+          typecheck: tcRes,
+        }
+      : res
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
   } else {
-    for (const diag of res.diagnostics) {
+    for (const diag of combinedDiagnostics) {
       const out = diag.severity === 'error' ? process.stderr : process.stdout
       out.write(`${formatCompileDiagnostic(diag)}\n\n`)
     }
     const summary = `[vue-static check:${res.mode}] ${res.filesChecked} files, ${res.routesChecked} routes, ${res.errorCount} error(s), ${res.warningCount} warning(s) in ${res.durationMs}ms\n`
     if (res.ok) process.stdout.write(summary)
     else process.stderr.write(summary)
+    if (tcRes) {
+      const tcSummary = `[vue-static typecheck] ${tcRes.filesChecked} files (${tcRes.vueFilesChecked} .vue), ${tcRes.errorCount} error(s) in ${tcRes.durationMs}ms\n`
+      if (tcRes.ok) process.stdout.write(tcSummary)
+      else process.stderr.write(tcSummary)
+    }
   }
 
-  process.exitCode = res.ok ? 0 : 1
+  process.exitCode = combinedOk ? 0 : 1
 }
 
 main().catch((err) => {

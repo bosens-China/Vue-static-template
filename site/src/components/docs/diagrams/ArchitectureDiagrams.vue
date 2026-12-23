@@ -128,7 +128,7 @@ const layoutTreeRows: Array<{
         </div>
         <div class="diag-mini">
           <strong>惰性深层信号内核</strong>
-          <span>./reactivity（gzip ~2.5 KB）</span>
+          <span>./reactivity（gzip ~3.7 KB）</span>
         </div>
       </div>
     </div>

@@ -229,7 +229,7 @@ import LuList from '../components/LuList.vue'
     const domChunks = vendorFiles.filter((f) => /^dom-[^/]+\.js$/.test(f))
     expect(domChunks).toHaveLength(1)
     const domChunkCode = fs.readFileSync(path.join(vendorDir, domChunks[0]!), 'utf-8')
-    expect(Buffer.byteLength(domChunkCode, 'utf-8')).toBeLessThan(3500)
+    expect(Buffer.byteLength(domChunkCode, 'utf-8')).toBeLessThan(3600)
 
     const compDir = path.join(dir, 'dist/assets/js/components')
     for (const f of fs.readdirSync(compDir).filter((x) => x.endsWith('.js'))) {

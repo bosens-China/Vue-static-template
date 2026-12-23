@@ -127,6 +127,7 @@ export {
   findCompileOnlyMacroImports,
   href,
   hydrateOnIdle,
+  hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
   isRef,
@@ -148,6 +149,7 @@ export {
   type HrefParamsTuple,
   type HrefRoutePattern,
   type HrefStaticRoutePattern,
+  type HydrateInteraction,
   type HydrateVisibleOptions,
   type HydrationStrategy,
   type MaybeRef,
@@ -202,3 +204,15 @@ export function formatCode(
 ): Promise<string> {
   return applyFormatOption(code, parser, format ?? true, nodeRuntime)
 }
+
+export {
+  generateTypecheckHelpersContent,
+  generateVirtualTsForSfc,
+  lineColToOffset,
+  mapVirtualOffsetToSfc,
+  type GenerateVirtualTsOptions,
+  type GenerateVirtualTsWithHelpersOptions,
+  type MappedSfcPosition,
+  type VirtualTsResult,
+  type VirtualTsSpan,
+} from './typecheck/index.js'

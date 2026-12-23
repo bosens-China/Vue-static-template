@@ -8,6 +8,7 @@
   "ignorePatterns": [
     "dist/",
     "node_modules/",
+    ".vue-static/",
     ".agents/",
     "CHANGELOG.md",
     ".release-please-manifest.json",

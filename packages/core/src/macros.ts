@@ -82,6 +82,7 @@ export const COMPILE_TIME_ONLY_SYMBOLS: ReadonlySet<string> = new Set([
   'defineAsyncComponent',
   'hydrateOnVisible',
   'hydrateOnIdle',
+  'hydrateOnInteraction',
   'hydrateOnMediaQuery',
 ])
 
@@ -245,7 +246,7 @@ export interface HydrateVisibleOptions {
 }
 
 export interface HydrationStrategy {
-  readonly __vstHydrateStrategy?: 'visible' | 'idle' | 'mediaQuery'
+  readonly __vstHydrateStrategy?: 'visible' | 'idle' | 'interaction' | 'mediaQuery'
 }
 
 type UnwrapAsyncComponent<M> = M extends { default: infer C } ? C : M
@@ -269,6 +270,24 @@ export function hydrateOnVisible(_options?: HydrateVisibleOptions): HydrationStr
 
 export function hydrateOnIdle(_maxTimeout?: number): HydrationStrategy {
   throw compileTimeOnlyError('hydrateOnIdle')
+}
+
+/** Common trigger events for editor completion; any other DOM event name is accepted too. */
+export type HydrateInteraction =
+  | 'click'
+  | 'pointerdown'
+  | 'pointerenter'
+  | 'pointerover'
+  | 'touchstart'
+  | 'focusin'
+  | 'keydown'
+  | 'input'
+  | (string & {})
+
+export function hydrateOnInteraction(
+  _events: HydrateInteraction | readonly HydrateInteraction[],
+): HydrationStrategy {
+  throw compileTimeOnlyError('hydrateOnInteraction')
 }
 
 export function hydrateOnMediaQuery(_query: string): HydrationStrategy {

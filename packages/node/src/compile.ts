@@ -78,6 +78,9 @@ function wrapResolverForCompile(
     ...(baseResolver.resolveTypeImport
       ? { resolveTypeImport: (s: string, i: string) => baseResolver.resolveTypeImport!(s, i) }
       : {}),
+    ...(baseResolver.resolvePackageEntry
+      ? { resolvePackageEntry: (s: string, i: string) => baseResolver.resolvePackageEntry!(s, i) }
+      : {}),
     readFile: (filePath) => {
       const resolved = path.resolve(filePath)
       if (normalizedVirtual && resolved === normalizedVirtual) {

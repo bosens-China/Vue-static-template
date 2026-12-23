@@ -6,6 +6,7 @@ import {
   compilePage,
   defineAsyncComponent,
   hydrateOnIdle,
+  hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
   validateSfc,
@@ -19,6 +20,7 @@ describe('lazy hydration compile-time parsing, validation & codegen', () => {
       'defineAsyncComponent',
       'hydrateOnVisible',
       'hydrateOnIdle',
+      'hydrateOnInteraction',
       'hydrateOnMediaQuery',
     ]) {
       expect(COMPILE_TIME_ONLY_SYMBOLS.has(sym)).toBe(true)
@@ -28,6 +30,7 @@ describe('lazy hydration compile-time parsing, validation & codegen', () => {
     ).toThrow(/compile-time/)
     expect(() => hydrateOnVisible({ rootMargin: '100px' })).toThrow(/compile-time/)
     expect(() => hydrateOnIdle(500)).toThrow(/compile-time/)
+    expect(() => hydrateOnInteraction('click')).toThrow(/compile-time/)
     expect(() => hydrateOnMediaQuery('(max-width: 768px)')).toThrow(/compile-time/)
   })
 
@@ -237,5 +240,43 @@ const Comments = defineAsyncComponent({
     expect(checked.ok).toBe(true)
     expect(checked.errors).toEqual([])
     expect(checked.warnings).toEqual([])
+  })
+
+  it.each([
+    [`'click'`, ['click']],
+    [`['pointerenter', 'focusin', 'focusin']`, ['pointerenter', 'focusin']],
+    ['', null],
+    ['[]', null],
+    [`['click', name]`, null],
+    [`'click', 'input'`, null],
+  ])('parses hydrateOnInteraction(%s)', async (args, events) => {
+    const page = `<script setup lang="ts">
+import { defineAsyncComponent, hydrateOnInteraction } from 'vite-plugin-vue-static'
+const name = 'input'
+const Menu = defineAsyncComponent({ loader: () => import('./Menu.vue'), hydrate: hydrateOnInteraction(${args}) })
+</script>
+<template><Menu /></template>`
+    const run = compilePage({
+      entryFile: '/src/pages/index.vue',
+      resolver: createMemoryResolver({
+        '/src/pages/index.vue': page,
+        '/src/pages/Menu.vue': `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const open = ref(false)
+function toggle() { open.value = !open.value }
+</script>
+<template><button @click="toggle">{{ open }}</button></template>`,
+      }),
+    })
+    if (!events) {
+      await expect(run).rejects.toMatchObject({ diagnostic: { code: 'INVALID_ASYNC_COMPONENT' } })
+      return
+    }
+    const res = await run
+    const code = res.scripts.find((s) => s.fileName === 'assets/js/pages/index.js')!.code
+    expect(code).toContain('import { hydrateOnInteraction } from')
+    expect(code).toContain('import("../components/menu.js")')
+    expect(code).toContain(JSON.stringify(events))
+    expect(res.html).toContain('<button')
   })
 })

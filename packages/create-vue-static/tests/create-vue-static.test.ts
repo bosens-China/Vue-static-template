@@ -43,6 +43,7 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     'package.json',
     'vite.config.ts',
     'index.html',
+    'public/favicon.svg',
     'src/pages/layout.vue',
     'src/pages/index.vue',
   ]
@@ -50,15 +51,25 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     expect(fs.existsSync(path.join(root, rel)), `${template} missing ${rel}`).toBe(true)
   }
   expect(fs.existsSync(path.join(root, 'eslint.config.mjs'))).toBe(false)
+  expect(fs.readFileSync(path.join(root, 'index.html'), 'utf-8')).toContain('href="/favicon.svg"')
 
   const oxlintConfig = JSON.parse(fs.readFileSync(path.join(root, '.oxlintrc.json'), 'utf-8')) as {
     plugins: string[]
     categories: Record<string, string>
     ignorePatterns: string[]
+    overrides?: Array<{
+      files?: string[]
+      jsPlugins?: Array<{ name: string; specifier: string }>
+      rules?: Record<string, string>
+    }>
   }
   expect(oxlintConfig.plugins).toEqual(['typescript', 'vue'])
   expect(oxlintConfig.categories.correctness).toBe('error')
   expect(oxlintConfig.ignorePatterns).toContain('.vue-static/**')
+  expect(oxlintConfig.overrides?.[0]?.jsPlugins?.[0]?.specifier).toBe(
+    'vite-plugin-vue-static/oxlint',
+  )
+  expect(oxlintConfig.overrides?.[0]?.rules?.['vue-static/no-external-compile-macro']).toBe('error')
 
   const tsconfig = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf-8')) as {
     include: string[]
@@ -71,7 +82,7 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   }
   expect(pkg.scripts.check).toBe('vue-static check --full')
   expect(pkg.scripts.lint).toBe('oxlint .')
-  expect(pkg.scripts.typecheck).toBe('tsc -p tsconfig.json --noEmit')
+  expect(pkg.scripts.typecheck).toBe('vue-static typecheck')
   expect(pkg.scripts.prepare).toBeUndefined()
   expect(pkg.scripts.postinstall).toBeUndefined()
   const verifySteps = pkg.scripts.verify!.split(' && ')
@@ -115,11 +126,45 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     ).toEqual([])
   }
 
+  const nmDir = path.join(root, 'node_modules')
+  fs.mkdirSync(path.join(nmDir, '@vue-static-template'), { recursive: true })
+  fs.symlinkSync(
+    path.resolve(import.meta.dirname, '../../vite-plugin'),
+    path.join(nmDir, 'vite-plugin-vue-static'),
+    'dir',
+  )
+  fs.symlinkSync(
+    path.resolve(import.meta.dirname, '../../core'),
+    path.join(nmDir, '@vue-static-template/core'),
+    'dir',
+  )
+  fs.symlinkSync(
+    path.resolve(import.meta.dirname, '../../markdown'),
+    path.join(nmDir, '@vue-static-template/markdown'),
+    'dir',
+  )
+  fs.symlinkSync(
+    path.resolve(import.meta.dirname, '../../../node_modules/typescript'),
+    path.join(nmDir, 'typescript'),
+    'dir',
+  )
+  fs.symlinkSync(
+    path.resolve(import.meta.dirname, '../../vite-plugin/node_modules/vite'),
+    path.join(nmDir, 'vite'),
+    'dir',
+  )
   const lintOut = execFileSync(process.execPath, [oxlintBin, '.'], {
     cwd: root,
     encoding: 'utf-8',
   })
   expect(lintOut.trim()).toBe('')
+
+  const cliBin = path.resolve(import.meta.dirname, '../../vite-plugin/dist/cli.js')
+  const tcOut = execFileSync(process.execPath, [cliBin, 'typecheck', '--root', root], {
+    cwd: root,
+    encoding: 'utf-8',
+  })
+  expect(tcOut).toContain('0 error(s)')
 }
 
 afterEach(() => {

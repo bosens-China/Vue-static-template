@@ -84,16 +84,24 @@ export async function compileViteRoute(params: {
         resolveAssetUrl: resolver.resolveAssetUrl,
         resolveImport: resolver.resolveImport,
       })
-      const rawMeta = transformed.meta ?? route.meta
-      const effectiveMeta = applySiteMetaDefaults(rawMeta, options)
-      if (transformed.layout === false && route.layouts.length > 0) {
-        recordedRoute = { ...route, layouts: [] }
+      // `route` was scanned before later edits, so fields the transform omits come from the current source.
+      const inspected = contentMatch.handler.inspectPage?.({
+        filePath: route.entryFile,
+        source,
+        root: resolvedConfig.root,
+        pagesRoot,
+      })
+      const effectiveMeta = applySiteMetaDefaults(transformed.meta ?? inspected?.meta, options)
+      const usesLayout = (transformed.layout ?? inspected?.layout) !== false
+      recordedRoute = {
+        ...route,
+        layouts: usesLayout ? (route.inheritedLayouts ?? route.layouts) : [],
       }
       const pageContext = buildRoutePageContext({
         route: recordedRoute,
         explicitBase: routeBase,
         site: options.site,
-        frontmatter: transformed.frontmatter ?? route.frontmatter,
+        frontmatter: transformed.frontmatter ?? inspected?.frontmatter,
         headings: transformed.headings,
         meta: effectiveMeta,
       })

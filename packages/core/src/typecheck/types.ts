@@ -1,0 +1,139 @@
+import type { CompilerRuntime } from '../runtime/adapter.js'
+import type { StaticDataResolver } from '../types.js'
+import { offsetToLineCol } from '../utils/ast.js'
+
+export interface VirtualTsSpan {
+  /** Inclusive start offset in generated virtual `.ts` code. */
+  start: number
+  /** Exclusive end offset in generated virtual `.ts` code. */
+  end: number
+  /** Inclusive start offset in the original `.vue` source. */
+  origStart: number
+  /** Exclusive end offset in the original `.vue` source. */
+  origEnd: number
+  kind: 'script' | 'template'
+}
+
+export interface VirtualTsResult {
+  code: string
+  spans: VirtualTsSpan[]
+  hasScript: boolean
+  hasTemplate: boolean
+}
+
+export interface GenerateVirtualTsOptions {
+  /** Rewrites local `.vue` import specifiers (e.g. `'./Foo.vue'` -> `'./Foo.vue.ts'`). */
+  resolveVueImport?: (specifier: string) => string | null
+  /** Rebases relative non-`.vue` imports from original `.vue` location to shadow `.ts` location. */
+  rebaseImport?: (specifier: string) => string | null
+  /** Package exposing `Ref`, `ShallowRef`, `ComputedRef`, `TemplateRef` types. */
+  frameworkTypesPackage?: string
+  /** Optional resolver for cross-file `defineProps<ImportedInterface>()` key lookup. */
+  resolver?: StaticDataResolver | null
+  /** Emit only Props/Emits component signature (used for `node_modules/*.vue`). */
+  declarationOnly?: boolean
+  runtime?: CompilerRuntime
+}
+
+export interface MappedSfcPosition {
+  line: number
+  column: number
+  offset: number
+  kind: 'script' | 'template'
+}
+
+export class VirtualTsBuilder {
+  private readonly chunks: string[] = []
+  private length = 0
+  readonly spans: VirtualTsSpan[] = []
+
+  append(text: string): void {
+    if (!text) return
+    this.chunks.push(text)
+    this.length += text.length
+  }
+
+  appendLine(text = ''): void {
+    this.append(`${text}\n`)
+  }
+
+  appendMapped(
+    text: string,
+    origStart: number,
+    origEnd: number,
+    kind: 'script' | 'template',
+  ): void {
+    if (!text) return
+    const start = this.length
+    this.chunks.push(text)
+    this.length += text.length
+    this.spans.push({
+      start,
+      end: this.length,
+      origStart,
+      origEnd,
+      kind,
+    })
+  }
+
+  get currentOffset(): number {
+    return this.length
+  }
+
+  addSpan(
+    start: number,
+    end: number,
+    origStart: number,
+    origEnd: number,
+    kind: 'script' | 'template',
+  ): void {
+    if (end <= start) return
+    this.spans.push({ start, end, origStart, origEnd, kind })
+  }
+
+  toString(): string {
+    return this.chunks.join('')
+  }
+}
+
+export function lineColToOffset(text: string, line: number, column: number): number {
+  if (line <= 1) return Math.max(0, Math.min(column - 1, text.length))
+  let currentLine = 1
+  let idx = 0
+  while (idx < text.length && currentLine < line) {
+    if (text.charCodeAt(idx) === 10) currentLine++
+    idx++
+  }
+  return Math.max(0, Math.min(idx + Math.max(0, column - 1), text.length))
+}
+
+export function mapVirtualOffsetToSfc(
+  sfcSource: string,
+  virtualCode: string,
+  spans: readonly VirtualTsSpan[],
+  virtualLine: number,
+  virtualColumn: number,
+): MappedSfcPosition | null {
+  if (spans.length === 0) return null
+  const virtOffset = lineColToOffset(virtualCode, virtualLine, virtualColumn)
+
+  let best: VirtualTsSpan | null = null
+  for (const span of spans) {
+    if (virtOffset >= span.start && virtOffset <= span.end) {
+      if (!best || span.end - span.start <= best.end - best.start) {
+        best = span
+      }
+    }
+  }
+  if (!best) return null
+
+  const delta = Math.max(0, virtOffset - best.start)
+  const clampedOrig = Math.min(best.origStart + delta, best.origEnd)
+  const pos = offsetToLineCol(sfcSource, clampedOrig)
+  return {
+    line: pos.line,
+    column: pos.column,
+    offset: clampedOrig,
+    kind: best.kind,
+  }
+}

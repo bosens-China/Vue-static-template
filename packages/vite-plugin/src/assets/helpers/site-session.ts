@@ -178,6 +178,12 @@ export class SiteCompileSession {
     )
   }
 
+  /** `files` generators may read any content or data file, so their output cannot outlive an edit. */
+  resetStaticFiles(): void {
+    this.cachedStaticFiles = null
+    this.staticFilesPromise = null
+  }
+
   recordPageDependencies(compiled: CachedPageCompilation): void {
     const normEntry = normalizeFsPath(path.resolve(compiled.route.entryFile))
     const requiredPropsTypes = this.requiredPropsCache.get(normEntry)?.typeDependencies
@@ -241,8 +247,7 @@ export class SiteCompileSession {
   resetSharedCaches(): void {
     this.cachedRoutes = null
     this.routesPromise = null
-    this.cachedStaticFiles = null
-    this.staticFilesPromise = null
+    this.resetStaticFiles()
     this.cachedResolver = null
     this.cachedPages.clear()
     this.moduleCache.clear()

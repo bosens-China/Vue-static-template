@@ -175,6 +175,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           loadModule,
           knownVendorByPath: session.knownVendorByPath,
           extensions: options.extensions,
+          // Unhashed same-name assets are numbered in arrival order, which must stay deterministic.
+          ...(hashStrategy === 'none' ? { concurrency: 1 } : {}),
         })
         session.applyBuildState(state)
 
@@ -256,9 +258,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       handler(id) {
         if (id.startsWith(VIRTUAL_PREFIX))
           return session.loadVirtualScript(id.slice(VIRTUAL_PREFIX.length), resolvedConfig.command)
-        return resolvedConfig.command === 'serve' && /\.vue(?:\?.*)?$/.test(id)
-          ? { code: 'export default {}', map: null, moduleType: 'js' }
-          : null
+        // Barrels may re-export components next to composables; SFCs never exist as runtime modules.
+        return { code: 'export default {}', map: null, moduleType: 'js', moduleSideEffects: false }
       },
     },
 

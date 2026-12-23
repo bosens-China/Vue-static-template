@@ -8,6 +8,7 @@ export {
 } from './block.js'
 export {
   hydrateOnIdle,
+  hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
   type ChildUpdateHandle,
@@ -187,9 +188,17 @@ export function reconcileKeyed<V = unknown, K = unknown>(
   const syncAnchor = () => {
     if (isAnchor) host.__vn = nextRecs.flatMap((r) => r.nodes)
   }
+  const errors: unknown[] = []
   const removeRec = (r: ReconcileRowRecord<V, K>) => {
-    if (r.block) r.block.dispose()
-    else disposeDomNodes(r.nodes, r.stop)
+    try {
+      if (r.block) r.block.dispose()
+      else disposeDomNodes(r.nodes, r.stop)
+    } catch (err) {
+      errors.push(err)
+    }
+  }
+  const rethrow = () => {
+    if (errors.length > 0) throw errors[0]
   }
   const parent: ReconcileParentLike | null = isAnchor
     ? host.parentNode
@@ -237,6 +246,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
     for (let i = head; i <= oldEnd; i++) removeRec(oldRecs[i]!)
     setMap()
     syncAnchor()
+    rethrow()
     return
   }
 
@@ -270,10 +280,10 @@ export function reconcileKeyed<V = unknown, K = unknown>(
   }
 
   setMap()
-  if (!parent) return
+  if (!parent) return rethrow()
   if (!parent.insertBefore) {
     replaceAll()
-    return
+    return rethrow()
   }
 
   const lisSet = new Set<number>()
@@ -321,6 +331,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
     }
   }
   syncAnchor()
+  rethrow()
 }
 
 /* @__NO_SIDE_EFFECTS__ */

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   hydrateOnIdle,
+  hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
 } from '../../../src/runtime/dom/index.js'
@@ -174,6 +175,58 @@ describe('lazy hydration runtime helpers', () => {
       expect(hydrated).toBe(true)
     } finally {
       ;(globalThis as { matchMedia?: unknown }).matchMedia = prevMM
+    }
+  })
+
+  it('holds interactions while loading and replays them once the component is ready', async () => {
+    const el = new EventTarget()
+    const log: string[] = []
+    let resolveLoad!: (mod: object) => void
+    const load = vi.fn(() => new Promise<object>((resolve) => (resolveLoad = resolve)))
+    hydrateOnInteraction(
+      el,
+      load,
+      (_mod, host) => {
+        for (const type of ['pointerenter', 'click']) {
+          host.addEventListener(type, (e) => log.push(`${type}:${e.defaultPrevented}`))
+        }
+      },
+      ['pointerenter', 'click'],
+    )
+    const fire = (type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      el.dispatchEvent(event)
+      return event
+    }
+    expect(fire('keydown').defaultPrevented).toBe(false)
+    expect(load).not.toHaveBeenCalled()
+    expect(fire('pointerenter').defaultPrevented).toBe(false)
+    expect(fire('click').defaultPrevented).toBe(true)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(log).toEqual([])
+
+    resolveLoad({})
+    await vi.waitFor(() => expect(log).toEqual(['pointerenter:false', 'click:false']))
+    expect(fire('click').defaultPrevented).toBe(false)
+    expect(log).toHaveLength(3)
+  })
+
+  it('releases held clicks when the component fails to load', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const el = new EventTarget()
+      const seen: boolean[] = []
+      hydrateOnInteraction(
+        el,
+        () => Promise.reject(new Error('chunk failed')),
+        () => {},
+        ['click'],
+      )
+      el.dispatchEvent(new Event('click', { cancelable: true }))
+      el.addEventListener('click', (e) => seen.push(e.defaultPrevented))
+      await vi.waitFor(() => expect(seen).toEqual([false]))
+    } finally {
+      errSpy.mockRestore()
     }
   })
 })

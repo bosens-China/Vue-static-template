@@ -300,6 +300,13 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
       return resolved
     },
 
+    resolvePackageEntry(specifier: string, importer: string): string | null {
+      const importerDir = path.dirname(path.resolve(importer))
+      const entry =
+        oxcResolver.sync(importerDir, specifier).path ?? oxcResolver.sync(rootDir, specifier).path
+      return entry && !DECL_EXT_RE.test(entry) ? tryRealpath(entry) : null
+    },
+
     readFile(filePath: string): string {
       return fs.readFileSync(filePath, 'utf-8')
     },

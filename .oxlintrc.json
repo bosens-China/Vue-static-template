@@ -8,7 +8,14 @@
     "builtin": true,
     "browser": true
   },
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**", ".agents/**", "coverage/**", "**/*.d.ts"],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.vue-static/**",
+    ".agents/**",
+    "coverage/**",
+    "**/*.d.ts"
+  ],
   "rules": {
     "typescript/no-explicit-any": "error",
     "no-unused-vars": [

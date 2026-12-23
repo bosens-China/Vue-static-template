@@ -41,6 +41,7 @@ function buildRoute(
     | 'batchSlug'
     | 'routePattern'
     | 'params'
+    | 'inheritedLayouts'
   >,
 ): PageRoute {
   for (const seg of outputSegments) {
@@ -72,6 +73,7 @@ function buildRoute(
     ...(extra?.routePattern !== undefined ? { routePattern: extra.routePattern } : {}),
     ...(extra?.params ? { params: extra.params } : {}),
     layouts,
+    ...(extra?.inheritedLayouts ? { inheritedLayouts: extra.inheritedLayouts } : {}),
     ...(extra?.props ? { props: extra.props } : {}),
     ...(extra?.meta ? { meta: extra.meta } : {}),
     ...(extra?.frontmatter ? { frontmatter: extra.frontmatter } : {}),
@@ -140,6 +142,7 @@ async function walkPagesDir(
           cleanUrls,
           {
             routePattern,
+            inheritedLayouts: nextLayouts,
             meta: inspection?.meta,
             frontmatter: inspection?.frontmatter,
           },

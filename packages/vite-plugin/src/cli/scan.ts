@@ -21,7 +21,7 @@ import { buildExtensionMap, findContentExtension } from '../extensions/index.js'
 import { normalizeFsPath } from '../path-utils.js'
 import type { ContentExtension } from '../types.js'
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.vite', 'coverage'])
+const SKIP_DIRS = new Set(['node_modules', '.git', '.vite', '.vue-static', 'coverage'])
 const SCRIPT_EXT_RE = /\.[cm]?[jt]s$/
 const PATHS_FILE_RE = /\.paths\.[cm]?[jt]s$/
 const ROUTE_GROUP_RE = /^\(.+\)$/

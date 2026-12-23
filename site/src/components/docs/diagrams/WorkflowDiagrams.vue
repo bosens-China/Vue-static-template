@@ -75,7 +75,7 @@ const cascadeLayers = [
             <LuIcon name="refresh-cw" :size="15" />
             模式 B：惰性深层 Proxy 内核
           </span>
-          <LuTag variant="default" appearance="outline" size="sm">gzip ~2.5 KB 共享</LuTag>
+          <LuTag variant="default" appearance="outline" size="sm">gzip ~3.7 KB 共享</LuTag>
         </div>
         <div class="wf-item">
           <strong>触发条件：</strong>持有 Object / Array / Map / Set 深层状态、引用逃逸、调用外部

@@ -4,7 +4,7 @@ import { normalizeFsPath } from '../../path-utils.js'
 import type { SiteCompileSession } from '../helpers/site-session.js'
 
 const CONTENT_LISTING_HELPER_RE =
-  /(?:@vue-static-template\/markdown\/content|\/packages\/markdown\/(?:src|dist)\/content\.[cm]?[jt]s)/i
+  /(?:@vue-static-template\/markdown(?:\/|$)|\/packages\/markdown\/(?:src|dist)\/)/i
 
 interface SsrGraphNodeLike {
   id?: string | null
@@ -90,6 +90,27 @@ export function collectContentListingSsrImporters(server: ViteDevServer): Set<st
     }
   }
   walkImporterClosure(seeds, files)
+
+  // An installed helper package is externalized: it only shows up among the runner's modules.
+  if (isRunnableDevEnvironment(ssrEnv)) {
+    const { idToModuleMap } = ssrEnv.runner.evaluatedModules
+    const queue = Array.from(idToModuleMap.values()).filter(
+      (mod) =>
+        CONTENT_LISTING_HELPER_RE.test(normalizeFsPath(mod.id)) ||
+        CONTENT_LISTING_HELPER_RE.test(normalizeFsPath(mod.file)),
+    )
+    const visited = new Set(queue)
+    for (const mod of queue) {
+      if (mod.file) files.add(normalizeFsPath(path.resolve(mod.file)))
+      for (const importerId of mod.importers) {
+        const importer = idToModuleMap.get(importerId)
+        if (importer && !visited.has(importer)) {
+          visited.add(importer)
+          queue.push(importer)
+        }
+      }
+    }
+  }
   return files
 }
 
@@ -176,6 +197,7 @@ export function invalidateNonSfcDevChange(params: {
   server: ViteDevServer
 }): void {
   const { normalizedFile, pagesRoot, ssrTransitiveFiles, session, server } = params
+  session.resetStaticFiles()
   const ssrFilesToInvalidate = new Set<string>(ssrTransitiveFiles)
   const isContentFile = isInsidePagesRoot(normalizedFile, pagesRoot)
 

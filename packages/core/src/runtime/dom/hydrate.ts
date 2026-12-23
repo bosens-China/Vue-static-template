@@ -53,6 +53,7 @@ function createHydrator<M, E>(
   el: E,
   load: () => Promise<M>,
   init: (mod: M, el: E) => ChildUpdateHandle | void,
+  onSettled?: () => void,
 ): { handle: LazyHydrationHandle; trigger: () => void } {
   let triggered = false
   let inner: ChildUpdateHandle | void
@@ -70,8 +71,10 @@ function createHydrator<M, E>(
           inner = init(mod, el)
         })
         .catch(reportHydrateError)
+        .then(onSettled)
     } catch (err) {
       reportHydrateError(err)
+      onSettled?.()
     }
   }
   return { handle, trigger }
@@ -148,6 +151,52 @@ export function hydrateOnIdle<M, E = unknown>(
   } else {
     setTimeout(trigger, 1)
   }
+  return handle
+}
+
+interface HeldEvent {
+  type: string
+  target: { dispatchEvent: (event: HeldEvent) => boolean } | null
+  preventDefault: () => void
+  stopImmediatePropagation: () => void
+}
+
+interface InteractionTarget {
+  addEventListener: (type: string, fn: (e: HeldEvent) => void, opts: { capture: boolean }) => void
+  removeEventListener: (
+    type: string,
+    fn: (e: HeldEvent) => void,
+    opts: { capture: boolean },
+  ) => void
+}
+
+/**
+ * Hold matching events until the component is ready, then replay them in order. Clicks also hold
+ * their default action, otherwise a link or checkbox would act before its handler and again on replay.
+ */
+export function hydrateOnInteraction<M, E = unknown>(
+  el: E,
+  load: () => Promise<M>,
+  init: (mod: M, el: E) => ChildUpdateHandle | void,
+  events: readonly string[],
+): LazyHydrationHandle {
+  if (!el) return NOOP_HANDLE
+  const host = el as unknown as InteractionTarget
+  const held: Array<[HeldEvent, HeldEvent['target']]> = []
+  const { handle, trigger } = createHydrator(el, load, init, () => {
+    for (const type of events) host.removeEventListener(type, hold, { capture: true })
+    for (const [e, target] of held.splice(0)) {
+      const EventCtor = e.constructor as new (type: string, init: HeldEvent) => HeldEvent
+      target?.dispatchEvent(new EventCtor(e.type, e))
+    }
+  })
+  function hold(e: HeldEvent): void {
+    e.stopImmediatePropagation()
+    if (e.type === 'click') e.preventDefault()
+    held.push([e, e.target])
+    trigger()
+  }
+  for (const type of events) host.addEventListener(type, hold, { capture: true })
   return handle
 }
 

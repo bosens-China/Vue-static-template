@@ -155,6 +155,8 @@ export interface PageRoute {
   routePattern?: string
   params?: Record<string, string>
   layouts: string[]
+  /** Layouts available to a content page, kept so removing `layout: false` can restore them. */
+  inheritedLayouts?: string[]
   props?: Record<string, unknown>
   meta?: PageMeta
   frontmatter?: Record<string, unknown>

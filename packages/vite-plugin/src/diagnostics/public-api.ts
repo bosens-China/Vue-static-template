@@ -9,6 +9,7 @@ export {
   generateCodeFrame,
   href,
   hydrateOnIdle,
+  hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
   inspectSfcReactivity,
@@ -31,6 +32,7 @@ export {
   type HrefResolveOptions,
   type HrefRoutePattern,
   type HrefStaticRoutePattern,
+  type HydrateInteraction,
   type HydrateVisibleOptions,
   type HydrationStrategy,
   type InspectSfcReactivityOptions,
@@ -42,6 +44,11 @@ export {
   type VueStaticRouteRegistry,
 } from '@vue-static-template/core'
 export { checkSite, type CheckSiteOptions, type CheckSiteResult } from '../cli/check.js'
+export {
+  typecheckSite,
+  type TypecheckSiteOptions,
+  type TypecheckSiteResult,
+} from '../cli/typecheck.js'
 export {
   definePaths,
   type PagePathsLoader,

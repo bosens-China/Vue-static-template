@@ -3,13 +3,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkSite, type CheckSiteResult } from '../../src/cli/check.js'
-import { vueStatic } from '../../src/index.js'
-import { createTempTracker } from '../helpers.js'
+import { checkSite, type CheckSiteResult } from '../../../src/cli/check.js'
+import { vueStatic } from '../../../src/index.js'
+import { createTempTracker } from '../../helpers.js'
 
 const execFileAsync = promisify(execFile)
 const { createTempProject, cleanup } = createTempTracker()
-const cliBin = path.resolve(import.meta.dirname, '../../dist/cli.js')
+const cliBin = path.resolve(import.meta.dirname, '../../../dist/cli.js')
 
 afterEach(cleanup)
 

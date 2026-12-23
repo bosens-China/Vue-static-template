@@ -1,0 +1,301 @@
+import {
+  NODE_TYPES,
+  type TemplateElementNode,
+  type TemplateSimpleExpressionNode,
+} from '../sfc/parse.js'
+import { analyzeAstScope, parseJsExpression, parseScriptAst } from '../utils/ast.js'
+import { toCamelCase } from '../utils/html.js'
+import type { VirtualTsBuilder } from './types.js'
+
+export const VALID_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+export function appendExpr(
+  builder: VirtualTsBuilder,
+  exp: TemplateSimpleExpressionNode,
+  trimmedSlice?: { start: number; end: number },
+): void {
+  const raw = exp.content
+  const s = trimmedSlice ? trimmedSlice.start : raw.length - raw.trimStart().length
+  const e = trimmedSlice ? trimmedSlice.end : raw.trimEnd().length
+  if (e <= s) return
+  const text = raw.slice(s, e)
+  const origStart = exp.loc.start.offset + s
+  builder.appendMapped(text, origStart, origStart + text.length, 'template')
+}
+
+function formatEventPropName(eventName: string): string {
+  const camel = toCamelCase(eventName)
+  if (!camel) return 'onEvent'
+  return `on${camel.charAt(0).toUpperCase()}${camel.slice(1)}`
+}
+
+function isFallthroughSkipProp(name: string): boolean {
+  return name === 'key' || name === 'ref'
+}
+
+function usesDollarEvent(trimmedExpr: string): boolean {
+  if (!trimmedExpr.includes('$event')) return false
+  try {
+    const parsed = parseJsExpression(trimmedExpr)
+    return analyzeAstScope(parsed.expr).globals.has('$event')
+  } catch {
+    return true
+  }
+}
+
+function emitEventHandlerValue(
+  builder: VirtualTsBuilder,
+  exp: TemplateSimpleExpressionNode,
+  kind: 'native' | 'component',
+  hp: string,
+): void {
+  const trimmed = exp.content.trim()
+  const lead = exp.content.length - exp.content.trimStart().length
+  const parsed = parseScriptAst(trimmed, false)
+  const firstStmt =
+    !parsed.error && parsed.program.body.length === 1 ? parsed.program.body[0] : null
+  const isDirectRef =
+    firstStmt?.type === 'ExpressionStatement' &&
+    (firstStmt.expression.type === 'Identifier' || firstStmt.expression.type === 'MemberExpression')
+
+  if (isDirectRef) {
+    if (kind === 'native') {
+      builder.append(`${hp}__vstOnEvent(`)
+      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+      builder.append(')')
+    } else {
+      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+    }
+    return
+  }
+
+  if (kind === 'native') {
+    builder.append('($event: Event) => { void $event; ')
+  } else if (usesDollarEvent(trimmed)) {
+    builder.append('($event) => { ')
+  } else {
+    builder.append('() => { ')
+  }
+  appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+  builder.append('; }')
+}
+
+function emitVModelCheck(
+  builder: VirtualTsBuilder,
+  exp: TemplateSimpleExpressionNode,
+  rawBindings: ReadonlySet<string>,
+  hp: string,
+): void {
+  const trimmed = exp.content.trim()
+  const lead = exp.content.length - exp.content.trimStart().length
+  const span = { start: lead, end: lead + trimmed.length }
+  if (VALID_IDENT_RE.test(trimmed) && rawBindings.has(trimmed)) {
+    builder.append(`${hp}__vstVModel(`)
+    builder.appendMapped(
+      `__vstRaw_${trimmed}`,
+      exp.loc.start.offset + lead,
+      exp.loc.start.offset + lead + trimmed.length,
+      'template',
+    )
+    builder.append(');')
+    return
+  }
+  builder.append('void (')
+  appendExpr(builder, exp, span)
+  builder.append(');')
+}
+
+export function emitComponentElement(
+  builder: VirtualTsBuilder,
+  el: TemplateElementNode,
+  compIdent: string,
+  rawBindings: ReadonlySet<string>,
+  indent: string,
+  hp: string,
+): void {
+  const callStart = builder.currentOffset
+  builder.append(`${indent}${hp}__vstRenderComp(${compIdent})({`)
+
+  const propEntries: Array<() => void> = []
+  const extraChecks: Array<() => void> = []
+
+  for (const prop of el.props) {
+    if (prop.type === NODE_TYPES.ATTRIBUTE) {
+      if (isFallthroughSkipProp(prop.name)) continue
+      const key =
+        prop.name.startsWith('data-') || prop.name.startsWith('aria-')
+          ? prop.name
+          : toCamelCase(prop.name)
+      const valLiteral = prop.value ? JSON.stringify(prop.value.content) : 'true'
+      propEntries.push(() => {
+        builder.append(`${JSON.stringify(key)}: ${valLiteral}`)
+      })
+      continue
+    }
+
+    if (
+      prop.name === 'if' ||
+      prop.name === 'else-if' ||
+      prop.name === 'else' ||
+      prop.name === 'for' ||
+      prop.name === 'slot'
+    ) {
+      continue
+    }
+
+    if (prop.name === 'show' || prop.name === 'html') {
+      if (prop.exp?.content.trim()) {
+        const exp = prop.exp
+        extraChecks.push(() => {
+          builder.append(`${indent}void (`)
+          appendExpr(builder, exp)
+          builder.appendLine(');')
+        })
+      }
+      continue
+    }
+
+    if (prop.name === 'model') {
+      if (!prop.exp?.content.trim()) continue
+      const exp = prop.exp
+      const propKey = prop.arg?.isStatic ? toCamelCase(prop.arg.content) : 'modelValue'
+      const updateKey = `onUpdate:${propKey}`
+      propEntries.push(() => {
+        builder.append(`${JSON.stringify(propKey)}: `)
+        appendExpr(builder, exp)
+        builder.append(`, ${JSON.stringify(updateKey)}: () => {}`)
+      })
+      extraChecks.push(() => {
+        builder.append(indent)
+        emitVModelCheck(builder, exp, rawBindings, hp)
+        builder.appendLine()
+      })
+      continue
+    }
+
+    if (prop.name === 'bind') {
+      if (!prop.arg) {
+        if (prop.exp?.content.trim()) {
+          const exp = prop.exp
+          propEntries.push(() => {
+            builder.append('...(')
+            appendExpr(builder, exp)
+            builder.append(')')
+          })
+        }
+        continue
+      }
+      if (!prop.arg.isStatic) continue
+      const rawName = prop.arg.content
+      if (isFallthroughSkipProp(rawName)) {
+        if (prop.exp?.content.trim()) {
+          const exp = prop.exp
+          extraChecks.push(() => {
+            builder.append(`${indent}void (`)
+            appendExpr(builder, exp)
+            builder.appendLine(');')
+          })
+        }
+        continue
+      }
+      const key =
+        rawName.startsWith('data-') || rawName.startsWith('aria-') ? rawName : toCamelCase(rawName)
+      if (prop.exp?.content.trim()) {
+        const exp = prop.exp
+        propEntries.push(() => {
+          builder.append(`${JSON.stringify(key)}: (`)
+          appendExpr(builder, exp)
+          builder.append(')')
+        })
+      } else {
+        const camel = toCamelCase(rawName)
+        if (VALID_IDENT_RE.test(camel)) {
+          const arg = prop.arg
+          propEntries.push(() => {
+            builder.append(`${JSON.stringify(key)}: `)
+            builder.appendMapped(camel, arg.loc.start.offset, arg.loc.end.offset, 'template')
+          })
+        }
+      }
+      continue
+    }
+
+    if (prop.name === 'on' && prop.arg?.isStatic && prop.exp?.content.trim()) {
+      const eventKey = formatEventPropName(prop.arg.content)
+      const exp = prop.exp
+      propEntries.push(() => {
+        builder.append(`${JSON.stringify(eventKey)}: `)
+        emitEventHandlerValue(builder, exp, 'component', hp)
+      })
+    }
+  }
+
+  propEntries.forEach((emitEntry, idx) => {
+    if (idx > 0) builder.append(', ')
+    emitEntry()
+  })
+
+  builder.append(' })')
+  builder.addSpan(
+    callStart,
+    builder.currentOffset,
+    el.loc.start.offset,
+    el.loc.end.offset,
+    'template',
+  )
+  builder.appendLine(';')
+  for (const check of extraChecks) check()
+}
+
+export function emitNativeElementProps(
+  builder: VirtualTsBuilder,
+  el: TemplateElementNode,
+  rawBindings: ReadonlySet<string>,
+  indent: string,
+  hp: string,
+): void {
+  for (const prop of el.props) {
+    if (prop.type !== NODE_TYPES.DIRECTIVE) continue
+    if (
+      prop.name === 'if' ||
+      prop.name === 'else-if' ||
+      prop.name === 'else' ||
+      prop.name === 'for' ||
+      prop.name === 'slot'
+    ) {
+      continue
+    }
+    if (prop.arg && !prop.arg.isStatic) continue
+
+    if (prop.name === 'model') {
+      if (prop.exp?.content.trim()) {
+        builder.append(indent)
+        emitVModelCheck(builder, prop.exp, rawBindings, hp)
+        builder.appendLine()
+      }
+      continue
+    }
+
+    if (prop.name === 'on') {
+      if (prop.exp?.content.trim()) {
+        builder.append(indent)
+        emitEventHandlerValue(builder, prop.exp, 'native', hp)
+        builder.appendLine(';')
+      }
+      continue
+    }
+
+    if (prop.exp?.content.trim()) {
+      builder.append(`${indent}void (`)
+      appendExpr(builder, prop.exp)
+      builder.appendLine(');')
+    } else if (prop.name === 'bind' && prop.arg?.isStatic) {
+      const camel = toCamelCase(prop.arg.content)
+      if (VALID_IDENT_RE.test(camel)) {
+        builder.append(`${indent}void (`)
+        builder.appendMapped(camel, prop.arg.loc.start.offset, prop.arg.loc.end.offset, 'template')
+        builder.appendLine(');')
+      }
+    }
+  }
+}
