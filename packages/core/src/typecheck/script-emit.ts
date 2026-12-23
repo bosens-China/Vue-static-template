@@ -2,6 +2,7 @@ import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { parseAsyncComponentStatement } from '../sfc/async-component/index.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { resolveMacroTypes } from '../sfc/type-resolve/index.js'
+import { parseGenericParamNames } from '../sfc/type-resolve/generics.js'
 import { collectBindingNames, unwrapTsExpr } from '../utils/ast.js'
 import { toCamelCase } from '../utils/html.js'
 import {
@@ -9,9 +10,11 @@ import {
   buildComponentTypeExprs,
   collectDeclReferencedNames,
   collectDefaultedPropKeys,
+  collectHoistableTypeDecls,
   findStaticImportExpression,
   getScriptBaseOffset,
   isTopLevelTypeExport,
+  readMacroTypeArg,
   registerComponentName,
   rewriteImportSpecifier,
 } from './script-helpers.js'
@@ -30,6 +33,8 @@ export interface ScriptEmitMeta {
   emitVarName: string | null
   propsTypeExpr: string
   emitsTypeExpr: string
+  /** Raw `defineSlots<...>()` type argument, if declared. */
+  slotsRawType: string | null
   hasPropsOrEmits: boolean
 }
 
@@ -48,16 +53,24 @@ export function emitScriptImportsAndTopTypes(
   const baseOffset = getScriptBaseOffset(sfc)
   const isGeneric = Boolean(sfc.scriptGeneric)
   const declUsedNames = options.declarationOnly ? collectDeclReferencedNames(sfc) : null
+  const hoistableTypes = collectHoistableTypeDecls(
+    sfc.scriptAst.body,
+    sfc.scriptGeneric ? parseGenericParamNames(sfc.scriptGeneric) : new Set(),
+  )
 
   sfc.scriptAst.body.forEach((stmt, idx) => {
+    if (hoistableTypes.has(idx)) {
+      hoistedIndices.add(idx)
+      appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.end)
+      topBuilder.appendLine()
+      return
+    }
     if (stmt.type === 'ImportDeclaration') {
       hoistedIndices.add(idx)
       const specSrc = stmt.source.value
       const isFramework = specSrc === 'vue' || FRAMEWORK_MACRO_SOURCES.has(specSrc)
       if (options.declarationOnly) {
-        if (stmt.specifiers.length === 0 || specSrc.endsWith('.css') || specSrc.endsWith('.vue')) {
-          return
-        }
+        if (stmt.specifiers.length === 0 || specSrc.endsWith('.css')) return
         const anyUsed = stmt.specifiers.some((s) => declUsedNames?.has(s.local.name))
         if (!anyUsed) return
       }
@@ -129,6 +142,7 @@ export function emitScriptSetupBody(
     emitVarName: null,
     propsTypeExpr: '{}',
     emitsTypeExpr: '{}',
+    slotsRawType: null,
     hasPropsOrEmits: false,
   }
   if (!sfc.scriptAst || sfc.scriptContent === null) return emptyMeta
@@ -143,6 +157,7 @@ export function emitScriptSetupBody(
   let emitVarName: string | null = null
   let propsRawType: string | null = null
   let emitsRawType: string | null = null
+  let slotsRawType: string | null = null
 
   const macroInfo = (() => {
     try {
@@ -197,6 +212,8 @@ export function emitScriptSetupBody(
       ) {
         const firstArg = expr.typeArguments?.params[0]
         if (firstArg) emitsRawType = script.slice(firstArg.start, firstArg.end)
+      } else {
+        slotsRawType = readMacroTypeArg(expr, 'defineSlots', script) ?? slotsRawType
       }
     }
 
@@ -234,6 +251,7 @@ export function emitScriptSetupBody(
           init?.type === 'CallExpression' &&
           init.callee.type === 'Identifier' &&
           init.callee.name === 'defineSlots'
+        if (isDefineSlots) slotsRawType = readMacroTypeArg(init, 'defineSlots', script)
 
         if (isDefineProps && init?.type === 'CallExpression') {
           const firstArg = init.typeArguments?.params[0]
@@ -363,6 +381,7 @@ export function emitScriptSetupBody(
     emitVarName,
     propsTypeExpr,
     emitsTypeExpr,
+    slotsRawType,
     hasPropsOrEmits: Boolean(propsRawType || emitsRawType || hasModels),
   }
 }

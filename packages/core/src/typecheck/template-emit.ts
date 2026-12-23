@@ -3,7 +3,6 @@ import {
   NODE_TYPES,
   type ParsedSfc,
   type TemplateChildNode,
-  type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
 import { analyzeAstScope, parseJsExpression } from '../utils/ast.js'
@@ -15,14 +14,25 @@ import {
   emitComponentElement,
   emitNativeElementProps,
 } from './template-props.js'
+import { emitForLoopOpen, splitForExpression } from './template/for-loop.js'
+import {
+  emitSlotOutlet,
+  emitSlotScopeDecl,
+  findDirective,
+  hasScopedSlotUsage,
+  hasSlotOutlets,
+  type SlotEmitContext,
+} from './template/slots.js'
 import type { VirtualTsBuilder } from './types.js'
 
-const V_FOR_RE = /^(\s*)([\s\S]+?)(\s+(?:in|of)\s+)([\s\S]+)$/
+interface TemplateEmitContext extends SlotEmitContext {
+  meta: ScriptEmitMeta
+  rawBindings: ReadonlySet<string>
+}
 
-function findDirective(el: TemplateElementNode, name: string): TemplateDirectiveNode | undefined {
-  return el.props.find(
-    (p): p is TemplateDirectiveNode => p.type === NODE_TYPES.DIRECTIVE && p.name === name,
-  )
+export interface TemplateEmitResult {
+  /** Slot signature type of this component (`__VstRendered<S>` payload). */
+  slotsTypeExpr: string
 }
 
 function resolveComponentIdentifier(
@@ -61,8 +71,8 @@ function collectTemplateRefs(
         for (const prop of node.props) {
           if (prop.type !== NODE_TYPES.DIRECTIVE) continue
           if (prop.name === 'for' && prop.exp?.content) {
-            const match = V_FOR_RE.exec(prop.exp.content)
-            if (match) addExprGlobals(match[4]!, usedExprIdents)
+            const parts = splitForExpression(prop.exp.content)
+            if (parts) addExprGlobals(parts.rhs, usedExprIdents)
           } else if (prop.name === 'model' && prop.exp?.content.trim()) {
             const trimmed = prop.exp.content.trim()
             if (VALID_IDENT_RE.test(trimmed)) usedVModelIdents.add(trimmed)
@@ -86,16 +96,23 @@ function collectTemplateRefs(
 }
 
 function emitElementBody(
-  builder: VirtualTsBuilder,
+  ctx: TemplateEmitContext,
   el: TemplateElementNode,
-  meta: ScriptEmitMeta,
-  rawBindings: ReadonlySet<string>,
   indent: string,
-  hp: string,
+  slotOwner: string | null,
 ): void {
+  const { builder, meta, rawBindings, hp } = ctx
   const compIdent = resolveComponentIdentifier(el.tag, meta.componentBindings)
+  if (!compIdent && el.tag === 'slot') {
+    emitSlotOutlet(ctx, el, indent)
+    emitSiblingNodes(ctx, el.children, indent, null)
+    return
+  }
+
+  let ownerVar: string | null = null
   if (compIdent) {
-    emitComponentElement(builder, el, compIdent, rawBindings, indent, hp)
+    ownerVar = hasScopedSlotUsage(el) ? `__vstC${ctx.nextId()}` : null
+    emitComponentElement(builder, el, compIdent, rawBindings, indent, hp, ownerVar)
   } else {
     emitNativeElementProps(builder, el, rawBindings, indent, hp)
   }
@@ -103,22 +120,12 @@ function emitElementBody(
   const slotDir = findDirective(el, 'slot')
   const hasSlotScope = Boolean(slotDir?.exp?.content.trim())
   const childIndent = hasSlotScope ? `${indent}  ` : indent
-
-  if (hasSlotScope && slotDir?.exp) {
+  if (hasSlotScope && slotDir) {
     builder.appendLine(`${indent}{`)
-    builder.append(`${childIndent}const `)
-    const trimmed = slotDir.exp.content.trim()
-    const lead = slotDir.exp.content.length - slotDir.exp.content.trimStart().length
-    builder.appendMapped(
-      trimmed,
-      slotDir.exp.loc.start.offset + lead,
-      slotDir.exp.loc.start.offset + lead + trimmed.length,
-      'template',
-    )
-    builder.appendLine(' = {} as any;')
+    emitSlotScopeDecl(ctx, slotDir, compIdent ? ownerVar : slotOwner, childIndent)
   }
 
-  emitSiblingNodes(builder, el.children, meta, rawBindings, childIndent, hp)
+  emitSiblingNodes(ctx, el.children, childIndent, compIdent ? ownerVar : null)
 
   if (hasSlotScope) {
     builder.appendLine(`${indent}}`)
@@ -126,78 +133,28 @@ function emitElementBody(
 }
 
 function emitElementWithFor(
-  builder: VirtualTsBuilder,
+  ctx: TemplateEmitContext,
   el: TemplateElementNode,
-  meta: ScriptEmitMeta,
-  rawBindings: ReadonlySet<string>,
   indent: string,
-  hp: string,
+  slotOwner: string | null,
 ): void {
   const forDir = findDirective(el, 'for')
-  if (!forDir?.exp?.content.trim()) {
-    emitElementBody(builder, el, meta, rawBindings, indent, hp)
+  const exp = forDir?.exp?.content.trim() ? forDir.exp : null
+  if (!exp || !emitForLoopOpen(ctx.builder, exp, indent, ctx.hp, `__vstFor${ctx.nextId()}`)) {
+    emitElementBody(ctx, el, indent, slotOwner)
     return
   }
-
-  const match = V_FOR_RE.exec(forDir.exp.content)
-  if (!match) {
-    emitElementBody(builder, el, meta, rawBindings, indent, hp)
-    return
-  }
-
-  const lhsLead = match[1]!.length
-  const rawLhs = match[2]!
-  const rhsOffset = lhsLead + rawLhs.length + match[3]!.length
-  const rawRhs = match[4]!
-  const rhsTrimmed = rawRhs.trim()
-  const rhsInnerLead = rawRhs.length - rawRhs.trimStart().length
-  const lhsInner =
-    rawLhs.startsWith('(') && rawLhs.endsWith(')') ? rawLhs.slice(1, -1).trim() : rawLhs.trim()
-  const isTuple = (() => {
-    if (!rawLhs.startsWith('(') || !rawLhs.endsWith(')')) return false
-    try {
-      const { expr } = parseJsExpression(`(${lhsInner}) => {}`)
-      return expr.type === 'ArrowFunctionExpression' && expr.params.length > 1
-    } catch {
-      return lhsInner.includes(',')
-    }
-  })()
-
-  builder.append(`${indent}for (const `)
-  if (isTuple) {
-    builder.append('[')
-    builder.appendMapped(
-      lhsInner,
-      forDir.exp.loc.start.offset + lhsLead + 1,
-      forDir.exp.loc.start.offset + lhsLead + 1 + lhsInner.length,
-      'template',
-    )
-    builder.append(`] of ${hp}__vstForEntries(`)
-  } else {
-    builder.appendMapped(
-      lhsInner,
-      forDir.exp.loc.start.offset + lhsLead,
-      forDir.exp.loc.start.offset + lhsLead + rawLhs.length,
-      'template',
-    )
-    builder.append(` of ${hp}__vstForValues(`)
-  }
-  const srcStart = forDir.exp.loc.start.offset + rhsOffset + rhsInnerLead
-  builder.appendMapped(rhsTrimmed, srcStart, srcStart + rhsTrimmed.length, 'template')
-  builder.appendLine(')) {')
-
-  emitElementBody(builder, el, meta, rawBindings, `${indent}  `, hp)
-  builder.appendLine(`${indent}}`)
+  emitElementBody(ctx, el, `${indent}  `, slotOwner)
+  ctx.builder.appendLine(`${indent}}`)
 }
 
 function emitSiblingNodes(
-  builder: VirtualTsBuilder,
+  ctx: TemplateEmitContext,
   nodes: readonly TemplateChildNode[],
-  meta: ScriptEmitMeta,
-  rawBindings: ReadonlySet<string>,
   indent: string,
-  hp: string,
+  slotOwner: string | null,
 ): void {
+  const { builder } = ctx
   let i = 0
   while (i < nodes.length) {
     const node = nodes[i]!
@@ -225,7 +182,7 @@ function emitSiblingNodes(
       if (ifDir.exp?.content.trim()) appendExpr(builder, ifDir.exp)
       else builder.append('true')
       builder.appendLine(') {')
-      emitElementWithFor(builder, node, meta, rawBindings, `${indent}  `, hp)
+      emitElementWithFor(ctx, node, `${indent}  `, slotOwner)
 
       let nextIdx = i + 1
       while (nextIdx < nodes.length) {
@@ -245,13 +202,13 @@ function emitSiblingNodes(
           if (elseIfDir.exp?.content.trim()) appendExpr(builder, elseIfDir.exp)
           else builder.append('true')
           builder.appendLine(') {')
-          emitElementWithFor(builder, sibling, meta, rawBindings, `${indent}  `, hp)
+          emitElementWithFor(ctx, sibling, `${indent}  `, slotOwner)
           nextIdx++
           continue
         }
         if (elseDir) {
           builder.appendLine(`${indent}} else {`)
-          emitElementWithFor(builder, sibling, meta, rawBindings, `${indent}  `, hp)
+          emitElementWithFor(ctx, sibling, `${indent}  `, slotOwner)
           nextIdx++
           break
         }
@@ -262,7 +219,7 @@ function emitSiblingNodes(
       continue
     }
 
-    emitElementWithFor(builder, node, meta, rawBindings, indent, hp)
+    emitElementWithFor(ctx, node, indent, slotOwner)
     i++
   }
 }
@@ -272,8 +229,11 @@ export function emitTemplateTypecheckBlock(
   builder: VirtualTsBuilder,
   meta: ScriptEmitMeta,
   hp = '',
-): void {
-  if (!sfc.templateAst || sfc.templateAst.children.length === 0) return
+): TemplateEmitResult {
+  const declaredSlots = meta.slotsRawType ? `(${meta.slotsRawType})` : '{}'
+  if (!sfc.templateAst || sfc.templateAst.children.length === 0) {
+    return { slotsTypeExpr: declaredSlots }
+  }
 
   const { usedExprIdents, usedVModelIdents } = collectTemplateRefs(
     sfc.templateAst.children,
@@ -287,7 +247,24 @@ export function emitTemplateTypecheckBlock(
     }
   }
 
-  builder.appendLine('  {')
+  const slotMode = meta.slotsRawType
+    ? 'check'
+    : hasSlotOutlets(sfc.templateAst.children)
+      ? 'sites'
+      : 'none'
+  let idCounter = 0
+  const ctx: TemplateEmitContext = {
+    builder,
+    hp,
+    meta,
+    rawBindings,
+    slotMode,
+    slotsRawType: meta.slotsRawType,
+    nextId: () => idCounter++,
+  }
+
+  // Outlet sites are `return`ed from a template closure so their props can be inferred.
+  builder.appendLine(slotMode === 'sites' ? '  const __vstTemplate = () => {' : '  {')
   for (const name of rawBindings) {
     if (usedExprIdents.has(name)) {
       builder.appendLine(`    const ${name} = ${hp}__vstUnwrap(__vstRaw_${name});`)
@@ -316,6 +293,12 @@ export function emitTemplateTypecheckBlock(
     builder.appendLine('    const $slots: Record<string, unknown> = {};')
   }
 
-  emitSiblingNodes(builder, sfc.templateAst.children, meta, rawBindings, '    ', hp)
+  emitSiblingNodes(ctx, sfc.templateAst.children, '    ', null)
+  if (slotMode === 'sites') {
+    builder.appendLine('    return undefined')
+    builder.appendLine('  }')
+    return { slotsTypeExpr: `${hp}__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>` }
+  }
   builder.appendLine('  }')
+  return { slotsTypeExpr: declaredSlots }
 }

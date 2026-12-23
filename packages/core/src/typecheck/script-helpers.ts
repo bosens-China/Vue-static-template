@@ -1,7 +1,7 @@
 import type { Node, Statement } from 'oxc-parser'
 import { extractDefineModelDefs } from '../sfc/macro-decl/define-model.js'
 import type { ParsedSfc } from '../sfc/parse.js'
-import { unwrapTsExpr, walkAst } from '../utils/ast.js'
+import { collectBindingNames, unwrapTsExpr, walkAst } from '../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../utils/html.js'
 import type { GenerateVirtualTsOptions, VirtualTsBuilder } from './types.js'
 
@@ -64,6 +64,99 @@ export function collectDefaultedPropKeys(id: Node): string[] {
     if (key) out.push(key)
   }
   return out
+}
+
+/** Raw source of the first type argument of a `macro<...>()` call, if `node` is that call. */
+export function readMacroTypeArg(
+  node: ReturnType<typeof unwrapTsExpr>,
+  macro: string,
+  script: string,
+): string | null {
+  if (node?.type !== 'CallExpression' || node.callee.type !== 'Identifier') return null
+  if (node.callee.name !== macro) return null
+  const firstArg = node.typeArguments?.params[0]
+  return firstArg ? script.slice(firstArg.start, firstArg.end) : null
+}
+
+function rootTypeIdent(node: Node | null | undefined): string | null {
+  if (!node) return null
+  if (node.type === 'Identifier') return node.name
+  if (node.type === 'TSQualifiedName') return rootTypeIdent(node.left)
+  if (node.type === 'MemberExpression') return rootTypeIdent(node.object)
+  return null
+}
+
+function collectTypeDeclRefs(node: Node): Set<string> {
+  const refs = new Set<string>()
+  walkAst(node, (inner) => {
+    let name: string | null = null
+    if (inner.type === 'TSTypeReference') name = rootTypeIdent(inner.typeName)
+    else if (inner.type === 'TSTypeQuery') name = rootTypeIdent(inner.exprName)
+    else if (inner.type === 'TSInterfaceHeritage') name = rootTypeIdent(inner.expression)
+    else if (inner.type === 'TSPropertySignature' && inner.computed) name = rootTypeIdent(inner.key)
+    if (name) refs.add(name)
+    return undefined
+  })
+  return refs
+}
+
+/**
+ * Top-level type aliases / interfaces that can live at module scope of the
+ * virtual file (so `export type` stays importable, also from generic SFCs):
+ * they must not reference generic params, setup-local values (`typeof x`,
+ * computed keys) or other local types that cannot be hoisted.
+ */
+export function collectHoistableTypeDecls(
+  body: readonly Statement[],
+  genericNames: ReadonlySet<string>,
+): Set<number> {
+  const localValues = new Set<string>()
+  const localTypes = new Map<string, number>()
+  const candidates = new Map<number, Set<string>>()
+  const fixed = new Set<number>()
+  body.forEach((stmt, idx) => {
+    const inner = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt
+    if (!inner) return
+    if (inner.type === 'VariableDeclaration') {
+      for (const d of inner.declarations) collectBindingNames(d.id, localValues)
+    } else if (
+      (inner.type === 'FunctionDeclaration' || inner.type === 'ClassDeclaration') &&
+      inner.id
+    ) {
+      localValues.add(inner.id.name)
+    } else if (inner.type === 'TSEnumDeclaration') {
+      localTypes.set(inner.id.name, idx)
+      // Exported enums of non-generic SFCs are hoisted by `isTopLevelTypeExport()`.
+      if (genericNames.size === 0 && stmt.type === 'ExportNamedDeclaration') fixed.add(idx)
+    } else if (inner.type === 'TSTypeAliasDeclaration' || inner.type === 'TSInterfaceDeclaration') {
+      localTypes.set(inner.id.name, idx)
+      candidates.set(idx, collectTypeDeclRefs(inner))
+    }
+  })
+  const hoistable = new Set(candidates.keys())
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [idx, refs] of candidates) {
+      if (!hoistable.has(idx)) continue
+      for (const ref of refs) {
+        const typeIdx = localTypes.get(ref)
+        const blocked =
+          genericNames.has(ref) ||
+          (localValues.has(ref) && typeIdx === undefined) ||
+          (typeIdx !== undefined &&
+            typeIdx !== idx &&
+            !hoistable.has(typeIdx) &&
+            !fixed.has(typeIdx))
+        if (blocked) {
+          hoistable.delete(idx)
+          changed = true
+          break
+        }
+      }
+    }
+  }
+  return hoistable
 }
 
 export function isTopLevelTypeExport(stmt: Statement): boolean {
@@ -183,8 +276,9 @@ export function buildComponentTypeExprs(params: {
       }
     }
     const opt = m.required ? '' : '?'
-    modelPropParts.push(`${JSON.stringify(m.propName)}${opt}: ${valType}`)
-    modelEmitParts.push(`${JSON.stringify(`onUpdate:${m.propName}`)}?: (value: ${valType}) => void`)
+    const propKey = toCamelCase(m.propName)
+    modelPropParts.push(`${JSON.stringify(propKey)}${opt}: ${valType}`)
+    modelEmitParts.push(`${JSON.stringify(`onUpdate:${propKey}`)}?: (value: ${valType}) => void`)
   }
 
   let propsTypeExpr = propsRawType ?? '{}'

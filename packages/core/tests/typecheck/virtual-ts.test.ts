@@ -86,4 +86,62 @@ const emit = defineEmits<{ select: [item: T] }>()
     // Destructured defineProps bindings must not be wrapped with __vstUnwrap (breaks generic T)
     expect(full.code).not.toContain('__vstRaw_items')
   })
+
+  it('emits fallthrough attrs/events, typed scoped slots, v-for types, kebab defineModel, and native $event without as any', () => {
+    const withSlots = `<script setup lang="ts" generic="T extends { id: string }">
+export interface Opt { dense: boolean }
+type LocalBox = { row: T }
+defineProps<{ items: T[]; opt?: Opt }>()
+defineSlots<{ row(props: LocalBox): unknown }>()
+const count = defineModel<number>('item-count', { required: true })
+</script>
+<template>
+  <div>
+    <p v-for="({ id }: T, idx: number) in items" :key="id">
+      <slot name="row" :row="items[idx]!" />
+    </p>
+    <input @input="console.log($event.target, count)" />
+  </div>
+</template>
+`
+    const res = generateVirtualTsForSfc(withSlots, '/app/Table.vue', {
+      helpersImport: './_helpers.ts',
+    })
+    expect(res.code).not.toContain('as any')
+    // Independent exported type hoists; generic-dependent type stays inside __vstSetup.
+    expect(res.code.indexOf('export interface Opt')).toBeLessThan(
+      res.code.indexOf('function __vstSetup'),
+    )
+    expect(res.code.indexOf('type LocalBox')).toBeGreaterThan(
+      res.code.indexOf('function __vstSetup'),
+    )
+    // Kebab-case defineModel normalized to camelCase prop and emit.
+    expect(res.code).toContain('"itemCount": __vst.__VstUnwrap<typeof count>')
+    expect(res.code).toContain('"onUpdate:itemCount"?:')
+    // Scoped slot outlet checked against defineSlots.
+    expect(res.code).toContain('__vst.__vstCheckSlot<{ row(props: LocalBox): unknown }, "row">')
+    // Typed destructured v-for re-declares annotated bindings inside the loop.
+    expect(res.code).toContain('const { id }: T = __vstFor')
+    expect(res.code).toContain('const idx: number = __vstFor')
+    // Native event handler gets typed event from HTMLElementEventMap.
+    expect(res.code).toContain('($event: __vst.__VstNativeEvent<"input">)')
+
+    const inferred = generateVirtualTsForSfc(
+      `<script setup lang="ts">\nconst label = 'ok'\n</script>\n<template><slot :label="label" /></template>\n`,
+      '/app/SlotChild.vue',
+      { helpersImport: './_helpers.ts' },
+    )
+    expect(inferred.code).not.toContain('as any')
+    expect(inferred.code).toContain('__vst.__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>')
+    expect(inferred.code).toContain('__vst.__vstSlotSite()')
+
+    const standalone = generateVirtualTsForSfc(
+      `<template><button type="submit">Go</button></template>\n`,
+      '/app/Btn.vue',
+    )
+    expect(standalone.code).toContain('"type"?: unknown')
+    expect(standalone.code).toContain('"disabled"?: unknown')
+    expect(standalone.code).toContain('"href"?: unknown')
+    expect(standalone.code).toContain('HTMLElementEventMap')
+  })
 })

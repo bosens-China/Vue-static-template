@@ -43,11 +43,17 @@ function usesDollarEvent(trimmedExpr: string): boolean {
   }
 }
 
+/**
+ * Emit an event handler value. Native listeners receive the DOM event typed
+ * from `HTMLElementEventMap` (`@click` -> `MouseEvent`); component handlers are
+ * contextually typed by the child's emits or fallthrough DOM events.
+ */
 function emitEventHandlerValue(
   builder: VirtualTsBuilder,
   exp: TemplateSimpleExpressionNode,
   kind: 'native' | 'component',
   hp: string,
+  eventName = '',
 ): void {
   const trimmed = exp.content.trim()
   const lead = exp.content.length - exp.content.trimStart().length
@@ -60,7 +66,7 @@ function emitEventHandlerValue(
 
   if (isDirectRef) {
     if (kind === 'native') {
-      builder.append(`${hp}__vstOnEvent(`)
+      builder.append(`${hp}__vstOnEvent(${JSON.stringify(eventName)}, `)
       appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
       builder.append(')')
     } else {
@@ -70,7 +76,9 @@ function emitEventHandlerValue(
   }
 
   if (kind === 'native') {
-    builder.append('($event: Event) => { void $event; ')
+    builder.append(
+      `($event: ${hp}__VstNativeEvent<${JSON.stringify(eventName)}>) => { void $event; `,
+    )
   } else if (usesDollarEvent(trimmed)) {
     builder.append('($event) => { ')
   } else {
@@ -112,9 +120,11 @@ export function emitComponentElement(
   rawBindings: ReadonlySet<string>,
   indent: string,
   hp: string,
+  resultVar: string | null = null,
 ): void {
   const callStart = builder.currentOffset
-  builder.append(`${indent}${hp}__vstRenderComp(${compIdent})({`)
+  const assign = resultVar ? `const ${resultVar} = ` : ''
+  builder.append(`${indent}${assign}${hp}__vstRenderComp(${compIdent})({`)
 
   const propEntries: Array<() => void> = []
   const extraChecks: Array<() => void> = []
@@ -276,10 +286,10 @@ export function emitNativeElementProps(
       continue
     }
 
-    if (prop.name === 'on') {
+    if (prop.name === 'on' && prop.arg) {
       if (prop.exp?.content.trim()) {
         builder.append(indent)
-        emitEventHandlerValue(builder, prop.exp, 'native', hp)
+        emitEventHandlerValue(builder, prop.exp, 'native', hp, prop.arg.content)
         builder.appendLine(';')
       }
       continue
