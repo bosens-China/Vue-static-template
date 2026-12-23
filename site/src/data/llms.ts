@@ -266,7 +266,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const docLinks: string[] = []
   const apiLinks: string[] = []
   const fullParts: string[] = [
-    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，同时提供 Node.js 编程式编译包 `@vue-static-template/node` 和双端编译内核 `@vue-static-template/core`。站点构建默认输出轻量排版可读的 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩。',
+    '# Vue Static Template 完整文档\n\n> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，提供 Node.js 编程式编译包 `@vue-static-template/node` 和双端编译内核 `@vue-static-template/core`，并配套官方 Markdown 扩展包 `@vue-static-template/markdown` 和按需组合式函数包 `@vue-static-template/use`。站点构建默认输出轻量排版可读的 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩。',
   ]
 
   for (const doc of docs) {
@@ -288,7 +288,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const llmsIndex = [
     '# Vue Static Template',
     '',
-    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，同时提供 `@vue-static-template/node` 和 `@vue-static-template/core`（含 `./browser`）。默认输出轻量排版可读的原生 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩，无 VDOM 和水合注释。',
+    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器，以 Vite 8 插件 `vite-plugin-vue-static` 为站点构建主入口，提供 `@vue-static-template/node` 和 `@vue-static-template/core`（含 `./browser`），并配套官方扩展包 `@vue-static-template/markdown` 和 `@vue-static-template/use`。默认输出轻量排版可读的原生 HTML 和轻响应式 JS，CSS 默认经 Vite 8 原生 Lightning CSS 压缩，无 VDOM 和水合注释。',
     '',
     '## 完整上下文',
     '',

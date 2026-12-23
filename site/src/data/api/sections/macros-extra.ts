@@ -82,7 +82,7 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
       '用于编写跨组件复用的 `use*` 组合式函数，或在组件内响应状态变化并执行副作用（如同步 `localStorage`、更新 `document.documentElement.classList` 或发起防抖请求）。',
       "`watch()` 支持单个 `Ref`、`ShallowRef`、`ComputedRef`、getter 函数以及多源数组，支持 `{ immediate, once, deep, flush }` 选项与 `onCleanup` 清理回调，默认通过微任务队列合并同轮连续写入（DOM `effect()` 保持同步更新，确保 0 B 擦除档与信号档一致），回调内部默认不追踪额外依赖。`watchEffect()` 首次同步收集依赖、后续默认按 `flush: 'post'` 微任务批处理（禁止语义不一致的 `flush: 'pre'`，编译期报 `UNSUPPORTED_WATCH_FLUSH`），再次触发或调用返回句柄停止前会先执行 `onCleanup`。`nextTick()` 等待当前待执行的侦听队列清空。",
       "通过 `import { useDark } from '@/composables/useDark'` 导入的本地或别名组合式函数不会在 Node.js 构建期执行。Vite 构建时会跨页去重并输出至 `assets/js/composables/<name>.js`，全站仅共享一份 `assets/js/vendor/reactivity-[hash].js`。无论项目本地组合式函数还是零 VDOM `.vue` 组件库内的 `.ts`/`.js` 组合式函数，都应从 `@vue-static-template/core/reactivity`（或当前框架安装包）导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
-      '常用能力可直接安装可选官方包 `@vue-static-template/use`：`useElementEffect`、`useEventListener`、`useResizeObserver`、`useIntersectionObserver`、`useClickOutside`、`useMediaQuery`、`useLocalStorage`、`useSessionStorage`、`useDebounce`、`useThrottle` 和 `useAsyncAction`。它们按需 Tree-shaking，并在作用域销毁时自动清理。',
+      '常用能力可直接安装可选官方包 `@vue-static-template/use`：`useElementEffect`、`useEventListener`、`useResizeObserver`、`useIntersectionObserver`、`useClickOutside`、`useMediaQuery`、`useLocalStorage`、`useSessionStorage`、`useDebounce`、`useThrottle` 和 `useAsyncAction`。它们按需 Tree-shaking，并在销毁或清理时自动回收副作用；完整签名、选项和示例见 API 参考「@vue-static-template/use」。',
     ],
     table: {
       headers: ['原语', '作用', '说明'],

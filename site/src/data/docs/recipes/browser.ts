@@ -117,11 +117,13 @@ export const latest = (await res.json()) as Release`,
         heading: '做法二：浏览器端请求',
         paragraphs: [
           '页面加载时直接调用一次异步函数即可（组件顶层脚本在页面加载时运行）。把「状态」「数据」「错误」放进同一个状态机，模板里分支渲染，避免出现多个互相矛盾的布尔值。',
+          '如果请求会随用户输入或筛选条件频繁触发，建议使用 `@vue-static-template/use` 的 `useAsyncAction(async ({ signal }, ...args) => ...)`：它统一托管 `pending`、`error` 和 `data`（均为 `ShallowRef`），并在每次重新调用 `execute()`、执行 `reset()`、清理侦听器或销毁作用域时自动中止上一次的 `AbortSignal` 并丢弃过期结果。完整参数与选项见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
         ],
-        code: {
-          lang: 'vue',
-          title: 'src/components/LatestPosts.vue',
-          content: `<script setup lang="ts">
+        codes: [
+          {
+            lang: 'vue',
+            title: 'src/components/LatestPosts.vue（基础状态机写法）',
+            content: `<script setup lang="ts">
 import { ref, usePage } from 'vite-plugin-vue-static'
 
 interface PostItem {
@@ -156,7 +158,58 @@ load()
     </li>
   </ul>
 </template>`,
-        },
+          },
+          {
+            lang: 'vue',
+            title: 'src/components/SearchPosts.vue（使用 useAsyncAction 自动取消过期请求）',
+            content: `<script setup lang="ts">
+import { usePage } from 'vite-plugin-vue-static'
+import { useAsyncAction } from '@vue-static-template/use'
+
+interface PostItem {
+  title: string
+  url: string
+}
+
+const page = usePage()
+const {
+  data: items,
+  error,
+  pending,
+  execute,
+} = useAsyncAction(
+  async ({ signal }, keyword: string) => {
+    const res = await fetch(page.rootPrefix + 'search-index.json', { signal })
+    if (!res.ok) throw new Error(String(res.status))
+    const list = (await res.json()) as PostItem[]
+    const q = keyword.trim().toLowerCase()
+    return q
+      ? list.filter((item) => item.title.toLowerCase().includes(q)).slice(0, 5)
+      : list.slice(0, 5)
+  },
+  { initialData: [] as PostItem[] },
+)
+
+function handleSearch(event: Event) {
+  const input = event.target as HTMLInputElement
+  execute(input.value)
+}
+
+execute('')
+</script>
+
+<template>
+  <input type="search" placeholder="筛选文章" @input="handleSearch($event)" />
+  <p v-if="pending">加载中⋯⋯</p>
+  <p v-else-if="error">加载失败，请稍后重试。</p>
+  <ul v-else-if="items">
+    <li v-for="item in items" :key="item.url">
+      <a :href="item.url">{{ item.title }}</a>
+    </li>
+  </ul>
+</template>`,
+          },
+        ],
       },
       {
         id: 'recipe-third-party',
