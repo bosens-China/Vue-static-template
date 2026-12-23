@@ -9,11 +9,7 @@ const CORE_DTS = path.resolve(import.meta.dirname, '../../../core/dist/index.d.t
 const CORE_CLIENT_DTS = path.resolve(import.meta.dirname, '../../../core/client.d.ts')
 const CORE_AMBIENT_DTS = path.resolve(import.meta.dirname, '../../../core/ambient.d.ts')
 const MD_DTS = path.resolve(import.meta.dirname, '../../../markdown/dist/index.d.ts')
-const TSC_BIN = path.resolve(
-  import.meta.dirname,
-  '../../../../node_modules/.bin',
-  process.platform === 'win32' ? 'tsc.cmd' : 'tsc',
-)
+const TSC_JS = path.resolve(import.meta.dirname, '../../../../node_modules/typescript/bin/tsc')
 
 interface CliDiagnostic {
   code: number
@@ -50,13 +46,18 @@ function runTscTypecheck(files: Record<string, string>): CliDiagnostic[] {
 
     let output = ''
     try {
-      execFileSync(TSC_BIN, ['-p', 'tsconfig.json', '--noEmit', '--pretty', 'false'], {
-        cwd: tmpDir,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
+      execFileSync(
+        process.execPath,
+        [TSC_JS, '-p', 'tsconfig.json', '--noEmit', '--pretty', 'false'],
+        {
+          cwd: tmpDir,
+          encoding: 'utf-8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      )
     } catch (err) {
-      const e = err as { stdout?: string; stderr?: string }
+      const e = err as { status?: number | null; stdout?: string; stderr?: string }
+      if (typeof e.status !== 'number') throw err
       output = `${e.stdout ?? ''}\n${e.stderr ?? ''}`
     }
 

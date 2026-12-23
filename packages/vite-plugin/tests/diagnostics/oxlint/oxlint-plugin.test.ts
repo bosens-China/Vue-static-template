@@ -4,11 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const OXLINT_BIN = path.resolve(
-  import.meta.dirname,
-  '../../../../../node_modules/.bin',
-  process.platform === 'win32' ? 'oxlint.cmd' : 'oxlint',
-)
+const OXLINT_JS = path.resolve(import.meta.dirname, '../../../../../node_modules/oxlint/bin/oxlint')
 const PLUGIN_DIST = path.resolve(import.meta.dirname, '../../../dist/oxlint.js')
 
 describe('vite-plugin-vue-static/oxlint JS plugin', () => {
@@ -39,24 +35,29 @@ describe('vite-plugin-vue-static/oxlint JS plugin', () => {
       let failedOutput = ''
       let failed = false
       try {
-        execFileSync(OXLINT_BIN, ['--config', '.oxlintrc.json', 'bad.ts'], {
+        execFileSync(process.execPath, [OXLINT_JS, '--config', '.oxlintrc.json', 'bad.ts'], {
           cwd: tmpDir,
           encoding: 'utf-8',
           stdio: ['ignore', 'pipe', 'pipe'],
         })
       } catch (err) {
         failed = true
-        const e = err as { stdout?: string; stderr?: string }
+        const e = err as { status?: number | null; stdout?: string; stderr?: string }
+        if (typeof e.status !== 'number') throw err
         failedOutput = `${e.stdout ?? ''}\n${e.stderr ?? ''}`
       }
       expect(failed).toBe(true)
       expect(failedOutput).toContain('EXTERNAL_COMPILE_ONLY_MACRO')
 
-      const okOut = execFileSync(OXLINT_BIN, ['--config', '.oxlintrc.json', 'good.ts'], {
-        cwd: tmpDir,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
+      const okOut = execFileSync(
+        process.execPath,
+        [OXLINT_JS, '--config', '.oxlintrc.json', 'good.ts'],
+        {
+          cwd: tmpDir,
+          encoding: 'utf-8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      )
       expect(okOut).not.toContain('EXTERNAL_COMPILE_ONLY_MACRO')
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true })

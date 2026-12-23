@@ -15,20 +15,21 @@ function makeTempProject(): string {
   fs.mkdirSync(path.join(dir, 'src/components'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'node_modules/@vue-static-template'), { recursive: true })
 
+  const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../..'),
     path.join(dir, 'node_modules/vite-plugin-vue-static'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../../../core'),
     path.join(dir, 'node_modules/@vue-static-template/core'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../../../../node_modules/typescript'),
     path.join(dir, 'node_modules/typescript'),
-    'dir',
+    symlinkType,
   )
 
   fs.writeFileSync(

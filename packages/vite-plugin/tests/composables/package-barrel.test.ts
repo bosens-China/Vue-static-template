@@ -71,7 +71,7 @@ const { open, toggle } = useDialog()
   fs.symlinkSync(
     path.join(repoRoot, 'packages/core'),
     path.join(root, 'node_modules/@vue-static-template/core'),
-    'dir',
+    process.platform === 'win32' ? 'junction' : 'dir',
   )
   await build({ root, configFile: false, logLevel: 'silent', plugins: [vueStatic()] })
 

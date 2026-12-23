@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { vueStatic } from '../../src/index.js'
 import { createSiteCompileSession } from '../../src/assets/helpers/site-session.js'
 import { loadDevVendorModule, resolvePluginModuleId } from '../../src/assets/vendor.js'
+import { normalizeFsPath } from '../../src/path-utils.js'
 import { createTempTracker } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -265,7 +266,7 @@ import LuList from '../components/LuList.vue'
       resolveExternal: async () => null,
     })
     expect(resolvedDom).toContain('dom.js')
-    expect(knownVendor.get(resolvedDom!)).toBe('dom')
+    expect(knownVendor.get(normalizeFsPath(resolvedDom!))).toBe('dom')
   }, 30_000)
 
   it('extracts shared __toClass / __toStyle helpers into vendor/dom only when 2+ modules need them', async () => {
