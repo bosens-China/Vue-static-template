@@ -2,13 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
+import { getCachedFrontmatter, getCachedRenderedBody } from './cache/index.js'
 import { unwrapContainersForMetadata } from './components/render-sfc.js'
-import {
-  isAsyncValidation,
-  parseMarkdownFrontmatter,
-  runFrontmatterValidator,
-} from './frontmatter.js'
-import { renderMarkdownBody } from './render.js'
+import { isAsyncValidation, runFrontmatterValidator } from './frontmatter.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type {
   GetPagesOptions,
@@ -175,7 +171,7 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
     if (!matcher.test(rel)) continue
 
     const source = fs.readFileSync(filePath, 'utf-8')
-    let parsed = parseMarkdownFrontmatter(source, filePath, frontmatterEnabled)
+    let parsed = getCachedFrontmatter(source, filePath, frontmatterEnabled)
     const derived = deriveMarkdownRoute(filePath, pagesRoot, handledExts)
     if (frontmatterEnabled && validateFrontmatter) {
       const validated = runFrontmatterValidator(parsed, validateFrontmatter, {
@@ -185,14 +181,19 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
       })
       parsed = isAsyncValidation(validated) ? await validated : validated
     }
-    const metadataBody =
+    const containerNames =
       activeContext?.containerNames && activeContext.containerNames.length > 0
-        ? unwrapContainersForMetadata(parsed.body, new Set(activeContext.containerNames))
-        : parsed.body
-    const rendered = await renderMarkdownBody(metadataBody, {
+        ? activeContext.containerNames
+        : undefined
+    const metadataBody = containerNames
+      ? unwrapContainersForMetadata(parsed.body, new Set(containerNames))
+      : parsed.body
+    const rendered = await getCachedRenderedBody(metadataBody, {
+      filePath,
       gfm,
       headingIds,
       ...(activeContext?.html !== undefined ? { html: activeContext.html } : {}),
+      ...(containerNames ? { containerNames } : {}),
     })
     const { excerpt } = rewriteMarkdownHtmlAndExcerpt({
       html: rendered.html,

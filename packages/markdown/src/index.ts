@@ -1,15 +1,11 @@
 import type { ContentExtension } from 'vite-plugin-vue-static'
+import { getCachedFrontmatter, getCachedRenderedBody } from './cache/index.js'
 import {
   hasComponentOrContainerMapping,
   renderMarkdownWithComponents,
 } from './components/render-sfc.js'
 import { deriveMarkdownRoute, runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
-import {
-  isAsyncValidation,
-  parseMarkdownFrontmatter,
-  runFrontmatterValidator,
-} from './frontmatter.js'
-import { renderMarkdownBody } from './render.js'
+import { isAsyncValidation, runFrontmatterValidator } from './frontmatter.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type { MarkdownExtensionOptions } from './types.js'
 
@@ -65,7 +61,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
       return runWithMarkdownContext({ ...ctx, ...optionMeta }, fn)
     },
     inspectPage({ filePath, source, pagesRoot }) {
-      let parsed = parseMarkdownFrontmatter(source, filePath, enableFrontmatter)
+      let parsed = getCachedFrontmatter(source, filePath, enableFrontmatter)
       if (validator) {
         // Sync validators apply here so route/meta/layout see normalized data; async validators
         // are awaited in `transformPage` (their rejection is surfaced there, not swallowed twice).
@@ -92,7 +88,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
           ...optionMeta,
         },
         async () => {
-          let parsed = parseMarkdownFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
+          let parsed = getCachedFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
           if (validator) {
             parsed = await runFrontmatterValidator(parsed, validator, {
               filePath: ctx.filePath,
@@ -122,7 +118,13 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
               usedFiles: rendered.usedFiles,
             }
           }
-          const rendered = await renderMarkdownBody(parsed.body, options)
+          const rendered = await getCachedRenderedBody(parsed.body, {
+            filePath: ctx.filePath,
+            ...(options.gfm !== undefined ? { gfm: options.gfm } : {}),
+            ...(options.headingIds !== undefined ? { headingIds: options.headingIds } : {}),
+            ...(options.html !== undefined ? { html: options.html } : {}),
+            ...(options.highlight !== undefined ? { highlight: options.highlight } : {}),
+          })
           const rewritten = rewriteMarkdownHtmlAndExcerpt({
             html: rendered.html,
             frontmatter: parsed.frontmatter,
