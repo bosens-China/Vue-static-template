@@ -10,6 +10,14 @@ export interface DiagnosticLocation {
   message?: string
 }
 
+export interface OwnerStackFrame {
+  file: string
+  componentName: string
+  routePath?: string
+  line?: number
+  column?: number
+}
+
 export interface CompileDiagnostic {
   code: string
   message: string
@@ -72,6 +80,8 @@ export interface CompiledAsset {
   sourceFile?: string
   /** Canonical unhashed logical filename for content-hashed component variants. */
   baseFileName?: string
+  /** Compile-time component owner chains (outermost -> innermost) that introduced this asset. */
+  ownerChains?: OwnerStackFrame[][]
 }
 
 export interface CompiledLocalModule {

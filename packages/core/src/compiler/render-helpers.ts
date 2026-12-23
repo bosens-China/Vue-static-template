@@ -12,6 +12,7 @@ import {
 import {
   findReferencedIdentifiersInBrowserScript,
   type AnalyzedScript,
+  type ComponentImportInfo,
 } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
 import {
@@ -40,7 +41,7 @@ export { parseForDirective, parseForExpression, type ParsedForExpr }
 export function resolveImportedComponent(
   tag: string,
   analyzed: AnalyzedScript,
-): { localName: string; specifier: string } | null {
+): ComponentImportInfo | null {
   const direct = analyzed.componentImports.get(tag)
   if (direct) {
     return direct
@@ -373,6 +374,7 @@ export async function formatCompiledAssets(
       code: await applyFormatOption(item.code, parser, format, runtime),
       ...(item.sourceFile ? { sourceFile: item.sourceFile } : {}),
       ...(item.baseFileName ? { baseFileName: item.baseFileName } : {}),
+      ...(item.ownerChains?.length ? { ownerChains: item.ownerChains } : {}),
     })
   }
   return out

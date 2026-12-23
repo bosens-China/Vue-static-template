@@ -3,6 +3,7 @@ import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import { parseJsExpression } from '../../../utils/ast.js'
 import { computePureComputeds } from '../pruning/watch.js'
 import {
+  collectPrimitiveGenericParams,
   findNonPrimitiveComputedName,
   isDefinitelyNonPrimitiveExpr,
   isNonPrimitiveTsType,
@@ -30,6 +31,7 @@ function classifyStaticAndPropTypes(
   refNames: ReadonlySet<string>,
   knownPrimitives: Set<string>,
   knownNonPrimitives: Set<string>,
+  primitiveGenericParams: ReadonlySet<string>,
 ): void {
   for (const stmt of program.body) {
     if (stmt.type !== 'VariableDeclaration') continue
@@ -47,9 +49,16 @@ function classifyStaticAndPropTypes(
               member.key.type === 'Identifier' &&
               member.typeAnnotation
             ) {
-              if (isPurelyPrimitiveTsType(member.typeAnnotation.typeAnnotation)) {
+              if (
+                isPurelyPrimitiveTsType(
+                  member.typeAnnotation.typeAnnotation,
+                  primitiveGenericParams,
+                )
+              ) {
                 knownPrimitives.add(member.key.name)
-              } else if (isNonPrimitiveTsType(member.typeAnnotation.typeAnnotation)) {
+              } else if (
+                isNonPrimitiveTsType(member.typeAnnotation.typeAnnotation, primitiveGenericParams)
+              ) {
                 knownNonPrimitives.add(member.key.name)
               }
             }
@@ -110,10 +119,19 @@ export function checkRefAndComputedInits(
   analyzed: AnalyzedScript,
   refNames: ReadonlySet<string>,
   computedNames: ReadonlySet<string>,
+  scriptGeneric?: string,
 ): RefInitCheckResult {
   const knownPrimitives = new Set<string>(analyzed.useIdVars.map((u) => u.name))
   const knownNonPrimitives = new Set<string>()
-  classifyStaticAndPropTypes(program, analyzed, refNames, knownPrimitives, knownNonPrimitives)
+  const primitiveGenericParams = collectPrimitiveGenericParams(scriptGeneric)
+  classifyStaticAndPropTypes(
+    program,
+    analyzed,
+    refNames,
+    knownPrimitives,
+    knownNonPrimitives,
+    primitiveGenericParams,
+  )
 
   const strictlyPrimitiveRefs = new Set<string>()
   const uncertainRefs = new Set<string>()
@@ -144,7 +162,7 @@ export function checkRefAndComputedInits(
     }
 
     const callTypeArg = decl.init.typeArguments?.params[0]
-    if (callTypeArg && isNonPrimitiveTsType(callTypeArg)) {
+    if (callTypeArg && isNonPrimitiveTsType(callTypeArg, primitiveGenericParams)) {
       return fail({
         identifier: refName,
         node: decl.init,
@@ -158,7 +176,7 @@ export function checkRefAndComputedInits(
       idTypeAnn?.type === 'TSTypeReference' &&
       'typeArguments' in idTypeAnn &&
       idTypeAnn.typeArguments?.params[0] &&
-      isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0])
+      isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0], primitiveGenericParams)
     ) {
       return fail({
         identifier: refName,
@@ -175,7 +193,9 @@ export function checkRefAndComputedInits(
         message: `\`${refName}\` is initialized with a non-primitive value, preventing compile-time erasure.`,
       })
     }
-    const hasPrimitiveType = Boolean(callTypeArg && isPurelyPrimitiveTsType(callTypeArg))
+    const hasPrimitiveType = Boolean(
+      callTypeArg && isPurelyPrimitiveTsType(callTypeArg, primitiveGenericParams),
+    )
     if (
       hasPrimitiveType ||
       !arg ||

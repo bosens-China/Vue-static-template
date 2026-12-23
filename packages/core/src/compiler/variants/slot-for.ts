@@ -1,6 +1,6 @@
 import { parseDocument } from 'htmlparser2'
 import MagicString from 'magic-string'
-import { NODE_TYPES, type TemplateElementNode } from '../../sfc/parse.js'
+import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../../sfc/parse.js'
 import { elementMatchesScopedCss } from '../../utils/css-match.js'
 import { isDynamicExpression } from '../../utils/expr.js'
 import { serializeAttributes } from '../../utils/html.js'
@@ -15,7 +15,7 @@ import {
   warnIfUnkeyedEditableFor,
 } from '../render-helpers.js'
 import { renderForEntriesHtml } from '../static-render.js'
-import type { SlottedScopeEntry } from './binding-types.js'
+import type { SlotEntry, SlottedScopeEntry } from './binding-types.js'
 import { isComponentInteractiveRecursive } from './component-variants.js'
 
 /**
@@ -242,4 +242,59 @@ export function applySlottedScopesToRawHtml(
   }
 
   return changed ? ms.toString() : rawHtml
+}
+
+export function collectSlots(
+  el: TemplateElementNode,
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+): Map<string, SlotEntry> {
+  const slots = new Map<string, SlotEntry>()
+  const defaultSlotNodes: TemplateChildNode[] = []
+  const tagSlotDir = findDirective(el, 'slot')
+
+  const makeSlot = (propsParam: string | null, nodes: TemplateChildNode[]): SlotEntry => ({
+    propsParam,
+    nodes,
+    parentScope: scope,
+    parentScopeAttr: opts.scopeAttr,
+    parentScopeMatcher: opts.scopeMatcher,
+    parentSlottedMatcher: opts.slottedMatcher,
+    parentSlottedScopes: opts.slottedScopes,
+    parentComponentPrefix: opts.componentPrefix,
+    parentIsRoot: opts.isRoot,
+    parentReactiveVars: opts.analyzed.reactiveVarNames,
+    parentBindings: opts.bindings,
+    parentSfc: opts.sfc,
+    parentAnalyzed: opts.analyzed,
+    parentSlots: opts.slots,
+  })
+
+  if (tagSlotDir) {
+    slots.set(
+      tagSlotDir.arg?.content ?? 'default',
+      makeSlot(tagSlotDir.exp?.content.trim() ?? null, el.children),
+    )
+    return slots
+  }
+
+  for (const child of el.children) {
+    if (child.type === NODE_TYPES.ELEMENT && child.tag === 'template') {
+      const slotDir = findDirective(child, 'slot')
+      if (slotDir) {
+        slots.set(
+          slotDir.arg?.content ?? 'default',
+          makeSlot(slotDir.exp?.content.trim() ?? null, child.children),
+        )
+        continue
+      }
+    }
+    if (!(child.type === NODE_TYPES.TEXT && !child.content.trim())) {
+      defaultSlotNodes.push(child)
+    }
+  }
+  if (defaultSlotNodes.length > 0 && !slots.has('default')) {
+    slots.set('default', makeSlot(null, defaultSlotNodes))
+  }
+  return slots
 }

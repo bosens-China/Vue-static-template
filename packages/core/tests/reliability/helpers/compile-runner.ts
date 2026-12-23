@@ -26,6 +26,7 @@ export function forceSignalSfc(source: string): string {
 
 function createDomRuntimeShim(consoleWarnings: string[]): Record<string, unknown> {
   return {
+    ...(domRuntime as unknown as Record<string, unknown>),
     reconcileKeyed: (...args: Parameters<typeof domRuntime.reconcileKeyed>) => {
       const origWarn = console.warn
       console.warn = (...wArgs: unknown[]) => consoleWarnings.push(wArgs.map(String).join(' '))

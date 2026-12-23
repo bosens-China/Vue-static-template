@@ -1,48 +1,73 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import { generateRoutesDtsContent } from '../../src/routing/routes-dts.js'
 
 const CORE_DTS = path.resolve(import.meta.dirname, '../../../core/dist/index.d.ts')
 const CORE_CLIENT_DTS = path.resolve(import.meta.dirname, '../../../core/client.d.ts')
 const MD_DTS = path.resolve(import.meta.dirname, '../../../markdown/dist/index.d.ts')
+const TSC_BIN = path.resolve(
+  import.meta.dirname,
+  '../../../../node_modules/.bin',
+  process.platform === 'win32' ? 'tsc.cmd' : 'tsc',
+)
 
-function runVirtualTypecheck(files: Record<string, string>): ts.Diagnostic[] {
-  const virtualRoot = path.resolve(import.meta.dirname, '../../.tmp-href-typecheck')
-  const options: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    strict: true,
-    skipLibCheck: true,
-    noEmit: true,
-    types: [],
-    paths: {
-      '@vue-static-template/core': [CORE_DTS],
-      '@vue-static-template/markdown': [MD_DTS],
-    },
+interface CliDiagnostic {
+  code: number
+  text: string
+}
+
+function runTscTypecheck(files: Record<string, string>): CliDiagnostic[] {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vst-href-ts-'))
+  try {
+    const fileNames: string[] = []
+    for (const [rel, content] of Object.entries(files)) {
+      const abs = path.join(tmpDir, rel)
+      fs.mkdirSync(path.dirname(abs), { recursive: true })
+      fs.writeFileSync(abs, content, 'utf-8')
+      fileNames.push(rel)
+    }
+    const tsconfig = {
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        strict: true,
+        skipLibCheck: true,
+        noEmit: true,
+        types: [],
+        paths: {
+          '@vue-static-template/core': [CORE_DTS],
+          '@vue-static-template/markdown': [MD_DTS],
+        },
+      },
+      files: fileNames,
+    }
+    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2), 'utf-8')
+
+    let output = ''
+    try {
+      execFileSync(TSC_BIN, ['-p', 'tsconfig.json', '--noEmit', '--pretty', 'false'], {
+        cwd: tmpDir,
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    } catch (err) {
+      const e = err as { stdout?: string; stderr?: string }
+      output = `${e.stdout ?? ''}\n${e.stderr ?? ''}`
+    }
+
+    const diags: CliDiagnostic[] = []
+    for (const line of output.split(/\r?\n/)) {
+      const m = /error TS(\d+):\s*(.+)$/.exec(line)
+      if (m) diags.push({ code: Number(m[1]), text: m[2]!.trim() })
+    }
+    return diags
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
   }
-  const baseHost = ts.createCompilerHost(options)
-  const vfs = new Map<string, string>()
-  const fileNames: string[] = []
-  for (const [rel, content] of Object.entries(files)) {
-    const abs = path.join(virtualRoot, rel)
-    vfs.set(abs, content)
-    fileNames.push(abs)
-  }
-  const host: ts.CompilerHost = {
-    ...baseHost,
-    fileExists: (f) => vfs.has(f) || baseHost.fileExists(f),
-    readFile: (f) => vfs.get(f) ?? (fs.existsSync(f) ? fs.readFileSync(f, 'utf-8') : undefined),
-    getSourceFile: (f, langVer) => {
-      const text = vfs.get(f)
-      if (text !== undefined) return ts.createSourceFile(f, text, langVer, true)
-      return baseHost.getSourceFile(f, langVer)
-    },
-  }
-  const program = ts.createProgram(fileNames, options, host)
-  return ts.getPreEmitDiagnostics(program)
 }
 
 describe('type-safe href() with generated routes.d.ts and client.d.ts', () => {
@@ -52,7 +77,7 @@ describe('type-safe href() with generated routes.d.ts and client.d.ts', () => {
     expect(routesDts).toContain('"/": Record<never, never>')
     expect(routesDts).toContain('declare global {')
 
-    const validDiags = runVirtualTypecheck({
+    const validDiags = runTscTypecheck({
       'routes.d.ts': routesDts,
       'app.ts': `
 import { href } from '@vue-static-template/core'
@@ -69,9 +94,9 @@ const entryUrl: string = href(entry.route)
 export { home, about, post, postNum, entryUrl }
 `,
     })
-    expect(validDiags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([])
+    expect(validDiags.map((d) => d.text)).toEqual([])
 
-    const invalidDiags = runVirtualTypecheck({
+    const invalidDiags = runTscTypecheck({
       'routes.d.ts': routesDts,
       'bad.ts': `
 import { href } from '@vue-static-template/core'
@@ -89,7 +114,7 @@ export const extraArg = href('/', { nope: 'x' })
 
   it('allows plain TS interface in client.d.ts PageContext and defineSlots', () => {
     const clientDts = fs.readFileSync(CORE_CLIENT_DTS, 'utf-8')
-    const diags = runVirtualTypecheck({
+    const diags = runTscTypecheck({
       'client.d.ts': clientDts,
       'check.ts': `
 interface MyFrontmatter {
@@ -105,6 +130,6 @@ const slots = defineSlots<MySlots>()
 export { ctx, slots }
 `,
     })
-    expect(diags.map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'))).toEqual([])
+    expect(diags.map((d) => d.text)).toEqual([])
   })
 })

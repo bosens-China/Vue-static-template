@@ -8,7 +8,7 @@ import { allocateElementQueryLines, collectDomHelperBlocks } from './dom-helpers
 import { buildDynamicRenderPlan } from './dynamic-render.js'
 import { detectTopLevelMutatedRefs } from './helpers/erasure/sync-and-coalesce.js'
 import { IdentifierAllocator, buildSfcHygienePlan } from './helpers/hygiene/index.js'
-import { buildListenerLines } from './helpers/listeners.js'
+import { buildListenerLines, resolveSignalBatchFnName } from './helpers/listeners.js'
 import * as localImports from './helpers/local-imports.js'
 import * as propsCodegen from './helpers/props/codegen.js'
 import { buildPropSignalMap, collectActiveReactiveProps } from './helpers/props/index.js'
@@ -96,14 +96,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   for (const alias of importedChildAlias.values()) allocator.reserve(alias)
 
   const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, !isRoot)
-  const baseExcluded = isRoot
-    ? new Set<string>()
-    : new Set([...propNames, ...propDerivedConsts.keys()])
+  const baseExcluded = isRoot ? EMPTY_SET : new Set([...propNames, ...propDerivedConsts.keys()])
   const excludedStaticNames = new Set([
     ...baseExcluded,
     ...computeSharedObjectStaticNames(sfc, analyzed, staticScope, baseExcluded),
   ])
-
   const foldedRefInits = computeFoldedRefInits(
     analyzed,
     staticScope,
@@ -150,6 +147,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       reactiveVarNames: analyzed.reactiveVarNames,
       excludedStaticNames,
       filePath: sfc.filePath,
+      queryRoot,
       needsAnchorHelper: bindings.needsAnchorHelper,
     },
     allocator,
@@ -281,16 +279,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     analyzed.computedGetterMap,
     analyzed.emitVarName,
     hygiene.emitCallbackMap,
+    hygiene.reactivityAliases.isRef,
+    resolveSignalBatchFnName(analyzed),
   )
 
-  const {
-    childHandleDecls,
-    childInitLines,
-    childSyncLines,
-    traverseHelperCode,
-    usesWatch: childSyncUsesWatch,
-    usesEffect: childSyncUsesEffect,
-  } = propsCodegen.buildChildInitAndSyncLines({
+  const childBuild = propsCodegen.buildChildInitAndSyncLines({
     childInits: rpPlan.patchedChildInits,
     importedChildAlias,
     queryRoot,
@@ -303,8 +296,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     unrefFnName: hygiene.reactivityAliases.unref,
     effectFnName: hygiene.reactivityAliases.effect,
     watchFnName: hygiene.reactivityAliases.watch,
+    safeMountFnName: hygiene.domHelpers.safeMount,
   })
-  if (traverseHelperCode) helperLines.push(traverseHelperCode)
+  if (childBuild.traverseHelperCode) helperLines.push(childBuild.traverseHelperCode)
 
   const { propsParamName, signalPreambleCode } = resolveSignalPropBoxPreamble({
     useSignalPropBox,
@@ -321,25 +315,31 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   })
 
   // `rootPrefix` (param or prop-box preamble) must be bound before `href` and prop-derived chunks.
-  bodyChunks.push(...staticValueChunks, signalPreambleCode, hrefBindingLine ?? '')
-  bodyChunks.push(...propDerivedChunks)
+  bodyChunks.push(
+    ...staticValueChunks,
+    signalPreambleCode,
+    hrefBindingLine ?? '',
+    ...propDerivedChunks,
+  )
 
   maybeAddSignalRuntimeImports({
     useSignalRuntime,
     useSignalPropBox,
-    childSyncUsesWatch,
+    childSyncUsesWatch: childBuild.usesWatch,
     dynamicUsesEffect: dynamicPlan.usesEffect,
-    childSyncUsesEffect,
+    childSyncUsesEffect: childBuild.usesEffect,
     needsKeyedForHelper: dynamicPlan.needsKeyedForHelper,
     reconcileKeyedAlias: hygiene.domHelpers.reconcileKeyed,
+    needsSafeMount: childBuild.usesSafeMount,
+    safeMountAlias: hygiene.domHelpers.safeMount,
     analyzed,
     signalEffectLines,
     emittedCodeParts: [
       ...signalEffectLines,
       ...dynamicPlan.dynamicFnLines,
       ...listenerLines,
-      ...childInitLines,
-      ...childSyncLines,
+      ...childBuild.childInitLines,
+      ...childBuild.childSyncLines,
     ],
     reactivityAliases: hygiene.reactivityAliases,
     vendorPrefix,
@@ -358,7 +358,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       : ''
   localImports.appendComponentBodyTail(bodyChunks, {
     queryLines,
-    childHandleDecls,
+    childHandleDecls: childBuild.childHandleDecls,
     stateInitLines: dynamicPlan.stateInitLines,
     transformedScript,
     dynamicFnLines: dynamicPlan.dynamicFnLines,
@@ -367,8 +367,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     updateFunctions: updatePlan?.updateFunctions,
     updateInitLines: updatePlan?.initLines,
     listenerLines,
-    childInitLines,
-    childSyncLines,
+    childInitLines: childBuild.childInitLines,
+    childSyncLines: childBuild.childSyncLines,
     returnBlock,
   })
 

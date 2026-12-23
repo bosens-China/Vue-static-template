@@ -40,6 +40,7 @@ function applyScriptRemaps(
       code,
       ...(script.sourceFile ? { sourceFile: script.sourceFile } : {}),
       ...(baseFileName ? { baseFileName } : {}),
+      ...(script.ownerChains?.length ? { ownerChains: script.ownerChains } : {}),
     }
   })
 }

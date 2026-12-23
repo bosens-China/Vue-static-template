@@ -19,7 +19,8 @@ const MAX_CACHE_ENTRIES = 4096
 const MAX_CACHE_KEY_LENGTH = 65536
 
 type ExprParseCacheEntry =
-  { ok: true; value: JsExpressionParseResult } | { ok: false; errorMessage: string }
+  | { ok: true; value: JsExpressionParseResult }
+  | { ok: false; errorMessage: string }
 
 interface BoundedRuntimeCache {
   exprParse: Map<string, ExprParseCacheEntry>

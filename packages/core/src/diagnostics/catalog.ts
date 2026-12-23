@@ -302,4 +302,32 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     hint: 'Ensure YAML frontmatter between leading `---` markers is valid YAML mapping keys to values.',
     docsPath: '/docs/layouts-and-routing.html',
   },
+  UNKNOWN_PAGE_PROPERTY: {
+    hint: 'Use a valid `PageContext` key from `usePage()`: `pathname`, `route`, `params`, `rootPrefix`, `base`, `site`, `url`, `meta`, `frontmatter`, or `headings`.',
+    docsPath: '/api/macros.html',
+  },
+  UNIMPORTED_COMPONENT: {
+    hint: 'Import the `.vue` component in `<script setup lang="ts">` (e.g. `import MyCard from "./MyCard.vue"`) or check the tag spelling.',
+    docsPath: '/docs/syntax.html',
+  },
+  UNDECLARED_TEMPLATE_IDENTIFIER: {
+    hint: 'Declare the identifier in `<script setup lang="ts">`, destructure it from `defineProps<...>()`, or import it before referencing it in `<template>`.',
+    docsPath: '/docs/syntax.html',
+  },
+  UNMATCHED_TEMPLATE_REF: {
+    hint: 'Add a matching `ref="..."` attribute to the target element in `<template>`, or update the string key passed to `useTemplateRef()`.',
+    docsPath: '/api/macros.html',
+  },
+  UNUSED_COMPONENT_IMPORT: {
+    hint: 'Render the imported component in `<template>` or remove the unused `.vue` import from `<script setup lang="ts">`.',
+    docsPath: '/docs/syntax.html',
+  },
+  UNUSED_SCRIPT_BINDING: {
+    hint: 'Use the `ref`, `computed`, or function in `<template>` / `<script>`, remove it, or prefix its name with `_` if intentionally unused.',
+    docsPath: '/docs/syntax.html',
+  },
+  INVALID_TEMPLATE_STRUCTURE: {
+    hint: 'Fix the template structure issue: remove duplicate attributes, pair `v-else` / `v-else-if` with a preceding `v-if`, fill empty directive expressions, and avoid nesting `<a>` in `<a>` or `<button>` in `<button>`.',
+    docsPath: '/docs/syntax.html',
+  },
 }

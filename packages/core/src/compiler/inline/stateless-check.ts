@@ -11,7 +11,8 @@ export interface EmitForwardHelperInfo {
 }
 
 export type StatelessCheckResult =
-  { ok: true; emitHelpers: Map<string, EmitForwardHelperInfo> } | { ok: false; reason: string }
+  | { ok: true; emitHelpers: Map<string, EmitForwardHelperInfo> }
+  | { ok: false; reason: string }
 
 function unwrapParensAndTs(node: Node | null | undefined): Node | null {
   let cur: Node | null | undefined = node

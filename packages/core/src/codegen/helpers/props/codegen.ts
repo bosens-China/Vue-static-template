@@ -135,6 +135,7 @@ export interface ChildInitCodegenResult {
   traverseHelperCode: string | null
   usesWatch: boolean
   usesEffect: boolean
+  usesSafeMount: boolean
 }
 
 export function buildChildInitAndSyncLines(params: {
@@ -150,19 +151,15 @@ export function buildChildInitAndSyncLines(params: {
   unrefFnName?: string
   effectFnName?: string
   watchFnName?: string
+  safeMountFnName?: string
 }): ChildInitCodegenResult {
+  const { childInits, importedChildAlias, queryRoot, useSignalRuntime, analyzed } = params
+  const { allocator, refUpdateFnMap, childHandleMap } = params
   const {
-    childInits,
-    importedChildAlias,
-    queryRoot,
-    useSignalRuntime,
-    analyzed,
-    allocator,
-    refUpdateFnMap,
-    childHandleMap,
     unrefFnName = 'unref',
     effectFnName = 'effect',
     watchFnName = 'watch',
+    safeMountFnName = 'safeMount',
   } = params
   const childHandleDecls: string[] = []
   const childInitLines: string[] = []
@@ -170,6 +167,7 @@ export function buildChildInitAndSyncLines(params: {
   let traverseFnName: string | null = null
   let usesWatch = false
   let usesEffect = false
+  const usesSafeMount = childInits.length >= 2
 
   const primitiveRefs = useSignalRuntime ? collectShallowSafeRefNames(analyzed) : new Set<string>()
 
@@ -202,7 +200,11 @@ export function buildChildInitAndSyncLines(params: {
 
     const propsArg = entries.length > 0 ? `, { ${entries.join(', ')} }` : ''
     const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
-    const callExpr = `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`
+    const rawCall = `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`
+    const escapedPascal = child.componentPascal.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    const callExpr = usesSafeMount
+      ? `${safeMountFnName}('${escapedPascal}', () => ${rawCall})`
+      : rawCall
     const handleVar = childHandleMap.get(index)
 
     if (!handleVar) {
@@ -249,6 +251,7 @@ export function buildChildInitAndSyncLines(params: {
     traverseHelperCode: traverseFnName ? buildTraverseHelperCode(traverseFnName) : null,
     usesWatch,
     usesEffect,
+    usesSafeMount,
   }
 }
 
@@ -261,14 +264,8 @@ export function buildSignalPropPreamble(params: {
   refFnName?: string
   implicitRootPrefixParam?: string | null
 }): { propsParamName: string; preambleCode: string } {
-  const {
-    analyzed,
-    activeReactiveProps,
-    runtimePropNames,
-    propSignalMap,
-    takenNames,
-    refFnName = 'ref',
-  } = params
+  const { analyzed, activeReactiveProps, runtimePropNames, propSignalMap, takenNames } = params
+  const { refFnName = 'ref' } = params
   let propsParamName = '__props'
   let idx = 2
   while (takenNames.has(propsParamName)) propsParamName = `__props${idx++}`

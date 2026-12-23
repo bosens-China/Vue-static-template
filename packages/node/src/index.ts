@@ -13,6 +13,7 @@ export {
   isRef,
   isStaticAssetPath,
   nextTick,
+  onWatcherCleanup,
   ref,
   resolvePageHref,
   shallowRef,

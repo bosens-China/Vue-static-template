@@ -1,5 +1,9 @@
 import type { ComponentRenderBindings } from '../compiler/context.js'
-import { buildModelValueRhs } from '../compiler/fallthrough/model.js'
+import {
+  buildModelAssignStmt,
+  buildModelValueRhs,
+  type ModelMemberTarget,
+} from '../compiler/fallthrough/model.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { normalizeEventHandlerExpr, parseJsExpression } from '../utils/ast.js'
 import { computedGetterName, rewriteExpressionForRuntime } from '../utils/expr.js'
@@ -57,6 +61,7 @@ export function buildEventListenerStatement(
   },
   emitVarName: string | null = null,
   emitCallbackMap?: ReadonlyMap<string, string>,
+  batchFnName?: string,
 ): string {
   handlerExpr = normalizeEventHandlerExpr(handlerExpr)
   let safeEventParam = eventParamName
@@ -78,16 +83,17 @@ export function buildEventListenerStatement(
     isBareIdentifier = false
   }
 
-  if (isBareIdentifier && !hasPrevent && !hasStop) {
+  if (isBareIdentifier && !hasPrevent && !hasStop && !batchFnName) {
     return `${elVar}.addEventListener(${JSON.stringify(eventName)}, ${handlerExpr}${opts})`
   }
 
-  const bodyLines: string[] = []
-  if (hasPrevent) bodyLines.push(`${safeEventParam}.preventDefault()`)
-  if (hasStop) bodyLines.push(`${safeEventParam}.stopPropagation()`)
+  const modLines: string[] = []
+  if (hasPrevent) modLines.push(`${safeEventParam}.preventDefault()`)
+  if (hasStop) modLines.push(`${safeEventParam}.stopPropagation()`)
 
+  const actionLines: string[] = []
   if (isBareIdentifier) {
-    bodyLines.push(`${handlerExpr}(${safeEventParam})`)
+    actionLines.push(`${handlerExpr}(${safeEventParam})`)
   } else {
     const renames = buildComputedRenameMap(
       computedNames,
@@ -107,7 +113,7 @@ export function buildEventListenerStatement(
       localVars,
       emitCallbackMap,
     )
-    bodyLines.push(finalCall)
+    actionLines.push(finalCall)
     if (refUpdateOptions && refUpdateOptions.refUpdateFnMap.size > 0) {
       const assigned = collectAssignedRefsInExpr(
         handlerExpr,
@@ -117,11 +123,17 @@ export function buildEventListenerStatement(
       for (const rName of assigned) {
         refUpdateOptions.mutatedRefsOut?.add(rName)
         const fn = refUpdateOptions.refUpdateFnMap.get(rName)
-        if (fn && !bodyLines.includes(`${fn}()`)) bodyLines.push(`${fn}()`)
+        if (fn && !actionLines.includes(`${fn}()`)) actionLines.push(`${fn}()`)
       }
     }
   }
 
+  if (batchFnName) {
+    const batched = `${batchFnName}(() => { ${actionLines.join('; ')} })`
+    const body = modLines.length > 0 ? `{ ${modLines.join('; ')}; ${batched} }` : batched
+    return `${elVar}.addEventListener(${JSON.stringify(eventName)}, (${safeEventParam}) => ${body}${opts})`
+  }
+  const bodyLines = [...modLines, ...actionLines]
   return `${elVar}.addEventListener(${JSON.stringify(eventName)}, (${safeEventParam}) => { ${bodyLines.join('; ')} }${opts})`
 }
 
@@ -156,166 +168,53 @@ export function buildNativeModelListenerLine(params: {
   inputType: string
   valueExpr: string
   assignLhs: string
+  safeRefMember?: ModelMemberTarget
+  isRefFn?: string
   modifiers: readonly string[]
   isMultipleSelect?: boolean
   updateSuffix: string
   optionalChain: boolean
 }): string {
-  const {
-    el,
-    tag,
-    inputType,
-    valueExpr,
-    assignLhs,
-    modifiers,
-    isMultipleSelect,
-    updateSuffix,
-    optionalChain,
-  } = params
+  const { el, tag, inputType, valueExpr, assignLhs, safeRefMember, isRefFn } = params
+  const { modifiers, isMultipleSelect, updateSuffix, optionalChain } = params
   const dot = optionalChain ? '?.' : '.'
+  const set = (rhsExpr: string): string =>
+    buildModelAssignStmt(assignLhs, rhsExpr, safeRefMember, isRefFn)
 
   if (tag === 'input' && inputType === 'checkbox') {
     const rhsItem = buildModelValueRhs(modifiers, `${el}.value`, false)
-    return `${el}${dot}addEventListener('change', () => { const __mv = ${valueExpr}; if (Array.isArray(__mv)) { const __iv = ${rhsItem}; ${assignLhs} = ${el}.checked ? (__mv.includes(__iv) ? __mv : [...__mv, __iv]) : __mv.filter((__x) => __x !== __iv) } else { ${assignLhs} = ${el}.checked }${updateSuffix} })`
+    const arrNext = `${el}.checked ? (__mv.includes(__iv) ? __mv : [...__mv, __iv]) : __mv.filter((__x) => __x !== __iv)`
+    return `${el}${dot}addEventListener('change', () => { const __mv = ${valueExpr}; if (Array.isArray(__mv)) { const __iv = ${rhsItem}; ${set(arrNext)} } else { ${set(`${el}.checked`)} }${updateSuffix} })`
   }
   if (tag === 'input' && inputType === 'radio') {
     const rhs = buildModelValueRhs(modifiers, `${el}.value`, false)
-    return `${el}${dot}addEventListener('change', () => { if (${el}.checked) { ${assignLhs} = ${rhs}${updateSuffix} } })`
+    return `${el}${dot}addEventListener('change', () => { if (${el}.checked) { ${set(rhs)}${updateSuffix} } })`
   }
   if (tag === 'select' && isMultipleSelect) {
     const itemRhs = buildModelValueRhs(modifiers, '__o.value', false)
-    return `${el}${dot}addEventListener('change', () => { ${assignLhs} = Array.from(${el}.selectedOptions ?? [], (__o) => ${itemRhs})${updateSuffix} })`
+    return `${el}${dot}addEventListener('change', () => { ${set(`Array.from(${el}.selectedOptions ?? [], (__o) => ${itemRhs})`)}${updateSuffix} })`
   }
   if (tag === 'select') {
     const rhs = buildModelValueRhs(modifiers, `${el}.value`, false)
-    return `${el}${dot}addEventListener('change', () => { ${assignLhs} = ${rhs}${updateSuffix} })`
+    return `${el}${dot}addEventListener('change', () => { ${set(rhs)}${updateSuffix} })`
   }
   const evtName = modifiers.includes('lazy') ? 'change' : 'input'
   const autoNumber = tag === 'input' && (inputType === 'number' || inputType === 'range')
   const rhs = buildModelValueRhs(modifiers, `${el}.value`, autoNumber)
-  return `${el}${dot}addEventListener('${evtName}', () => { ${assignLhs} = ${rhs}${updateSuffix} })`
+  return `${el}${dot}addEventListener('${evtName}', () => { ${set(rhs)}${updateSuffix} })`
 }
 
-export function buildClassHelperCode(fnName = '__toClass'): string {
-  return `function ${fnName}(val) {
-  if (!val) return ''
-  if (typeof val === 'string') return val
-  if (Array.isArray(val)) return val.map(${fnName}).filter(Boolean).join(' ')
-  if (typeof val === 'object') {
-    return Object.entries(val).filter(([, v]) => Boolean(v)).map(([k]) => k).join(' ')
-  }
-  return ''
-}`
-}
-
-export function buildStyleHelperCode(fnName = '__toStyle'): string {
-  return `function ${fnName}(val) {
-  if (!val) return ''
-  if (typeof val === 'string') return val
-  if (Array.isArray(val)) return val.map(${fnName}).filter(Boolean).join('; ')
-  if (typeof val === 'object') {
-    return Object.entries(val)
-      .filter(([, v]) => v != null && v !== '' && v !== false)
-      .map(([k, v]) => \`\${k.startsWith('--') ? k : k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}: \${v}\`)
-      .join('; ')
-  }
-  return ''
-}`
-}
-
-export function buildBindAttrsHelperCode(
-  fnName = '__bindAttrs',
-  toClassName = '__toClass',
-  toStyleName = '__toStyle',
-): string {
-  return `function ${fnName}(el, entries, baseClass, baseStyle) {
-  const prev = el.__vba || new Set()
-  const cur = new Set()
-  for (const [k, v] of entries) {
-    if (k === 'key' || !k || /[\\t\\n\\f\\r />"'=\\0]/.test(k)) continue
-    if (k === 'class') {
-      cur.add('class')
-      const c = ((baseClass ? baseClass + ' ' : '') + ${toClassName}(v)).trim()
-      if (c) el.setAttribute('class', c)
-      else el.removeAttribute('class')
-    } else if (k === 'style') {
-      cur.add('style')
-      const s = ((baseStyle ? baseStyle + '; ' : '') + ${toStyleName}(v)).trim()
-      if (s) el.setAttribute('style', s)
-      else el.removeAttribute('style')
-      if (el.__vsh) el.style.display = 'none'
-    } else if (v == null || v === false) {
-      el.removeAttribute(k)
-    } else {
-      cur.add(k)
-      el.setAttribute(k, v === true ? '' : String(v))
-    }
-  }
-  for (const k of prev) {
-    if (!cur.has(k)) {
-      if (k === 'class') {
-        if (baseClass) el.setAttribute('class', baseClass)
-        else el.removeAttribute('class')
-      } else if (k === 'style') {
-        if (baseStyle) el.setAttribute('style', baseStyle)
-        else el.removeAttribute('style')
-        if (el.__vsh) el.style.display = 'none'
-      } else {
-        el.removeAttribute(k)
-      }
-    }
-  }
-  el.__vba = cur
-}`
-}
-
-export function buildReplaceAnchorHelperCode(fnName = '__replaceAnchor'): string {
-  return `function ${fnName}(host, frag) {
-  if (host.tagName !== 'TEMPLATE') {
-    host.replaceChildren(frag)
-    return
-  }
-  if (host.__vn) {
-    for (const n of host.__vn) n.parentNode?.removeChild(n)
-  } else {
-    let rem = Number(host.getAttribute?.('data-vn') || 0)
-    while (rem > 0 && host.nextSibling) {
-      const next = host.nextSibling
-      next.parentNode?.removeChild(next)
-      if (next.nodeType === 1) rem--
-    }
-  }
-  const nodes = [...(frag.childNodes ?? frag.children ?? [])]
-  host.__vn = nodes
-  const parent = host.parentNode
-  if (parent) parent.insertBefore(frag, host.nextSibling)
-}`
-}
-
-export const CLASS_HELPER_CODE = buildClassHelperCode()
-export const STYLE_HELPER_CODE = buildStyleHelperCode()
-export const BIND_ATTRS_HELPER_CODE = buildBindAttrsHelperCode()
-export const REPLACE_ANCHOR_HELPER_CODE = buildReplaceAnchorHelperCode()
-
-export function collectDomHelperBlocks(params: {
-  bindings: ComponentRenderBindings
-  domHelpers: {
-    toClass: string
-    toStyle: string
-    bindAttrs: string
-    replaceAnchor: string
-  }
-}): string[] {
-  const { bindings, domHelpers: dh } = params
-  const out: string[] = []
-  if (bindings.needsClassHelper) out.push(buildClassHelperCode(dh.toClass))
-  if (bindings.needsStyleHelper) out.push(buildStyleHelperCode(dh.toStyle))
-  if (bindings.needsBindHelper) {
-    out.push(buildBindAttrsHelperCode(dh.bindAttrs, dh.toClass, dh.toStyle))
-  }
-  if (bindings.needsAnchorHelper) out.push(buildReplaceAnchorHelperCode(dh.replaceAnchor))
-  return out
-}
+export {
+  BIND_ATTRS_HELPER_CODE,
+  CLASS_HELPER_CODE,
+  REPLACE_ANCHOR_HELPER_CODE,
+  STYLE_HELPER_CODE,
+  buildBindAttrsHelperCode,
+  buildClassHelperCode,
+  buildReplaceAnchorHelperCode,
+  buildStyleHelperCode,
+  collectDomHelperBlocks,
+} from './helpers/dom-templates.js'
 
 export function allocateElementQueryLines(params: {
   analyzed: AnalyzedScript

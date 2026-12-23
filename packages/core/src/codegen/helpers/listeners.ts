@@ -17,6 +17,14 @@ import {
 import { refUpdateFnName } from '../ref-deps.js'
 import { wrapNullishFallback } from './shared-transform.js'
 
+export function resolveSignalBatchFnName(analyzed: AnalyzedScript): string | undefined {
+  if (!analyzed.useSignalRuntime) return undefined
+  for (const tplRef of analyzed.templateRefs.values()) {
+    if (tplRef.dynamic) return undefined
+  }
+  return analyzed.hygiene?.reactivityAliases.batch ?? 'batch'
+}
+
 export function buildListenerLines(
   bindings: ComponentRenderBindings,
   refUpdateFnMap: ReadonlyMap<string, string>,
@@ -27,6 +35,8 @@ export function buildListenerLines(
   computedGetterMap?: ReadonlyMap<string, string>,
   emitVarName: string | null = null,
   emitCallbackMap?: ReadonlyMap<string, string>,
+  isRefFn?: string,
+  batchFnName?: string,
 ): string[] {
   const lines: string[] = []
   for (const mb of bindings.modelBindings) {
@@ -46,6 +56,8 @@ export function buildListenerLines(
         inputType: mb.inputType,
         valueExpr: mb.valueExpr,
         assignLhs: mb.assignLhs,
+        safeRefMember: mb.safeRefMember,
+        isRefFn,
         modifiers: mb.modifiers,
         isMultipleSelect: mb.isMultipleSelect,
         updateSuffix,
@@ -71,6 +83,7 @@ export function buildListenerLines(
       !useSignalRuntime ? { refUpdateFnMap } : undefined,
       emitVarName,
       emitCallbackMap,
+      useSignalRuntime ? batchFnName : undefined,
     )
     lines.push(`if (${el}) ${stmt}`)
   }
@@ -88,17 +101,8 @@ export function emitDynamicElementBind(params: {
   evalBindExpr: (raw: string) => string
   domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
 }): boolean {
-  const {
-    prop,
-    tagLower,
-    varName,
-    indent,
-    staticClass,
-    staticStyle,
-    lines,
-    evalBindExpr,
-    domHelpers,
-  } = params
+  const { prop, tagLower, varName, indent, staticClass, staticStyle, lines } = params
+  const { evalBindExpr, domHelpers } = params
   const bindAttrsFn = domHelpers?.bindAttrs ?? '__bindAttrs'
   const toClassFn = domHelpers?.toClass ?? '__toClass'
   const toStyleFn = domHelpers?.toStyle ?? '__toStyle'
@@ -160,24 +164,10 @@ export function emitDynamicElementModel(params: {
   syncLinesOut: string[]
   listenerLinesOut: string[]
 }): void {
-  const {
-    prop,
-    elTag,
-    tagLower,
-    inputType,
-    isMultipleSelect,
-    varName,
-    indent,
-    file,
-    analyzed,
-    staticSubs,
-    localVars,
-    enclosingForRootRefs,
-    valueExpr,
-    refUpdateFnMap,
-    syncLinesOut,
-    listenerLinesOut,
-  } = params
+  const { prop, elTag, tagLower, inputType, isMultipleSelect, varName, indent, file } = params
+  const { analyzed, staticSubs, localVars, enclosingForRootRefs, valueExpr, refUpdateFnMap } =
+    params
+  const { syncLinesOut, listenerLinesOut } = params
 
   if (prop.arg) {
     throw new VueStaticCompileError({
@@ -223,6 +213,8 @@ export function emitDynamicElementModel(params: {
       inputType: inputTypeLower,
       valueExpr,
       assignLhs: resolved.assignLhs,
+      safeRefMember: resolved.safeRefMember,
+      isRefFn: analyzed.hygiene?.reactivityAliases.isRef,
       modifiers,
       isMultipleSelect,
       updateSuffix,
@@ -255,24 +247,9 @@ export function emitDynamicElementPropsAndDirectives(params: {
   deferredModelSyncLines: string[]
   deferredModelListenerLines: string[]
 } {
-  const {
-    el,
-    tagLower,
-    varName,
-    indent,
-    filePath,
-    analyzed,
-    computedNames,
-    templateRefNames,
-    staticSubs,
-    localVars,
-    enclosingForRootRefs,
-    refUpdateFnMap,
-    mutatedRefs,
-    domHelpers,
-    lines,
-    rwExpr,
-  } = params
+  const { el, tagLower, varName, indent, filePath, analyzed, computedNames } = params
+  const { templateRefNames, staticSubs, localVars, enclosingForRootRefs } = params
+  const { refUpdateFnMap, mutatedRefs, domHelpers, lines, rwExpr } = params
 
   let staticClass = ''
   let staticStyle = ''
@@ -388,6 +365,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
             : undefined,
           analyzed.emitVarName,
           analyzed.hygiene?.emitCallbackMap,
+          resolveSignalBatchFnName(analyzed),
         )}`,
       )
     }

@@ -11,6 +11,11 @@ import { collectNestedIfChain, findForDirective } from '../dynamic-for.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { extractKeyDirectiveExpr } from '../keyed-for/codegen.js'
 import { emitInlineKeyedFor } from '../keyed-for/inline-keyed.js'
+import {
+  buildDynamicTemplateRefNullStmts,
+  buildDynamicTemplateRefQuerySyncLines,
+  collectMatchingDynamicTemplateRefs,
+} from '../template-ref/index.js'
 import { emitFineGrainedAttrsAndDirectives } from './subtree-attrs.js'
 import {
   consumeContiguousTextRun,
@@ -42,6 +47,8 @@ export interface SubtreeEmitState {
   keyedRowSlices?: string[]
   usesKeyedRowFrag?: boolean
   deferInitialSyncToEffect?: boolean
+  templateRefSyncs?: Array<{ refVarName: string; elVarName: string }>
+  postMountLines?: string[]
 }
 
 export function emitSubtreeNodes(
@@ -141,6 +148,7 @@ export function emitSubtreeNodes(
             })
             return out
           },
+          branches.map((br) => br.el),
         )
         continue
       }
@@ -194,6 +202,7 @@ export function emitSubtreeNodes(
             )
             return out
           },
+          [node],
         )
         continue
       }
@@ -324,17 +333,30 @@ export function emitFineGrainedElement(
         isSvgNode && tagLower !== 'foreignobject',
         rangeDeps,
       )
+      const dynRefs = collectMatchingDynamicTemplateRefs([childForEl], state.ctx.analyzed)
+      const qRoot = state.ctx.queryRoot ?? 'document'
+      const refSyncLines = buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, indent + '  ')
       const defLines = [
         `${indent}const ${syncForFn} = () => {`,
         `${indent}  if (!${varName}) return`,
         `${indent}  const ${fragVar} = document.createDocumentFragment()`,
         ...bodyOut,
         `${indent}  ${varName}.replaceChildren(${fragVar})`,
+        ...refSyncLines,
         `${indent}}`,
       ]
       state.createLines.push(...defLines, `${indent}${syncForFn}()`)
       state.adoptLines.push(...defLines)
-      state.bindings.push({ code: `${syncForFn}()`, deps: rangeDeps })
+      if (dynRefs.length > 0) {
+        state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
+      }
+      state.bindings.push({
+        code: `${syncForFn}()`,
+        deps: rangeDeps,
+        ...(dynRefs.length > 0
+          ? { cleanupCode: buildDynamicTemplateRefNullStmts(dynRefs).join('; ') }
+          : {}),
+      })
     }
   } else if (!hasHtmlDirective && el.children.length > 0) {
     if (isPureTextOnlyChildren(el.children)) {

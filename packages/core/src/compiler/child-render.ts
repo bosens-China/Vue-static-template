@@ -1,4 +1,5 @@
-import { VueStaticCompileError } from '../types.js'
+import { VueStaticCompileError, type OwnerStackFrame } from '../types.js'
+import { attachOwnerStackToDiagnostic, withOwnerCallSiteAsync } from '../diagnostics/owner-stack.js'
 import {
   NODE_TYPES,
   type TemplateChildNode,
@@ -18,9 +19,13 @@ import {
   tryEvaluateInitialExpr,
 } from '../utils/initial-eval.js'
 import { createRenderBindings, type DynamicIfBranch } from './context.js'
-import { findDirective, resolveImportedComponent, type ParsedForExpr } from './render-helpers.js'
-import type { RenderComponentOptions, SlotEntry } from './static-render.js'
-import { applySlottedScopesToRawHtml, buildEffectiveSlottedScopes } from './variants/slot-for.js'
+import { resolveImportedComponent, type ParsedForExpr } from './render-helpers.js'
+import type { RenderComponentOptions } from './static-render.js'
+import {
+  applySlottedScopesToRawHtml,
+  buildEffectiveSlottedScopes,
+  collectSlots,
+} from './variants/slot-for.js'
 import { partitionChildProps } from './fallthrough/partition.js'
 import { isComponentInteractiveRecursive } from './variants/component-variants.js'
 
@@ -31,6 +36,14 @@ export type NodesRenderer = (
   localStaticVars: ReadonlySet<string>,
   applyParentScope: boolean,
 ) => Promise<string>
+
+function rethrowWithCallSiteStack(err: unknown, stack: readonly OwnerStackFrame[]): never {
+  if (err instanceof VueStaticCompileError) {
+    const withStack = attachOwnerStackToDiagnostic(err.diagnostic, stack)
+    if (withStack !== err.diagnostic) throw new VueStaticCompileError(withStack)
+  }
+  throw err
+}
 
 export function resolveStaticSlotNameDirective(
   prop: TemplateDirectiveNode,
@@ -122,27 +135,34 @@ export async function renderSlotElement(
     Object.assign(slotRenderScope, bound)
   }
 
-  return renderNodes(
-    provided.nodes,
-    slotRenderScope,
-    {
-      ...opts,
-      sfc: provided.parentSfc,
-      analyzed: provided.parentAnalyzed,
-      scopeAttr: provided.parentScopeAttr,
-      scopeMatcher: provided.parentScopeMatcher,
-      slottedMatcher: provided.parentSlottedMatcher,
-      slottedScopes,
-      parentScopeAttr: null,
-      parentScopeMatcher: null,
-      componentPrefix: provided.parentComponentPrefix,
-      isRoot: provided.parentIsRoot,
-      bindings: provided.parentBindings,
-      slots: provided.parentSlots,
-      fallthroughLayers: undefined,
-    },
-    new Set(),
-    false,
+  return withOwnerCallSiteAsync(
+    opts.pageCtx.ownerStack,
+    opts.sfc.filePath,
+    el.loc.start,
+    () =>
+      renderNodes(
+        provided.nodes,
+        slotRenderScope,
+        {
+          ...opts,
+          sfc: provided.parentSfc,
+          analyzed: provided.parentAnalyzed,
+          scopeAttr: provided.parentScopeAttr,
+          scopeMatcher: provided.parentScopeMatcher,
+          slottedMatcher: provided.parentSlottedMatcher,
+          slottedScopes,
+          parentScopeAttr: null,
+          parentScopeMatcher: null,
+          componentPrefix: provided.parentComponentPrefix,
+          isRoot: provided.parentIsRoot,
+          bindings: provided.parentBindings,
+          slots: provided.parentSlots,
+          fallthroughLayers: undefined,
+        },
+        new Set(),
+        false,
+      ),
+    rethrowWithCallSiteStack,
   )
 }
 
@@ -154,6 +174,7 @@ export async function renderChildComponentTag(
   localStaticVars: ReadonlySet<string>,
   inheritParentScope = false,
   forwardedInstanceAttr?: string,
+  resolvedPath?: string,
 ): Promise<string> {
   if (!opts.pageCtx.resolver) {
     throw new VueStaticCompileError({
@@ -161,106 +182,62 @@ export async function renderChildComponentTag(
       message: `Component \`${el.tag}\` (\`${specifier}\`) requires a \`resolver\` option in \`compilePage()\`.`,
       file: opts.sfc.filePath,
       line: el.loc.start.line,
+      column: el.loc.start.column,
     })
   }
 
-  const childFilePath = opts.pageCtx.resolver.resolveImport(specifier, opts.sfc.filePath)
-  if (!childFilePath) {
-    throw new VueStaticCompileError({
-      code: 'COMPONENT_NOT_FOUND',
-      message: `Cannot find child component \`${specifier}\` imported from ${opts.sfc.filePath}.`,
-      file: opts.sfc.filePath,
-      line: el.loc.start.line,
-    })
-  }
-
-  const { analyzed: childAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
-  const childIsInteractive = isComponentInteractiveRecursive(opts.pageCtx, childFilePath)
-  const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } = opts.pageCtx.withRuntime(
-    () =>
-      partitionChildProps(
-        el,
-        childAnalyzed,
-        scope,
-        opts,
-        localStaticVars,
-        inheritParentScope,
-        forwardedInstanceAttr,
-        childIsInteractive,
-      ),
-  )
-  const slots = collectSlots(el, scope, opts)
-
-  return opts.compileChildComponent({
-    childFilePath,
-    parentFilePath: opts.sfc.filePath,
-    parentComponentPrefix: opts.isRoot ? undefined : opts.componentPrefix,
-    passedProps,
-    runtimeProps,
-    eventCallbacks,
-    slots,
-    parentScopeAttr: opts.scopeAttr,
-    parentScopeMatcher: opts.scopeMatcher,
-    parentBindings: opts.bindings,
-    fallthroughLayers,
-    forwardedInstanceAttr: inheritParentScope ? forwardedInstanceAttr : undefined,
-    slottedScopes: opts.slottedScopes,
-  })
-}
-
-function collectSlots(
-  el: TemplateElementNode,
-  scope: Record<string, unknown>,
-  opts: RenderComponentOptions,
-): Map<string, SlotEntry> {
-  const slots = new Map<string, SlotEntry>()
-  const defaultSlotNodes: TemplateChildNode[] = []
-  const tagSlotDir = findDirective(el, 'slot')
-
-  const makeSlot = (propsParam: string | null, nodes: TemplateChildNode[]): SlotEntry => ({
-    propsParam,
-    nodes,
-    parentScope: scope,
-    parentScopeAttr: opts.scopeAttr,
-    parentScopeMatcher: opts.scopeMatcher,
-    parentSlottedMatcher: opts.slottedMatcher,
-    parentSlottedScopes: opts.slottedScopes,
-    parentComponentPrefix: opts.componentPrefix,
-    parentIsRoot: opts.isRoot,
-    parentReactiveVars: opts.analyzed.reactiveVarNames,
-    parentBindings: opts.bindings,
-    parentSfc: opts.sfc,
-    parentAnalyzed: opts.analyzed,
-    parentSlots: opts.slots,
-  })
-
-  if (tagSlotDir) {
-    slots.set(
-      tagSlotDir.arg?.content ?? 'default',
-      makeSlot(tagSlotDir.exp?.content.trim() ?? null, el.children),
-    )
-    return slots
-  }
-
-  for (const child of el.children) {
-    if (child.type === NODE_TYPES.ELEMENT && child.tag === 'template') {
-      const slotDir = findDirective(child, 'slot')
-      if (slotDir) {
-        slots.set(
-          slotDir.arg?.content ?? 'default',
-          makeSlot(slotDir.exp?.content.trim() ?? null, child.children),
-        )
-        continue
+  return withOwnerCallSiteAsync(
+    opts.pageCtx.ownerStack,
+    opts.sfc.filePath,
+    el.loc.start,
+    async () => {
+      const childFilePath =
+        resolvedPath ?? opts.pageCtx.resolver!.resolveImport(specifier, opts.sfc.filePath)
+      if (!childFilePath) {
+        throw new VueStaticCompileError({
+          code: 'COMPONENT_NOT_FOUND',
+          message: `Cannot find child component \`${specifier}\` imported from ${opts.sfc.filePath}.`,
+          file: opts.sfc.filePath,
+          line: el.loc.start.line,
+          column: el.loc.start.column,
+        })
       }
-    }
-    if (!(child.type === NODE_TYPES.TEXT && !child.content.trim())) {
-      defaultSlotNodes.push(child)
-    }
-  }
-  if (defaultSlotNodes.length > 0 && !slots.has('default')) {
-    slots.set('default', makeSlot(null, defaultSlotNodes))
-  }
-  return slots
+
+      const { analyzed: childAnalyzed } = opts.pageCtx.loadAndParseSfc(childFilePath)
+      const childIsInteractive = isComponentInteractiveRecursive(opts.pageCtx, childFilePath)
+      const { passedProps, runtimeProps, eventCallbacks, fallthroughLayers } =
+        opts.pageCtx.withRuntime(() =>
+          partitionChildProps(
+            el,
+            childAnalyzed,
+            scope,
+            opts,
+            localStaticVars,
+            inheritParentScope,
+            forwardedInstanceAttr,
+            childIsInteractive,
+          ),
+        )
+      const slots = collectSlots(el, scope, opts)
+
+      return opts.compileChildComponent({
+        childFilePath,
+        parentFilePath: opts.sfc.filePath,
+        parentComponentPrefix: opts.isRoot ? undefined : opts.componentPrefix,
+        passedProps,
+        runtimeProps,
+        eventCallbacks,
+        slots,
+        parentScopeAttr: opts.scopeAttr,
+        parentScopeMatcher: opts.scopeMatcher,
+        parentBindings: opts.bindings,
+        fallthroughLayers,
+        forwardedInstanceAttr: inheritParentScope ? forwardedInstanceAttr : undefined,
+        slottedScopes: opts.slottedScopes,
+      })
+    },
+    rethrowWithCallSiteStack,
+  )
 }
 
 function makeStaticPrerenderOpts(opts: RenderComponentOptions): RenderComponentOptions {

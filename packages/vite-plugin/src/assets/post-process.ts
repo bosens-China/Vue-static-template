@@ -135,6 +135,7 @@ export function deduplicateBatchEntryScripts(
                 fileName: sharedFileName,
                 code: rebasedCode,
                 ...(script.sourceFile ? { sourceFile: script.sourceFile } : {}),
+                ...(script.ownerChains?.length ? { ownerChains: script.ownerChains } : {}),
               }
             : script,
         )

@@ -18,6 +18,7 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   bindAttrs: '__bindAttrs',
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
+  safeMount: 'safeMount',
 }
 
 export interface DynamicRenderCodegenContext {
@@ -29,6 +30,7 @@ export interface DynamicRenderCodegenContext {
   reactiveVarNames: ReadonlySet<string>
   excludedStaticNames: ReadonlySet<string>
   filePath?: string
+  queryRoot?: string
   needsAnchorHelper?: boolean
   enclosingForRootRefs?: readonly string[]
   slottedScopes?: readonly SlottedScopeEntry[]

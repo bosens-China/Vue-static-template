@@ -18,11 +18,18 @@ import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 const SUPPORTED_COMPONENT_MODEL_MODIFIERS = new Set(['trim', 'number'])
 const SUPPORTED_ELEMENT_MODEL_MODIFIERS = new Set(['trim', 'number', 'lazy'])
 
+export interface ModelMemberTarget {
+  objExpr: string
+  propExpr: string
+  computed: boolean
+}
+
 export interface ResolvedModelTarget {
   assignLhs: string
   modelTargetVar?: string
   modelTargetVars: string[]
   isMemberTarget: boolean
+  safeRefMember?: ModelMemberTarget
 }
 
 export function extractRootRefsFromExpr(
@@ -160,14 +167,16 @@ export function resolveModelTarget(params: {
       end: node.property.end - parsed.offsetShift,
     })
     const objRewritten = rewriteTemplateExpr(objRaw, analyzed, staticSubs, localVars)
-    const lhs = node.computed
-      ? `${objRewritten}[${rewriteTemplateExpr(propRaw, analyzed, staticSubs, localVars)}]`
-      : `${objRewritten}.${propRaw}`
+    const propExpr = node.computed
+      ? rewriteTemplateExpr(propRaw, analyzed, staticSubs, localVars)
+      : propRaw
+    const lhs = node.computed ? `${objRewritten}[${propExpr}]` : `${objRewritten}.${propExpr}`
     let base: typeof node.object = node.object
     while (base.type === 'MemberExpression' && !base.optional) {
       base = base.object
     }
     let rootRefs: string[] = []
+    let isComposableBase = false
     if (base.type === 'Identifier') {
       if (!localVars?.has(base.name)) {
         if (analyzed.refs.has(base.name)) {
@@ -176,6 +185,8 @@ export function resolveModelTarget(params: {
           rootRefs = [...(buildComputedRefDeps(analyzed).get(base.name) ?? [])].filter((dep) =>
             analyzed.refs.has(dep),
           )
+        } else if (analyzed.useSignalRuntime && analyzed.composableBindings.has(base.name)) {
+          isComposableBase = true
         }
       } else if (enclosingForRootRefs?.length) {
         rootRefs = [...enclosingForRootRefs]
@@ -188,6 +199,9 @@ export function resolveModelTarget(params: {
       ...(rootRefs[0] ? { modelTargetVar: rootRefs[0] } : {}),
       modelTargetVars: rootRefs,
       isMemberTarget: true,
+      ...(isComposableBase
+        ? { safeRefMember: { objExpr: objRewritten, propExpr, computed: node.computed } }
+        : {}),
     }
   }
 
@@ -213,6 +227,20 @@ export function buildModelValueRhs(
     rhs = `((__raw) => { if (__raw === '' || __raw == null) return __raw; const __n = Number(__raw); return Number.isNaN(__n) ? __raw : __n })(${rhs})`
   }
   return rhs
+}
+
+export function buildModelAssignStmt(
+  assignLhs: string,
+  valueExpr: string,
+  safeRefMember?: ModelMemberTarget,
+  isRefFn = 'isRef',
+): string {
+  if (!safeRefMember) return `${assignLhs} = ${valueExpr}`
+  const { objExpr, propExpr, computed } = safeRefMember
+  if (computed) {
+    return `{ const __mo = ${objExpr}; const __mk = ${propExpr}; const __t = __mo[__mk]; const __val = ${valueExpr}; ${isRefFn}(__t) ? (__t.value = __val) : (__mo[__mk] = __val) }`
+  }
+  return `{ const __mo = ${objExpr}; const __t = __mo.${propExpr}; const __val = ${valueExpr}; ${isRefFn}(__t) ? (__t.value = __val) : (__mo.${propExpr} = __val) }`
 }
 
 export function buildSignalMemberTrigger(_rootRef: string): string {
@@ -256,17 +284,12 @@ export function applyInitialNativeModel(params: {
       else attrs.delete('checked')
     } else if (inputTypeLower === 'radio') {
       const optVal = typeof attrs.get('value') === 'string' ? (attrs.get('value') as string) : 'on'
-      if (val !== null && val !== undefined && optVal === String(val)) {
-        attrs.set('checked', true)
-      } else {
-        attrs.delete('checked')
-      }
+      if (val != null && optVal === String(val)) attrs.set('checked', true)
+      else attrs.delete('checked')
     } else if (inputTypeLower !== 'file') {
-      if (val !== null && val !== undefined) {
+      if (val != null) {
         const str = String(val)
-        if (str !== '' || attrs.has('value')) {
-          attrs.set('value', str)
-        }
+        if (str !== '' || attrs.has('value')) attrs.set('value', str)
       } else {
         attrs.delete('value')
       }
@@ -274,17 +297,13 @@ export function applyInitialNativeModel(params: {
     return { textareaBody: null }
   }
 
-  if (tagLower === 'textarea') {
-    return { textareaBody: val == null ? '' : escapeHtml(val) }
-  }
-
+  if (tagLower === 'textarea') return { textareaBody: val == null ? '' : escapeHtml(val) }
   if (tagLower === 'select') {
     return {
       textareaBody: null,
       selectState: { multiple: Boolean(attrs.get('multiple')), value: val },
     }
   }
-
   return { textareaBody: null }
 }
 
@@ -311,7 +330,7 @@ export function applyInitialOptionSelected(
   const isSelected =
     multiple && Array.isArray(value)
       ? value.some((v) => v != null && String(v) === optionVal)
-      : value !== null && value !== undefined && String(value) === optionVal
+      : value != null && String(value) === optionVal
   if (isSelected) attrs.set('selected', true)
 }
 

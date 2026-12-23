@@ -8,10 +8,12 @@ import {
   REF_BRAND,
   type Subscriber,
   createDep,
+  endBatch,
   hasDepsChanged,
   isRefValue,
   notifyDeps,
   runTracked,
+  startBatch,
   stopSub,
   track,
   trigger,
@@ -22,6 +24,7 @@ import type { WatchStopHandle } from './reactivity/watch.js'
 
 export { nextTick } from './reactivity/scheduler.js'
 export {
+  onWatcherCleanup,
   watch,
   watchEffect,
   type OnCleanup,
@@ -171,6 +174,15 @@ export function computed<T>(getter: () => T): ComputedRef<T> {
       }
     },
   } as ComputedRef<T>
+}
+
+export function batch<T>(fn: () => T): T {
+  startBatch()
+  try {
+    return fn()
+  } finally {
+    endBatch()
+  }
 }
 
 export function effect(fn: () => void): WatchStopHandle {

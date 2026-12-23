@@ -1,5 +1,6 @@
 import type { Node, Program } from 'oxc-parser'
 import {
+  collectPrimitiveGenericParams,
   isDefinitelyNonPrimitiveExpr,
   isNonPrimitiveTsType,
 } from '../codegen/helpers/erasure/primitive-check.js'
@@ -17,6 +18,7 @@ import {
   type CompilerRuntime,
 } from '../runtime/adapter.js'
 import { analyzeScript, isComposableName, type AnalyzedScript } from '../sfc/analyze-script.js'
+import { getComposableCallName } from '../sfc/script-props.js'
 import { NODE_TYPES, parseSfc, type ParsedSfc, type TemplateChildNode } from '../sfc/parse.js'
 import { analyzeAstScope, isNonReferenceKeyPosition, offsetToLineCol } from '../utils/ast.js'
 import { isBindingIdentifierPosition } from '../utils/expr.js'
@@ -53,16 +55,9 @@ export interface InspectSfcReactivityOptions {
   runtime?: CompilerRuntime
 }
 
-const RUNTIME_TRIGGER_APIS = new Set([
-  'effect',
-  'nextTick',
-  'shallowRef',
-  'watch',
-  'watchEffect',
-  'isRef',
-  'unref',
-  'toValue',
-])
+const RUNTIME_TRIGGER_APIS = new Set(
+  'effect nextTick shallowRef watch watchEffect onWatcherCleanup isRef unref toValue'.split(' '),
+)
 
 function nodeLoc(sfc: ParsedSfc, node: Node): { line?: number; column?: number } {
   if (!sfc.scriptContent || typeof node.start !== 'number') return {}
@@ -104,6 +99,8 @@ function collectNonPrimitiveRefReasons(
     }
   }
 
+  const primitiveGenericParams = collectPrimitiveGenericParams(sfc.scriptGeneric)
+
   for (const [refName, refDef] of analyzed.refs) {
     const stmt = program.body[refDef.statementIndex]
     if (!stmt || stmt.type !== 'VariableDeclaration') continue
@@ -122,12 +119,12 @@ function collectNonPrimitiveRefReasons(
     const idTypeAnn = (decl.id as unknown as { typeAnnotation?: { typeAnnotation?: Node } })
       .typeAnnotation?.typeAnnotation
     const hasNonPrimitiveType =
-      Boolean(callTypeArg && isNonPrimitiveTsType(callTypeArg)) ||
+      Boolean(callTypeArg && isNonPrimitiveTsType(callTypeArg, primitiveGenericParams)) ||
       Boolean(
         idTypeAnn?.type === 'TSTypeReference' &&
         'typeArguments' in idTypeAnn &&
         idTypeAnn.typeArguments?.params[0] &&
-        isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0]),
+        isNonPrimitiveTsType(idTypeAnn.typeArguments.params[0], primitiveGenericParams),
       )
     const arg = decl.init.arguments[0]
     if (hasNonPrimitiveType || (arg && isDefinitelyNonPrimitiveExpr(arg, knownNonPrimitives))) {
@@ -232,6 +229,14 @@ function collectCallAndEscapeReasons(
             message: `Nested \`${canonical}()\` call outside a top-level declaration requires the shared reactivity runtime.`,
           })
         }
+      } else if (node.type === 'CallExpression' && getComposableCallName(node)) {
+        const name = getComposableCallName(node)!
+        push({
+          code: 'EXTERNAL_COMPOSABLE',
+          identifier: name,
+          ...nodeLoc(sfc, node),
+          message: `Composable call \`${name}()\` requires the shared reactivity runtime.`,
+        })
       } else if (node.type === 'Identifier' && boxedNames.has(node.name)) {
         if (
           isBindingIdentifierPosition(parent, key) ||

@@ -22,6 +22,7 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   bindAttrs: '__bindAttrs',
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
+  safeMount: 'safeMount',
 }
 
 export interface TrackedUpdateEntry {

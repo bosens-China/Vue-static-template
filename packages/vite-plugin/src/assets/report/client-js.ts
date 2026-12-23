@@ -1,4 +1,5 @@
 import path from 'node:path'
+import type { CompiledAsset, OwnerStackFrame } from '@vue-static-template/core'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
 import { getPageEntryScripts } from '../build-bundle.js'
@@ -25,6 +26,7 @@ export function hasCompiledPageClientJs(result: {
 
 export interface ComponentJsAttribution {
   componentChain: string[]
+  ownerFrames?: OwnerStackFrame[]
   component: string
   chunkFileName: string
   reasons: string[]
@@ -56,6 +58,63 @@ function toRelPath(root: string, absFile: string): string {
   const rel = path.relative(root, absFile)
   if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return normalizeFsPath(rel)
   return normalizeFsPath(absFile)
+}
+
+function chainFileKeys(chain: readonly OwnerStackFrame[]): string[] {
+  return chain.map((f) => normalizeFsPath(path.resolve(f.file)))
+}
+
+export function filterLeafOwnerChains(
+  chains: readonly (readonly OwnerStackFrame[])[],
+): OwnerStackFrame[][] {
+  const deduped: OwnerStackFrame[][] = []
+  const seen = new Set<string>()
+  for (const chain of chains) {
+    if (chain.length === 0) continue
+    const key = chain
+      .map((f) => `${normalizeFsPath(path.resolve(f.file))}:${f.line ?? ''}:${f.column ?? ''}`)
+      .join('->')
+    if (seen.has(key)) continue
+    seen.add(key)
+    deduped.push(chain.map((f) => ({ ...f })))
+  }
+  const keyed = deduped.map((c) => ({ chain: c, files: chainFileKeys(c) }))
+  return keyed
+    .filter(({ files }) => {
+      return !keyed.some(
+        (other) =>
+          other.files.length > files.length && files.every((f, idx) => other.files[idx] === f),
+      )
+    })
+    .map((k) => k.chain)
+}
+
+function buildPageOwnerChainsByChunk(
+  scripts: readonly CompiledAsset[],
+  actualScriptByLogical: ReadonlyMap<string, string>,
+): Map<string, OwnerStackFrame[][]> {
+  const grouped = new Map<string, OwnerStackFrame[][]>()
+  for (const script of scripts) {
+    if (!script.ownerChains?.length) continue
+    const actual = actualScriptByLogical.get(script.fileName) ?? script.fileName
+    const list = grouped.get(actual)
+    if (list) list.push(...script.ownerChains)
+    else grouped.set(actual, [...script.ownerChains])
+  }
+  const out = new Map<string, OwnerStackFrame[][]>()
+  for (const [chunk, chains] of grouped) {
+    out.set(chunk, filterLeafOwnerChains(chains))
+  }
+  return out
+}
+
+function ownerFramesToRelChain(frames: readonly OwnerStackFrame[], root: string): string[] {
+  const rels: string[] = []
+  for (const frame of frames) {
+    const rel = toRelPath(root, frame.file)
+    if (rels[rels.length - 1] !== rel) rels.push(rel)
+  }
+  return rels
 }
 
 export function analyzeSiteClientJs(params: {
@@ -138,6 +197,27 @@ export function analyzeSiteClientJs(params: {
 
     const attributions: ComponentJsAttribution[] = []
     const seenAttrKey = new Set<string>()
+    const ownerChainsByChunk = buildPageOwnerChainsByChunk(result.scripts, actualScriptByLogical)
+
+    const pushAttribution = (
+      componentChain: string[],
+      chunkFile: string,
+      component: string,
+      inspected: InspectedChunk,
+      ownerFrames?: OwnerStackFrame[],
+    ): void => {
+      const dedupKey = `${componentChain.join('->')}::${chunkFile}`
+      if (seenAttrKey.has(dedupKey)) return
+      seenAttrKey.add(dedupKey)
+      attributions.push({
+        componentChain,
+        ...(ownerFrames?.length ? { ownerFrames } : {}),
+        component,
+        chunkFileName: chunkFile,
+        reasons: inspected.reasons,
+        pullsReactivityRuntime: inspected.pullsReactivityRuntime,
+      })
+    }
 
     const walkCompChain = (
       chunkFile: string,
@@ -154,16 +234,19 @@ export function analyzeSiteClientJs(params: {
       const inspected = getInspected(chunkFile, absVue)
 
       if (!inspected.isForwardingOnly || inspected.childCompChunks.length === 0) {
-        const dedupKey = `${chain.join('->')}::${chunkFile}`
-        if (!seenAttrKey.has(dedupKey)) {
-          seenAttrKey.add(dedupKey)
-          attributions.push({
-            componentChain: chain,
-            component: vueRel,
-            chunkFileName: chunkFile,
-            reasons: inspected.reasons,
-            pullsReactivityRuntime: inspected.pullsReactivityRuntime,
-          })
+        const recorded = ownerChainsByChunk.get(chunkFile)
+        if (recorded && recorded.length > 0) {
+          for (const frames of recorded) {
+            pushAttribution(
+              ownerFramesToRelChain(frames, root),
+              chunkFile,
+              vueRel,
+              inspected,
+              frames,
+            )
+          }
+        } else {
+          pushAttribution(chain, chunkFile, vueRel, inspected)
         }
       }
       for (const childChunk of inspected.childCompChunks) {

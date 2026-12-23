@@ -114,17 +114,61 @@ export function scanImageDir(
   return hits.sort((a, b) => a.fileName.localeCompare(b.fileName))
 }
 
-/** Scans `publicDir` and `<root>/src` for oversized images (used by `checkSite({ full: true })`). */
+function isInsideDir(dir: string, targetPath: string): boolean {
+  const normDir = normalizeFsPath(path.resolve(dir))
+  const normTarget = normalizeFsPath(path.resolve(targetPath))
+  return normTarget.startsWith(`${normDir}/`)
+}
+
+function collectReferencedSrcImageHits(
+  srcDir: string,
+  publicDir: string | false | undefined,
+  labelRoot: string,
+  thresholdBytes: number,
+  referencedSrcImages: ReadonlySet<string>,
+): LargeImageHit[] {
+  const hits: LargeImageHit[] = []
+  const seen = new Set<string>()
+  for (const rawPath of referencedSrcImages) {
+    const abs = path.resolve(rawPath)
+    const norm = normalizeFsPath(abs)
+    if (seen.has(norm) || !isImageFileName(norm)) continue
+    seen.add(norm)
+    if (!isInsideDir(srcDir, abs)) continue
+    if (publicDir && isInsideDir(publicDir, abs)) continue
+    try {
+      const stat = fs.statSync(abs)
+      if (!stat.isFile() || stat.size <= thresholdBytes) continue
+      hits.push({
+        fileName: normalizeFsPath(path.relative(labelRoot, abs)),
+        absPath: abs,
+        bytes: stat.size,
+      })
+    } catch {
+      // ignore missing/unreadable file
+    }
+  }
+  return hits.sort((a, b) => a.fileName.localeCompare(b.fileName))
+}
+
+/**
+ * Scans `publicDir` (copied verbatim to `dist/`) and referenced `<root>/src` images
+ * for oversized assets (used by `checkSite({ full: true })`).
+ */
 export function scanProjectLargeImages(params: {
   root: string
   publicDir: string | false | undefined
   thresholdBytes: number
+  referencedSrcImages?: ReadonlySet<string>
 }): CompileDiagnostic[] {
-  const { root, publicDir, thresholdBytes } = params
-  const hits = [
-    ...scanImageDir(publicDir, root, thresholdBytes),
-    ...scanImageDir(path.join(root, 'src'), root, thresholdBytes),
-  ]
+  const { root, publicDir, thresholdBytes, referencedSrcImages } = params
+  const srcDir = path.join(root, 'src')
+  const publicHits = scanImageDir(publicDir, root, thresholdBytes)
+  const srcHits =
+    referencedSrcImages !== undefined
+      ? collectReferencedSrcImageHits(srcDir, publicDir, root, thresholdBytes, referencedSrcImages)
+      : scanImageDir(srcDir, root, thresholdBytes)
+  const hits = [...publicHits, ...srcHits]
   return hits.map((hit) => createLargeImageDiagnostic(hit, thresholdBytes, 'warn'))
 }
 

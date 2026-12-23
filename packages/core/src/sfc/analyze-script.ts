@@ -3,14 +3,16 @@ import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js
 import type { StaticDataResolver } from '../types.js'
 import { collectBindingNames, sliceNodeSource, unwrapTsExpr } from '../utils/ast.js'
 import { isPureStaticExpression } from '../utils/expr.js'
+import { applyBarrelComponentUnwrap } from './barrel/unwrap.js'
 import type { ParsedSfc } from './parse.js'
 import {
   appendResolvedEmitEvents,
   appendResolvedTypeProps,
+  collectComposableNamespaceOwners,
   extractDestructuredProps,
   finalizeAnalyzedScript,
-  hasComposableSpecifier,
-  isComposableName,
+  getComposableCallName,
+  hasComposableImportBinding,
   isTypeOnlyExport,
   tryRecordReactiveMacroDecl,
   type ComponentImportInfo,
@@ -135,6 +137,7 @@ export function analyzeScript(
 
   const source = sfc.scriptContent
   const body = sfc.scriptAst.body
+  const composableOwners = collectComposableNamespaceOwners(body)
   const knownStaticNames = new Set<string>()
   const localFunctions = new Set<string>()
   let resolvedMacroTypes: ResolvedMacroTypes | null = null
@@ -190,9 +193,15 @@ export function analyzeScript(
         return
       }
 
+      const barrelUnwrap = FRAMEWORK_MACRO_SOURCES.has(spec)
+        ? null
+        : applyBarrelComponentUnwrap(stmt, sfc.filePath, resolvedTarget, resolver, result)
+      if (barrelUnwrap?.allRuntimeSpecifiersUnwrapped) return
+
+      const isComposableImp = hasComposableImportBinding(stmt, composableOwners)
       const canUseResolvedStaticData =
         Boolean(localPath) ||
-        (isNodeModulesTarget && stmt.specifiers.length > 0 && !hasComposableSpecifier(stmt))
+        (isNodeModulesTarget && stmt.specifiers.length > 0 && !isComposableImp)
 
       if (isBare && !canUseResolvedStaticData) {
         if (FRAMEWORK_MACRO_SOURCES.has(spec)) {
@@ -210,13 +219,13 @@ export function analyzeScript(
           result.npmImports.push({ specifier: spec, statementIndex: index })
           result.browserStatementIndices.add(index)
           result.hasTopLevelBrowserLogic = true
-          if (hasComposableSpecifier(stmt)) result.useSignalRuntime = true
+          if (isComposableImp) result.useSignalRuntime = true
         }
         return
       }
 
       const isJson = spec.endsWith('.json') || Boolean(resolvedTarget?.endsWith('.json'))
-      if (!isJson && hasComposableSpecifier(stmt)) {
+      if (!isJson && isComposableImp) {
         result.localBrowserImports.push({ specifier: spec, statementIndex: index })
         result.browserStatementIndices.add(index)
         result.hasTopLevelBrowserLogic = true
@@ -227,6 +236,7 @@ export function analyzeScript(
       const bindings: StaticDataImportInfo['bindings'] = []
       for (const s of stmt.specifiers) {
         if (s.type === 'ImportSpecifier' && s.importKind === 'type') continue
+        if (barrelUnwrap?.unwrappedLocalNames.has(s.local.name)) continue
         const importedName =
           s.type === 'ImportDefaultSpecifier'
             ? 'default'
@@ -335,22 +345,22 @@ export function analyzeScript(
         ) {
           return
         }
+      }
 
-        if (isComposableName(calleeName)) {
-          const boundNames = new Set<string>()
-          collectBindingNames(decl.id, boundNames)
-          for (const bound of boundNames) {
-            result.composableBindings.add(bound)
-            result.reactiveVarNames.add(bound)
-          }
-          if (decl.id.type === 'Identifier') {
-            result.composableObjectVars.add(decl.id.name)
-          }
-          result.useSignalRuntime = true
-          result.browserStatementIndices.add(index)
-          result.hasTopLevelBrowserLogic = true
-          return
+      if (getComposableCallName(unwrappedInit)) {
+        const boundNames = new Set<string>()
+        collectBindingNames(decl.id, boundNames)
+        for (const bound of boundNames) {
+          result.composableBindings.add(bound)
+          result.reactiveVarNames.add(bound)
         }
+        if (decl.id.type === 'Identifier') {
+          result.composableObjectVars.add(decl.id.name)
+        }
+        result.useSignalRuntime = true
+        result.browserStatementIndices.add(index)
+        result.hasTopLevelBrowserLogic = true
+        return
       }
 
       if (

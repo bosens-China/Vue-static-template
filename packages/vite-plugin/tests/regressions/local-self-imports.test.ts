@@ -143,8 +143,10 @@ import LuTable from '@/components/LuTable.vue'
     expect(composableFiles).toEqual(['assets/js/composables/use-light-tip.js'])
 
     const vendorFiles = files.filter((f) => f.startsWith('assets/js/vendor/'))
-    expect(vendorFiles).toHaveLength(1)
-    expect(vendorFiles[0]).toMatch(/^assets\/js\/vendor\/reactivity-[^/]+\.js$/)
+    expect(vendorFiles.some((f) => /^assets\/js\/vendor\/reactivity-[^/]+\.js$/.test(f))).toBe(true)
+    expect(
+      vendorFiles.every((f) => /^assets\/js\/vendor\/(?:reactivity|dom)-[^/]+\.js$/.test(f)),
+    ).toBe(true)
 
     const compACode = read(dist, 'assets/js/components/comp-a.js')
     const compBCode = read(dist, 'assets/js/components/comp-b.js')
@@ -245,8 +247,10 @@ import AliasB from '~/components/AliasB.vue'
     expect(files).toContain('assets/js/utils/greet.js')
 
     const vendorFiles = files.filter((f) => f.startsWith('assets/js/vendor/'))
-    expect(vendorFiles).toHaveLength(1)
-    expect(vendorFiles[0]).toMatch(/^assets\/js\/vendor\/reactivity-[^/]+\.js$/)
+    expect(vendorFiles.some((f) => /^assets\/js\/vendor\/reactivity-[^/]+\.js$/.test(f))).toBe(true)
+    expect(
+      vendorFiles.every((f) => /^assets\/js\/vendor\/(?:reactivity|dom)-[^/]+\.js$/.test(f)),
+    ).toBe(true)
 
     const html = read(dist, 'index.html')
     expect(html).toContain('<li>One</li>')

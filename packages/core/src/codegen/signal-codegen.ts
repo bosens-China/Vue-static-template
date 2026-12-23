@@ -3,6 +3,7 @@ import type { Expression, Node } from 'oxc-parser'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import {
+  type AstScope,
   analyzeAstScope,
   isNonReferenceKeyPosition,
   normalizeEventHandlerExpr,
@@ -27,6 +28,10 @@ import {
   formatTemplateRefInitializer,
   getStaticTemplateRefNames,
 } from './helpers/template-ref/index.js'
+import {
+  tryRewriteComposableMemberChain,
+  type TextPatch,
+} from './helpers/signal-imports/member-chain.js'
 export { addSignalRuntimeImport, buildSignalEffectLines } from './helpers/signal-imports/index.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -78,7 +83,7 @@ export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSet
       ...analyzed.computeds.keys(),
       ...analyzed.composableBindings,
     ]),
-    objectVars: new Set(analyzed.composableObjectVars),
+    objectVars: new Set([...analyzed.composableObjectVars, ...analyzed.composableBindings]),
   }
 }
 
@@ -146,9 +151,13 @@ export function rewriteSignalExpr(
 
   const shift = parsed.offsetShift
   const analysis = analyzeAstScope(parsed.expr)
-  const patches: Array<{ start: number; end: number; replacement: string }> = []
+  const patches: TextPatch[] = []
 
-  const walkSubtree = (rootNode: Node): void => {
+  const walkSubtree = (
+    rootNode: Node,
+    targetPatches: TextPatch[] = patches,
+    startScope: AstScope = analysis.rootScope,
+  ): void => {
     walkScopedRuntimeAst(
       rootNode,
       (node, parent, key, scope) => {
@@ -169,9 +178,9 @@ export function rewriteSignalExpr(
           if (!isBoundLocally(name)) {
             const propSig = propSignalMap?.get(name)
             if (propSig) {
-              patches.push({ start, end, replacement: `${name}: ${propSig}.value` })
+              targetPatches.push({ start, end, replacement: `${name}: ${propSig}.value` })
             } else if (unwrapNames.has(name)) {
-              patches.push({ start, end, replacement: `${name}: ${unrefFn}(${name})` })
+              targetPatches.push({ start, end, replacement: `${name}: ${unrefFn}(${name})` })
             }
           }
           return false
@@ -179,22 +188,25 @@ export function rewriteSignalExpr(
 
         if (node.type === 'MemberExpression') {
           const isCallee = parent?.type === 'CallExpression' && key === 'callee'
-          if (
-            !isCallee &&
-            !node.computed &&
-            node.object.type === 'Identifier' &&
-            !isBoundLocally(node.object.name) &&
-            node.property.type === 'Identifier' &&
-            !propSignalMap?.has(node.object.name) &&
-            objectVars.has(node.object.name)
-          ) {
-            const op = node.optional ? '?.' : '.'
-            patches.push({
-              start,
-              end,
-              replacement: `${unrefFn}(${unrefFn}(${node.object.name})${op}${node.property.name})`,
+          const isDirectWrite =
+            (parent?.type === 'AssignmentExpression' && key === 'left') ||
+            (parent?.type === 'UpdateExpression' && key === 'argument')
+          if (!isCallee && !isDirectWrite) {
+            const rewritten = tryRewriteComposableMemberChain({
+              node,
+              expr,
+              shift,
+              unrefFn,
+              scope,
+              isBoundLocally,
+              propSignalMap,
+              objectVars,
+              walkSubtree,
             })
-            return false
+            if (rewritten !== null) {
+              targetPatches.push({ start, end, replacement: rewritten })
+              return false
+            }
           }
           return undefined
         }
@@ -209,10 +221,10 @@ export function rewriteSignalExpr(
               (parent?.type === 'UpdateExpression' && key === 'argument')
             const propSig = propSignalMap?.get(node.name)
             if (propSig) {
-              patches.push({ start, end, replacement: `${propSig}.value` })
+              targetPatches.push({ start, end, replacement: `${propSig}.value` })
             } else if (unwrapNames.has(node.name)) {
               const replacement = isDirectWrite ? `${node.name}.value` : `${unrefFn}(${node.name})`
-              patches.push({ start, end, replacement })
+              targetPatches.push({ start, end, replacement })
             }
           }
           return false
@@ -220,7 +232,7 @@ export function rewriteSignalExpr(
 
         return undefined
       },
-      analysis,
+      startScope === analysis.rootScope ? analysis : { ...analysis, rootScope: startScope },
     )
   }
 
@@ -255,14 +267,18 @@ export function rewriteSignalExpr(
         isEventBoxed(callee.name)
       ) {
         walkSubtree(callee)
-      } else if (
-        callee.type === 'MemberExpression' &&
-        callee.object.type === 'Identifier' &&
-        !localVars.has(callee.object.name) &&
-        isEventBoxed(callee.object.name)
-      ) {
-        walkSubtree(callee.object)
-      } else if (callee.type !== 'Identifier' && callee.type !== 'MemberExpression') {
+      } else if (callee.type === 'MemberExpression') {
+        let base: Node = callee.object
+        while (base.type === 'MemberExpression') base = base.object
+        if (
+          base.type === 'Identifier' &&
+          !localVars.has(base.name) &&
+          (isEventBoxed(base.name) || objectVars.has(base.name))
+        ) {
+          walkSubtree(callee.object)
+        }
+        if (callee.computed) walkSubtree(callee.property)
+      } else if (callee.type !== 'Identifier') {
         walkSubtree(callee)
       }
       for (const arg of parsed.expr.arguments) walkSubtree(arg)
@@ -340,6 +356,7 @@ export function transformSignalUserScript(args: {
               rootElementSelectors,
               existingElVar: templateRefElVarByKey.get(tplRef.refKey),
               useSignalRuntime: true,
+              shallowRefFn: analyzed.hygiene?.reactivityAliases.shallowRef,
             }),
           )
           return

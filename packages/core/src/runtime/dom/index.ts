@@ -81,6 +81,17 @@ function resolveUniqueKey(
   return `__vst_dup_${dupCounter.count}_${String(rawKey)}`
 }
 
+export function safeMount<T>(name: string, fn: () => T): T | undefined {
+  try {
+    return fn()
+  } catch (err) {
+    console.error(`[vue-static] Failed to initialize <${name}>:`, err)
+    const report = (globalThis as { reportError?: (error: unknown) => void }).reportError
+    if (typeof report === 'function') report(err)
+    return undefined
+  }
+}
+
 /* @__NO_SIDE_EFFECTS__ */
 export function reconcileKeyed<V = unknown, K = unknown>(
   host: ReconcileNodeLike,
@@ -130,95 +141,159 @@ export function reconcileKeyed<V = unknown, K = unknown>(
     }
   }
 
-  const oldIndexByKey = new Map<unknown, number>()
-  let oldIdx = 0
-  for (const k of state.map.keys()) oldIndexByKey.set(k, oldIdx++)
-
-  const nextMap = new Map<unknown, ReconcileRowRecord<V, K>>()
-  const nextList: Array<{ rec: ReconcileRowRecord<V, K>; oldPos: number }> = []
+  const oldKeys = [...state.map.keys()]
+  const oldRecs = [...state.map.values()]
+  const nextLen = entries.length
+  const nextKeys = new Array<unknown>(nextLen)
   const seenKeys = new Set<unknown>()
   const dupSeq = { count: 0 }
-
-  for (let i = 0; i < entries.length; i++) {
+  for (let i = 0; i < nextLen; i++) {
     const [v, idx, k] = entries[i]!
-    const mapKey = resolveUniqueKey(getKey(v, idx, k), seenKeys, dupSeq)
-    let rec = state.map.get(mapKey)
-    let oldPos = -1
-    if (rec) {
-      oldPos = oldIndexByKey.get(mapKey) ?? -1
-      rec.update(v, idx, k)
-    } else {
-      rec = createRow(v, idx, k)
-    }
-    nextMap.set(mapKey, rec)
-    nextList.push({ rec, oldPos })
+    nextKeys[i] = resolveUniqueKey(getKey(v, idx, k), seenKeys, dupSeq)
   }
 
-  let endAnchor: ReconcileNodeLike | null = null
-  if (isAnchor) {
-    const prevNodes = host.__vn
-    if (prevNodes && prevNodes.length > 0) {
-      endAnchor = prevNodes[prevNodes.length - 1]!.nextSibling
-    } else {
-      endAnchor = host.nextSibling
-    }
+  const prevNodes = isAnchor ? host.__vn : undefined
+  let endAnchor: ReconcileNodeLike | null = isAnchor
+    ? prevNodes && prevNodes.length > 0
+      ? prevNodes[prevNodes.length - 1]!.nextSibling
+      : host.nextSibling
+    : null
+
+  const nextRecs = new Array<ReconcileRowRecord<V, K>>(nextLen)
+  const same = (a: unknown, b: unknown) => a === b || (a !== a && b !== b)
+  let head = 0
+  let oldEnd = oldKeys.length - 1
+  let nextEnd = nextLen - 1
+
+  while (head <= oldEnd && head <= nextEnd && same(oldKeys[head], nextKeys[head])) {
+    const [v, idx, k] = entries[head]!
+    ;(nextRecs[head] = oldRecs[head]!).update(v, idx, k)
+    head++
+  }
+  while (head <= oldEnd && head <= nextEnd && same(oldKeys[oldEnd], nextKeys[nextEnd])) {
+    const [v, idx, k] = entries[nextEnd]!
+    ;(nextRecs[nextEnd] = oldRecs[oldEnd]!).update(v, idx, k)
+    oldEnd--
+    nextEnd--
   }
 
-  for (const [oldKey, oldRec] of state.map) {
-    if (!nextMap.has(oldKey)) {
-      if (isAnchor && endAnchor && oldRec.nodes.includes(endAnchor)) {
-        endAnchor = oldRec.nodes[oldRec.nodes.length - 1]!.nextSibling
-      }
-      oldRec.stop?.()
-      for (const n of oldRec.nodes) n.parentNode?.removeChild(n)
-    }
+  const syncAnchor = () => {
+    if (isAnchor) host.__vn = nextRecs.flatMap((r) => r.nodes)
   }
-
-  state.map = nextMap
+  const removeRec = (r: ReconcileRowRecord<V, K>) => {
+    r.stop?.()
+    for (const n of r.nodes) n.parentNode?.removeChild(n)
+  }
   const parent: ReconcileParentLike | null = isAnchor
     ? host.parentNode
     : (host as unknown as ReconcileParentLike)
+  const setMap = () => {
+    const m = new Map<unknown, ReconcileRowRecord<V, K>>()
+    for (let i = 0; i < nextLen; i++) m.set(nextKeys[i], nextRecs[i]!)
+    state.map = m
+  }
+  const replaceAll = () => {
+    if (!doc || !parent) return
+    const f = doc.createDocumentFragment()
+    for (const r of nextRecs) for (const n of r.nodes) f.appendChild(n)
+    parent.replaceChildren?.(f)
+  }
+  const anchorAfter = (from: number): ReconcileNodeLike | null => {
+    for (let i = from; i < nextLen; i++) {
+      if (nextRecs[i]!.nodes.length > 0) return nextRecs[i]!.nodes[0]!
+    }
+    return isAnchor ? endAnchor : null
+  }
+
+  if (head > oldEnd) {
+    if (head <= nextEnd) {
+      for (let i = head; i <= nextEnd; i++) {
+        const [v, idx, k] = entries[i]!
+        nextRecs[i] = createRow(v, idx, k)
+      }
+      setMap()
+      if (parent) {
+        if (!parent.insertBefore) replaceAll()
+        else {
+          const anchor = anchorAfter(nextEnd + 1)
+          for (let i = head; i <= nextEnd; i++) {
+            for (const n of nextRecs[i]!.nodes) parent.insertBefore(n, anchor)
+          }
+        }
+      }
+    }
+    syncAnchor()
+    return
+  }
+
+  if (head > nextEnd) {
+    for (let i = head; i <= oldEnd; i++) removeRec(oldRecs[i]!)
+    setMap()
+    syncAnchor()
+    return
+  }
+
+  const oldMidIndex = new Map<unknown, number>()
+  for (let i = head; i <= oldEnd; i++) oldMidIndex.set(oldKeys[i], i)
+
+  const midLen = nextEnd - head + 1
+  const midOldPos = new Array<number>(midLen)
+  const keptOld = new Set<number>()
+  for (let i = head; i <= nextEnd; i++) {
+    const [v, idx, k] = entries[i]!
+    const matched = oldMidIndex.get(nextKeys[i])
+    if (matched !== undefined) {
+      keptOld.add(matched)
+      ;(nextRecs[i] = oldRecs[matched]!).update(v, idx, k)
+      midOldPos[i - head] = matched
+    } else {
+      nextRecs[i] = createRow(v, idx, k)
+      midOldPos[i - head] = -1
+    }
+  }
+
+  for (let i = head; i <= oldEnd; i++) {
+    if (!keptOld.has(i)) {
+      const oldRec = oldRecs[i]!
+      if (isAnchor && endAnchor && oldRec.nodes.includes(endAnchor)) {
+        endAnchor = oldRec.nodes[oldRec.nodes.length - 1]!.nextSibling
+      }
+      removeRec(oldRec)
+    }
+  }
+
+  setMap()
   if (!parent) return
   if (!parent.insertBefore) {
-    if (!doc) return
-    const frag = doc.createDocumentFragment()
-    for (const item of nextList) {
-      for (const n of item.rec.nodes) frag.appendChild(n)
-    }
-    parent.replaceChildren?.(frag)
+    replaceAll()
     return
   }
 
   const lisSet = new Set<number>()
   const tails: number[] = []
-  const prev = new Array<number>(nextList.length).fill(-1)
-  for (let i = 0; i < nextList.length; i++) {
-    const pos = nextList[i]!.oldPos
+  const prev = new Array<number>(midLen).fill(-1)
+  for (let m = 0; m < midLen; m++) {
+    const pos = midOldPos[m]!
     if (pos < 0) continue
     let lo = 0
     let hi = tails.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (nextList[tails[mid]!]!.oldPos < pos) lo = mid + 1
+      if (midOldPos[tails[mid]!]! < pos) lo = mid + 1
       else hi = mid
     }
-    if (lo > 0) prev[i] = tails[lo - 1]!
-    tails[lo] = i
+    if (lo > 0) prev[m] = tails[lo - 1]!
+    tails[lo] = m
   }
-  if (tails.length > 0) {
-    let cur = tails[tails.length - 1]!
-    while (cur >= 0) {
-      lisSet.add(cur)
-      cur = prev[cur]!
-    }
+  for (let cur = tails.length > 0 ? tails[tails.length - 1]! : -1; cur >= 0; cur = prev[cur]!) {
+    lisSet.add(cur)
   }
 
-  let cursor: ReconcileNodeLike | null = isAnchor ? endAnchor : null
-  for (let i = nextList.length - 1; i >= 0; i--) {
-    const { rec, oldPos } = nextList[i]!
-    const rowNodes = rec.nodes
+  let cursor = anchorAfter(nextEnd + 1)
+  for (let m = midLen - 1; m >= 0; m--) {
+    const rowNodes = nextRecs[head + m]!.nodes
     if (rowNodes.length === 0) continue
-    if (oldPos < 0 || !lisSet.has(i)) {
+    if (midOldPos[m]! < 0 || !lisSet.has(m)) {
       const active = doc?.activeElement ?? null
       const selStart =
         active && typeof active.selectionStart === 'number' ? active.selectionStart : null
@@ -227,9 +302,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
       for (let j = rowNodes.length - 1; j >= 0; j--) {
         const n = rowNodes[j]!
         if (active && (n === (active as unknown) || n.contains?.(active))) movedFocused = true
-        if (n.nextSibling !== cursor || n.parentNode !== parent) {
-          parent.insertBefore(n, cursor)
-        }
+        if (n.nextSibling !== cursor || n.parentNode !== parent) parent.insertBefore(n, cursor)
         cursor = n
       }
       if (movedFocused && active && (doc?.activeElement as unknown) !== active) {
@@ -240,7 +313,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
       cursor = rowNodes[0]!
     }
   }
-  if (isAnchor) host.__vn = nextList.flatMap((x) => x.rec.nodes)
+  syncAnchor()
 }
 
 /* @__NO_SIDE_EFFECTS__ */

@@ -47,7 +47,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'components',
       'troubleshooting',
       'typescript',
-      'eslint',
+      'oxlint',
       'formatting',
       'node-compiler',
       'core-and-browser',
@@ -343,9 +343,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(await server.transformIndexHtml('/docs/reactivity', rawHtml)).toContain(
         'class="doc-inline-code"',
       )
-      expect(await server.transformIndexHtml('/docs/eslint', rawHtml)).toContain(
-        'eslint.config.mjs',
-      )
+      expect(await server.transformIndexHtml('/docs/oxlint', rawHtml)).toContain('.oxlintrc.json')
       expect(await server.transformIndexHtml('/docs/ai', rawHtml)).toContain(
         'npx skills add bosens-China/Vue-static-template',
       )

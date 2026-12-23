@@ -190,13 +190,17 @@ export interface DomHelperNames {
   bindAttrs: string
   replaceAnchor: string
   reconcileKeyed: string
+  safeMount: string
 }
 
 export interface ReactivityHelperAliases {
   unref: string
   effect: string
   ref: string
+  shallowRef: string
   watch: string
+  isRef: string
+  batch: string
 }
 
 export interface SfcHygienePlan {
@@ -334,7 +338,9 @@ export function buildSfcHygienePlan(
     }
   }
 
-  const allocReactivity = (api: 'unref' | 'effect' | 'ref' | 'watch'): string => {
+  const allocReactivity = (
+    api: 'unref' | 'effect' | 'ref' | 'shallowRef' | 'watch' | 'isRef' | 'batch',
+  ): string => {
     const importedLocal = frameworkImports.get(api)
     if (importedLocal) {
       allocator.reserve(importedLocal)
@@ -351,7 +357,10 @@ export function buildSfcHygienePlan(
     unref: allocReactivity('unref'),
     effect: allocReactivity('effect'),
     ref: allocReactivity('ref'),
+    shallowRef: allocReactivity('shallowRef'),
     watch: allocReactivity('watch'),
+    isRef: allocReactivity('isRef'),
+    batch: allocReactivity('batch'),
   }
 
   const domHelpers: DomHelperNames = {
@@ -360,6 +369,7 @@ export function buildSfcHygienePlan(
     bindAttrs: allocator.allocate('__bindAttrs'),
     replaceAnchor: allocator.allocate('__replaceAnchor'),
     reconcileKeyed: allocator.allocate('__reconcileKeyed'),
+    safeMount: allocator.allocate('safeMount', 'underscore'),
   }
 
   return {

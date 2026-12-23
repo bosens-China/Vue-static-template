@@ -74,7 +74,7 @@ import ThemeToggle from '../components/ThemeToggle.vue'
       )
       expect(toggleJs).toBeDefined()
       expect(toggleJs?.code).toContain(
-        "import { computed, effect, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
+        "import { batch, computed, effect, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
       )
       expect(toggleJs?.code).toMatch(
         /import \{ useDark \} from ['"]\.\.\/composables\/use-dark\.js['"]/,
@@ -83,7 +83,9 @@ import ThemeToggle from '../components/ThemeToggle.vue'
       expect(toggleJs?.code).toContain('effect(() =>')
       expect(toggleJs?.code).toContain('unref(label)')
       expect(toggleJs?.code).toContain('unref(isDark)')
-      expect(toggleJs?.code).toContain('.addEventListener("click", toggle)')
+      expect(toggleJs?.code).toContain(
+        '.addEventListener("click", (event) => batch(() => { toggle(event) }))',
+      )
     }
   })
 
@@ -121,7 +123,7 @@ const debounced = useDebounce(query, 200)
 
     const js = page.scripts[0]?.code ?? ''
     expect(js).toContain(
-      "import { effect, ref, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
+      "import { batch, effect, ref, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
     )
     expect(js).toMatch(/import \{ useDialog \} from ['"]\.\.\/composables\/use-dialog\.js['"]/)
     expect(js).toMatch(/import \{ useDebounce \} from ['"]\.\.\/composables\/use-debounce\.js['"]/)
@@ -163,7 +165,7 @@ function bump() {
       const res = await run(sfc, '/virtual/WatchDemo.vue')
       expect(res.usedNpmPackages).toEqual(['@vue-static-template/core/reactivity'])
       expect(res.js).toContain(
-        "import { effect, ref, unref, watch, watchEffect } from '../vendor/@vue-static-template/core/reactivity.js'",
+        "import { batch, effect, ref, unref, watch, watchEffect } from '../vendor/@vue-static-template/core/reactivity.js'",
       )
       expect(res.js).toContain('const count = ref(0)')
       expect(res.js).toContain('watch(count, (val) =>')
@@ -202,12 +204,14 @@ function open() {
     expect(res.js.match(/\bconst dialogEl\b/g)).toHaveLength(1)
     expect(res.js).toContain('const __dialogEl = document.querySelector')
     expect(res.js).toContain('const dialogEl = { value: __dialogEl }')
-    expect(res.js).toContain('if (__dialogEl) __dialogEl.addEventListener("click", open)')
+    expect(res.js).toContain(
+      'if (__dialogEl) __dialogEl.addEventListener("click", (event) => batch(() => { open(event) }))',
+    )
     // Must preserve optional chaining
     expect(res.js).toContain('unref(unref(user)?.name)')
-    // Must include effect & unref in reactivity import
+    // Must include batch, effect & unref in reactivity import
     expect(res.js).toContain(
-      "import { effect, ref, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
+      "import { batch, effect, ref, unref } from '../vendor/@vue-static-template/core/reactivity.js'",
     )
     // Verify generated JS parses cleanly with zero SyntaxError
     expect(() => new Function(res.js.replace(/^\s*import\s+.*$/gm, ''))).not.toThrow()

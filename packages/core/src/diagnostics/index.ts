@@ -1,7 +1,15 @@
 import type { CompileDiagnostic } from '../types.js'
 import { DIAGNOSTIC_CATALOG, DOCS_BASE_URL, type DiagnosticCatalogEntry } from './catalog.js'
+import { formatOwnerStackRelated } from './owner-stack.js'
 
 export { DIAGNOSTIC_CATALOG, DOCS_BASE_URL, type DiagnosticCatalogEntry }
+export {
+  attachOwnerStackToDiagnostic,
+  formatOwnerStackRelated,
+  markOwnerCallSite,
+  recordOwnerChain,
+  withOwnerCallSiteAsync,
+} from './owner-stack.js'
 
 function expandLeadingTabs(
   line: string,
@@ -77,6 +85,9 @@ export function formatCompileDiagnostic(diagnostic: CompileDiagnostic): string {
       : ''
   const parts = [`[${diagnostic.code}] ${diagnostic.file}${loc}\n${diagnostic.message}`]
   if (diagnostic.frame) parts.push(`\n${diagnostic.frame}`)
+  if (diagnostic.related && diagnostic.related.length > 0) {
+    parts.push(formatOwnerStackRelated(diagnostic.related))
+  }
   if (diagnostic.hint) parts.push(`Hint: ${diagnostic.hint}`)
   if (diagnostic.docsUrl) parts.push(`Docs: ${diagnostic.docsUrl}`)
   return parts.join('\n')

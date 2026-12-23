@@ -10,6 +10,7 @@ import { offsetToLineCol } from '../../utils/ast.js'
 import { applyPatches } from '../../utils/expr.js'
 import { toCamelCase } from '../../utils/html.js'
 import { posixDirname, posixRelative } from '../../utils/path.js'
+import { buildBabelGenericTypeAliases } from './generics.js'
 
 export type BabelStatement = SimpleTypeResolveContext['ast'][number]
 export type BabelTypeNode = Parameters<typeof resolveTypeElements>[1]
@@ -140,6 +141,7 @@ export interface TypeResolveSessionInput {
   filePath: string
   scriptContent: string
   scriptLineOffset: number
+  scriptGeneric?: string
   resolver?: StaticDataResolver | null
 }
 
@@ -156,7 +158,7 @@ export function withMacroTypeResolveSession<R>(
   input: TypeResolveSessionInput,
   execute: (session: TypeResolveSessionHandle) => R,
 ): R | null {
-  const { filePath, scriptContent, scriptLineOffset, resolver } = input
+  const { filePath, scriptContent, scriptLineOffset, scriptGeneric, resolver } = input
   const parsed = babelParse(scriptContent, {
     sourceType: 'module',
     plugins: ['typescript'],
@@ -285,10 +287,12 @@ export function withMacroTypeResolveSession<R>(
   let activeMacro: MacroKind = 'defineProps'
   let activeCallStart = 0
   const deps = new Set<string>()
+  const genericAliases = buildBabelGenericTypeAliases(scriptGeneric)
+  const ast = genericAliases.length > 0 ? [...body, ...genericAliases] : body
   const ctx: SimpleTypeResolveContext = {
     filename: normalizedFilename,
     source: scriptContent,
-    ast: body,
+    ast,
     options: { fs: fsAdapter },
     deps,
     propsTypeDecl: propsMacro?.typeNode,

@@ -18,7 +18,12 @@ import {
 import type { RenderComponentOptions } from '../static-render.js'
 import type { ChildEventCallback } from '../variants/binding-types.js'
 import type { FallthroughLayer } from './index.js'
-import { buildModelValueRhs, resolveModelTarget, validateModelModifiers } from './model.js'
+import {
+  buildModelAssignStmt,
+  buildModelValueRhs,
+  resolveModelTarget,
+  validateModelModifiers,
+} from './model.js'
 import { canForwardParentPropExpr } from './prop-forward.js'
 
 export interface PartitionedChildProps {
@@ -190,7 +195,7 @@ export function partitionChildProps(
         })
       }
       const rawExpr = prop.exp?.content.trim() ?? ''
-      const { assignLhs, modelTargetVar, isMemberTarget } = resolveModelTarget({
+      const { assignLhs, modelTargetVar, isMemberTarget, safeRefMember } = resolveModelTarget({
         rawExpr,
         analyzed: opts.analyzed,
         staticSubs,
@@ -212,9 +217,15 @@ export function partitionChildProps(
       }
       if (acceptsEmit) {
         const rhs = buildModelValueRhs(modifiers)
+        const assignStmt = buildModelAssignStmt(
+          assignLhs,
+          rhs,
+          safeRefMember,
+          opts.analyzed.hygiene?.reactivityAliases.isRef,
+        )
         eventCallbacks.push({
           callbackName,
-          handlerExpr: `(__v) => { ${assignLhs} = ${rhs} }`,
+          handlerExpr: `(__v) => { ${assignStmt} }`,
           ...(modelTargetVar ? { modelTargetVar } : {}),
           ...(isMemberTarget ? { isMemberTarget: true } : {}),
         })

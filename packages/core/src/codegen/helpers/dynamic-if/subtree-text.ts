@@ -4,6 +4,11 @@ import { extractFreeIdentifiers } from '../../../utils/ast.js'
 import { isDynamicExpression } from '../../../utils/expr.js'
 import { emitNestedForLoop, findForDirective } from '../dynamic-for.js'
 import { wrapNullishFallback } from '../shared-transform.js'
+import {
+  buildDynamicTemplateRefNullStmts,
+  buildDynamicTemplateRefQuerySyncLines,
+  collectMatchingDynamicTemplateRefs,
+} from '../template-ref/index.js'
 import { emitFineGrainedElement, emitSubtreeNodes, type SubtreeEmitState } from './subtree-emit.js'
 
 export function isSubtreeExprDynamic(
@@ -99,10 +104,18 @@ export function emitNestedDynamicRange(
   indent: string,
   topRootVarsOut: string[] | undefined,
   buildFragBody: (fragVar: string, depsOut: Set<string>, bodyIndent: string) => string[],
+  rangeNodes?: readonly TemplateChildNode[],
 ): void {
   const deps = new Set<string>()
   const fragVar = state.allocator.allocateNumbered('__f')
   const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
+  const dynRefs = rangeNodes
+    ? collectMatchingDynamicTemplateRefs(rangeNodes, state.ctx.analyzed)
+    : []
+  const qRoot = state.ctx.queryRoot ?? 'document'
+  const refSyncLines = buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, indent + '  ')
+  const refNullCode =
+    dynRefs.length > 0 ? buildDynamicTemplateRefNullStmts(dynRefs).join('; ') : undefined
 
   if (topRootVarsOut && !isKeyedRowTop) {
     const syncRootFn = state.allocator.allocateNumbered('__syncRoot')
@@ -111,12 +124,19 @@ export function emitNestedDynamicRange(
       `${indent}const ${syncRootFn} = (__initialFrag) => {`,
       `${indent}  const ${fragVar} = __initialFrag || document.createDocumentFragment()`,
       ...bodyLines,
-      `${indent}  if (!__initialFrag) __mountHost(${fragVar})`,
+      `${indent}  if (!__initialFrag) { __mountHost(${fragVar})${refSyncLines.length > 0 ? `; ${buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, '').join('; ')}` : ''} }`,
       `${indent}}`,
       `${indent}${syncRootFn}(${parentVar})`,
     )
+    if (dynRefs.length > 0) {
+      state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
+    }
     if (deps.size > 0 || state.ctx.analyzed.useSignalRuntime) {
-      state.bindings.push({ code: `${syncRootFn}(null)`, deps })
+      state.bindings.push({
+        code: `${syncRootFn}(null)`,
+        deps,
+        ...(refNullCode ? { cleanupCode: refNullCode } : {}),
+      })
     }
     return
   }
@@ -151,15 +171,23 @@ export function emitNestedDynamicRange(
     ...bodyLines,
     `${indent}  ${listVar} = [...(${fragVar}.childNodes ?? ${fragVar}.children ?? [])]`,
     ...mountLines,
+    ...refSyncLines,
     `${indent}}`,
     ...(willDeferToEffect ? [] : [`${indent}${syncFnVar}()`]),
   )
+  if (!willDeferToEffect && dynRefs.length > 0) {
+    state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
+  }
   if (isKeyedRowTop) {
     state.usesKeyedRowFrag = true
     state.keyedRowSlices!.push(`...${listVar}`, anchorVar)
   }
   if (deps.size > 0 || state.ctx.analyzed.useSignalRuntime || isKeyedRowTop) {
-    state.bindings.push({ code: `${syncFnVar}()`, deps })
+    state.bindings.push({
+      code: `${syncFnVar}()`,
+      deps,
+      ...(refNullCode ? { cleanupCode: refNullCode } : {}),
+    })
   }
 }
 
@@ -204,6 +232,8 @@ export function emitPlainImperativeElementOrFor(
           adoptLines: [],
           bindings: [],
           deferInitialSyncToEffect: false,
+          templateRefSyncs: undefined,
+          postMountLines: undefined,
         }
         emitFineGrainedElement(
           el,
@@ -228,6 +258,8 @@ export function emitPlainImperativeElementOrFor(
     adoptLines: [],
     bindings: [],
     deferInitialSyncToEffect: false,
+    templateRefSyncs: undefined,
+    postMountLines: undefined,
   }
   if (el.tag === 'template') {
     emitSubtreeNodes(el.children, parentVar, null, locals, childState, indent, inSvg)

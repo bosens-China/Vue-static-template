@@ -6,10 +6,12 @@ import {
   type CompiledLocalModule,
   type ComponentIdentity,
   type ComponentIdentityRegistry,
+  type OwnerStackFrame,
   type PageContext,
   type PageMeta,
   type StaticDataResolver,
 } from '../types.js'
+import { attachOwnerStackToDiagnostic } from '../diagnostics/owner-stack.js'
 import { posixDirname, posixRelative } from '../utils/path.js'
 import {
   getCompilerRuntime,
@@ -22,7 +24,6 @@ import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { analyzeScript, type AnalyzedScript } from '../sfc/analyze-script.js'
 import { componentBaseNameFromPath, toPascalCase } from '../utils/html.js'
-import type { ComponentRenderBindings } from './variants/binding-types.js'
 import { asInternalCompileCache, type InternalCompilePageCache } from './variants/compile-cache.js'
 
 export type {
@@ -30,6 +31,7 @@ export type {
   ComponentIdentity,
   ComponentIdentityRegistry,
   ComponentIdentityRegistryOptions,
+  OwnerStackFrame,
 } from '../types.js'
 export { createCompilePageCache } from './variants/compile-cache.js'
 export {
@@ -38,79 +40,26 @@ export {
 } from './variants/identity-registry.js'
 import { normalizeIdentityPath } from './variants/identity-registry.js'
 
-export type {
-  AttrBinding,
-  ChildComponentCompiler,
-  ChildInitCall,
-  ComponentRenderBindings,
-  DynamicForBlock,
-  DynamicIfBlock,
-  DynamicIfBranch,
-  EventBinding,
-  HoistedInlineImport,
-  HtmlBinding,
-  ModelBinding,
-  RenderComponentOptions,
-  ShowBinding,
-  SlotEntry,
-  TextBinding,
+export {
+  createRenderBindings,
+  nextScopedCounter,
+  registerElementRef,
+  type AttrBinding,
+  type ChildComponentCompiler,
+  type ChildInitCall,
+  type ComponentRenderBindings,
+  type DynamicForBlock,
+  type DynamicIfBlock,
+  type DynamicIfBranch,
+  type EventBinding,
+  type HoistedInlineImport,
+  type HtmlBinding,
+  type ModelBinding,
+  type RenderComponentOptions,
+  type ShowBinding,
+  type SlotEntry,
+  type TextBinding,
 } from './variants/binding-types.js'
-
-export function createRenderBindings(): ComponentRenderBindings {
-  return {
-    textBindings: [],
-    htmlBindings: [],
-    attrBindings: [],
-    showBindings: [],
-    modelBindings: [],
-    eventBindings: [],
-    dynamicIfBlocks: [],
-    dynamicForBlocks: [],
-    childInits: [],
-    hoistedInlineImports: [],
-    elementVarBySelector: new Map(),
-    usedElementVarNames: new Set(),
-    rootElementSelectors: new Set(),
-    usedRefCounters: new Map(),
-    needsClassHelper: false,
-    needsStyleHelper: false,
-    needsBindHelper: false,
-    needsAnchorHelper: false,
-  }
-}
-
-export function nextScopedCounter(bindings: ComponentRenderBindings, prefix: string): number {
-  const next = (bindings.usedRefCounters.get(prefix) ?? 0) + 1
-  bindings.usedRefCounters.set(prefix, next)
-  return next
-}
-
-export function registerElementRef(
-  bindings: ComponentRenderBindings,
-  attrName: string,
-  attrValue: string,
-  preferredVarBase: string,
-): string {
-  const selectorKey = `${attrName}=${attrValue}`
-  const existing = bindings.elementVarBySelector.get(selectorKey)
-  if (existing) return existing.varName
-
-  const sanitized = preferredVarBase.replace(/[^a-zA-Z0-9_$]/g, '_') || 'el'
-  const base = /^[0-9]/.test(sanitized) ? `el_${sanitized}` : sanitized
-  let candidate = `${base}El`
-  let suffix = 2
-  while (bindings.usedElementVarNames.has(candidate)) {
-    candidate = `${base}El${suffix++}`
-  }
-  bindings.usedElementVarNames.add(candidate)
-
-  bindings.elementVarBySelector.set(selectorKey, {
-    varName: candidate,
-    attrName,
-    attrValue,
-  })
-  return candidate
-}
 
 export class CompilePageContext {
   readonly resolver: StaticDataResolver | null
@@ -126,6 +75,7 @@ export class CompilePageContext {
   readonly componentScripts = new Map<string, CompiledAsset>()
   readonly localModules = new Map<string, CompiledLocalModule>()
   readonly warnings: CompileDiagnostic[] = []
+  readonly ownerStack: OwnerStackFrame[] = []
 
   private readonly parsedCache = new Map<string, ParsedSfc>()
   private readonly analyzedCache = new Map<string, AnalyzedScript>()
@@ -177,15 +127,28 @@ export class CompilePageContext {
     return withCompilerRuntime(this.runtime, fn)
   }
 
+  pushOwnerFrame(frame: OwnerStackFrame): void {
+    this.ownerStack.push(frame)
+  }
+
+  popOwnerFrame(): OwnerStackFrame | undefined {
+    return this.ownerStack.pop()
+  }
+
+  snapshotOwnerStack(): OwnerStackFrame[] {
+    return this.ownerStack.map((frame) => ({ ...frame }))
+  }
+
   addWarning(diagnostic: CompileDiagnostic): void {
+    const withStack = attachOwnerStackToDiagnostic(diagnostic, this.ownerStack)
     const duplicate = this.warnings.some(
       (w) =>
-        w.code === diagnostic.code &&
-        w.file === diagnostic.file &&
-        w.line === diagnostic.line &&
-        w.message === diagnostic.message,
+        w.code === withStack.code &&
+        w.file === withStack.file &&
+        w.line === withStack.line &&
+        w.message === withStack.message,
     )
-    if (!duplicate) this.warnings.push(diagnostic)
+    if (!duplicate) this.warnings.push(withStack)
   }
 
   nextUseId(): string {

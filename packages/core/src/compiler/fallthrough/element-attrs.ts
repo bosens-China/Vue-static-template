@@ -279,6 +279,7 @@ export function resolveElementAttributesAndBindings(
         rawExpr,
         valueExpr,
         assignLhs: resolved.assignLhs,
+        ...(resolved.safeRefMember ? { safeRefMember: resolved.safeRefMember } : {}),
         targetVar: resolved.modelTargetVar ?? '',
         targetVars: resolved.modelTargetVars,
         tag: tagLower,

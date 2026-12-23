@@ -115,6 +115,8 @@ export function generateDynamicIfBundle(params: {
       bindings: [],
       canAdopt: true,
       deferInitialSyncToEffect: useSignal,
+      templateRefSyncs: useSignal ? [] : undefined,
+      postMountLines: useSignal ? [] : undefined,
     }
 
     emitSubtreeNodes(
@@ -138,14 +140,32 @@ export function generateDynamicIfBundle(params: {
 
     const buildReturnTail = (indent: string): string[] => {
       if (useSignal) {
-        if (subState.bindings.length === 0) return [`${indent}return {}`]
-        usesEffect = true
-        const stopLines = [`${indent}const __stops = []`]
+        const refSyncs = subState.templateRefSyncs ?? []
+        const postMount = subState.postMountLines ?? []
+        if (subState.bindings.length === 0 && refSyncs.length === 0 && postMount.length === 0) {
+          return [`${indent}return {}`]
+        }
+        const tail: string[] = []
+        for (const { refVarName, elVarName } of refSyncs) {
+          tail.push(`${indent}${refVarName}.value = ${elVarName}`)
+        }
+        for (const line of postMount) tail.push(`${indent}${line}`)
+        if (subState.bindings.length === 0 && refSyncs.length === 0) {
+          tail.push(`${indent}return {}`)
+          return tail
+        }
+        if (subState.bindings.length > 0) usesEffect = true
+        const stopLines = [...tail, `${indent}const __stops = []`]
         for (const bd of subState.bindings) {
           stopLines.push(`${indent}__stops.push(${effectFnName}(() => { ${bd.code} }))`)
           if (bd.cleanupCode) {
             stopLines.push(`${indent}__stops.push(() => { ${bd.cleanupCode} })`)
           }
+        }
+        for (const { refVarName, elVarName } of refSyncs) {
+          stopLines.push(
+            `${indent}__stops.push(() => { if (${refVarName}.value === ${elVarName}) ${refVarName}.value = null })`,
+          )
         }
         stopLines.push(`${indent}return { stops: __stops }`)
         return stopLines

@@ -1,15 +1,11 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import {
   VueStaticCompileError,
-  checkSfc,
   enrichCompileDiagnostic,
-  extractOxcModuleMetadata,
-  findCompileOnlyMacroImports,
   type CompileDiagnostic,
 } from '@vue-static-template/core'
-import { parseSync, resolveConfig, type ResolvedConfig } from 'vite'
-import { createSiteCompileSession, viteCompilerRuntime } from '../assets/helpers/site-session.js'
+import { resolveConfig, type ResolvedConfig } from 'vite'
+import { createSiteCompileSession } from '../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../assets/helpers/static-assets.js'
 import {
   checkCompiledPageLargeScript,
@@ -20,13 +16,14 @@ import {
   resolveLargeImageThreshold,
   scanProjectLargeImages,
 } from '../assets/report/media/large-image.js'
+import { createReferencedImageCollector } from '../assets/report/media/referenced-images.js'
 import {
+  createCheckStrictStaticDiagnostic,
   hasCompiledPageClientJs,
   matchesStrictStaticPattern,
 } from '../assets/report/strict-static.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from '../assets/static-files.js'
 import { resolveDiagnosticSeverity } from '../diagnostics/index.js'
-import { locateCompileOnlyMacroImport } from '../diagnostics/macro-guard.js'
 import { compileViteRoute } from '../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../pages.js'
@@ -34,7 +31,7 @@ import { createStaticDataResolver } from '../resolver.js'
 import { syncProjectRoutesDts } from '../routing/routes-dts.js'
 import type { StaticFileEntry, VueStaticPluginOptions } from '../types.js'
 import { checkPageStaticLinks, collectPublicDirFiles } from './links.js'
-import { collectProjectFiles, scanStaticPageStructure } from './scan.js'
+import { collectProjectFiles, scanProjectSourceFiles, scanStaticPageStructure } from './scan.js'
 
 export interface CheckSiteOptions {
   root?: string
@@ -138,46 +135,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
   }
 
   const { vueFiles, scriptFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)
-  for (const vueFile of vueFiles) {
-    let source: string
-    try {
-      source = fs.readFileSync(vueFile, 'utf-8')
-    } catch {
-      continue
-    }
-    const checked = checkSfc(source, { filename: vueFile, runtime: viteCompilerRuntime })
-    for (const err of checked.errors) pushDiag(err, 'error', source)
-    for (const warn of checked.warnings) pushDiag(warn, 'warn', source)
-  }
-
-  for (const scriptFile of scriptFiles) {
-    let code: string
-    try {
-      code = fs.readFileSync(scriptFile, 'utf-8')
-    } catch {
-      continue
-    }
-    const parsed = parseSync(scriptFile, code, {
-      lang: scriptFile.endsWith('.ts') || scriptFile.endsWith('.mts') ? 'ts' : 'js',
-      sourceType: 'module',
-      preserveParens: false,
-    })
-    if (parsed.errors.length > 0) continue
-    const moduleImports = extractOxcModuleMetadata(code, parsed.module).imports
-    const forbidden = findCompileOnlyMacroImports(moduleImports)
-    if (forbidden.length > 0) {
-      pushDiag(
-        {
-          code: 'EXTERNAL_COMPILE_ONLY_MACRO',
-          file: scriptFile,
-          ...(locateCompileOnlyMacroImport(code, moduleImports) ?? {}),
-          message: `Compile-time macro(s) ${forbidden.map((m) => `\`${m}\``).join(', ')} cannot be imported at runtime in non-.vue modules.`,
-        },
-        'error',
-        code,
-      )
-    }
-  }
+  scanProjectSourceFiles(vueFiles, scriptFiles, pushDiag)
 
   const readOnlyResolver =
     mode === 'fast'
@@ -199,6 +157,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     (d) => d.defaultSeverity === 'error' && STRUCTURE_ERROR_CODES.has(d.diag.code),
   )
 
+  const referencedSrcImages = new Set<string>()
   if (mode === 'full' && !hasStructureError) {
     const session = createSiteCompileSession({
       virtualPrefix: '\0vue-static:',
@@ -210,18 +169,28 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       wrapWithExtensionContexts(pluginOptions.extensions, extCtx, () =>
         session.loadModule(filePath, resolvedConfig, () => undefined),
       )
+    const baseResolveAssetUrl = createViteAssetUrlResolver({
+      resolvedConfig,
+      hashStrategy: pluginOptions.hash ?? 'external',
+      emittedStaticAssets: session.emittedStaticAssets,
+    })
     const resolver = createStaticDataResolver({
       root: resolvedConfig.root,
       aliases: resolvedConfig.resolve.alias,
       getServer: () => undefined,
       moduleCache: session.moduleCache,
       loadModule,
-      resolveAssetUrl: createViteAssetUrlResolver({
-        resolvedConfig,
-        hashStrategy: pluginOptions.hash ?? 'external',
-        emittedStaticAssets: session.emittedStaticAssets,
-      }),
+      resolveAssetUrl: (filePath, resolveOpts) => {
+        referencedSrcImages.add(filePath)
+        return baseResolveAssetUrl(filePath, resolveOpts)
+      },
     })
+    const imageCollector = createReferencedImageCollector({
+      root: resolvedConfig.root,
+      resolveImport: resolver.resolveImport,
+      explicitBase,
+    })
+    imageCollector.collectFromHtmlShell()
     const routeOptions: VueStaticPluginOptions = { ...pluginOptions, onDiagnostic: undefined }
     const configuredStrictRule = pluginOptions.diagnostics?.rules?.STRICT_STATIC_VIOLATION
     const effectiveStrictStatic =
@@ -277,6 +246,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         htmlFileName: string
         entryFile: string
         html: string
+        scripts: Awaited<ReturnType<typeof compileViteRoute>>['result']['scripts']
         hasClientJs: boolean
         routePath: string
         pagePrefix: string
@@ -298,6 +268,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             indexRoutes,
             session,
           })
+          imageCollector.collectFromPage(compiled.result, route.entryFile)
           for (const w of compiled.result.warnings ?? []) pushDiag(w, 'warn')
           const largeScriptDiag = checkCompiledPageLargeScript({
             htmlFileName: route.htmlFileName,
@@ -315,6 +286,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             htmlFileName: route.htmlFileName,
             entryFile: route.entryFile,
             html: compiled.result.html,
+            scripts: compiled.result.scripts,
             hasClientJs,
             routePath: route.routePath,
             pagePrefix: route.pagePrefix,
@@ -324,6 +296,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
         }
       }
 
+      for (const imgFile of imageCollector.files) referencedSrcImages.add(imgFile)
       for (const asset of session.emittedStaticAssets.values()) knownOutputs.add(asset.fileName)
 
       for (const page of compiledPages) {
@@ -334,11 +307,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
             effectiveStrictStatic.some((p) => matchesStrictStaticPattern(page, p)))
         ) {
           pushDiag(
-            {
-              code: 'STRICT_STATIC_VIOLATION',
-              file: page.entryFile,
-              message: `Client-side JavaScript was emitted on "${page.htmlFileName}" (route "${page.routePath}") matched by \`strictStatic\`.`,
-            },
+            createCheckStrictStaticDiagnostic({ ...page, root: resolvedConfig.root }),
             'error',
           )
         }
@@ -362,6 +331,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       root: resolvedConfig.root,
       publicDir: resolvedConfig.publicDir,
       thresholdBytes: resolveLargeImageThreshold(pluginOptions),
+      referencedSrcImages,
     })
     for (const diag of imageDiags) pushDiag(diag, 'warn')
   }

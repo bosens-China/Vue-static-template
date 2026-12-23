@@ -9,6 +9,10 @@ import { rewriteTemplateExpr } from '../../signal-codegen.js'
 import { buildForLocalVars } from '../dynamic-for.js'
 import { emitSubtreeNodes, type SubtreeEmitState } from '../dynamic-if/subtree-emit.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
+import {
+  buildDynamicTemplateRefQuerySyncLines,
+  collectMatchingDynamicTemplateRefs,
+} from '../template-ref/index.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 const SIMPLE_IDENT_RE = /^[A-Za-z_$][\w$]*$/
@@ -267,6 +271,15 @@ export function generateKeyedForBundle(params: {
 
   const getKeyFn = `  const __getKey = (__v, __i, __k) => { ${declLine}; return ${keyExprCode} }`
 
+  const dynRefs = useSignal
+    ? collectMatchingDynamicTemplateRefs([block.templateNode], ctx.analyzed)
+    : []
+  const refSyncLines = buildDynamicTemplateRefQuerySyncLines(
+    dynRefs,
+    ctx.queryRoot ?? 'document',
+    '  ',
+  )
+
   const lines: string[] = [
     `function ${fnName}(${skipParam}) {`,
     `  if (!${hostElVar}) return`,
@@ -276,6 +289,7 @@ export function generateKeyedForBundle(params: {
     ...createRowLines,
     ...hydrateRowLines,
     `  ${domHelpers.reconcileKeyed}(${hostElVar}, ${stateVar}, ${entriesVar}, __getKey, __createRow, __hydrateRow, ${canHydrate ? topRoots.length : 0}, ${skipParam ? 'Boolean(__skipDom)' : 'false'})`,
+    ...refSyncLines,
     `}`,
   ]
 

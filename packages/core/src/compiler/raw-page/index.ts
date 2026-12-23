@@ -1,15 +1,21 @@
+import { applyFormatOption } from '../../format.js'
 import { generateComponentJs } from '../../codegen/js-codegen.js'
 import { pruneDeadScriptState } from '../../codegen/helpers/pruning/index.js'
+import type { FormatOption } from '../../runtime/adapter.js'
 import { analyzeScript, type AnalyzedScript } from '../../sfc/analyze-script.js'
 import { parseSfc, type ParsedSfc } from '../../sfc/parse.js'
-import type { CompiledAsset } from '../../types.js'
+import type { CompilePageResult, CompiledAsset, OwnerStackFrame, PageMeta } from '../../types.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import {
   createRenderBindings,
   type CompilePageContext,
   type ComponentRenderBindings,
 } from '../context.js'
-import { collectRuntimePropNames, computeHasInteraction } from '../render-helpers.js'
+import {
+  collectRuntimePropNames,
+  computeHasInteraction,
+  formatCompiledAssets,
+} from '../render-helpers.js'
 import { collectReactiveRuntimePropNames } from '../variants/component-variants.js'
 
 export interface RenderedStageLike {
@@ -130,4 +136,79 @@ export function collectOrderedPageStyles(
     })
   }
   return orderedStyles
+}
+
+export async function assembleCompilePageResult(params: {
+  ctx: CompilePageContext
+  finalHtml: string
+  pageRendered: RenderedStageLike & { css: string }
+  layoutLayersByOuter: Array<{ imported: string[]; components: string[] }>
+  pageLayer: { imported: string[]; components: string[] }
+  entryFile: string
+  pageStyleFileName: string
+  pageScriptFileName: string
+  rootFrame: OwnerStackFrame
+  mergedMeta: PageMeta | undefined
+  formatOption: FormatOption
+}): Promise<CompilePageResult> {
+  const {
+    ctx,
+    finalHtml,
+    pageRendered,
+    layoutLayersByOuter,
+    pageLayer,
+    entryFile,
+    pageStyleFileName,
+    pageScriptFileName,
+    rootFrame,
+    mergedMeta,
+    formatOption,
+  } = params
+  const { js: rootJs } = compileRenderedScript(
+    ctx,
+    pageRendered,
+    entryFile,
+    pageScriptFileName,
+    true,
+  )
+  const styles = await formatCompiledAssets(
+    collectOrderedPageStyles(
+      ctx,
+      layoutLayersByOuter,
+      pageLayer,
+      pageRendered.css,
+      pageStyleFileName,
+      entryFile,
+    ),
+    'css',
+    formatOption,
+    ctx.runtime,
+  )
+  const rootAsset: CompiledAsset[] = rootJs.trim()
+    ? [
+        {
+          fileName: pageScriptFileName,
+          code: rootJs,
+          sourceFile: entryFile,
+          ownerChains: [[{ ...rootFrame }]],
+        },
+      ]
+    : []
+  const scripts = await formatCompiledAssets(
+    [...rootAsset, ...ctx.componentScripts.values()],
+    'js',
+    formatOption,
+    ctx.runtime,
+  )
+  const result: CompilePageResult = {
+    html: await applyFormatOption(finalHtml, 'html', formatOption, ctx.runtime),
+    styles,
+    scripts,
+    npmImports: [...ctx.npmImports],
+    usedFiles: [...ctx.usedFiles],
+  }
+  if (ctx.localModules.size > 0) result.localModules = [...ctx.localModules.values()]
+  if (ctx.warnings.length > 0) result.warnings = [...ctx.warnings]
+  if (mergedMeta) result.meta = mergedMeta
+  return result
 }

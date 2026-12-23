@@ -7,6 +7,7 @@ import { enrichCompileDiagnostic } from '../../diagnostics/index.js'
 import type { CompileDiagnostic, StaticDataResolver } from '../../types.js'
 import { offsetToLineCol } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
+import { extractScriptGeneric } from '../parse.js'
 import { withMacroTypeResolveSession, type BabelTypeNode, type FoundMacroCall } from './context.js'
 
 export interface RequiredPropsInfo {
@@ -161,11 +162,12 @@ export function analyzeEntryRequiredProps(
 
   const scriptContent = descriptor.scriptSetup.content
   const scriptLineOffset = descriptor.scriptSetup.loc.start.line - 1
+  const scriptGeneric = extractScriptGeneric(descriptor.scriptSetup.attrs)
 
   let resolvedInfo: RequiredPropsInfo | null = null
   try {
     resolvedInfo = withMacroTypeResolveSession(
-      { filePath, scriptContent, scriptLineOffset, resolver },
+      { filePath, scriptContent, scriptLineOffset, scriptGeneric, resolver },
       (session) => {
         if (!session.propsMacro) return empty
         const macro = session.propsMacro

@@ -24,6 +24,7 @@ export const REACTIVITY_RUNTIME_SYMBOLS: ReadonlySet<string> = new Set([
   'effect',
   'watch',
   'watchEffect',
+  'onWatcherCleanup',
   'isRef',
   'unref',
   'toValue',

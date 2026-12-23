@@ -85,7 +85,10 @@ export interface TemplateElementNode {
 }
 
 export type TemplateChildNode =
-  TemplateElementNode | TemplateTextNode | TemplateCommentNode | TemplateInterpolationNode
+  | TemplateElementNode
+  | TemplateTextNode
+  | TemplateCommentNode
+  | TemplateInterpolationNode
 
 export interface TemplateRootNode {
   type: 0
@@ -107,7 +110,17 @@ export interface ParsedSfc {
   scriptContent: string | null
   scriptAst: Program | null
   scriptLineOffset: number
+  scriptGeneric?: string
   styles: ParsedStyleBlock[]
+}
+
+export function extractScriptGeneric(
+  attrs: Record<string, string | true> | undefined,
+): string | undefined {
+  const raw = attrs?.generic
+  if (typeof raw !== 'string') return undefined
+  const trimmed = raw.trim()
+  return trimmed.length > 0 ? trimmed : undefined
 }
 
 export function getModifierName(mod: string | TemplateSimpleExpressionNode): string {
@@ -132,8 +145,22 @@ export function parseSfc(
     pad: false,
   })
 
-  if (errors.length > 0) {
-    const first = errors[0]
+  const fatalErrors = onDiagnostic
+    ? errors.filter(
+        (err) =>
+          !(
+            typeof err === 'object' &&
+            err !== null &&
+            'code' in err &&
+            (err as { code?: unknown }).code === 2 &&
+            err instanceof Error &&
+            err.message === 'Duplicate attribute.'
+          ),
+      )
+    : errors
+
+  if (fatalErrors.length > 0) {
+    const first = fatalErrors[0]
     const loc =
       typeof first === 'object' && first !== null && 'loc' in first && first.loc
         ? first.loc.start
@@ -233,6 +260,7 @@ export function parseSfc(
   let scriptContent: string | null = null
   let scriptAst: Program | null = null
   let scriptLineOffset = 0
+  let scriptGeneric: string | undefined
 
   if (scriptBlock) {
     const lang = scriptBlock.lang?.toLowerCase()
@@ -256,6 +284,7 @@ export function parseSfc(
     } else {
       scriptContent = scriptBlock.content
       scriptLineOffset = scriptBlock.loc.start.line - 1
+      scriptGeneric = extractScriptGeneric(scriptBlock.attrs)
 
       // Parse with strict `ts` first so valid TS (including `<T>(x: T) => x`) succeeds in one pass.
       // Only probe `tsx` on error so embedded JSX is still cleanly reported as `NO_JSX`.
@@ -292,6 +321,7 @@ export function parseSfc(
     scriptContent,
     scriptAst,
     scriptLineOffset,
+    ...(scriptGeneric ? { scriptGeneric } : {}),
     styles,
   }
 }

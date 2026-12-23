@@ -178,7 +178,7 @@ watchEffect(() => {})
 
   it('rejects emit / $emit passed as a value in templates while respecting v-for and #slot shadowing (R2, R3)', () => {
     const withEmit = (tpl: string) =>
-      `<script setup lang="ts">\nconst emit = defineEmits<{ close: [] }>()\nfunction wrap(x: unknown) { return x }\n</script>\n<template>${tpl}</template>`
+      `<script setup lang="ts">\nimport Child from './Child.vue'\nconst emit = defineEmits<{ close: [] }>()\nfunction wrap(x: unknown) { return x }\n</script>\n<template>${tpl}</template>`
 
     expect(codes(withEmit(`<Child @close="emit" />`))).toEqual(['INVALID_DEFINE_EMITS'])
     expect(codes(withEmit(`<button @click="$emit">x</button>`))).toEqual(['INVALID_DEFINE_EMITS'])
@@ -198,7 +198,7 @@ watchEffect(() => {})
     ).toEqual([])
     expect(
       codes(
-        `<script setup lang="ts">\nconst emit = defineEmits<{ close: [] }>()\n</script>\n<template><Comp #default="{ emit }"><button @click="emit">x</button></Comp></template>`,
+        `<script setup lang="ts">\nimport Comp from './Comp.vue'\nconst emit = defineEmits<{ close: [] }>()\n</script>\n<template><Comp #default="{ emit }"><button @click="emit">x</button></Comp></template>`,
       ),
     ).toEqual([])
 

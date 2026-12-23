@@ -1,5 +1,6 @@
 import type { CallExpression, Expression, Node } from 'oxc-parser'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
+import { parseGenericParamConstraints } from '../../../sfc/type-resolve/generics.js'
 import { extractFreeIdentifiers, parseJsExpression } from '../../../utils/ast.js'
 import { evaluateStaticExpression } from '../../../utils/expr.js'
 import { PURE_GLOBAL_FNS, PURE_STATIC_NS } from '../pruning/ast.js'
@@ -82,24 +83,68 @@ export function unwrapTsAndParens(node: Node | null | undefined): Node | null {
   return cur ?? null
 }
 
-export function isPurelyPrimitiveTsType(typeNode: Node | null | undefined): boolean {
+export function isPurelyPrimitiveTsType(
+  typeNode: Node | null | undefined,
+  primitiveGenericParams?: ReadonlySet<string>,
+): boolean {
   if (!typeNode) return false
   if (PRIMITIVE_TS_NODE_TYPES.has(typeNode.type)) return true
   if (typeNode.type === 'TSParenthesizedType') {
     return isPurelyPrimitiveTsType(
       (typeNode as unknown as { typeAnnotation?: Node }).typeAnnotation,
+      primitiveGenericParams,
     )
   }
   if (typeNode.type === 'TSUnionType') {
     const types = (typeNode as unknown as { types?: Node[] }).types ?? []
-    return types.length > 0 && types.every((t) => isPurelyPrimitiveTsType(t))
+    return (
+      types.length > 0 && types.every((t) => isPurelyPrimitiveTsType(t, primitiveGenericParams))
+    )
+  }
+  if (
+    typeNode.type === 'TSTypeReference' &&
+    primitiveGenericParams &&
+    primitiveGenericParams.size > 0 &&
+    !typeNode.typeArguments &&
+    typeNode.typeName.type === 'Identifier'
+  ) {
+    return primitiveGenericParams.has(typeNode.typeName.name)
   }
   return false
 }
 
-export function isNonPrimitiveTsType(typeNode: Node | null | undefined): boolean {
+export function isNonPrimitiveTsType(
+  typeNode: Node | null | undefined,
+  primitiveGenericParams?: ReadonlySet<string>,
+): boolean {
   if (!typeNode) return false
-  return !isPurelyPrimitiveTsType(typeNode)
+  return !isPurelyPrimitiveTsType(typeNode, primitiveGenericParams)
+}
+
+/**
+ * Resolve `<script setup generic="...">` parameter names whose `extends` constraints
+ * are provably primitive (e.g. `T extends string | number | boolean`).
+ * Unconstrained params or default-only params (`T = string`) are excluded.
+ */
+export function collectPrimitiveGenericParams(
+  scriptGeneric: string | undefined,
+): ReadonlySet<string> {
+  const primitiveParams = new Set<string>()
+  if (!scriptGeneric) return primitiveParams
+  const constraints = parseGenericParamConstraints(scriptGeneric)
+  if (constraints.size === 0) return primitiveParams
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const [name, constraint] of constraints) {
+      if (primitiveParams.has(name) || !constraint) continue
+      if (isPurelyPrimitiveTsType(constraint, primitiveParams)) {
+        primitiveParams.add(name)
+        changed = true
+      }
+    }
+  }
+  return primitiveParams
 }
 
 function checkCallIsDefinitelyNonPrimitive(call: CallExpression): boolean {

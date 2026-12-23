@@ -7,7 +7,9 @@ import {
   buildNativeModelListenerLine,
   buildNativeModelSyncLine,
 } from '../../dom-helpers.js'
+import { resolveSignalBatchFnName } from '../listeners.js'
 import { wrapNullishFallback } from '../shared-transform.js'
+import { getDynamicTemplateRefsForKey } from '../template-ref/index.js'
 import type { SubtreeEmitState } from './subtree-emit.js'
 import { isSubtreeExprDynamic } from './subtree-text.js'
 
@@ -41,9 +43,15 @@ export function emitFineGrainedAttrsAndDirectives(
         `${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`,
       )
     } else if (prop.name === 'ref') {
+      const refKey = prop.value?.content ?? ''
       state.createLines.push(
-        `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(prop.value?.content ?? '')})`,
+        `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(refKey)})`,
       )
+      if (state.ctx.analyzed.useSignalRuntime && state.templateRefSyncs && refKey) {
+        for (const tplRef of getDynamicTemplateRefsForKey(state.ctx.analyzed, refKey)) {
+          state.templateRefSyncs.push({ refVarName: tplRef.name, elVarName: varName })
+        }
+      }
     } else {
       if (prop.name === 'type' && prop.value) inputType = prop.value.content
       if (prop.name === 'multiple') isMultipleSelect = true
@@ -211,6 +219,8 @@ export function emitFineGrainedAttrsAndDirectives(
           inputType: inputTypeLower,
           valueExpr,
           assignLhs: resolved.assignLhs,
+          safeRefMember: resolved.safeRefMember,
+          isRefFn: state.ctx.analyzed.hygiene?.reactivityAliases.isRef,
           modifiers,
           isMultipleSelect,
           updateSuffix,
@@ -242,6 +252,7 @@ export function emitFineGrainedAttrsAndDirectives(
           : undefined,
         state.ctx.analyzed.emitVarName,
         state.ctx.analyzed.hygiene?.emitCallbackMap,
+        resolveSignalBatchFnName(state.ctx.analyzed),
       )
       listenerLines.push(`${indent}if (${varName}) ${stmt}`)
     }

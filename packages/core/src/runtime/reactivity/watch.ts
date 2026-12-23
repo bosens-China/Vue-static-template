@@ -46,17 +46,45 @@ function readSourceValue(source: WatchSource<unknown>): unknown {
   return typeof source === 'function' ? (source as () => unknown)() : source.value
 }
 
-function createCleanupRunner(): [OnCleanup, () => void] {
-  let cleanup: (() => void) | undefined
+let activeWatcherCleanup: OnCleanup | null = null
+
+function withWatcherCleanup<T>(cleanup: OnCleanup | null, fn: () => T): T {
+  const prev = activeWatcherCleanup
+  activeWatcherCleanup = cleanup
+  try {
+    return fn()
+  } finally {
+    activeWatcherCleanup = prev
+  }
+}
+
+export function onWatcherCleanup(cleanupFn: () => void, failSilently = false): void {
+  if (activeWatcherCleanup) activeWatcherCleanup(cleanupFn)
+  else if (!failSilently) console.warn('[vue-static] onWatcherCleanup() has no active watcher.')
+}
+
+const NO_ERR = Symbol()
+
+function createCleanupRunner(isStopped: () => boolean): [OnCleanup, () => void] {
+  let cleanups: Array<() => void> = []
   return [
     (cb) => {
-      cleanup = cb
+      if (isStopped()) cb()
+      else cleanups.push(cb)
     },
     () => {
-      if (!cleanup) return
-      const cb = cleanup
-      cleanup = undefined
-      cb()
+      if (!cleanups.length) return
+      const fns = cleanups
+      cleanups = []
+      let firstErr: unknown = NO_ERR
+      for (const fn of fns) {
+        try {
+          fn()
+        } catch (err) {
+          if (firstErr === NO_ERR) firstErr = err
+        }
+      }
+      if (firstErr !== NO_ERR) throw firstErr
     },
   ]
 }
@@ -100,7 +128,7 @@ function traverse(value: unknown, depth = Infinity, seen?: Map<unknown, number>)
 function resolveWatchFlush(flush: WatchFlush | undefined): WatchFlush {
   if ((flush as string | undefined) === 'pre') {
     throw new Error(
-      "Unsupported watch option `flush: 'pre'`. DOM updates are synchronous; omit `flush` (defaults to `'post'` microtask batching after DOM updates) or use `flush: 'sync'`.",
+      "Unsupported watch option `flush: 'pre'`. Omit `flush` (defaults to `'post'`) or use `flush: 'sync'`.",
     )
   }
   return flush ?? 'post'
@@ -111,13 +139,13 @@ export function watchEffect(
   options?: WatchEffectOptions,
 ): WatchStopHandle {
   const flush = resolveWatchFlush(options?.flush)
-  const [onCleanup, runCleanup] = createCleanupRunner()
   let stopped = false
+  const [onCleanup, runCleanup] = createCleanupRunner(() => stopped)
 
   const execute = (): void => {
     if (stopped) return
     runCleanup()
-    runTracked(sub, () => fn(onCleanup))
+    withWatcherCleanup(onCleanup, () => runTracked(sub, () => fn(onCleanup)))
   }
 
   const job = createJob(() => {
@@ -194,7 +222,7 @@ export function watch(
   let stopped = false
   let initialized = false
   let oldValue: unknown
-  const [onCleanup, runCleanup] = createCleanupRunner()
+  const [onCleanup, runCleanup] = createCleanupRunner(() => stopped)
 
   const hasChanged = (next: unknown, prev: unknown): boolean =>
     isMulti
@@ -227,14 +255,6 @@ export function watch(
     runCleanup()
   }
 
-  const registerCleanup: OnCleanup = (cb) => {
-    if (stopped) {
-      cb()
-      return
-    }
-    onCleanup(cb)
-  }
-
   function invokeCallback(value: unknown, prevValue: unknown): void {
     runCleanup()
     if (options?.once) {
@@ -243,8 +263,10 @@ export function watch(
       stopSub(sub)
     }
     try {
-      runUntracked(() => {
-        ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, registerCleanup)
+      withWatcherCleanup(onCleanup, () => {
+        runUntracked(() => {
+          ;(callback as WatchCallback<unknown, unknown>)(value, prevValue, onCleanup)
+        })
       })
     } finally {
       if (options?.once) {
@@ -255,7 +277,7 @@ export function watch(
 
   function evaluate(): void {
     if (!active) return
-    const nextValue = runTracked(sub, getter)
+    const nextValue = withWatcherCleanup(null, () => runTracked(sub, getter))
     if (!initialized) {
       initialized = true
       oldValue = nextValue

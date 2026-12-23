@@ -8,6 +8,11 @@ import {
 import { buildForLocalVars } from '../dynamic-for.js'
 import { emitSubtreeNodes, type SubtreeEmitState } from '../dynamic-if/subtree-emit.js'
 import { mergeUnionDeps } from '../dynamic-if/subtree-text.js'
+import {
+  buildDynamicTemplateRefNullStmts,
+  buildDynamicTemplateRefQuerySyncLines,
+  collectMatchingDynamicTemplateRefs,
+} from '../template-ref/index.js'
 import { buildRowLoopBindings } from './codegen.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -86,6 +91,8 @@ export function emitInlineKeyedFor(params: {
     keyedRowSlices: [],
     usesKeyedRowFrag: false,
     deferInitialSyncToEffect: useRowEffects,
+    templateRefSyncs: undefined,
+    postMountLines: undefined,
   }
 
   emitSubtreeNodes(
@@ -152,6 +159,14 @@ export function emitInlineKeyedFor(params: {
     ]
   }
 
+  const dynRefs = useSignal
+    ? collectMatchingDynamicTemplateRefs([strippedEl], state.ctx.analyzed)
+    : []
+  const qRoot = state.ctx.queryRoot ?? 'document'
+  const refSyncLines = buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, indent + '  ')
+  const refNullSuffix =
+    dynRefs.length > 0 ? `; ${buildDynamicTemplateRefNullStmts(dynRefs).join('; ')}` : ''
+
   const canHydrate = !dynamicNodes && allowHydrate && rowState.canAdopt && topRoots.length > 0
   const defLines: string[] = [
     `${indent}const ${kStateVar} = { map: new Map(), hydrated: false }`,
@@ -176,6 +191,7 @@ export function emitInlineKeyedFor(params: {
     `${indent}  const ${srcVar} = ${sourceCode}`,
     `${indent}  const ${entriesVar} = typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar}[Symbol.iterator] === 'function' ? Array.from(${srcVar}, (v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`,
     `${indent}  ${state.domHelpers.reconcileKeyed}(${hostExpr}, ${kStateVar}, ${entriesVar}, __getKey_${kStateVar}, __create_${kStateVar}, ${canHydrate ? `__hydrate_${kStateVar}` : 'null'}, ${canHydrate ? topRoots.length : 0}, false)`,
+    ...refSyncLines,
     `${indent}}`,
   ]
 
@@ -188,11 +204,20 @@ export function emitInlineKeyedFor(params: {
     state.bindings.push({
       code: `${syncFnVar}()`,
       deps: listDeps,
-      cleanupCode: `for (const __r of ${kStateVar}.map.values()) { __r.stop?.()${removeDom} }; ${kStateVar}.map.clear()`,
+      cleanupCode: `for (const __r of ${kStateVar}.map.values()) { __r.stop?.()${removeDom} }; ${kStateVar}.map.clear()${refNullSuffix}`,
     })
   } else {
     state.createLines.push(...defLines, `${indent}${syncFnVar}()`)
     if (allowHydrate) state.adoptLines.push(...defLines, `${indent}${syncFnVar}()`)
-    state.bindings.push({ code: `${syncFnVar}()`, deps: listDeps })
+    if (dynRefs.length > 0) {
+      state.postMountLines?.push(...buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, ''))
+    }
+    state.bindings.push({
+      code: `${syncFnVar}()`,
+      deps: listDeps,
+      ...(dynRefs.length > 0
+        ? { cleanupCode: buildDynamicTemplateRefNullStmts(dynRefs).join('; ') }
+        : {}),
+    })
   }
 }

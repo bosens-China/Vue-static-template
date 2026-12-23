@@ -1,9 +1,19 @@
-import { VueStaticCompileError, enrichCompileDiagnostic } from '@vue-static-template/core'
+import path from 'node:path'
+import {
+  VueStaticCompileError,
+  enrichCompileDiagnostic,
+  type CompileDiagnostic,
+  type CompiledAsset,
+  type DiagnosticLocation,
+  type OwnerStackFrame,
+} from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
+import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
 import {
   analyzeSiteClientJs,
+  filterLeafOwnerChains,
   hasCompiledPageClientJs,
   type PageClientJsReport,
   type SiteClientJsAnalysis,
@@ -143,6 +153,61 @@ export function formatStrictStaticViolationMessage(
   return lines.join('\n')
 }
 
+function toRelDisplayPath(root: string, absFile: string): string {
+  const rel = path.relative(root, absFile)
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return normalizeFsPath(rel)
+  return normalizeFsPath(absFile)
+}
+
+function ownerChainsToRelated(
+  chains: readonly (readonly OwnerStackFrame[])[],
+  root: string,
+): DiagnosticLocation[] {
+  const out: DiagnosticLocation[] = []
+  const seen = new Set<string>()
+  for (const chain of chains) {
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const frame = chain[i]!
+      const file = toRelDisplayPath(root, frame.file)
+      const message = frame.routePath
+        ? `${frame.componentName} [route "${frame.routePath}"]`
+        : frame.componentName
+      const key = `${file}:${frame.line ?? ''}:${frame.column ?? ''}:${message}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({
+        file,
+        ...(frame.line !== undefined ? { line: frame.line } : {}),
+        ...(frame.column !== undefined ? { column: frame.column } : {}),
+        message,
+      })
+    }
+  }
+  return out
+}
+
+export function createCheckStrictStaticDiagnostic(params: {
+  htmlFileName: string
+  routePath: string
+  entryFile: string
+  scripts: readonly CompiledAsset[]
+  root: string
+}): CompileDiagnostic {
+  const allChains = params.scripts.flatMap((s) => s.ownerChains ?? [])
+  const leafChains = filterLeafOwnerChains(allChains)
+  const chainLabels = leafChains.map((chain) =>
+    chain.map((f) => toRelDisplayPath(params.root, f.file)).join(' -> '),
+  )
+  const chainSuffix = chainLabels.length > 0 ? ` (via ${chainLabels.join('; ')})` : ''
+  const related = ownerChainsToRelated(leafChains, params.root)
+  return {
+    code: 'STRICT_STATIC_VIOLATION',
+    file: params.entryFile,
+    message: `Client-side JavaScript was emitted on "${params.htmlFileName}" (route "${params.routePath}") matched by \`strictStatic\`${chainSuffix}.`,
+    ...(related.length > 0 ? { related } : {}),
+  }
+}
+
 export function reportAndEnforceClientJs(params: {
   compiledList: readonly CachedPageCompilation[]
   sharedBatchScripts: ReadonlyMap<string, string>
@@ -188,11 +253,16 @@ export function reportAndEnforceClientJs(params: {
   if (violations.length > 0 && effectiveStrictStatic && severity !== 'off') {
     const message = formatStrictStaticViolationMessage(violations, effectiveStrictStatic)
     const first = violations[0]!
+    const violationChains = violations.flatMap((page) =>
+      page.attributions.flatMap((attr) => (attr.ownerFrames?.length ? [attr.ownerFrames] : [])),
+    )
+    const related = ownerChainsToRelated(violationChains, resolvedConfig.root)
     const diag = enrichCompileDiagnostic({
       code: 'STRICT_STATIC_VIOLATION',
       severity,
       file: first.htmlFileName,
       message,
+      ...(related.length > 0 ? { related } : {}),
     })
     effectiveOptions.onDiagnostic?.(diag)
     if (severity === 'error') {

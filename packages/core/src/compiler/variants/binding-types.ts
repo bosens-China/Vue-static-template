@@ -3,6 +3,7 @@ import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { PageMeta } from '../../types.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import type { FallthroughLayer } from '../fallthrough/index.js'
+import type { ModelMemberTarget } from '../fallthrough/model.js'
 import type { CompilePageContext } from '../context.js'
 
 export interface SlottedScopeEntry {
@@ -78,6 +79,7 @@ export interface ModelBinding {
   rawExpr: string
   valueExpr: string
   assignLhs: string
+  safeRefMember?: ModelMemberTarget
   targetVar: string
   targetVars?: string[]
   tag: string
@@ -205,6 +207,62 @@ export interface RenderComponentOptions {
   fallthroughLayers?: FallthroughLayer[]
   parentTag?: string
   enclosingSelectValue?: { multiple: boolean; value: unknown }
+}
+
+export function createRenderBindings(): ComponentRenderBindings {
+  return {
+    textBindings: [],
+    htmlBindings: [],
+    attrBindings: [],
+    showBindings: [],
+    modelBindings: [],
+    eventBindings: [],
+    dynamicIfBlocks: [],
+    dynamicForBlocks: [],
+    childInits: [],
+    hoistedInlineImports: [],
+    elementVarBySelector: new Map(),
+    usedElementVarNames: new Set(),
+    rootElementSelectors: new Set(),
+    usedRefCounters: new Map(),
+    needsClassHelper: false,
+    needsStyleHelper: false,
+    needsBindHelper: false,
+    needsAnchorHelper: false,
+  }
+}
+
+export function nextScopedCounter(bindings: ComponentRenderBindings, prefix: string): number {
+  const next = (bindings.usedRefCounters.get(prefix) ?? 0) + 1
+  bindings.usedRefCounters.set(prefix, next)
+  return next
+}
+
+export function registerElementRef(
+  bindings: ComponentRenderBindings,
+  attrName: string,
+  attrValue: string,
+  preferredVarBase: string,
+): string {
+  const selectorKey = `${attrName}=${attrValue}`
+  const existing = bindings.elementVarBySelector.get(selectorKey)
+  if (existing) return existing.varName
+
+  const sanitized = preferredVarBase.replace(/[^a-zA-Z0-9_$]/g, '_') || 'el'
+  const base = /^[0-9]/.test(sanitized) ? `el_${sanitized}` : sanitized
+  let candidate = `${base}El`
+  let suffix = 2
+  while (bindings.usedElementVarNames.has(candidate)) {
+    candidate = `${base}El${suffix++}`
+  }
+  bindings.usedElementVarNames.add(candidate)
+
+  bindings.elementVarBySelector.set(selectorKey, {
+    varName: candidate,
+    attrName,
+    attrValue,
+  })
+  return candidate
 }
 
 export type ChildComponentCompiler = (args: {

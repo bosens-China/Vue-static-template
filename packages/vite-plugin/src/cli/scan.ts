@@ -2,15 +2,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   VueStaticCompileError,
+  checkSfc,
+  extractOxcModuleMetadata,
+  findCompileOnlyMacroImports,
   validateEntryRequiredProps,
   type CompileDiagnostic,
   type StaticDataResolver,
 } from '@vue-static-template/core'
+import { parseSync } from 'vite'
+import { viteCompilerRuntime } from '../assets/helpers/site-session.js'
 import {
   assertValidRouteSegmentBrackets,
   findCompanionPathsFile,
   hasDynamicParam,
 } from '../assets/paths-loader.js'
+import { locateCompileOnlyMacroImport } from '../diagnostics/macro-guard.js'
 import { buildExtensionMap, findContentExtension } from '../extensions/index.js'
 import { normalizeFsPath } from '../path-utils.js'
 import type { ContentExtension } from '../types.js'
@@ -61,6 +67,53 @@ export function collectProjectFiles(
   vueFiles.sort()
   scriptFiles.sort()
   return { vueFiles, scriptFiles }
+}
+
+export function scanProjectSourceFiles(
+  vueFiles: readonly string[],
+  scriptFiles: readonly string[],
+  onDiag: (diag: CompileDiagnostic, defaultSeverity: 'error' | 'warn', source?: string) => void,
+): void {
+  for (const vueFile of vueFiles) {
+    let source: string
+    try {
+      source = fs.readFileSync(vueFile, 'utf-8')
+    } catch {
+      continue
+    }
+    const checked = checkSfc(source, { filename: vueFile, runtime: viteCompilerRuntime })
+    for (const err of checked.errors) onDiag(err, 'error', source)
+    for (const warn of checked.warnings) onDiag(warn, 'warn', source)
+  }
+
+  for (const scriptFile of scriptFiles) {
+    let code: string
+    try {
+      code = fs.readFileSync(scriptFile, 'utf-8')
+    } catch {
+      continue
+    }
+    const parsed = parseSync(scriptFile, code, {
+      lang: scriptFile.endsWith('.ts') || scriptFile.endsWith('.mts') ? 'ts' : 'js',
+      sourceType: 'module',
+      preserveParens: false,
+    })
+    if (parsed.errors.length > 0) continue
+    const moduleImports = extractOxcModuleMetadata(code, parsed.module).imports
+    const forbidden = findCompileOnlyMacroImports(moduleImports)
+    if (forbidden.length > 0) {
+      onDiag(
+        {
+          code: 'EXTERNAL_COMPILE_ONLY_MACRO',
+          file: scriptFile,
+          ...(locateCompileOnlyMacroImport(code, moduleImports) ?? {}),
+          message: `Compile-time macro(s) ${forbidden.map((m) => `\`${m}\``).join(', ')} cannot be imported at runtime in non-.vue modules.`,
+        },
+        'error',
+        code,
+      )
+    }
+  }
 }
 
 export function scanStaticPageStructure(params: {

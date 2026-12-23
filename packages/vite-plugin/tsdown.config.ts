@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     reactivity: 'src/reactivity/index.ts',
     cli: 'src/cli/index.ts',
+    oxlint: 'src/oxlint/index.ts',
   },
   format: 'esm',
   platform: 'node',

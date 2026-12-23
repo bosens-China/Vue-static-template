@@ -4,10 +4,19 @@ import {
   type CompilerRuntime,
 } from '../runtime/adapter.js'
 import { parseSfc } from '../sfc/parse.js'
+import { checkSfcBidirectional } from '../sfc/sfc-checker/index.js'
 import { validateScript } from '../sfc/validate-script.js'
 import { validateTemplate } from '../sfc/validate-template.js'
 import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { enrichCompileDiagnostic } from './index.js'
+
+const SCRIPT_BLOCK_FATAL_CODES = new Set([
+  'SFC_PARSE_ERROR',
+  'SCRIPT_PARSE_ERROR',
+  'REQUIRE_SCRIPT_SETUP_TS',
+  'DUPLICATE_SCRIPT_BLOCK',
+  'NO_JSX',
+])
 
 export interface CheckSfcOptions {
   filename?: string
@@ -34,6 +43,13 @@ export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSf
     errors.push({ ...diag, severity: 'error' })
   }
 
+  const pushWarning = (diag: CompileDiagnostic): void => {
+    const key = `warn:${diag.code}:${diag.line ?? ''}:${diag.column ?? ''}:${diag.message}`
+    if (seen.has(key)) return
+    seen.add(key)
+    warnings.push({ ...diag, severity: 'warn' })
+  }
+
   return withCompilerRuntime(runtime, () => {
     let sfc
     try {
@@ -58,6 +74,16 @@ export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSf
 
     validateScript(sfc, pushError)
     validateTemplate(sfc, pushError)
+
+    const hasSfcParseError = errors.some((e) => e.code === 'SFC_PARSE_ERROR')
+    if (!hasSfcParseError) {
+      const skipScriptDependentChecks = errors.some((e) => SCRIPT_BLOCK_FATAL_CODES.has(e.code))
+      checkSfcBidirectional(sfc, {
+        skipScriptDependentChecks,
+        onError: pushError,
+        onWarning: pushWarning,
+      })
+    }
 
     return { ok: errors.length === 0, errors, warnings }
   })

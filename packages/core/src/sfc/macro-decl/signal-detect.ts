@@ -2,7 +2,7 @@ import type { Program } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../../macros.js'
 import { isNonReferenceKeyPosition, walkRuntimeAst } from '../../utils/ast.js'
 import type { AnalyzedScript } from '../analyze-script.js'
-import { isComposableName } from '../script-props.js'
+import { getComposableCallName, isComposableName } from '../script-props.js'
 
 const SIGNAL_TRIGGER_APIS = new Set([
   'effect',
@@ -10,6 +10,7 @@ const SIGNAL_TRIGGER_APIS = new Set([
   'shallowRef',
   'watch',
   'watchEffect',
+  'onWatcherCleanup',
   'isRef',
   'unref',
   'toValue',
@@ -73,6 +74,8 @@ export function detectSignalRuntimeUsage(
               result.useSignalRuntime = true
             }
           }
+        } else if (getComposableCallName(node)) {
+          result.useSignalRuntime = true
         } else if (node.type === 'Identifier') {
           const canonical = importedSignalApis.get(node.name)
           if (canonical && SIGNAL_TRIGGER_APIS.has(canonical)) {

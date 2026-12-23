@@ -4,7 +4,9 @@ import {
   type CompilePageResult,
   type CompileSfcOptions,
   type CompiledComponent,
+  type OwnerStackFrame,
 } from '../types.js'
+import { attachOwnerStackToDiagnostic } from '../diagnostics/owner-stack.js'
 import { applyFormatOption } from '../format.js'
 import { resolveStaticPropValues } from '../sfc/analyze-script.js'
 import { enrichStaticEvalDiagnostic } from '../sfc/macro-decl/static-origin.js'
@@ -12,7 +14,7 @@ import { resolvePageMeta } from '../sfc/page-meta/index.js'
 import { bindDestructuredPattern } from '../utils/expr.js'
 import { CompilePageContext, createRenderBindings, nextScopedCounter } from './context.js'
 import {
-  collectOrderedPageStyles,
+  assembleCompilePageResult,
   compileRenderedScript,
   createRawHtmlRenderedStage,
 } from './raw-page/index.js'
@@ -24,7 +26,6 @@ import {
 } from './inline/scope-isolation.js'
 import {
   buildLayoutProps,
-  formatCompiledAssets,
   kebabFromStyleFileName,
   mergePageMeta,
   normalizePagePrefix,
@@ -43,6 +44,14 @@ import {
   registerComponentScriptVariant,
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
+
+function rethrowWithOwnerStack(err: unknown, stack: readonly OwnerStackFrame[]): never {
+  if (err instanceof VueStaticCompileError) {
+    const withStack = attachOwnerStackToDiagnostic(err.diagnostic, stack)
+    if (withStack !== err.diagnostic) throw new VueStaticCompileError(withStack)
+  }
+  throw err
+}
 
 export async function compilePage(options: CompilePageOptions): Promise<CompilePageResult> {
   const rootPrefix = options.rootPrefix ?? './'
@@ -66,18 +75,21 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   const pageLayer = { imported: [] as string[], components: [] as string[] }
   const layoutLayersByOuter: Array<{ imported: string[]; components: string[] }> = []
   ACTIVE_STYLE_LAYERS.set(ctx, pageLayer)
+  const preferredRootKebab = kebabFromStyleFileName(options.styleFileName)
+  const rootIdentity = ctx.getIdentity(options.entryFile, preferredRootKebab, true)
+  const rootFrame: OwnerStackFrame = {
+    file: options.entryFile,
+    componentName: rootIdentity.pascalName,
+    ...(options.routePath !== undefined ? { routePath: options.routePath } : {}),
+  }
+  ctx.pushOwnerFrame(rootFrame)
   let pageRendered: Awaited<ReturnType<typeof renderComponentStage>>
   let finalHtml = ''
   let mergedMeta: ReturnType<typeof mergePageMeta>
   try {
     pageRendered =
       options.rawHtml !== undefined
-        ? createRawHtmlRenderedStage(
-            ctx,
-            options.entryFile,
-            options.rawHtml,
-            kebabFromStyleFileName(options.styleFileName),
-          )
+        ? createRawHtmlRenderedStage(ctx, options.entryFile, options.rawHtml, preferredRootKebab)
         : await renderComponentStage({
             ctx,
             filePath: options.entryFile,
@@ -86,7 +98,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
             parentScopeAttr: null,
             parentScopeMatcher: null,
             isRoot: true,
-            preferredKebab: kebabFromStyleFileName(options.styleFileName),
+            preferredKebab: preferredRootKebab,
           })
     finalHtml = pageRendered.html
     const rawMergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
@@ -109,54 +121,26 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
       })
       layoutLayersByOuter.unshift(layoutLayer)
     }
+  } catch (err) {
+    rethrowWithOwnerStack(err, ctx.ownerStack)
   } finally {
+    ctx.popOwnerFrame()
     ACTIVE_STYLE_LAYERS.delete(ctx)
   }
 
-  const { js: rootJs } = compileRenderedScript(
+  return assembleCompilePageResult({
     ctx,
+    finalHtml,
     pageRendered,
-    options.entryFile,
+    layoutLayersByOuter,
+    pageLayer,
+    entryFile: options.entryFile,
+    pageStyleFileName,
     pageScriptFileName,
-    true,
-  )
-
-  const styles = await formatCompiledAssets(
-    collectOrderedPageStyles(
-      ctx,
-      layoutLayersByOuter,
-      pageLayer,
-      pageRendered.css,
-      pageStyleFileName,
-      options.entryFile,
-    ),
-    'css',
+    rootFrame,
+    mergedMeta,
     formatOption,
-    ctx.runtime,
-  )
-  const scripts = await formatCompiledAssets(
-    [
-      ...(rootJs.trim()
-        ? [{ fileName: pageScriptFileName, code: rootJs, sourceFile: options.entryFile }]
-        : []),
-      ...ctx.componentScripts.values(),
-    ],
-    'js',
-    formatOption,
-    ctx.runtime,
-  )
-
-  const result: CompilePageResult = {
-    html: await applyFormatOption(finalHtml, 'html', formatOption, ctx.runtime),
-    styles,
-    scripts,
-    npmImports: [...ctx.npmImports],
-    usedFiles: [...ctx.usedFiles],
-  }
-  if (ctx.localModules.size > 0) result.localModules = [...ctx.localModules.values()]
-  if (ctx.warnings.length > 0) result.warnings = [...ctx.warnings]
-  if (mergedMeta) result.meta = mergedMeta
-  return result
+  })
 }
 
 export async function compileSfc(
@@ -282,10 +266,14 @@ async function renderComponentStage(args: InternalCompileArgs) {
       pageMeta,
     }
   } catch (err) {
-    if (err instanceof VueStaticCompileError && err.diagnostic.file === filePath) {
-      const enriched = enrichStaticEvalDiagnostic(err.diagnostic, currentAnalyzed)
-      if (enriched !== err.diagnostic || !err.diagnostic.frame) {
-        throw new VueStaticCompileError(enriched, sfc.source)
+    if (err instanceof VueStaticCompileError) {
+      const isSelf = err.diagnostic.file === filePath
+      const enriched = isSelf
+        ? enrichStaticEvalDiagnostic(err.diagnostic, currentAnalyzed)
+        : err.diagnostic
+      const withStack = attachOwnerStackToDiagnostic(enriched, ctx.ownerStack)
+      if (withStack !== err.diagnostic || (isSelf && !err.diagnostic.frame)) {
+        throw new VueStaticCompileError(withStack, isSelf ? sfc.source : undefined)
       }
     }
     throw err
@@ -297,46 +285,53 @@ async function compileAndRegisterChild(
   args: Parameters<ChildComponentCompiler>[0],
 ): Promise<string> {
   const childId = ctx.getIdentity(args.childFilePath)
-  const reactivePropKeys = collectDynamicPropKeys(args.runtimeProps)
-  const childMayBeInteractive =
-    isComponentInteractiveRecursive(ctx, args.childFilePath) || reactivePropKeys.size > 0
-  const childInstanceId = childMayBeInteractive
-    ? nextChildInstanceId(
-        args.parentBindings,
-        childId.kebabName,
-        nextScopedCounter,
-        args.parentComponentPrefix,
-      )
-    : undefined
+  ctx.pushOwnerFrame({ file: args.childFilePath, componentName: childId.pascalName })
+  try {
+    const reactivePropKeys = collectDynamicPropKeys(args.runtimeProps)
+    const childMayBeInteractive =
+      isComponentInteractiveRecursive(ctx, args.childFilePath) || reactivePropKeys.size > 0
+    const childInstanceId = childMayBeInteractive
+      ? nextChildInstanceId(
+          args.parentBindings,
+          childId.kebabName,
+          nextScopedCounter,
+          args.parentComponentPrefix,
+        )
+      : undefined
 
-  const childCompiled = await compileComponentInternal({
-    ctx,
-    filePath: args.childFilePath,
-    passedProps: args.passedProps,
-    slots: args.slots,
-    parentScopeAttr: args.parentScopeAttr,
-    parentScopeMatcher: args.parentScopeMatcher,
-    isRoot: false,
-    instanceAttr: childInstanceId ?? args.forwardedInstanceAttr,
-    fallthroughLayers: args.fallthroughLayers,
-    reactivePropKeys,
-    slottedScopes: args.slottedScopes,
-  })
+    const childCompiled = await compileComponentInternal({
+      ctx,
+      filePath: args.childFilePath,
+      passedProps: args.passedProps,
+      slots: args.slots,
+      parentScopeAttr: args.parentScopeAttr,
+      parentScopeMatcher: args.parentScopeMatcher,
+      isRoot: false,
+      instanceAttr: childInstanceId ?? args.forwardedInstanceAttr,
+      fallthroughLayers: args.fallthroughLayers,
+      reactivePropKeys,
+      slottedScopes: args.slottedScopes,
+    })
 
-  return finalizeChildCompiledOutput({
-    ctx,
-    childCompiled,
-    childId,
-    childInstanceId,
-    parentBindings: args.parentBindings,
-    parentComponentPrefix: args.parentComponentPrefix,
-    parentFilePath: args.parentFilePath,
-    childFilePath: args.childFilePath,
-    runtimeProps: args.runtimeProps,
-    eventCallbacks: args.eventCallbacks,
-    forwardedInstanceAttr: args.forwardedInstanceAttr,
-    nextScoped: nextScopedCounter,
-  })
+    return finalizeChildCompiledOutput({
+      ctx,
+      childCompiled,
+      childId,
+      childInstanceId,
+      parentBindings: args.parentBindings,
+      parentComponentPrefix: args.parentComponentPrefix,
+      parentFilePath: args.parentFilePath,
+      childFilePath: args.childFilePath,
+      runtimeProps: args.runtimeProps,
+      eventCallbacks: args.eventCallbacks,
+      forwardedInstanceAttr: args.forwardedInstanceAttr,
+      nextScoped: nextScopedCounter,
+    })
+  } catch (err) {
+    rethrowWithOwnerStack(err, ctx.ownerStack)
+  } finally {
+    ctx.popOwnerFrame()
+  }
 }
 
 async function compileComponentInternal(args: InternalCompileArgs): Promise<InternalCompileResult> {
@@ -348,8 +343,13 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
   const script = compileRenderedScript(ctx, rendered, filePath, compJsFile, isRoot)
   const scriptKebab =
     !isRoot && script.js.trim()
-      ? registerComponentScriptVariant(ctx, rendered.identity.kebabName, script.js, filePath)
-          .scriptKebab
+      ? registerComponentScriptVariant(
+          ctx,
+          rendered.identity.kebabName,
+          script.js,
+          filePath,
+          ctx.snapshotOwnerStack(),
+        ).scriptKebab
       : undefined
 
   return {

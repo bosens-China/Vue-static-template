@@ -1,4 +1,6 @@
+import { attachOwnerStackToDiagnostic, recordOwnerChain } from '../../diagnostics/owner-stack.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
+import { VueStaticCompileError, type OwnerStackFrame } from '../../types.js'
 import { toCamelCase } from '../../utils/html.js'
 import type { CompilePageContext, ComponentRenderBindings, SlotEntry } from '../context.js'
 import { isComponentInteractiveStaticCheck } from '../render-helpers.js'
@@ -208,9 +210,22 @@ export function isComponentInteractiveRecursive(
   }
 
   for (const imp of analyzed.componentImports.values()) {
-    const childPath = ctx.resolver.resolveImport(imp.specifier, filePath)
-    if (childPath && isComponentInteractiveRecursive(ctx, childPath, visited)) {
-      return true
+    const childPath = imp.resolvedPath ?? ctx.resolver.resolveImport(imp.specifier, filePath)
+    if (!childPath) continue
+    const alreadyTop = ctx.ownerStack[ctx.ownerStack.length - 1]?.file === childPath
+    if (!alreadyTop) {
+      ctx.pushOwnerFrame({ file: childPath, componentName: ctx.getIdentity(childPath).pascalName })
+    }
+    try {
+      if (isComponentInteractiveRecursive(ctx, childPath, visited)) return true
+    } catch (err) {
+      if (err instanceof VueStaticCompileError) {
+        const withStack = attachOwnerStackToDiagnostic(err.diagnostic, ctx.ownerStack)
+        if (withStack !== err.diagnostic) throw new VueStaticCompileError(withStack)
+      }
+      throw err
+    } finally {
+      if (!alreadyTop) ctx.popOwnerFrame()
     }
   }
   return false
@@ -227,7 +242,10 @@ export function registerComponentScriptVariant(
   baseKebab: string,
   code: string,
   sourceFile?: string,
+  ownerChain?: readonly OwnerStackFrame[],
 ): { scriptKebab: string; fileName: string } {
+  const chains =
+    ownerChain && ownerChain.length > 0 ? recordOwnerChain(undefined, ownerChain) : undefined
   const existing = ctx.componentScripts.get(baseKebab)
   if (!existing) {
     const fileName = `assets/js/components/${baseKebab}.js`
@@ -236,10 +254,14 @@ export function registerComponentScriptVariant(
       code,
       baseFileName: fileName,
       ...(sourceFile ? { sourceFile } : {}),
+      ...(chains ? { ownerChains: chains } : {}),
     })
     return { scriptKebab: baseKebab, fileName }
   }
   if (existing.code === code) {
+    if (ownerChain && ownerChain.length > 0) {
+      existing.ownerChains = recordOwnerChain(existing.ownerChains, ownerChain)
+    }
     return { scriptKebab: baseKebab, fileName: existing.fileName }
   }
 
@@ -254,10 +276,14 @@ export function registerComponentScriptVariant(
         code,
         baseFileName: `assets/js/components/${baseKebab}.js`,
         ...(sourceFile ? { sourceFile } : {}),
+        ...(chains ? { ownerChains: chains } : {}),
       })
       return { scriptKebab: variantKebab, fileName }
     }
     if (existingVariant.code === code) {
+      if (ownerChain && ownerChain.length > 0) {
+        existingVariant.ownerChains = recordOwnerChain(existingVariant.ownerChains, ownerChain)
+      }
       return { scriptKebab: variantKebab, fileName: existingVariant.fileName }
     }
     suffix++

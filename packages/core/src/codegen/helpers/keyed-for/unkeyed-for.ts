@@ -20,6 +20,10 @@ import {
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { emitDynamicElementPropsAndDirectives } from '../listeners.js'
 import { wrapNullishFallback } from '../shared-transform.js'
+import {
+  buildDynamicTemplateRefQuerySyncLines,
+  collectMatchingDynamicTemplateRefs,
+} from '../template-ref/index.js'
 import { emitUnkeyedTrackNodes } from './unkeyed-track.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -118,7 +122,15 @@ export function generateUnkeyedForFunction(params: {
   const mountCall = ctx.needsAnchorHelper
     ? `${domHelpers.replaceAnchor}(${hostElVar}, ${fragVar})`
     : `${hostElVar}.replaceChildren(${fragVar})`
-  lines.push(`  }`, `  ${mountCall}`, `}`)
+  const dynRefs = ctx.analyzed.useSignalRuntime
+    ? collectMatchingDynamicTemplateRefs([block.templateNode], ctx.analyzed)
+    : []
+  const refSyncLines = buildDynamicTemplateRefQuerySyncLines(
+    dynRefs,
+    ctx.queryRoot ?? 'document',
+    '  ',
+  )
+  lines.push(`  }`, `  ${mountCall}`, ...refSyncLines, `}`)
   return lines.join('\n')
 }
 

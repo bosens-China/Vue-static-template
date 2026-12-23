@@ -97,6 +97,7 @@ async function inlineSingleComponentElement(
   el: TemplateElementNode,
   specifier: string,
   walkCtx: InlineWalkContext,
+  resolvedPath?: string,
 ): Promise<TemplateChildNode[]> {
   const { opts, blockKind } = walkCtx
   if (!opts.pageCtx.resolver) {
@@ -107,7 +108,8 @@ async function inlineSingleComponentElement(
       line: el.loc.start.line,
     })
   }
-  const childFilePath = opts.pageCtx.resolver.resolveImport(specifier, walkCtx.sfc.filePath)
+  const childFilePath =
+    resolvedPath ?? opts.pageCtx.resolver.resolveImport(specifier, walkCtx.sfc.filePath)
   if (!childFilePath) {
     throw new VueStaticCompileError({
       code: 'COMPONENT_NOT_FOUND',
@@ -277,7 +279,14 @@ async function inlineNodesInternal(
     }
     const imported = resolveImportedComponent(node.tag, walkCtx.analyzed)
     if (imported) {
-      out.push(...(await inlineSingleComponentElement(node, imported.specifier, nodeWalkCtx)))
+      out.push(
+        ...(await inlineSingleComponentElement(
+          node,
+          imported.specifier,
+          nodeWalkCtx,
+          imported.resolvedPath,
+        )),
+      )
       continue
     }
     if (node.children.length === 0) {

@@ -3,6 +3,7 @@ export {
   effect,
   isRef,
   nextTick,
+  onWatcherCleanup,
   ref,
   shallowRef,
   toValue,

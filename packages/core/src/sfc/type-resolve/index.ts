@@ -5,6 +5,7 @@ import { walkAst } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
 import type { ParsedSfc } from '../parse.js'
 import { withMacroTypeResolveSession } from './context.js'
+import { parseGenericParamNames } from './generics.js'
 import { resolvePropsAndRequiredNames } from './required-props.js'
 
 export {
@@ -44,7 +45,10 @@ function extractOxcDestructuredDefaults(stmt: Node): Set<string> {
   return defaulted
 }
 
-function tryFastResolveSimpleProps(scriptAst: Program): ResolvedMacroTypes | null {
+function tryFastResolveSimpleProps(
+  scriptAst: Program,
+  genericParamNames?: ReadonlySet<string>,
+): ResolvedMacroTypes | null {
   const importedNames = new Set<string>()
   let propsTypeNode: Node | null = null
   let defaultedProps = new Set<string>()
@@ -105,6 +109,9 @@ function tryFastResolveSimpleProps(scriptAst: Program): ResolvedMacroTypes | nul
           : node.typeName.type === 'TSQualifiedName' && node.typeName.left.type === 'Identifier'
             ? node.typeName.left.name
             : null
+      if (rootName && genericParamNames?.has(rootName)) {
+        return undefined
+      }
       if (!rootName || importedNames.has(rootName)) {
         usesExternalRef = true
         return false
@@ -134,7 +141,10 @@ export function resolveMacroTypes(
   }
   if (sfc.scriptContent === null) return empty
   if (sfc.scriptAst) {
-    const fast = tryFastResolveSimpleProps(sfc.scriptAst)
+    const genericParamNames = sfc.scriptGeneric
+      ? parseGenericParamNames(sfc.scriptGeneric)
+      : undefined
+    const fast = tryFastResolveSimpleProps(sfc.scriptAst, genericParamNames)
     if (fast) return fast
   }
 
@@ -143,6 +153,7 @@ export function resolveMacroTypes(
       filePath: sfc.filePath,
       scriptContent: sfc.scriptContent,
       scriptLineOffset: sfc.scriptLineOffset,
+      scriptGeneric: sfc.scriptGeneric,
       resolver,
     },
     (session) => {

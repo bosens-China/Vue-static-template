@@ -47,7 +47,13 @@ export function findFirstRefErasureBlocker(
   const templateRefNames = new Set(analyzed.templateRefs.keys())
   const allBoxedNames = new Set([...refNames, ...computedNames])
 
-  const initCheck = checkRefAndComputedInits(program, analyzed, refNames, computedNames)
+  const initCheck = checkRefAndComputedInits(
+    program,
+    analyzed,
+    refNames,
+    computedNames,
+    sfc.scriptGeneric,
+  )
   if (initCheck.blocker) return initCheck.blocker
   const { knownPrimitives, knownNonPrimitives, strictlyPrimitiveRefs, uncertainRefs } = initCheck
 

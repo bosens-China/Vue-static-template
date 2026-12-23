@@ -37,17 +37,24 @@ export function addSignalRuntimeImport(params: {
   const needed = new Set<string>(params.analyzed.usedReactivityApis)
   for (const api of params.extraApis ?? []) needed.add(api)
   if (params.effectLines.length > 0) needed.add('effect')
+  const emittedJoined = params.emittedCodeParts.join('\n')
   const unrefAlias = params.reactivityAliases?.unref ?? 'unref'
   const unrefRe = new RegExp(`\\b${unrefAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
-  if (unrefRe.test(params.emittedCodeParts.join('\n'))) needed.add('unref')
+  if (unrefRe.test(emittedJoined)) needed.add('unref')
+  const isRefAlias = params.reactivityAliases?.isRef ?? 'isRef'
+  const isRefRe = new RegExp(`\\b${isRefAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (isRefRe.test(emittedJoined)) needed.add('isRef')
+  const batchAlias = params.reactivityAliases?.batch ?? 'batch'
+  const batchRe = new RegExp(`\\b${batchAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (batchRe.test(emittedJoined)) needed.add('batch')
   if (needed.size === 0) return
 
   const aliases = params.reactivityAliases
   const frameworkImports = params.analyzed.hygiene?.frameworkImports
   const specs = [...needed].sort().map((api) => {
     const alias =
-      aliases && (api === 'unref' || api === 'effect' || api === 'ref' || api === 'watch')
-        ? aliases[api]
+      aliases && api in aliases
+        ? aliases[api as keyof ReactivityHelperAliases]
         : (frameworkImports?.get(api) ?? api)
     return alias !== api ? `${api} as ${alias}` : api
   })
@@ -103,6 +110,8 @@ export function maybeAddSignalRuntimeImports(params: {
   childSyncUsesEffect: boolean
   needsKeyedForHelper: boolean
   reconcileKeyedAlias: string
+  needsSafeMount?: boolean
+  safeMountAlias?: string
   analyzed: AnalyzedScript
   signalEffectLines: string[]
   emittedCodeParts: string[]
@@ -111,13 +120,21 @@ export function maybeAddSignalRuntimeImports(params: {
   topImports: string[]
   usedNpmPackages: string[]
 }): void {
+  const domSpecs: string[] = []
   if (params.needsKeyedForHelper) {
-    const spec =
+    domSpecs.push(
       params.reconcileKeyedAlias === 'reconcileKeyed'
         ? 'reconcileKeyed'
-        : `reconcileKeyed as ${params.reconcileKeyedAlias}`
+        : `reconcileKeyed as ${params.reconcileKeyedAlias}`,
+    )
+  }
+  if (params.needsSafeMount) {
+    const alias = params.safeMountAlias ?? 'safeMount'
+    domSpecs.push(alias === 'safeMount' ? 'safeMount' : `safeMount as ${alias}`)
+  }
+  if (domSpecs.length > 0) {
     params.topImports.push(
-      `import { ${spec} } from '${params.vendorPrefix}${DOM_RUNTIME_PACKAGE}.js'`,
+      `import { ${domSpecs.join(', ')} } from '${params.vendorPrefix}${DOM_RUNTIME_PACKAGE}.js'`,
     )
     if (!params.usedNpmPackages.includes(DOM_RUNTIME_PACKAGE)) {
       params.usedNpmPackages.push(DOM_RUNTIME_PACKAGE)
@@ -126,6 +143,8 @@ export function maybeAddSignalRuntimeImports(params: {
   if (!params.useSignalRuntime) return
   const extraApis: string[] = []
   if (params.useSignalPropBox) extraApis.push('ref')
+  if ([...params.analyzed.templateRefs.values()].some((t) => t.dynamic))
+    extraApis.push('shallowRef')
   if (params.childSyncUsesWatch) extraApis.push('watch')
   if (params.dynamicUsesEffect || params.childSyncUsesEffect) extraApis.push('effect')
   addSignalRuntimeImport({
