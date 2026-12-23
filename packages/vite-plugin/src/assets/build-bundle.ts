@@ -1,46 +1,39 @@
-import {
-  DOM_RUNTIME_PACKAGE,
-  extractSharedDomHelperImports,
-  formatCode,
-  type CompiledAsset,
-  type ComponentIdentityRegistry,
-  type FormatOption,
-  type StaticDataResolver,
-} from '@vue-static-template/core'
+import { formatCode, type FormatOption, type StaticDataResolver } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import {
   collectShellStylesheetHrefs,
   createFallbackHtmlShell,
   injectIntoHtmlShell,
 } from '../html.js'
-import { resolveAssetHref, scanPages } from '../pages.js'
+import { resolveAssetHref } from '../pages.js'
 import type { ModuleLoader } from '../resolver.js'
 import type {
   AssetHashStrategy,
-  CachedPageCompilation,
-  ContentExtension,
   PageRoute,
   StaticFilesMap,
   VueStaticPluginOptions,
 } from '../types.js'
+import { getPageEntryScripts, type PreparedBuildState } from './build/prepare-state.js'
 import { emitBundledSiteCss } from './css/bundle.js'
-import { compileRoutesBounded } from './dep-graph/concurrency.js'
 import {
-  collectDeduplicatedLocalModules,
   collectTransitiveJsPreloads,
-  deduplicateBatchEntryScripts,
   minifyVendorChunk,
   registerChunkLogicalMappings,
   stripRolldownVirtualComments,
 } from './post-process.js'
-import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-files.js'
+import { formatTimings, type TimingRecorder } from './timings/index.js'
 import { reportBuildInlineDataWarnings } from './report/inline-data.js'
 import { reportLargePageScripts } from './report/audit/large-page-script.js'
 import { reportLargeImageAssets } from './report/media/large-image.js'
 import { reportAndEnforceClientJs } from './report/strict-static.js'
-import { rewriteVendorImportsToBare } from './vendor.js'
+
+export {
+  getPageEntryScripts,
+  prepareBuildState,
+  type PreparedBuildState,
+} from './build/prepare-state.js'
 
 export const UNO_CSS_FILE = 'assets/css/uno.css'
 export const TRANSITIONS_CSS_FILE = 'assets/css/transitions.css'
@@ -64,17 +57,6 @@ export interface OutputBundleItem {
   }
 }
 
-export interface PreparedBuildState {
-  routes: PageRoute[]
-  compiledList: CachedPageCompilation[]
-  sharedBatchScripts: Map<string, string>
-  entryScripts: Set<string>
-  virtualScripts: Map<string, string>
-  allNpmImports: string[]
-  localModuleByFile: Map<string, string>
-  localModuleNameByPath: Map<string, string>
-}
-
 export interface EmitSiteBundleParams {
   emitter: BundleEmitter
   bundle: Record<string, OutputBundleItem>
@@ -95,14 +77,7 @@ export interface EmitSiteBundleParams {
   resolveImport?: StaticDataResolver['resolveImport']
   loadModule?: ModuleLoader
   closeModuleRunner?: () => Promise<void>
-}
-
-export function getPageEntryScripts(scripts: CompiledAsset[], pagePrefix: string): string[] {
-  const nonEmpty = scripts.filter((s) => s.code.trim().length > 0)
-  if (nonEmpty.length === 0) return []
-  const pageEntry = `assets/js/pages/${pagePrefix}.js`
-  if (nonEmpty.some((s) => s.fileName === pageEntry)) return [pageEntry]
-  return nonEmpty.map((s) => s.fileName)
+  timings?: TimingRecorder
 }
 
 export function shouldEnableTransitions(
@@ -113,77 +88,11 @@ export function shouldEnableTransitions(
   return routes.length > 1
 }
 
-export async function prepareBuildState(params: {
-  root: string
-  pagesDirOption: string
-  cleanUrls: boolean
-  aliases: ResolvedConfig['resolve']['alias']
-  compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
-  identityRegistry?: ComponentIdentityRegistry
-  loadModule?: ModuleLoader
-  knownVendorByPath?: Map<string, string>
-  extensions?: readonly ContentExtension[]
-  concurrency?: number
-}): Promise<PreparedBuildState> {
-  const routes = await scanPages(
-    params.root,
-    params.pagesDirOption,
-    params.cleanUrls,
-    params.aliases,
-    params.loadModule,
-    params.extensions,
-  )
-  const compiledList = await compileRoutesBounded({
-    routes,
-    compileRoute: params.compileRoute,
-    identityRegistry: params.identityRegistry,
-    concurrency: params.concurrency,
-  })
-
-  deduplicateComponentScriptVariants(compiledList)
-  const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)
-  const { rawScripts, localModuleByFile, localModuleNameByPath } = collectDeduplicatedLocalModules(
-    compiledList,
-    {
-      rootDir: params.root,
-      aliases: params.aliases,
-      knownVendorByPath: params.knownVendorByPath,
-    },
-  )
-  const entryScripts = new Set<string>()
-  const npmImportSet = new Set<string>()
-  if (extractSharedDomHelperImports(rawScripts)) npmImportSet.add(DOM_RUNTIME_PACKAGE)
-
-  for (const compiled of compiledList) {
-    const sharedEntry = sharedBatchScripts.get(compiled.route.htmlFileName)
-    const pageEntries = sharedEntry
-      ? [sharedEntry]
-      : getPageEntryScripts(compiled.result.scripts, compiled.route.pagePrefix)
-    for (const entry of pageEntries) entryScripts.add(entry)
-    for (const pkg of compiled.result.npmImports) npmImportSet.add(pkg)
-  }
-
-  const allNpmImports = Array.from(npmImportSet)
-  const virtualScripts = new Map<string, string>()
-  for (const [fileName, code] of rawScripts.entries()) {
-    virtualScripts.set(fileName, rewriteVendorImportsToBare(code, allNpmImports))
-  }
-
-  return {
-    routes,
-    compiledList,
-    sharedBatchScripts,
-    entryScripts,
-    virtualScripts,
-    allNpmImports,
-    localModuleByFile,
-    localModuleNameByPath,
-  }
-}
-
 export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void> {
   const { emitter, bundle, resolvedConfig, pagesDirOption, explicitBase, formatOption } = params
   const { hashStrategy, navigation, virtualPrefix, files, buildState } = params
+  const timings = params.timings
+  const startPhase = (phase: string) => timings?.start(phase) ?? (() => {})
 
   try {
     const htmlAsset = bundle['index.html']
@@ -202,6 +111,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const emittedVendorFiles = new Set<string>()
     const businessScriptsForUno: Array<{ fileName: string; code: string }> = []
 
+    const stopScripts = startPhase('postProcessScripts')
     const chunkTasks: Array<Promise<void>> = []
     for (const [key, item] of Object.entries(bundle)) {
       if (key === 'index.html' || item.type !== 'chunk') continue
@@ -256,7 +166,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       )
     }
     await Promise.all(chunkTasks)
+    stopScripts({ count: chunkTasks.length })
 
+    const stopCss = startPhase('bundleCss')
     const pageCssFiles = await emitBundledSiteCss({
       emitter,
       bundle,
@@ -271,7 +183,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       resolveAssetUrl: params.resolveAssetUrl,
       resolveImport: params.resolveImport,
     })
+    stopCss({ count: pageCssFiles.size })
 
+    const stopEmit = startPhase('emitHtmlAndAssets')
     const basePrefix = explicitBase ? explicitBase.replace(/^\/+/, '') : ''
     const normalizeShellAsset = (href: string): string => {
       const stripped = href.replace(/^\.?\//, '')
@@ -361,6 +275,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     if (!emittedRootIndex && htmlAsset) {
       delete bundle['index.html']
     }
+    stopEmit({ count: renderedHtmlPages.length + extraStaticFiles.size })
+
+    const stopReports = startPhase('reportsAndAudits')
 
     const commonReport = {
       emittedScriptMap,
@@ -387,6 +304,9 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       strictStatic: params.strictStatic,
       reportStatic: params.reportStatic,
     })
+    stopReports({ count: compiledList.length })
+    const summary = timings?.summary()
+    if (summary) resolvedConfig.logger.info(`\n${formatTimings(summary, 'build timings')}\n`)
   } finally {
     await params.closeModuleRunner?.()
   }

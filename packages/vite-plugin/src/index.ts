@@ -12,6 +12,7 @@ import { handleDevHotUpdate, type HmrStagingContext } from './assets/helpers/dev
 import { attachDevFileWatchers } from './dev/hmr.js'
 import { createSiteCompileSession } from './assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from './assets/helpers/static-assets.js'
+import { createTimingRecorder, isTimingsEnvEnabled } from './assets/timings/index.js'
 import { assertNoExternalCompileOnlyMacroImports } from './assets/post-process.js'
 import { loadStaticFileEntries } from './assets/static-files.js'
 import {
@@ -41,6 +42,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const hashStrategy = options.hash ?? 'external'
   const pagesDirOption = options.pagesDir ?? 'src/pages'
   const cleanUrls = options.cleanUrls ?? false
+  const timings = createTimingRecorder(options.timings === true || isTimingsEnvEnabled())
 
   let resolvedConfig: ResolvedConfig
   let resolvedCssCodeSplit: boolean | undefined
@@ -161,6 +163,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     async buildStart() {
       await session.closeModuleRunner()
       session.resetForBuild()
+      timings.reset()
       if (resolvedConfig.command !== 'build') return
 
       try {
@@ -175,6 +178,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           loadModule,
           knownVendorByPath: session.knownVendorByPath,
           extensions: options.extensions,
+          timings,
           // Unhashed same-name assets are numbered in arrival order, which must stay deterministic.
           ...(hashStrategy === 'none' ? { concurrency: 1 } : {}),
         })
@@ -335,6 +339,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           resolveImport: resolver.resolveImport,
           loadModule,
           closeModuleRunner: () => session.closeModuleRunner(),
+          timings,
         })
       },
     },
@@ -345,6 +350,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   }
 }
 export default vueStatic
+export type { BuildTimingsSummary, PhaseTiming } from './types.js'
 export * from './reactivity/index.js'
 export * from './dev/devtools/index.js'
 export * from './diagnostics/public-api.js'

@@ -9,6 +9,7 @@ import { normalizeExplicitBase, scanPages } from '../../pages.js'
 import { createStaticDataResolver } from '../../resolver.js'
 import { syncProjectRoutesDts } from '../../routing/routes-dts.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
+import { createTimingRecorder } from '../../assets/timings/index.js'
 import { buildSiteInspection } from './inspect.js'
 import type { SiteInspection } from './types.js'
 
@@ -16,6 +17,8 @@ export interface InspectSiteOptions {
   root?: string
   configFile?: string | false
   pluginOptions?: VueStaticPluginOptions
+  /** Attach per-phase timings to `SiteInspection.timings`. */
+  timings?: boolean
 }
 
 /**
@@ -24,6 +27,7 @@ export interface InspectSiteOptions {
  * shared reactivity runtime was required.
  */
 export async function inspectSite(options: InspectSiteOptions = {}): Promise<SiteInspection> {
+  const timings = createTimingRecorder(options.timings === true)
   const root = path.resolve(options.root ?? process.cwd())
   const resolvedConfig = await resolveConfig(
     { root, configFile: options.configFile, logLevel: 'silent' },
@@ -87,6 +91,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
   })
 
   try {
+    const stopScan = timings.start('scanPages')
     const routes = await scanPages(
       resolvedConfig.root,
       pagesDirOption,
@@ -95,7 +100,9 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
       loadModule,
       pluginOptions.extensions,
     )
+    stopScan({ count: routes.length })
     const compiledPages: CachedPageCompilation[] = []
+    const stopCompile = timings.start('compileRoutes')
     for (const route of routes) {
       compiledPages.push(
         await compileViteRoute({
@@ -111,8 +118,10 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
         }),
       )
     }
+    stopCompile({ count: compiledPages.length })
     const { vueFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)
-    return await buildSiteInspection({
+    const stopInspect = timings.start('buildInspection')
+    const inspection = await buildSiteInspection({
       root: resolvedConfig.root,
       base: resolvedConfig.base,
       pagesRoot,
@@ -120,6 +129,8 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
       vueFiles,
       resolver,
     })
+    stopInspect({ count: inspection.components.length })
+    return timings.enabled ? { ...inspection, timings: timings.summary() } : inspection
   } finally {
     await session.closeModuleRunner()
   }

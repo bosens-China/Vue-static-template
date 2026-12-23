@@ -30,27 +30,17 @@ import { normalizeExplicitBase, scanPages } from '../pages.js'
 import { normalizeFsPath } from '../path-utils.js'
 import { createStaticDataResolver } from '../resolver.js'
 import { syncProjectRoutesDts } from '../routing/routes-dts.js'
-import type { StaticFileEntry, VueStaticPluginOptions } from '../types.js'
+import type {
+  CheckSiteOptions,
+  CheckSiteResult,
+  StaticFileEntry,
+  VueStaticPluginOptions,
+} from '../types.js'
+import { createTimingRecorder } from '../assets/timings/index.js'
 import { checkPageStaticLinks, collectPublicDirFiles } from './links.js'
 import { collectProjectFiles, scanProjectSourceFiles, scanStaticPageStructure } from './scan.js'
 
-export interface CheckSiteOptions {
-  root?: string
-  configFile?: string | false
-  full?: boolean
-  pluginOptions?: VueStaticPluginOptions
-}
-
-export interface CheckSiteResult {
-  ok: boolean
-  mode: 'fast' | 'full'
-  filesChecked: number
-  routesChecked: number
-  errorCount: number
-  warningCount: number
-  durationMs: number
-  diagnostics: CompileDiagnostic[]
-}
+export type { CheckSiteOptions, CheckSiteResult }
 
 const STRUCTURE_ERROR_CODES = new Set([
   'MISSING_PAGES_DIR',
@@ -85,6 +75,7 @@ function extractPluginApi(config: ResolvedConfig): {
 
 export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSiteResult> {
   const startedAt = Date.now()
+  const timings = createTimingRecorder(options.timings === true)
   const mode: 'fast' | 'full' = options.full ? 'full' : 'fast'
   const root = path.resolve(options.root ?? process.cwd())
   const resolvedConfig = await resolveConfig(
@@ -135,7 +126,9 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
   }
 
   const { vueFiles, scriptFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)
+  const stopSources = timings.start('scanSources')
   scanProjectSourceFiles(vueFiles, scriptFiles, pushDiag)
+  stopSources({ count: vueFiles.length + scriptFiles.length })
 
   const readOnlyResolver =
     mode === 'fast'
@@ -144,6 +137,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
           aliases: resolvedConfig.resolve.alias,
         })
       : undefined
+  const stopStructure = timings.start(mode === 'fast' ? 'scanPages' : 'scanStructure')
   let routesChecked = scanStaticPageStructure({
     root: resolvedConfig.root,
     pagesDirOption,
@@ -153,6 +147,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     resolver: readOnlyResolver,
     onDiag: pushDiag,
   })
+  stopStructure({ count: routesChecked })
   const hasStructureError = rawDiagnostics.some(
     (d) => d.defaultSeverity === 'error' && STRUCTURE_ERROR_CODES.has(d.diag.code),
   )
@@ -200,6 +195,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     try {
       let routes: Awaited<ReturnType<typeof scanPages>> = []
       const failedRouteEntries = new Set<string>()
+      const stopScan = timings.start('scanPages')
       try {
         routes = await scanPages(
           resolvedConfig.root,
@@ -216,6 +212,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
           },
         )
         routesChecked = routes.length
+        stopScan({ count: routes.length })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         const fallbackCode = message.includes('Route output conflict')
@@ -262,6 +259,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       const pageScriptThreshold = resolveLargePageScriptThreshold(pluginOptions)
       const localModuleMetaCache = new Map<string, ParsedLocalModuleInfo | null>()
 
+      const stopCompile = timings.start('compileRoutes')
       for (const route of routes) {
         if (failedRouteEntries.has(normalizeFsPath(path.resolve(route.entryFile)))) continue
         try {
@@ -303,10 +301,12 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
           pushCaught(err, route.entryFile, 'COMPILE_ERROR')
         }
       }
+      stopCompile({ count: compiledPages.length })
 
       for (const imgFile of imageCollector.files) referencedSrcImages.add(imgFile)
       for (const asset of session.emittedStaticAssets.values()) knownOutputs.add(asset.fileName)
 
+      const stopLinks = timings.start('checkLinks')
       for (const page of compiledPages) {
         if (
           effectiveStrictStatic &&
@@ -329,12 +329,14 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
           pushDiag(linkDiag, 'error')
         }
       }
+      stopLinks({ count: compiledPages.length })
     } finally {
       await session.closeModuleRunner()
     }
   }
 
   if (mode === 'full') {
+    const stopImages = timings.start('auditImages')
     const imageDiags = scanProjectLargeImages({
       root: resolvedConfig.root,
       publicDir: resolvedConfig.publicDir,
@@ -342,6 +344,7 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
       referencedSrcImages,
     })
     for (const diag of imageDiags) pushDiag(diag, 'warn')
+    stopImages({ count: imageDiags.length })
   }
 
   const seen = new Set<string>()
@@ -371,5 +374,6 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     warningCount,
     durationMs: Date.now() - startedAt,
     diagnostics,
+    ...(timings.enabled ? { timings: timings.summary() } : {}),
   }
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { formatCompileDiagnostic } from '@vue-static-template/core'
+import { formatTimings } from '../assets/timings/index.js'
 import { inspectSite } from '../dev/devtools/site.js'
 import { checkSite } from './check.js'
 import { typecheckSite } from './typecheck.js'
@@ -16,6 +17,7 @@ Options:
   --root <dir>         Project root directory (default: current directory)
   --config <file>      Path to Vite config file
   --full               Run full in-memory route, prop, strictStatic, and link checks (no dist/ writes)
+  --timings            Print a per-phase timing breakdown (check --full, inspect; included in --format json)
   --typecheck          Also run TypeScript checks across .ts and .vue files after \`check\`
   --format <type>      Output format: text (default) or json
   -h, --help           Show this help message
@@ -27,6 +29,7 @@ interface ParsedCliArgs {
   root?: string
   configFile?: string
   full: boolean
+  timings: boolean
   typecheck: boolean
   format: 'text' | 'json'
   help: boolean
@@ -43,6 +46,7 @@ function readRequiredFlagValue(args: string[], index: number, flag: string): str
 function parseArgs(argv: string[]): ParsedCliArgs {
   const result: ParsedCliArgs = {
     full: false,
+    timings: false,
     typecheck: false,
     format: 'text',
     help: false,
@@ -57,6 +61,8 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.help = true
     } else if (arg === '--full') {
       result.full = true
+    } else if (arg === '--timings') {
+      result.timings = true
     } else if (arg === '--typecheck') {
       result.typecheck = true
     } else if (arg === '--root') {
@@ -93,7 +99,11 @@ async function main(): Promise<void> {
     return
   }
   if (parsed.command === 'inspect') {
-    const inspection = await inspectSite({ root: parsed.root, configFile: parsed.configFile })
+    const inspection = await inspectSite({
+      root: parsed.root,
+      configFile: parsed.configFile,
+      timings: parsed.timings,
+    })
     if (parsed.format === 'json') {
       process.stdout.write(`${JSON.stringify(inspection, null, 2)}\n`)
       return
@@ -109,6 +119,8 @@ async function main(): Promise<void> {
         process.stdout.write(`  ${c.file}:${r.line ?? '?'} [${r.code}] ${sym}${r.message}\n`)
       }
     }
+    if (inspection.timings)
+      process.stdout.write(`${formatTimings(inspection.timings, 'inspect timings')}\n`)
     return
   }
   if (parsed.command === 'typecheck') {
@@ -140,6 +152,7 @@ async function main(): Promise<void> {
     root: parsed.root,
     configFile: parsed.configFile,
     full: parsed.full,
+    timings: parsed.timings,
   })
   const tcRes = parsed.typecheck
     ? await typecheckSite({ root: parsed.root, configFile: parsed.configFile })
@@ -173,6 +186,8 @@ async function main(): Promise<void> {
       if (tcRes.ok) process.stdout.write(tcSummary)
       else process.stderr.write(tcSummary)
     }
+    if (res.timings)
+      process.stdout.write(`${formatTimings(res.timings, `check:${res.mode} timings`)}\n`)
   }
 
   process.exitCode = combinedOk ? 0 : 1

@@ -1,3 +1,5 @@
+import type { BuildTimingsSummary } from '../../types.js'
+
 /**
  * - `static`: the component itself has no client state or browser logic (0 B own logic; it may only
  *   boot child component inits).
@@ -114,4 +116,6 @@ export interface SiteInspection {
   summary: SiteInspectionSummary
   pages: PageInspection[]
   components: ComponentInspection[]
+  /** Present only when `inspectSite({ timings: true })` was requested. */
+  timings?: BuildTimingsSummary
 }

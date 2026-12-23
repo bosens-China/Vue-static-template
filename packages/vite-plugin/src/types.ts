@@ -139,6 +139,45 @@ export interface VueStaticPluginOptions {
   devtools?: boolean
   /** Callback invoked whenever a structured compile or build diagnostic is emitted. */
   onDiagnostic?: (diagnostic: CompileDiagnostic) => void
+  /** Print a per-phase timing breakdown at the end of `vite build`. Also enabled by `VUE_STATIC_TIMINGS=1`. Defaults to `false`. */
+  timings?: boolean
+}
+
+export interface PhaseTiming {
+  /** Phase name, e.g. `scanPages`, `compileRoutes`, `bundleCss`. */
+  phase: string
+  durationMs: number
+  /** Items processed in the phase (routes, chunks, pages, ...). */
+  count?: number
+  detail?: string
+}
+
+export interface BuildTimingsSummary {
+  phases: PhaseTiming[]
+  /** Sum of all measured phase durations. */
+  totalMs: number
+}
+
+export interface CheckSiteOptions {
+  root?: string
+  configFile?: string | false
+  full?: boolean
+  pluginOptions?: VueStaticPluginOptions
+  /** Collect per-phase timings into `CheckSiteResult.timings`. */
+  timings?: boolean
+}
+
+export interface CheckSiteResult {
+  ok: boolean
+  mode: 'fast' | 'full'
+  filesChecked: number
+  routesChecked: number
+  errorCount: number
+  warningCount: number
+  durationMs: number
+  diagnostics: CompileDiagnostic[]
+  /** Present only when `CheckSiteOptions.timings` is set. */
+  timings?: BuildTimingsSummary
 }
 
 export type VueStaticOptions = VueStaticPluginOptions
