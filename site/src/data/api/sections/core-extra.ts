@@ -161,6 +161,7 @@ export interface StaticAssetResolveOptions {
 export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
   resolveTypeImport?(specifier: string, importer: string): string | null
+  resolvePackageEntry?(specifier: string, importer: string): string | null
   readFile(filePath: string): string
   readBinaryFile?(filePath: string): Uint8Array
   resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string

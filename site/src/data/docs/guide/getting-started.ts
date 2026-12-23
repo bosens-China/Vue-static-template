@@ -58,7 +58,7 @@ export const gettingStartedDocs: DocEntry[] = [
             items: [
               '纯展示页面输出 **0 B JavaScript**（支持 `strictStatic` 门禁校验与 `reportStatic` 归因），无水合注释（`<!--[-->`）与多余包裹层。',
               'HTML 与业务 JS 默认保留清晰缩进与目录，交给后端或第三方打开就能改。',
-              '局部标量交互 0 B 编译期擦除，深层对象/集合与组合式复用按需共享 `gzip` 约 2.5 KB 的惰性深层 `Proxy` 内核。',
+              '局部标量交互 0 B 编译期擦除，深层对象/集合与组合式复用按需共享 `gzip` 约 3.7 KB 的惰性深层 `Proxy` 内核。',
             ],
           },
           right: {
@@ -311,12 +311,12 @@ const highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']
           {
             title: '架构与进阶',
             badge: '第 4 层',
-            description: '迁移、TypeScript、ESLint、Node.js 编程式编译和内核，需要时再深入。',
+            description: '迁移、TypeScript、Oxlint、Node.js 编程式编译和内核，需要时再深入。',
           },
         ],
         tip: {
           title: '遇到报错先看诊断，不用背规则',
-          body: '每条诊断都带错误码、代码片段和一轮自愈的正确写法。`vue-static check` 能在开发期把问题一次列全，ESLint 插件会在编辑器里提供安全的自动修复。',
+          body: '每条诊断都带错误码、代码片段和一轮自愈的正确写法。`vue-static check` 能在开发期把问题一次列全，Oxlint 插件负责拦截外部 `.ts` 与 `.js` 误导入编译期宏。',
         },
       },
     ],

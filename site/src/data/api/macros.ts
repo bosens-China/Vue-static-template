@@ -38,16 +38,16 @@ import {
 // 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 '@vue-static-template/core/reactivity'
 // 注意：.vue 内禁止从 'vue' 导入运行时符号（仅允许纯 import type）
 
-// 2. 在 src/env.d.ts 中补齐 3 个全局宏、*.vue、*.css、?raw/?url/?inline 和静态资源类型
+// 2. 在 src/env.d.ts 中补齐 4 个全局宏、*.vue、*.css、?raw/?url/?inline 和静态资源类型
 /// <reference types="vite-plugin-vue-static/client" />
 // 若仅使用 Node 编程式编译包或纯内核包，改为对应包的 ./client：
 /// <reference types="@vue-static-template/node/client" />
 /// <reference types="@vue-static-template/core/client" />`,
       },
       paragraphs: [
-        '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、Oxlint 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
-        "**轻响应式原语**（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与**编译期专用宏**（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含轻响应式原语及 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
-        '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或使用 `shallowRef`、`nextTick`、外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。上述轻响应式原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行；编译期专用宏仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。',
+        '框架模板能力按来源分为三组：**4 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`）保持免导入，由 Volar、Oxlint 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
+        "**轻响应式原语**（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与**编译期专用宏**（`useTemplateRef`、`useId`、`usePage`、`href`、`definePageMeta`、`defineAsyncComponent`、`hydrateOnVisible`、`hydrateOnIdle`、`hydrateOnInteraction` 和 `hydrateOnMediaQuery`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含轻响应式原语及 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
+        '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或使用 `shallowRef`、`nextTick`、外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB）。上述轻响应式原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行；编译期专用宏仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。',
         '偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置导出清单并生成 `src/auto-imports.d.ts`。',
       ],
       table: {
@@ -55,17 +55,17 @@ import {
         rows: [
           [
             'Vue 原生全局宏',
-            'defineProps、defineEmits 和 defineSlots',
+            'defineProps、defineEmits、defineSlots 和 defineModel',
             '保持全局免导入，由 client.d.ts、Volar 和 Oxlint 原生识别',
           ],
           [
             '轻响应式原语',
-            'ref、shallowRef、computed、watch、watchEffect、effect、nextTick、isRef、unref 和 toValue',
-            '显式导入；局部无逃逸标量 ref/computed 为 0 B 擦除，深层对象/集合 ref、shallowRef、nextTick、组合式函数和 watch 按需共享 gzip 约 2.5 KB 惰性深层 Proxy 内核，支持在 .ts 和单测中运行',
+            'ref、shallowRef、computed、watch、watchEffect、onWatcherCleanup、effect、nextTick、isRef、unref 和 toValue',
+            '显式导入；局部无逃逸标量 ref/computed 为 0 B 擦除，深层对象/集合 ref、shallowRef、nextTick、组合式函数和 watch 按需共享 gzip 约 3.7 KB 惰性深层 Proxy 内核，支持在 .ts 和单测中运行',
           ],
           [
             '编译期专用宏',
-            'useTemplateRef、useId、usePage、href 和 definePageMeta',
+            'useTemplateRef、useId、usePage、href、definePageMeta、defineAsyncComponent 和 hydrateOn*',
             '显式导入并在构建期擦除；仅可在 .vue 中使用，在普通运行时直接调用会抛出异常',
           ],
           [
@@ -162,6 +162,38 @@ function handleToggle() {
     <span>{{ label }}</span>
     <slot />
   </button>
+</template>`,
+      },
+    },
+    {
+      id: 'define-model',
+      heading: 'defineModel<T>(name?, options?)',
+      badge: 'Vue 全局宏',
+      signature: {
+        lang: 'ts',
+        title: '组件双向绑定宏',
+        content: `function defineModel<T>(options?: { required?: boolean; default?: T }): Ref<T>
+function defineModel<T>(name: string, options?: { required?: boolean; default?: T }): Ref<T>
+// 既无 required 也无 default 时返回 Ref<T | undefined>`,
+      },
+      paragraphs: [
+        "`defineModel()` 对应父组件的 `v-model`，`defineModel('open')` 对应 `v-model:open`。返回值是可读写的 `Ref`，赋值会通知父组件；父组件未绑定时，它作为组件内部状态独立工作。",
+        '使用 `defineModel` 的组件会接入共享响应式内核。名称须为字符串字面量，每个名称只能声明一次；`[model, modifiers]` 解构和 `get` / `set` 选项会触发 `INVALID_DEFINE_MODEL`。',
+      ],
+      code: {
+        lang: 'vue',
+        title: '示例：可折叠面板',
+        content: `<script setup lang="ts">
+const open = defineModel<boolean>('open', { default: false })
+
+function toggle() {
+  open.value = !open.value
+}
+</script>
+
+<template>
+  <button type="button" :aria-expanded="open" @click="toggle">详情</button>
+  <div v-show="open"><slot /></div>
 </template>`,
       },
     },

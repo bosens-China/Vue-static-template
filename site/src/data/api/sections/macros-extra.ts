@@ -16,7 +16,7 @@ function computed<T>(getter: () => T): ComputedRef<T>`,
     },
     paragraphs: [
       "`ref(initial)` 和 `computed(() => expr)` 须从当前已安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入；`.vue` 内禁止从 `'vue'` 导入运行时符号（仅允许纯 `import type`）。当局部 `ref` 初值与后续写入均为标量基本值且无引用逃逸、`computed` 纯局部可内联时，编译器在构建期擦除导入语句并降维为作用域消歧后的原生 JS（0 B 运行时）。",
-      '当 `ref` 持有普通 Object、Array、`Map` 或 `Set`（含深层属性或集合方法修改）、存在引用逃逸，或组件使用了外部 `useXxx` 组合式函数、`watch()` 与 `watchEffect()` 时，会自动切换至单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。此时 `ref` 和 `computed` 保留真实 `{ value }` 形态（普通对象嵌套 `Ref` 自动解包，数组、`Map` 和 `Set` 内保留显式 `.value`），可直接传入组合式函数或在 Vitest 单元测试中运行。',
+      '当 `ref` 持有普通 Object、Array、`Map` 或 `Set`（含深层属性或集合方法修改）、存在引用逃逸，或组件使用了外部 `useXxx` 组合式函数、`watch()` 与 `watchEffect()` 时，会自动切换至单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB）。此时 `ref` 和 `computed` 保留真实 `{ value }` 形态（普通对象嵌套 `Ref` 自动解包，数组、`Map` 和 `Set` 内保留显式 `.value`），可直接传入组合式函数或在 Vitest 单元测试中运行。',
     ],
     table: {
       headers: ['原语', '标量擦除模式（0 B 运行时）', '惰性深层 Proxy 信号模式'],
@@ -72,6 +72,7 @@ function watchEffect(
   fn: (onCleanup: OnCleanup) => void,
   options?: WatchEffectOptions,
 ): WatchStopHandle
+function onWatcherCleanup(cleanupFn: () => void, failSilently?: boolean): void
 function nextTick<T = void, R = void>(fn?: () => R | PromiseLike<R>): Promise<Awaited<R>>
 function isRef<T = unknown>(value: unknown): value is Ref<T>
 function unref<T>(value: MaybeRef<T>): T
@@ -81,6 +82,7 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
       '用于编写跨组件复用的 `use*` 组合式函数，或在组件内响应状态变化并执行副作用（如同步 `localStorage`、更新 `document.documentElement.classList` 或发起防抖请求）。',
       "`watch()` 支持单个 `Ref`、`ShallowRef`、`ComputedRef`、getter 函数以及多源数组，支持 `{ immediate, once, deep, flush }` 选项与 `onCleanup` 清理回调，默认通过微任务队列合并同轮连续写入（DOM `effect()` 保持同步更新，确保 0 B 擦除档与信号档一致），回调内部默认不追踪额外依赖。`watchEffect()` 首次同步收集依赖、后续默认按 `flush: 'post'` 微任务批处理（禁止语义不一致的 `flush: 'pre'`，编译期报 `UNSUPPORTED_WATCH_FLUSH`），再次触发或调用返回句柄停止前会先执行 `onCleanup`。`nextTick()` 等待当前待执行的侦听队列清空。",
       "通过 `import { useDark } from '@/composables/useDark'` 导入的本地或别名组合式函数不会在 Node.js 构建期执行。Vite 构建时会跨页去重并输出至 `assets/js/composables/<name>.js`，全站仅共享一份 `assets/js/vendor/reactivity-[hash].js`。无论项目本地组合式函数还是零 VDOM `.vue` 组件库内的 `.ts`/`.js` 组合式函数，都应从 `@vue-static-template/core/reactivity`（或当前框架安装包）导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 始终共用单份响应式内核实例。",
+      '常用能力可直接安装可选官方包 `@vue-static-template/use`：`useElementEffect`、`useEventListener`、`useResizeObserver`、`useIntersectionObserver`、`useClickOutside`、`useMediaQuery`、`useLocalStorage`、`useSessionStorage`、`useDebounce`、`useThrottle` 和 `useAsyncAction`。它们按需 Tree-shaking，并在作用域销毁时自动清理。',
     ],
     table: {
       headers: ['原语', '作用', '说明'],
@@ -94,6 +96,11 @@ function toValue<T>(source: MaybeRefOrGetter<T>): T`,
           'watchEffect(fn, opts?)',
           '首次同步追踪依赖，后续微任务批处理',
           '支持 flush（post | sync），每次重跑或停止前自动执行上一次 onCleanup 注册的清理函数',
+        ],
+        [
+          'onWatcherCleanup(fn)',
+          '在组合式函数内部注册清理函数',
+          '须在 watch 或 watchEffect 回调的同步阶段调用，下次触发或停止前执行',
         ],
         [
           'nextTick(fn?)',
@@ -138,7 +145,7 @@ function useId(): string`,
     },
     paragraphs: [
       "`useTemplateRef('name')` 和 `useId()` 均由已安装包导出并在编译期擦除导入。`useTemplateRef('name')` 对应模板中的 `ref=\"name\"` 属性，编译为 `root.querySelector('[data-ref=\"name\"]')`，常用于调用 `<dialog>.showModal()`、`input.focus()` 或挂载第三方浏览器库。",
-      '`useId()` 在编译期执行，返回组件实例唯一的确定性 ID 字符串并直接写入静态 HTML，不产生浏览器端运行时代码。',
+      '`useId()` 在编译期执行，返回组件实例唯一的确定性 ID 字符串并直接写入静态 HTML，不产生浏览器端运行时代码。动态挂载的子组件及其后代不能调用 `useId()`，否则复制模板时会产生重复 ID。请在父组件用稳定的行标识传入唯一 ID，例如 `<Field :id="row.id" />`。',
     ],
     table: {
       headers: ['原语', '执行阶段', '编译结果', '典型场景'],
@@ -259,6 +266,44 @@ const page = usePage<{ title?: string }>()
     <a :href="href('/')">首页</a>
     <span>{{ page.frontmatter.title ?? page.pathname }}</span>
   </header>
+</template>`,
+    },
+  },
+  {
+    id: 'define-async-component',
+    heading: 'defineAsyncComponent() 和 hydrateOn*()',
+    badge: '编译期专用宏',
+    signature: {
+      lang: 'ts',
+      title: '延迟激活交互组件',
+      content: `function defineAsyncComponent(options: {
+  loader: () => Promise<Component>
+  hydrate: HydrationStrategy
+}): Component
+function hydrateOnVisible(options?: { rootMargin?: string; threshold?: number | number[] }): HydrationStrategy
+function hydrateOnIdle(maxTimeout?: number): HydrationStrategy
+function hydrateOnInteraction(events: string | readonly string[]): HydrationStrategy
+function hydrateOnMediaQuery(query: string): HydrationStrategy`,
+    },
+    paragraphs: [
+      '适合评论区、图表等首屏外的交互组件。组件 HTML 仍在构建期完整输出，JS 单独拆包，等元素进入视口、浏览器空闲、用户首次交互或媒体查询匹配时才下载并激活。纯静态组件不会产出激活代码。',
+      "`hydrateOnInteraction('click')` 和 `hydrateOnInteraction(['pointerenter', 'focusin'])` 在组件内触发指定事件时开始加载。加载期间的这些事件会先暂存，激活后按顺序重放，首次点击不会丢失；点击的默认行为（如链接跳转）也会等到重放时执行。",
+      '`hydrate` 必填，`loader` 只接受静态路径的 `import()`。动态路径以及 `loadingComponent`、`errorComponent`、`delay`、`timeout` 和 `suspensible` 会触发 `INVALID_ASYNC_COMPONENT`；动态 `v-if` 和 `v-for` 内暂不支持异步组件。',
+    ],
+    code: {
+      lang: 'vue',
+      title: '示例：图表进入视口前 150 px 开始加载',
+      content: `<script setup lang="ts">
+import { defineAsyncComponent, hydrateOnVisible } from 'vite-plugin-vue-static'
+
+const SalesChart = defineAsyncComponent({
+  loader: () => import('../components/SalesChart.vue'),
+  hydrate: hydrateOnVisible({ rootMargin: '150px' }),
+})
+</script>
+
+<template>
+  <SalesChart />
 </template>`,
     },
   },

@@ -194,7 +194,7 @@ function handleAdd() {
         },
         tip: {
           title: '三档按需 0 B 擦除与深层 Proxy 信号切换',
-          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（纯 import type 允许）。原语和宏须单变量独立声明；useId、useTemplateRef 和 definePageMeta 仅限 .vue <script setup> 内使用。无逃逸的局部标量 ref / computed 保持 0 B 擦除；涉及 Object、Array、Map、Set 深层状态、引用逃逸、外部 useXxx 或 watch / watchEffect 时自动共享单份惰性深层 Proxy 内核（Tree-shaking 后 gzip 约 2.5 KB）。",
+          body: "须从当前安装包（vite-plugin-vue-static、@vue-static-template/node、@vue-static-template/core 或 @vue-static-template/core/reactivity）显式导入响应式原语和编译期宏，.vue 内禁止从 'vue' 导入运行时符号（纯 import type 允许）。原语和宏须单变量独立声明；useId、useTemplateRef 和 definePageMeta 仅限 .vue <script setup> 内使用。无逃逸的局部标量 ref / computed 保持 0 B 擦除；涉及 Object、Array、Map、Set 深层状态、引用逃逸、外部 useXxx 或 watch / watchEffect 时自动共享单份惰性深层 Proxy 内核（Tree-shaking 后 gzip 约 3.7 KB）。",
         },
       },
       {
@@ -202,7 +202,7 @@ function handleAdd() {
         heading: '动态 v-if、v-for 和 v-show',
         paragraphs: [
           '当 `v-if` 或 `v-for` 依赖 `ref()` 或 `computed()` 时，若初始状态可静态求值且顶层初始化未改写状态，编译器直接预渲染首屏 HTML 并接管既有节点。动态 `v-if` 分离分支切换与内部局部更新（分支未变时保留同分支 `<input>` 节点与焦点）；带 `:key` 的动态 `v-for` 按键值表复用真实 DOM 行节点与焦点。',
-          '动态 `v-if` 与 `v-for` 支持编译期内联展开无状态子组件（保留 `defineProps` 默认值、`defineEmits`、插槽与 `<style scoped>` 隔离，零额外组件 JS）；有状态子组件与 `<component :is>` 仍会在编译期触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`（有状态浮层请移至循环外复用或配合 `v-show` 控制）。',
+          '动态 `v-if` 与 `v-for` 支持编译期内联展开无状态子组件（保留 `defineProps` 默认值、`defineEmits`、插槽与 `<style scoped>` 隔离，零额外组件 JS），也支持挂载单根有状态子组件，并在切换分支或删行时自动清理。`defineAsyncComponent`、多根有状态子组件、复杂动态插槽和动态挂载模板内的 `useId()` 触发 `NO_COMPONENT_IN_DYNAMIC_BLOCK`，`<component :is>` 触发 `NO_DYNAMIC_COMPONENT`。',
         ],
         table: {
           headers: ['指令场景', '数据来源', '编译产物', '首屏与保活表现'],
@@ -223,13 +223,13 @@ function handleAdd() {
               'v-show',
               'ref() 或 computed()',
               '切换元素 style.display',
-              '保留 DOM 状态，适合有状态子组件面板显隐',
+              '保留 DOM 状态，适合需要保留状态的面板显隐',
             ],
           ],
         },
         tip: {
           title: '可编辑动态列表请始终声明稳定 :key',
-          body: '带输入框的动态 v-for 须绑定稳定唯一的 :key 以复用行节点和焦点（缺省 :key 会触发 [UNKEYED_EDITABLE_V_FOR] 告警并回退整段替换）。动态块内可直接使用无状态纯展示与事件透传子组件，有状态组件请放在块外配合 v-show 控制。',
+          body: '带输入框的动态 v-for 须绑定稳定唯一的 :key 以复用行节点和焦点（缺省 :key 会触发 [UNKEYED_EDITABLE_V_FOR] 告警并回退整段替换）。有状态子组件按 :key 复用实例，缺省时按位置复用，会重排或中间增删的列表同样需要 :key。',
         },
       },
       {
@@ -344,7 +344,7 @@ function openDrawer() {
         heading: '组合式函数（Composable）和 watch / watchEffect',
         paragraphs: [
           '多个组件需要复用带状态的交互逻辑（如 `useClipboard`、`useDark` 和 `useDialog`）时，可抽成外部 `.ts` 组合式函数并导入。返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则编译器会将其按构建期静态数据求值并在序列化失败时报错提示。',
-          '编译器采用**三档按需切换**策略：纯静态页 0 B JS；局部无逃逸的标量 `ref`、`computed` 组件保持 0 B 运行时；当 `ref` 持有 Object、Array、`Map`、`Set` 深层状态、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch()` 与 `watchEffect()` 时，自动接入单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB），模板绑定编译为精准 DOM `effect(() => ...)`，依然不含 VDOM。',
+          '编译器采用**三档按需切换**策略：纯静态页 0 B JS；局部无逃逸的标量 `ref`、`computed` 组件保持 0 B 运行时；当 `ref` 持有 Object、Array、`Map`、`Set` 深层状态、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch()` 与 `watchEffect()` 时，自动接入单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB），模板绑定编译为精准 DOM `effect(() => ...)`，依然不含 VDOM。',
           "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
         ],
         codes: [
@@ -388,7 +388,7 @@ const label = computed(() => (isDark.value ? '切换为浅色' : '切换为深�
         ],
         tip: {
           title: '为什么不把组合式函数直接内联复制到每个组件？',
-          body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份 Tree-shaking 后 gzip 约 2.5 KB 的 reactivity-[hash].js，既能支撑对象与集合的深层响应式，又能避免多组件复用时的代码膨胀并跨页强缓存。',
+          body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份 Tree-shaking 后 gzip 约 3.7 KB 的 reactivity-[hash].js，既能支撑对象与集合的深层响应式，又能避免多组件复用时的代码膨胀并跨页强缓存。',
         },
       },
     ],

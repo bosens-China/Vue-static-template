@@ -16,7 +16,7 @@ const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
     '- **Layout A 产物分层**：根目录仅输出可读 HTML（`index.html`、`docs/*.html`），其余资源全部收入 `assets/`（CSS 默认按 `build.cssCodeSplit: true` 输出单页 `css/pages/<page>.css`，或多页按保序布局前缀分组提取 `css/common-[hash].css`、`css/common-2-[hash].css` 加 `css/pages/<page>.css`，设为 `false` 时合并为 `css/style-[hash].css`；JS 分层输出至 `js/{pages,components,composables,utils}/*` 与压缩带哈希的 `js/vendor/<pkg>-[hash].js`）。',
   'reactivity-modes': [
     '- **模式 A（0 B 编译期擦除）**：可证明安全的局部标量基本值 `ref()` 与 `computed()`（无引用逃逸）直接剥壳为普通 `let`、getter 与作用域消歧后的精准 DOM 更新函数，0 B 运行时且不生成 vendor 内核。',
-    '- **模式 B（惰性深层 Proxy 信号内核）**：涉及 Object、Array、`Map`、`Set` 深层状态、引用逃逸、调用外部 `useXxx`、`watch()` 或 `watchEffect()` 时，自动切换为单份零依赖惰性深层 `Proxy` 内核（Tree-shaking 后 `gzip` 约 2.5 KB）并跨页共享 `reactivity-[hash].js` 与 `assets/js/composables/`。',
+    '- **模式 B（惰性深层 Proxy 信号内核）**：涉及 Object、Array、`Map`、`Set` 深层状态、引用逃逸、调用外部 `useXxx`、`watch()` 或 `watchEffect()` 时，自动切换为单份零依赖惰性深层 `Proxy` 内核（Tree-shaking 后 `gzip` 约 3.7 KB）并跨页共享 `reactivity-[hash].js` 与 `assets/js/composables/`。',
   ].join('\n'),
   'css-cascade': [
     '1. **全局样式**：`index.html` 的 `<link rel="stylesheet">`（公共变量与重置；`build.cssCodeSplit: false` 时自动隔离为 `assets/css/global-[hash].css`）。',

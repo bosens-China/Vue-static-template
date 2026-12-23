@@ -14,8 +14,8 @@ export const typescriptDocs: DocEntry[] = [
         id: 'client-types',
         heading: '客户端类型声明（src/env.d.ts）和显式导入',
         paragraphs: [
-          'Vue 3 原生的 3 个编译器宏（`defineProps`、`defineEmits` 和 `defineSlots`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 3 个全局宏，以及 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和图片、字体等常见静态资源模块。',
-          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
+          'Vue 3 原生的 4 个编译器宏（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 4 个全局宏，以及 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和图片、字体等常见静态资源模块。',
+          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href`、`definePageMeta`、`defineAsyncComponent` 和 `hydrateOn*`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
         ],
         codes: [
           {
@@ -25,7 +25,7 @@ export const typescriptDocs: DocEntry[] = [
           },
           {
             lang: 'vue',
-            title: '在 .vue 中显式导入原语和宏（3 个 Vue 原生宏免导入）',
+            title: '在 .vue 中显式导入原语和宏（4 个 Vue 原生宏免导入）',
             content: `<script setup lang="ts">
 import { computed, definePageMeta, ref } from 'vite-plugin-vue-static'
 
@@ -70,8 +70,10 @@ export default defineConfig({
         {
           'vite-plugin-vue-static': [
             'ref', 'shallowRef', 'computed', 'watch', 'watchEffect',
-            'effect', 'nextTick', 'isRef', 'unref', 'toValue',
+            'onWatcherCleanup', 'effect', 'nextTick', 'isRef', 'unref', 'toValue',
             'useTemplateRef', 'useId', 'usePage', 'href', 'definePageMeta',
+            'defineAsyncComponent', 'hydrateOnVisible', 'hydrateOnIdle',
+            'hydrateOnInteraction', 'hydrateOnMediaQuery',
           ],
         },
       ],
@@ -85,7 +87,7 @@ export default defineConfig({
         ],
         tip: {
           title: '不要把 Vue 原生全局宏写进 imports',
-          body: 'defineProps、defineEmits 和 defineSlots 是 Vue 3 原生全局宏，Volar、Oxlint 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
+          body: 'defineProps、defineEmits、defineSlots 和 defineModel 是 Vue 3 原生全局宏，Volar、Oxlint 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
         },
       },
       {
@@ -122,7 +124,7 @@ export default defineConfig({
         heading: '类型检查和 definePaths() 标注',
         paragraphs: [
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `tsc --noEmit` 即可完成 `.ts`、`.paths.ts` 和 `.d.ts` 文件的类型校验（无需安装 `vue`）；如需额外校验 `.vue` 模板表达式，可在 `devDependencies` 中按需安装 `vue` 和 `vue-tsc` 并运行 `vue-tsc --noEmit`。',
+          '日常开发和 CI 中直接执行 `pnpm exec vue-static typecheck`（脚手架已内置为 `pnpm typecheck`）即可零 `vue` 依赖完成 `.ts`、`.paths.ts`、`.d.ts` 以及 `.vue` `<script setup>` 和 `<template>` 表达式的全量类型校验（内部自动生成 `.vue-static/routes.d.ts` 与 `.vue-static/typecheck/` 影子 `.ts` 交由项目 `tsc` / TS 7 `tsgo` 检查，并把错误行列号精准映射回原 `.vue` 文件）。',
         ],
         codes: [
           {
@@ -141,16 +143,16 @@ export default definePaths(() =>
           },
           {
             lang: 'bash',
-            title: '运行类型检查',
-            content: 'pnpm exec tsc -p tsconfig.json --noEmit',
+            title: '运行含 .vue 模板的全量类型检查',
+            content: 'pnpm exec vue-static typecheck',
           },
         ],
       },
       {
         id: 'optional-vue-tsc',
-        heading: '可选：用 vue-tsc 开启模板表达式严格类型检查',
+        heading: '可选：在 VS Code 编辑器开启实时模板红线（安装 vue 开发依赖）',
         paragraphs: [
-          '默认脚手架采用 `tsc --noEmit` 搭配 `vue-static check --full` 和 Oxlint，零 `vue` 依赖即可覆盖 `.ts`、`.paths.ts`、共享 Props 类型、SFC 语法红线和站内断链。如果团队希望在 CI 命令行里进一步拦截 `.vue` `<template>` 中的属性拼写或类型不匹配（例如 `{{ user.agee }}`），可以按需接入 `vue-tsc`。',
+          '默认脚手架采用 `vue-static typecheck`（影子 `.ts` + `tsc`/`tsgo`）搭配 `vue-static check --full` 和 Oxlint，无需安装 `vue` 即可在命令行和 CI 拦截 `.ts`、`.paths.ts`、`.vue` 模板属性拼写（例如 `{{ user.agee }}`）以及组件 Props 类型错误。如果还希望在 VS Code 编辑器窗口里实时看到 `<template>` 内部的波浪线提示（或使用 `vue-tsc`），可以按需在 `devDependencies` 补充 `vue` 类型依赖。',
           '接入时需要注意三个要点：第一，必须同时在 `devDependencies` 安装 `vue`（或仅安装 `@vue/runtime-dom` 并在 `tsconfig.json` 设置 `"vueCompilerOptions": { "lib": "@vue/runtime-dom" }`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`；第二，保持项目中仅存在单份 `@vue/reactivity`（必要时在 `tsconfig.json` `paths` 中显式锁定），避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效；第三，可在 `.vscode/settings.json` 中排除 `^vue$` 和 `^@vue/` 自动导入，防止编辑器优先推荐从 `vue` 导入。',
         ],
         codes: [

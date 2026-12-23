@@ -3,7 +3,7 @@ import type { DocSection } from '../../doc-types'
 export const vitePluginExtraSections: DocSection[] = [
   {
     id: 'plugin-helpers',
-    heading: 'definePaths()、checkSite() 和 ContentExtension',
+    heading: 'definePaths()、checkSite()、typecheckSite() 和 ContentExtension',
     badge: '类型安全路由和检查',
     signature: {
       lang: 'ts',
@@ -42,6 +42,23 @@ export interface CheckSiteResult {
 
 export function checkSite(options?: CheckSiteOptions): Promise<CheckSiteResult>
 
+export interface TypecheckSiteOptions {
+  root?: string
+  configFile?: string | false
+  pluginOptions?: VueStaticPluginOptions
+}
+
+export interface TypecheckSiteResult {
+  ok: boolean
+  filesChecked: number
+  vueFilesChecked: number
+  errorCount: number
+  durationMs: number
+  diagnostics: CompileDiagnostic[]
+}
+
+export function typecheckSite(options?: TypecheckSiteOptions): Promise<TypecheckSiteResult>
+
 export interface ContentExtension {
   name: string
   extensions: readonly string[]
@@ -60,6 +77,7 @@ export interface ContentExtension {
     paragraphs: [
       '`definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全包装，推荐与对应 `[param].vue` 共享具名扁平 `interface`，兼顾 `tsc`/Volar 和 `strictProps` 校验。',
       '`checkSite()` 是 `vue-static check` CLI 的底层编程式接口，支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`）。',
+      '`typecheckSite()` 是 `vue-static typecheck` CLI 的编程式接口，自动同步 `.vue-static/routes.d.ts` 并把 `.vue` 模板、子组件 Props/Emits、`defineModel` 和 `href()` 映射到真实 TypeScript 检查与 `.vue` 行列诊断。',
       '`ContentExtension` 是扩展内容页面格式的统一契约；官方 `@vue-static-template/markdown` 即通过此接口接入。',
     ],
     code: {

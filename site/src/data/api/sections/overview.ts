@@ -65,7 +65,7 @@ export const apiOverviewDoc: DocEntry = {
         {
           title: '门槛 4：失败时是否有明确诊断？',
           description:
-            '误用必须产出带错误码、代码片段和修复建议的诊断，并能被 `checkSfc()` 与 ESLint 插件复用。',
+            '误用必须产出带错误码、代码片段和修复建议的诊断，并能被 `checkSfc()` 与 `vue-static check` 复用。',
         },
       ],
     },

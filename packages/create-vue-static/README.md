@@ -39,6 +39,8 @@ Every project exposes a three-command workflow: `dev` (develop), `verify` (`chec
 
 ## Templates
 
+Both templates include a default `public/favicon.svg`; replace it with your own icon.
+
 - `minimal`: `src/pages/layout.vue` (`usePage`, `href`), `src/pages/index.vue` (`definePageMeta`, `href`), `src/components/Counter.vue` (0 B erased scalar `ref` counter), and clean native CSS.
 - `blog`: Markdown extension setup (`@vue-static-template/markdown`), `src/data/posts.ts` (`getPages`), two sample posts under `src/pages/blog/`, and `src/pages/search-index.json.ts` static JSON search index endpoint.
 

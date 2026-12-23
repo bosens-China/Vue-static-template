@@ -73,9 +73,14 @@ interface VueStaticDiagnosticsOptions {
           ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
           ['`pnpm build`', '仅生产出包', '部署'],
           [
-            '`vue-static check [--full] [--format json]`',
-            'SFC 语法与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查',
+            '`vue-static check [--full] [--typecheck] [--format json]`',
+            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查',
             '需要单独诊断时',
+          ],
+          [
+            '`vue-static typecheck [--format json]`',
+            '零 `vue` 依赖检查 `.ts` 与 `.vue` 模板的 TypeScript 类型（底层调 `tsc`/`tsgo`）',
+            '类型检查与 CI 门禁',
           ],
           [
             '`vue-static inspect [--format json]`',

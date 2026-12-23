@@ -129,7 +129,7 @@ jobs:
           headers: ['现象', '原因', '修法'],
           rows: [
             [
-              '页面带了共享内核（约 2.5 KB gzip）',
+              '页面带了共享内核（约 3.7 KB gzip）',
               '`ref` 持有对象、数组、`Map` 或 `Set`，或用了 `watch`、`watchEffect`、外部 `useXxx`',
               '对象只会整体替换时用 `shallowRef`；能用 `computed` 或构建期数据表达的，改成它们',
             ],

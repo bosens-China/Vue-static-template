@@ -2,7 +2,7 @@
 
 Vue Static Template 官方 **Vite 8** 插件（仅维护 Vite 8 主线，要求 `vite >= 8.4.0`），基于 [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core) 和 Vite 8（Rolldown、Oxc 和 Lightning CSS）将精简 Vue 3 SFC 编译为原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
 
-HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）默认保持轻量排版可读、纯静态页面输出 0 B JS；可安全擦除的局部标量交互保持 0 B 共享运行时，涉及 Object、Array、`Map`、`Set` 深层 `ref`、引用逃逸、`watch` 或外部 `useXxx` 组合式函数时自动切换单份惰性深层 `Proxy` 信号内核（Tree-shaking 后 `gzip` 约 2.5 KB）；全部 CSS 默认经 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。如需脱离 Vite 在 Node.js 中编程式编译邮件或报表，请使用 [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)。
+HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）默认保持轻量排版可读、纯静态页面输出 0 B JS；可安全擦除的局部标量交互保持 0 B 共享运行时，涉及 Object、Array、`Map`、`Set` 深层 `ref`、引用逃逸、`watch` 或外部 `useXxx` 组合式函数时自动切换单份惰性深层 `Proxy` 信号内核（Tree-shaking 后 `gzip` 约 3.7 KB）；全部 CSS 默认经 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。如需脱离 Vite 在 Node.js 中编程式编译邮件或报表，请使用 [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)。
 
 快速上手：[文档指南](https://bosens-china.github.io/Vue-static-template/docs/quick-start.html) · API 参考：[`vite-plugin-vue-static`](https://bosens-china.github.io/Vue-static-template/api/vite-plugin.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/playground/index.html)
 
@@ -103,6 +103,12 @@ pnpm exec vue-static check
 
 # 全量内存检查（含 .paths.*、必填 Props、strictStatic 和静态链接/资源校验）
 pnpm exec vue-static check --full
+
+# 全量 TypeScript 类型检查（零 vue 依赖覆盖 .ts 与 .vue 模板，并自动同步 routes.d.ts）
+pnpm exec vue-static typecheck
+
+# 串联 SFC 检查与 TypeScript 类型检查
+pnpm exec vue-static check --full --typecheck
 
 # 输出结构化 JSON（便于 CI 和 AI 编程助手自动修复）
 pnpm exec vue-static check --full --format json

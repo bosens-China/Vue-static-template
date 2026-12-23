@@ -83,7 +83,7 @@ export const troubleshootingDoc: DocEntry = {
           [
             '`v-bind:`、`v-on:`、`v-slot:`、`v-text`、`v-once` 和 `v-memo`',
             '`NO_V_BIND_ALIAS`、`NO_V_ON_ALIAS`、`NO_V_SLOT_ALIAS`、`NO_V_TEXT`、`NO_V_ONCE` 和 `NO_V_MEMO`',
-            '统一用 `:attr`、`@event`、`#slot` 和 `{{ expr }}` 简写，静态模板默认零运行时',
+            '统一用 `:attr`、`@event`、`#slot` 和 `{{ expr }}` 简写（`v-bind:`、`v-on:`、`v-slot:` 在 `vue-static check` 中拦截，不阻断 `vite build`）',
           ],
           [
             '动态指令参数 `:[attr]`、`@[evt]` 和 `#[name]`',
@@ -101,9 +101,14 @@ export const troubleshootingDoc: DocEntry = {
             '刻意约束：抽成具名函数 `@click="clearQuery"`、`@click="handleAdd"` 或 `@click="select(id)"`',
           ],
           [
-            '动态 `v-if` / `v-for` 块内嵌套有状态子组件或 `<component :is>`',
+            '动态 `v-if` / `v-for` 块内使用 `defineAsyncComponent`、多根有状态子组件、复杂动态插槽或 `useId()`',
             '`NO_COMPONENT_IN_DYNAMIC_BLOCK`',
-            '动态块支持编译期内联展开无状态子组件，但禁止嵌套含 `ref`/`computed`/`watch`/`useXxx` 或命令式脚本的有状态子组件；弹窗等有状态浮层请移至块外复用或配合 `v-show` 控制',
+            '动态块支持无状态子组件和单根有状态子组件。请为子组件保留单个根元素，把异步组件移到块外，并通过 props 传入稳定且唯一的 ID',
+          ],
+          [
+            '`<component :is>`',
+            '`NO_DYNAMIC_COMPONENT`',
+            '改用 `v-if` / `v-else-if` 明确列出各个组件',
           ],
           [
             '非法 `v-model` 表达式或不支持的组件修饰符',

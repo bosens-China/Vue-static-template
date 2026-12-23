@@ -15,7 +15,7 @@ export const interactionRecipeDocs: DocEntry[] = [
       {
         id: 'recipe-theme',
         heading: '主题切换：组合式函数加防闪烁脚本',
-        badge: '约 2.5 KB gzip',
+        badge: '约 3.7 KB gzip',
         paragraphs: [
           '主题状态依赖 `document` 和 `localStorage`，只能在浏览器里读写，所以放进以 `use` 开头的组合式函数。因为它返回 `ref`，函数名必须符合 `useXxx` 规范，编译器才能跨模块追踪依赖。',
           '组合式函数在页面加载时才运行，首屏已经渲染完毕，深色用户可能看到一次白屏闪烁。把「读取偏好并写 class」这件事前移到 `index.html` 的内联脚本里，脚本在首帧绘制前执行。',
