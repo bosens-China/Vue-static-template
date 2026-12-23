@@ -160,22 +160,18 @@ export default posts.sort((a, b) =>
   (b.frontmatter.date ?? '').localeCompare(a.frontmatter.date ?? ''),
 )
 `,
-    'src/pages/search-index.json.ts': `import { getPages } from '@vue-static-template/markdown/content'
-import type { BlogFrontmatter } from '../data/posts'
+    'src/pages/search-index.json.ts': `import posts from '../data/posts'
 
-export default async function () {
-  const posts = await getPages<BlogFrontmatter>('./blog/**/*.md')
-  const index = posts
-    .sort((a, b) => (b.frontmatter.date ?? '').localeCompare(a.frontmatter.date ?? ''))
-    .map((post) => ({
-      title: post.frontmatter.title ?? post.slug,
-      description: post.frontmatter.description ?? '',
-      date: post.frontmatter.date ?? '',
-      tags: post.frontmatter.tags ?? [],
-      path: post.path,
-      excerpt: post.excerpt,
-      headings: post.headings.map((h) => h.text),
-    }))
+export default function () {
+  const index = posts.map((post) => ({
+    title: post.frontmatter.title ?? post.slug,
+    description: post.frontmatter.description ?? '',
+    date: post.frontmatter.date ?? '',
+    tags: post.frontmatter.tags ?? [],
+    path: post.path,
+    excerpt: post.excerpt,
+    headings: post.headings.map((h) => h.text),
+  }))
 
   return JSON.stringify(index, null, 2)
 }

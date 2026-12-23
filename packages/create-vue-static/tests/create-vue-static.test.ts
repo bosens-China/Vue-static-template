@@ -127,31 +127,32 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   }
 
   const nmDir = path.join(root, 'node_modules')
+  const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
   fs.mkdirSync(path.join(nmDir, '@vue-static-template'), { recursive: true })
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../vite-plugin'),
     path.join(nmDir, 'vite-plugin-vue-static'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../core'),
     path.join(nmDir, '@vue-static-template/core'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../markdown'),
     path.join(nmDir, '@vue-static-template/markdown'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../../node_modules/typescript'),
     path.join(nmDir, 'typescript'),
-    'dir',
+    symlinkType,
   )
   fs.symlinkSync(
     path.resolve(import.meta.dirname, '../../vite-plugin/node_modules/vite'),
     path.join(nmDir, 'vite'),
-    'dir',
+    symlinkType,
   )
   const lintOut = execFileSync(process.execPath, [oxlintBin, '--deny-warnings', '.'], {
     cwd: root,
@@ -212,6 +213,12 @@ describe('create-vue-static', () => {
       true,
     )
     expect(fs.existsSync(path.join(targetDir, 'src/pages/search-index.json.ts'))).toBe(true)
+    const searchIndexSrc = fs.readFileSync(
+      path.join(targetDir, 'src/pages/search-index.json.ts'),
+      'utf-8',
+    )
+    expect(searchIndexSrc).toContain("import posts from '../data/posts'")
+    expect(searchIndexSrc).not.toContain('getPages')
 
     const agentsMd = fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf-8')
     expect(agentsMd).toContain('npm run verify')
