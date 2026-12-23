@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.18.0](https://github.com/bosens-China/Vue-static-template/compare/v0.17.0...v0.18.0) (2026-12-23)
+
+
+### Features
+
+* add defineModel core subset, Vue 3.5 lazy hydration, composable probing, and batch/template-clone optimizations ([71c0aff](https://github.com/bosens-China/Vue-static-template/commit/71c0affe0ef81023e740db3a62675f1540abe0b6))
+* add vue-static typecheck CLI, hydrateOnInteraction, and barrel/dev fixes ([5fb44e8](https://github.com/bosens-China/Vue-static-template/commit/5fb44e80638d28c451751c6dc143fdc31bc5298b))
+* add Wave 1 compiler, reactivity, hooks, diagnostics, and oxlint plugin enhancements ([ed8d4ce](https://github.com/bosens-China/Vue-static-template/commit/ed8d4ce3af75a0c311740841e3e82dae7caccc98))
+* **core:** add internal effectScope and DomBlock primitives with scope-aware cleanup ([0d3bd13](https://github.com/bosens-China/Vue-static-template/commit/0d3bd13beef159f7cee20ded73d5d895859c585e))
+* **core:** support single-root stateful child components in dynamic v-if and v-for blocks ([1f141d0](https://github.com/bosens-China/Vue-static-template/commit/1f141d0fa997bb0a4d2275a2be7e8b37db5d4175))
+* **use:** add optional @vue-static-template/use hooks package ([7fe8d73](https://github.com/bosens-China/Vue-static-template/commit/7fe8d73d8a7a9d4c226486f683aa4514f9f3d4bc))
+* **use:** refine useAsyncAction context signature and harden DOM and state hooks ([65a401b](https://github.com/bosens-China/Vue-static-template/commit/65a401b7a8ed4dfafcd97a8b172cda2656c6032b))
+
+
+### Bug Fixes
+
+* **core:** fix batch watcher/nextTick ordering, member-chain .value unref, dynamic mount codegen, and async macro diagnostics ([441d329](https://github.com/bosens-China/Vue-static-template/commit/441d3294fe7acce85e3218b2154d509ee7eeb6ec))
+* **core:** harden dynamic mount, fallthrough, reactivity, probing, and ambient types ([7136c49](https://github.com/bosens-China/Vue-static-template/commit/7136c4998951ee267d69a4d28db7a07961f8e152))
+* **vite-plugin:** strip __vitePreload from reportStatic, recover per-page INVALID_FRONTMATTER in check --full, and fix onWatcherCleanup inspect hints ([a9e2ca6](https://github.com/bosens-China/Vue-static-template/commit/a9e2ca66265f28069a9fe686fa64cb23dd429767))
+
+
+### Performance Improvements
+
+* **vite-plugin:** add explicit build dependency graph and bounded concurrent page compilation ([7a267af](https://github.com/bosens-China/Vue-static-template/commit/7a267afe0c9fd9da6112a233b11bee2ceedf15b8))
+
 ## [0.17.0](https://github.com/bosens-China/Vue-static-template/compare/v0.16.0...v0.17.0) (2026-12-22)
 
 
