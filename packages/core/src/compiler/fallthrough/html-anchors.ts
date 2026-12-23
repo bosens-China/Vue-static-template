@@ -6,6 +6,7 @@ import {
   type TemplateElementNode,
   type TemplateSimpleExpressionNode,
 } from '../../sfc/parse.js'
+import { hasSvgChildren, isSvgOnlyTag } from '../../sfc/sfc-checker/constants.js'
 import { VueStaticCompileError } from '../../types.js'
 import { parseJsExpression, stripTsExpressionForEval } from '../../utils/ast.js'
 
@@ -288,7 +289,9 @@ export function resolveDynamicHostWrapper(
   elements: readonly TemplateElementNode[],
   parentTag: string | undefined,
   forceDisplayContents: boolean,
-): { kind: 'template' } | { kind: 'element'; tag: 'span' | 'div'; displayContents: boolean } {
+):
+  | { kind: 'template' }
+  | { kind: 'element'; tag: 'span' | 'div' | 'g' | 'tspan'; displayContents: boolean } {
   const parentLower = parentTag?.toLowerCase()
   if (parentLower && RESTRICTED_HTML_PARENT_TAGS.has(parentLower)) {
     return { kind: 'template' }
@@ -298,6 +301,15 @@ export function resolveDynamicHostWrapper(
   collectConcreteElementTags(elements, concreteTags)
   if (concreteTags.some((t) => RESTRICTED_HTML_CHILD_TAGS.has(t))) {
     return { kind: 'template' }
+  }
+
+  // An HTML wrapper would make the parser close the surrounding `<svg>` early.
+  if (
+    hasSvgChildren(parentLower) ||
+    (concreteTags.length > 0 && concreteTags.every((t) => t !== 'svg' && isSvgOnlyTag(t)))
+  ) {
+    const inText = parentLower === 'text' || parentLower === 'tspan'
+    return { kind: 'element', tag: inText ? 'tspan' : 'g', displayContents: false }
   }
 
   const hasTemplateBranch = elements.some((el) => el.tag.toLowerCase() === 'template')

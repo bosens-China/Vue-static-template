@@ -192,7 +192,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
 
     const { staticScope, analyzed, pageMeta } = ctx.withRuntime(() => {
       const scope = resolveStaticPropValues(rawAnalyzed, passedProps, baseScope, filePath)
-      for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId()
+      for (const u of rawAnalyzed.useIdVars) scope[u.name] = ctx.nextUseId(filePath)
       for (const d of rawAnalyzed.usePageDecls) {
         Object.assign(scope, bindDestructuredPattern(d.patternSrc, ctx.pageContext, filePath))
       }
@@ -226,13 +226,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
       }
     })
 
-    const probedComposableValues = await probeLocalComposables(
-      ctx,
-      sfc,
-      analyzed,
-      staticScope,
-      filePath,
-    )
+    const probedComposableValues = probeLocalComposables(ctx, sfc, analyzed, staticScope, filePath)
     const effectiveAnalyzed =
       probedComposableValues.size > 0 ? { ...analyzed, probedComposableValues } : analyzed
 

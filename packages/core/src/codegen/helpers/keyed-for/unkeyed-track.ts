@@ -1,4 +1,3 @@
-import { getDynamicMountSpec } from '../../../compiler/dynamic-mount/types.js'
 import {
   NODE_TYPES,
   type TemplateChildNode,
@@ -28,14 +27,6 @@ function emitTrackSingleElement(
   lines: string[],
   indent: string,
 ): void {
-  const mountSpec = getDynamicMountSpec(el)
-  if (mountSpec) {
-    for (const rp of mountSpec.runtimeProps) {
-      if (rp.isDynamic && rp.rawExpr) {
-        lines.push(`${indent}void (${rwTrackExpr(rp.rawExpr, ctx, staticSubs, localVars)})`)
-      }
-    }
-  }
   for (const p of el.props) {
     if (p.type !== NODE_TYPES.DIRECTIVE || !p.exp) continue
     if (

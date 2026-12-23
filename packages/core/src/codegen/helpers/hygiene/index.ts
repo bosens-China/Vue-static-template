@@ -1,3 +1,4 @@
+import type { HydrateHelperName } from '../props/hydrate.js'
 import type { Node } from 'oxc-parser'
 import { parseForDirective } from '../../../compiler/fallthrough/html-anchors.js'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../../../macros.js'
@@ -116,11 +117,13 @@ export interface DomHelperNames {
   toClass: string
   toStyle: string
   bindAttrs: string
+  mergeAttr: string
   replaceAnchor: string
   reconcileKeyed: string
   safeMount: string
   hydrateOnVisible: string
   hydrateOnIdle: string
+  hydrateOnInteraction: string
   hydrateOnMediaQuery: string
 }
 
@@ -298,9 +301,7 @@ export function buildSfcHygienePlan(
     _onScopeDispose: allocReactivity('_onScopeDispose'),
   }
 
-  const allocHydrate = (
-    api: 'hydrateOnVisible' | 'hydrateOnIdle' | 'hydrateOnMediaQuery',
-  ): string => {
+  const allocHydrate = (api: HydrateHelperName): string => {
     if (frameworkImports.get(api) === api) {
       allocator.reserve(api)
       return api
@@ -312,11 +313,13 @@ export function buildSfcHygienePlan(
     toClass: allocator.allocate('__toClass'),
     toStyle: allocator.allocate('__toStyle'),
     bindAttrs: allocator.allocate('__bindAttrs'),
+    mergeAttr: allocator.allocate('__mergeAttr'),
     replaceAnchor: allocator.allocate('__replaceAnchor'),
     reconcileKeyed: allocator.allocate('__reconcileKeyed'),
     safeMount: allocator.allocate('safeMount', 'underscore'),
     hydrateOnVisible: allocHydrate('hydrateOnVisible'),
     hydrateOnIdle: allocHydrate('hydrateOnIdle'),
+    hydrateOnInteraction: allocHydrate('hydrateOnInteraction'),
     hydrateOnMediaQuery: allocHydrate('hydrateOnMediaQuery'),
   }
 

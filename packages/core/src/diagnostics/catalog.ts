@@ -75,7 +75,7 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     docsPath: '/api/macros.html',
   },
   INVALID_ASYNC_COMPONENT: {
-    hint: "Declare a top-level `const Comp = defineAsyncComponent({ loader: () => import('./Comp.vue'), hydrate: hydrateOnVisible() })` using a static string-literal `import(...)` and `hydrateOnVisible` / `hydrateOnIdle` / `hydrateOnMediaQuery` (no SPA-only options like `loadingComponent`, `errorComponent`, `delay`, `timeout`, or `suspensible`).",
+    hint: "Declare a top-level `const Comp = defineAsyncComponent({ loader: () => import('./Comp.vue'), hydrate: hydrateOnVisible() })` using a static string-literal `import(...)` and `hydrateOnVisible` / `hydrateOnIdle` / `hydrateOnInteraction` / `hydrateOnMediaQuery` (no SPA-only options like `loadingComponent`, `errorComponent`, `delay`, `timeout`, or `suspensible`).",
     docsPath: '/api/macros.html',
   },
   NO_COMPONENT_IN_DYNAMIC_BLOCK: {

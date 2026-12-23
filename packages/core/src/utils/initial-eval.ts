@@ -7,7 +7,7 @@ import {
   walkScopedRuntimeAst,
 } from './ast.js'
 import { applyPatches, evaluateStaticExpression } from './expr.js'
-import { BOOLEAN_HTML_ATTRS, toPascalCase } from './html.js'
+import { BOOLEAN_HTML_ATTRS, keepsFalseAttrValue, toPascalCase } from './html.js'
 
 export interface InitialReactiveScope {
   scope: Record<string, unknown>
@@ -259,7 +259,11 @@ export function applyInitialDynamicAttr(
   if (BOOLEAN_HTML_ATTRS.has(attrName)) {
     if (res.value) attrs.set(attrName, true)
     else attrs.delete(attrName)
-  } else if (res.value !== null && res.value !== undefined && res.value !== false) {
+  } else if (
+    res.value !== null &&
+    res.value !== undefined &&
+    (res.value !== false || keepsFalseAttrValue(attrName))
+  ) {
     attrs.set(attrName, String(res.value))
   } else {
     attrs.delete(attrName)

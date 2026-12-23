@@ -155,7 +155,17 @@ export function maybeAddSignalRuntimeImports(params: {
       params.usedNpmPackages.push(DOM_RUNTIME_PACKAGE)
     }
   }
-  if (!params.useSignalRuntime) return
+  if (!params.useSignalRuntime) {
+    const scopeAlias = params.reactivityAliases._createScope
+    if (params.emittedCodeParts.some((part) => part.includes(` ${scopeAlias}()`))) {
+      const spec = scopeAlias === '_createScope' ? scopeAlias : `_createScope as ${scopeAlias}`
+      params.topImports.push(
+        `import { ${spec} } from '${params.vendorPrefix}${REACTIVITY_RUNTIME_PACKAGE}.js'`,
+      )
+      params.usedNpmPackages.push(REACTIVITY_RUNTIME_PACKAGE)
+    }
+    return
+  }
   const extraApis: string[] = []
   if (params.useSignalPropBox) extraApis.push('ref')
   if ([...params.analyzed.templateRefs.values()].some((t) => t.dynamic))

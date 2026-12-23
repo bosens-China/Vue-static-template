@@ -96,7 +96,11 @@ export function tryUnwrapBarrelComponentImports(params: {
 
   if (namedRuntimeSpecs.length === 0) return null
 
-  const barrelPath = resolvedTarget ?? resolver.resolveImport(stmt.source.value, importerPath)
+  const specifier = stmt.source.value
+  const barrelPath =
+    resolvedTarget ??
+    resolver.resolveImport(specifier, importerPath) ??
+    resolver.resolvePackageEntry?.(specifier, importerPath)
   if (!barrelPath || !JS_TS_MODULE_RE.test(barrelPath) || DTS_MODULE_RE.test(barrelPath)) {
     return null
   }
@@ -108,6 +112,8 @@ export function tryUnwrapBarrelComponentImports(params: {
     return null
   }
 
+  // Package entries can be large bundles; only parse the ones that mention an SFC.
+  if (!barrelSource.includes('.vue')) return null
   const exportMap = extractSingleLevelDefaultReExports(barrelSource)
   if (!exportMap || exportMap.size === 0) return null
 

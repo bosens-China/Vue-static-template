@@ -45,6 +45,13 @@ export const BOOLEAN_HTML_ATTRS = new Set([
   'selected',
 ])
 
+const FALSE_VALUED_ATTR_RE = /^(?:aria-|data-|(?:contenteditable|draggable|spellcheck)$)/i
+
+/** Attributes where `false` is a meaningful value (`aria-expanded="false"`), not an absence. */
+export function keepsFalseAttrValue(name: string): boolean {
+  return FALSE_VALUED_ATTR_RE.test(name)
+}
+
 export function escapeHtml(value: unknown): string {
   if (value === null || value === undefined) {
     return ''

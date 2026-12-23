@@ -1,6 +1,7 @@
 import { isDynamicMountNode } from '../../../compiler/dynamic-mount/types.js'
 import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../../../sfc/parse.js'
+import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
 import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
 import {
   VOID_HTML_TAGS,
@@ -18,7 +19,7 @@ import { wrapNullishFallback } from '../shared-transform.js'
 
 export const TEMPLATE_CLONE_MIN_ELEMENTS = 4
 
-const DISALLOWED_TAGS = new Set(['template', 'svg', 'math', 'script', 'style', 'noscript'])
+const DISALLOWED_TAGS = new Set(['template', 'math', 'script', 'style', 'noscript'])
 const ALLOWED_DIRECTIVES = new Set(['bind', 'show', 'model', 'on'])
 const TABLE_STRUCTURAL_TAGS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup'])
 const BLOCK_IN_P_TAGS = new Set(
@@ -60,7 +61,8 @@ export function canUseTemplateClone(rootEl: TemplateElementNode): boolean {
   const visit = (el: TemplateElementNode, insideP: boolean): boolean => {
     if (isDynamicMountNode(el)) return false
     const tagLower = el.tag.toLowerCase()
-    if (DISALLOWED_TAGS.has(tagLower) || (insideP && BLOCK_IN_P_TAGS.has(tagLower))) return false
+    if (DISALLOWED_TAGS.has(tagLower) || isSvgOnlyTag(tagLower)) return false
+    if (insideP && BLOCK_IN_P_TAGS.has(tagLower)) return false
     elementCount++
     for (const prop of el.props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE) {

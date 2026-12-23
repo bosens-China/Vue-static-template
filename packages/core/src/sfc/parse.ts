@@ -110,6 +110,7 @@ export interface ParsedSfc {
   scriptContent: string | null
   scriptAst: Program | null
   scriptLineOffset: number
+  scriptStartOffset?: number
   scriptGeneric?: string
   styles: ParsedStyleBlock[]
 }
@@ -260,6 +261,7 @@ export function parseSfc(
   let scriptContent: string | null = null
   let scriptAst: Program | null = null
   let scriptLineOffset = 0
+  let scriptStartOffset: number | undefined
   let scriptGeneric: string | undefined
 
   if (scriptBlock) {
@@ -284,6 +286,7 @@ export function parseSfc(
     } else {
       scriptContent = scriptBlock.content
       scriptLineOffset = scriptBlock.loc.start.line - 1
+      scriptStartOffset = scriptBlock.loc.start.offset
       scriptGeneric = extractScriptGeneric(scriptBlock.attrs)
 
       // Parse with strict `ts` first so valid TS (including `<T>(x: T) => x`) succeeds in one pass.
@@ -321,6 +324,7 @@ export function parseSfc(
     scriptContent,
     scriptAst,
     scriptLineOffset,
+    ...(scriptStartOffset !== undefined ? { scriptStartOffset } : {}),
     ...(scriptGeneric ? { scriptGeneric } : {}),
     styles,
   }

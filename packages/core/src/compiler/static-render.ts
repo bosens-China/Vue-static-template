@@ -4,6 +4,7 @@ import {
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
+import { hasSvgChildren } from '../sfc/sfc-checker/constants.js'
 import { escapeHtml, escapeTextNode } from '../utils/html.js'
 import {
   bindDestructuredPattern,
@@ -216,6 +217,7 @@ async function renderIfChain(
       prerendered: prerender.ok,
       prerenderedBranchIndex: prerender.branchIndex,
       ...(prerender.adoptable ? { adoptableBranchIndex: prerender.branchIndex } : {}),
+      ...(hasSvgChildren(opts.parentTag) ? { inSvg: true } : {}),
       ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
     checkDynamicTreeHelpers(branchTopEls, opts.bindings)
@@ -319,6 +321,7 @@ async function renderForElement(
       templateNode: inlinedForEl,
       staticScope: { ...scope },
       prerendered: prerender.ok,
+      ...(hasSvgChildren(opts.parentTag) ? { inSvg: true } : {}),
       ...(opts.slottedScopes?.length ? { slottedScopes: opts.slottedScopes } : {}),
     })
     warnIfUnkeyedEditableFor(inlinedForEl, opts.pageCtx, opts.sfc.filePath, forDir.loc.start.line)
@@ -328,7 +331,7 @@ async function renderForElement(
       opts.bindings.needsAnchorHelper = true
       return formatTemplateAnchorHtml('data-list', listId, prerender.html)
     }
-    return `<${wrapper.tag} data-list="${listId}" style="display: contents">${prerender.html}</${wrapper.tag}>`
+    return `<${wrapper.tag} data-list="${listId}"${wrapper.displayContents ? ' style="display: contents"' : ''}>${prerender.html}</${wrapper.tag}>`
   }
 
   const sourceVal = opts.pageCtx.withRuntime(() =>

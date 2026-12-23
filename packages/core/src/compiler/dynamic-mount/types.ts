@@ -6,6 +6,7 @@ import type {
 } from '../../sfc/parse.js'
 import { NODE_TYPES } from '../../sfc/parse.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
+import type { FallthroughLayer } from '../fallthrough/index.js'
 import type { SlotEntry } from '../variants/binding-types.js'
 
 export interface DynamicMountPropSpec {
@@ -38,11 +39,18 @@ export interface DynamicMountSpec {
   staticSlots?: Map<string, SlotEntry>
   needsRootPrefix?: boolean
   fallthroughProps: TemplatePropNode[]
+  /** The child root patches its own `class`/`style`, so owner writes must merge instead of overwrite. */
+  sharesRootAttrs?: boolean
+  /** Static root attributes handed to the mount function instead of the shared child template. */
+  rootAttrs: Readonly<Record<string, string>>
+  initialAttrs: TemplatePropNode[]
+  declaredPropKeys: ReadonlySet<string>
   parentScopeAttr: string | null
   parentScopeMatcher: ScopedCssMatcher | null
 }
 
 export interface DynamicMountCompileInput {
+  fallthroughLayers?: FallthroughLayer[]
   childFilePath: string
   passedProps: Record<string, unknown>
   reactivePropKeys: ReadonlySet<string>
@@ -63,33 +71,28 @@ export type DynamicMountChildCompiler = (
   args: DynamicMountCompileInput,
 ) => Promise<DynamicMountCompileOutput>
 
-export type DynamicMountPrerenderer = (args: {
-  childFilePath: string
-  passedProps: Record<string, unknown>
-  reactivePropKeys: ReadonlySet<string>
-  slots: Map<string, SlotEntry>
-  parentScopeAttr: string | null
-  parentScopeMatcher: ScopedCssMatcher | null
-}) => Promise<string>
+export type DynamicMountPrerenderer = (args: DynamicMountCompileInput) => Promise<string>
 
-const DYNAMIC_MOUNT_SPECS = new WeakMap<TemplateElementNode, DynamicMountSpec>()
+// An own symbol property survives the `{ ...el }` clones made by later template passes.
+const DYNAMIC_MOUNT_SPEC = Symbol('dynamicMountSpec')
+type MountableElement = TemplateElementNode & { [DYNAMIC_MOUNT_SPEC]?: DynamicMountSpec }
 
 export function attachDynamicMountSpec(el: TemplateElementNode, spec: DynamicMountSpec): void {
-  DYNAMIC_MOUNT_SPECS.set(el, spec)
+  ;(el as MountableElement)[DYNAMIC_MOUNT_SPEC] = spec
 }
 
 export function getDynamicMountSpec(el: TemplateElementNode): DynamicMountSpec | undefined {
-  return DYNAMIC_MOUNT_SPECS.get(el)
+  return (el as MountableElement)[DYNAMIC_MOUNT_SPEC]
 }
 
 export function isDynamicMountNode(node: TemplateChildNode): boolean {
-  return node.type === NODE_TYPES.ELEMENT && DYNAMIC_MOUNT_SPECS.has(node)
+  return node.type === NODE_TYPES.ELEMENT && getDynamicMountSpec(node) !== undefined
 }
 
 export function hasDynamicMountNodes(nodes: readonly TemplateChildNode[]): boolean {
   for (const node of nodes) {
     if (node.type !== NODE_TYPES.ELEMENT) continue
-    if (DYNAMIC_MOUNT_SPECS.has(node)) return true
+    if (getDynamicMountSpec(node)) return true
     if (node.children.length > 0 && hasDynamicMountNodes(node.children)) return true
   }
   return false

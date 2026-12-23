@@ -337,6 +337,7 @@ export function transformSignalUserScript(args: {
         localModuleTarget: localBrowserIndices.has(index)
           ? (localModuleImportMap.get(origSpec) ?? origSpec)
           : undefined,
+        componentNames: analyzed.componentImports,
       })
       return
     }

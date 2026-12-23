@@ -106,6 +106,17 @@ export const STANDARD_TEMPLATE_GLOBALS: ReadonlySet<string> = new Set(
   ).split(' '),
 )
 
+/** Tags that exist only in SVG, so they need its namespace even when no `<svg>` ancestor is visible. */
+export function isSvgOnlyTag(tag: string): boolean {
+  return SVG_TAGS_LOWER.has(tag.toLowerCase())
+}
+
+/** Whether direct children of `parentTag` live in the SVG namespace. */
+export function hasSvgChildren(parentTag: string | undefined): boolean {
+  const lower = parentTag?.toLowerCase() ?? ''
+  return lower !== 'foreignobject' && lower !== 'desc' && isSvgOnlyTag(lower)
+}
+
 export function isKnownNativeOrBuiltinTag(tag: string): boolean {
   const lower = tag.toLowerCase()
   if (EXCLUDED_VUE_TAGS.has(lower)) return true

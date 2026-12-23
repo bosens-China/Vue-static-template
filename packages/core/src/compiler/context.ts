@@ -88,6 +88,7 @@ export class CompilePageContext {
   private readonly localModuleBySource = new Map<string, string>()
   private readonly importedStyleBySource = new Map<string, string>()
   private useIdSeq = 0
+  buildingMountTemplate = false
 
   constructor(
     resolver: StaticDataResolver | null,
@@ -151,7 +152,15 @@ export class CompilePageContext {
     if (!duplicate) this.warnings.push(withStack)
   }
 
-  nextUseId(): string {
+  nextUseId(file: string): string {
+    if (this.buildingMountTemplate) {
+      throw new VueStaticCompileError({
+        code: 'NO_COMPONENT_IN_DYNAMIC_BLOCK',
+        file,
+        message: 'A dynamic component template cannot clone a build-time `useId()` value.',
+        hint: 'Pass a unique ID as a prop, e.g. `<Field :id="row.id" />`, or render the component statically with `v-show`.',
+      })
+    }
     return `v-id-${++this.useIdSeq}`
   }
 

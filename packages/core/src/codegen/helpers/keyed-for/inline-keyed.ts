@@ -111,7 +111,7 @@ export function emitInlineKeyedFor(params: {
   )
   for (const bd of rowState.bindings) mergeUnionDeps(listDeps, bd.deps)
 
-  const { declLine, assignLine } = buildRowLoopBindings(
+  const { declLine, assignLine, resyncLine } = buildRowLoopBindings(
     parsed.valuePattern,
     parsed.indexVar,
     parsed.keyVar,
@@ -152,14 +152,14 @@ export function emitInlineKeyedFor(params: {
           ]
       return [
         `${indent}    let __pv = __v, __pi = __i, __pk = __k`,
-        `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
+        `${indent}    const __sync = () => {\n${[...(resyncLine ? [`${indent}      ${resyncLine}`] : []), ...rowSyncLines].join('\n')}\n${indent}    }`,
         ...initRunLines,
         `${indent}    return {`,
         `${indent}      ${nodesPropLine},`,
         `${indent}      update(__nv, __ni, __nk) {`,
-        `${indent}        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
+        `${indent}        if (Object(__nv) !== __nv && Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `${indent}        __pv = __nv; __pi = __ni; __pk = __nk`,
-        `${indent}        ${assignLine}`,
+        ...(resyncLine ? [] : [`${indent}        ${assignLine}`]),
         `${indent}        __stop?.(); __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
         `${indent}      },`,
         `${indent}      stop() { ${scopeVar}.stop() },`,

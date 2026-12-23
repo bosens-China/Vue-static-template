@@ -5,6 +5,7 @@ import { extractFreeIdentifiers } from '../../../utils/ast.js'
 import { isDynamicExpression } from '../../../utils/expr.js'
 import { emitDynamicMountInSubtree } from '../dynamic-mount/emit-mount.js'
 import { emitNestedForLoop, findForDirective } from '../dynamic-for.js'
+import { emitBranchKeep, hasFixedTopNodes, type BranchKeep } from './branch-keep.js'
 import { wrapNullishFallback } from '../shared-transform.js'
 import {
   buildDynamicTemplateRefNullStmts,
@@ -113,7 +114,9 @@ export function emitNestedDynamicRange(
     markHasStops: () => void,
   ) => string[],
   rangeNodes?: readonly TemplateChildNode[],
+  keep?: BranchKeep,
 ): void {
+  const { keepDecl, keepGuard, keepRun } = emitBranchKeep(keep, indent)
   const deps = new Set<string>()
   const fragVar = state.allocator.allocateNumbered('__f')
   const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
@@ -136,11 +139,14 @@ export function emitNestedDynamicRange(
     const allCleanups = [stopClear, refNullCode].filter(Boolean).join('; ')
     state.createLines.push(
       ...(hasStops ? [`${indent}let ${stopsVar} = []`] : []),
+      ...keepDecl,
       `${indent}const ${syncRootFn} = (__initialFrag) => {`,
+      ...keepGuard,
       ...(hasStops ? [`${indent}  ${stopClear}`] : []),
       `${indent}  const ${fragVar} = __initialFrag || document.createDocumentFragment()`,
       ...bodyLines,
       `${indent}  if (!__initialFrag) { __mountHost(${fragVar})${refSyncLines.length > 0 ? `; ${buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, '').join('; ')}` : ''} }`,
+      ...keepRun,
       `${indent}}`,
       `${indent}${syncRootFn}(${parentVar})`,
     )
@@ -192,7 +198,9 @@ export function emitNestedDynamicRange(
     `${indent}${parentVar}.appendChild(${anchorVar})`,
     `${indent}let ${listVar} = []`,
     ...(hasStops ? [`${indent}let ${stopsVar} = []`] : []),
+    ...keepDecl,
     `${indent}const ${syncFnVar} = () => {`,
+    ...keepGuard,
     ...(hasStops ? [`${indent}  ${stopClear}`] : []),
     `${indent}  for (const __n of ${listVar}) __n.parentNode?.removeChild(__n)`,
     `${indent}  const ${fragVar} = document.createDocumentFragment()`,
@@ -200,6 +208,7 @@ export function emitNestedDynamicRange(
     `${indent}  ${listVar} = [...(${fragVar}.childNodes ?? ${fragVar}.children ?? [])]`,
     ...mountLines,
     ...refSyncLines,
+    ...keepRun,
     `${indent}}`,
     ...(willDeferToEffect ? [] : [`${indent}${syncFnVar}()`]),
   )
@@ -234,6 +243,7 @@ export function emitPlainImperativeElementOrFor(
   depsOut: Set<string>,
   stopsVar?: string,
   markHasStops?: () => void,
+  patchVar?: string,
 ): void {
   const pushStops = (childStops: readonly string[], curIndent: string): void => {
     if (!stopsVar || childStops.length === 0) return
@@ -301,7 +311,10 @@ export function emitPlainImperativeElementOrFor(
           )
         }
         if (childState.needsKeyedForHelper) state.needsKeyedForHelper = true
-        for (const b of childState.bindings) mergeUnionDeps(depsOut, b.deps)
+        for (const b of childState.bindings) {
+          mergeUnionDeps(depsOut, b.deps)
+          if (b.cleanupCode) childStops.push(b.cleanupCode)
+        }
         pushStops(childStops, bodyIndent)
       },
     })
@@ -337,6 +350,13 @@ export function emitPlainImperativeElementOrFor(
     emitFineGrainedElement(el, parentVar, null, locals, childState, indent, inSvg, false)
   }
   if (childState.needsKeyedForHelper) state.needsKeyedForHelper = true
-  for (const b of childState.bindings) mergeUnionDeps(depsOut, b.deps)
+  for (const b of childState.bindings) {
+    mergeUnionDeps(depsOut, b.deps)
+    if (b.cleanupCode) childStops.push(b.cleanupCode)
+  }
+  if (patchVar && hasFixedTopNodes(el)) {
+    const patches = childState.bindings.map((b) => `() => { ${b.code} }`)
+    linesOut.push(`${indent}${patchVar} = [${patches.join(', ')}]`)
+  }
   pushStops(childStops, indent)
 }

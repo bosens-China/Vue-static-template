@@ -340,4 +340,25 @@ import Card from '../components/Card.vue'
     expect(finalCard.html).toContain('<section class="p" data-v-card-2>')
     expect(finalCard.html).toContain('<div class="c" data-v-card>')
   })
+
+  it('names a page root and its same-named component identically for every interleaving', () => {
+    const page = '/proj/src/pages/card.vue'
+    const component = '/proj/src/components/Card.vue'
+    const orders = ['PC', 'CP', 'PCP', 'CPP', 'PPC', 'CPCP']
+    for (const order of orders) {
+      const registry = createComponentIdentityRegistry({ rootDir: '/proj' })
+      let root = ''
+      for (const step of order) {
+        if (step === 'P') root = registry.resolveRoot(page).kebabName
+        else registry.resolve(component)
+      }
+      if (registry.canonicalizeCollisions().has(page)) root = registry.resolveRoot(page).kebabName
+      expect([order, root, registry.resolve(component).kebabName]).toEqual([
+        order,
+        'card-2',
+        'card',
+      ])
+      expect(registry.canonicalizeCollisions().size).toBe(0)
+    }
+  })
 })

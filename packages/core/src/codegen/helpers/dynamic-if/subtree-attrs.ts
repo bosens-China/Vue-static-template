@@ -7,6 +7,12 @@ import {
   buildNativeModelListenerLine,
   buildNativeModelSyncLine,
 } from '../../dom-helpers.js'
+import {
+  buildAttrWrite,
+  buildClassWrite,
+  buildSpreadWrite,
+  buildStyleWrite,
+} from '../dom-templates.js'
 import { resolveSignalBatchFnName } from '../listeners.js'
 import { wrapNullishFallback } from '../shared-transform.js'
 import { getDynamicTemplateRefsForKey } from '../template-ref/index.js'
@@ -21,6 +27,7 @@ export function emitFineGrainedAttrsAndDirectives(
   state: SubtreeEmitState,
   indent: string,
   skipStaticAttrs = false,
+  mergeSlot?: number,
 ): { hasHtmlDirective: boolean; modelSyncLines: string[]; listenerLines: string[] } {
   let staticClass = ''
   let staticStyle = ''
@@ -85,7 +92,13 @@ export function emitFineGrainedAttrsAndDirectives(
       if (!prop.arg) {
         const raw = prop.exp?.content.trim() ?? '{}'
         const exprCode = state.rwExpr(raw, locals)
-        const line = `${state.domHelpers.bindAttrs}(${varName}, Object.entries(${wrapNullishFallback(exprCode, '{}')}), ${JSON.stringify(staticClass)}, ${JSON.stringify(staticStyle)})`
+        const line = buildSpreadWrite(
+          varName,
+          { staticClass, staticStyle },
+          wrapNullishFallback(exprCode, '{}'),
+          state.domHelpers,
+          mergeSlot,
+        )
         state.createLines.push(`${indent}${line}`)
         if (isSubtreeExprDynamic(raw, state.ctx.reactiveVarNames, locals)) {
           state.bindings.push({
@@ -104,11 +117,9 @@ export function emitFineGrainedAttrsAndDirectives(
       let line = ''
       let updateLine = ''
       if (attrName === 'class') {
-        const base = staticClass ? `${JSON.stringify(staticClass)} + ' ' + ` : ''
-        line = `{ const __c = (${base}${state.domHelpers.toClass}(${exprCode})).trim(); if (__c) ${varName}.setAttribute('class', __c); else ${varName}.removeAttribute('class') }`
+        line = buildClassWrite(varName, staticClass, exprCode, state.domHelpers, mergeSlot)
       } else if (attrName === 'style') {
-        const base = staticStyle ? `${JSON.stringify(staticStyle + '; ')} + ` : ''
-        line = `{ const __s = (${base}${state.domHelpers.toStyle}(${exprCode})).trim(); if (__s) ${varName}.setAttribute('style', __s); else ${varName}.removeAttribute('style'); if (${varName}.__vsh) ${varName}.style.display = 'none' }`
+        line = buildStyleWrite(varName, staticStyle, exprCode, state.domHelpers, mergeSlot)
       } else if (BOOLEAN_HTML_ATTRS.has(attrName)) {
         if (attrName === 'multiple') isMultipleSelect = true
         line = `${varName}.toggleAttribute(${JSON.stringify(attrName)}, Boolean(${exprCode}))`
@@ -120,8 +131,8 @@ export function emitFineGrainedAttrsAndDirectives(
           ? `; const __sv = String(__v ?? ''); if (${varName}.value !== __sv) ${varName}.value = __sv`
           : ''
         const createSync = tagLower === 'textarea' && attrName === 'value' ? syncProp : ''
-        line = `{ const __v = ${exprCode}; if (__v == null || __v === false) ${varName}.removeAttribute(${JSON.stringify(attrName)}); else ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v))${createSync} }`
-        updateLine = `{ const __v = ${exprCode}; if (__v == null || __v === false) ${varName}.removeAttribute(${JSON.stringify(attrName)}); else ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v))${syncProp} }`
+        line = buildAttrWrite(varName, attrName, exprCode, createSync)
+        updateLine = buildAttrWrite(varName, attrName, exprCode, syncProp)
       }
       state.createLines.push(`${indent}${line}`)
       if (isDyn) {

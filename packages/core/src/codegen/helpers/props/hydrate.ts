@@ -1,7 +1,11 @@
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { DomHelperNames } from '../hygiene/index.js'
 
-export type HydrateHelperName = 'hydrateOnVisible' | 'hydrateOnIdle' | 'hydrateOnMediaQuery'
+export type HydrateHelperName =
+  | 'hydrateOnVisible'
+  | 'hydrateOnIdle'
+  | 'hydrateOnInteraction'
+  | 'hydrateOnMediaQuery'
 
 function pickSafeArrowParam(base: string, occupied?: ReadonlySet<string>): string {
   if (!occupied?.has(base)) return base
@@ -44,6 +48,11 @@ export function formatLazyChildInitCall(params: {
     }
     return `${fn}(${elExpr}, ${loaderExpr}, ${initCb})`
   }
+  if (strategy.kind === 'interaction') {
+    params.usedHydrateHelpers.add('hydrateOnInteraction')
+    const fn = domHelpers?.hydrateOnInteraction ?? 'hydrateOnInteraction'
+    return `${fn}(${elExpr}, ${loaderExpr}, ${initCb}, ${JSON.stringify(strategy.events)})`
+  }
   params.usedHydrateHelpers.add('hydrateOnMediaQuery')
   const fn = domHelpers?.hydrateOnMediaQuery ?? 'hydrateOnMediaQuery'
   return `${fn}(${elExpr}, ${loaderExpr}, ${initCb}, ${JSON.stringify(strategy.query)})`
@@ -75,12 +84,14 @@ export function collectChildInitImports(
 export function allocateChildHandles(
   childInits: readonly ChildInitCall[],
   reservedNames: ReadonlySet<string>,
+  isRoot: boolean,
 ): Map<number, string> {
   const handles = new Map<number, string>()
   const used = new Set(reservedNames)
   let seq = 0
   childInits.forEach((child, index) => {
-    if (!child.runtimeProps.some((p) => p.isDynamic)) return
+    const mustStop = !isRoot && child.returnsStop
+    if (!mustStop && !child.runtimeProps.some((p) => p.isDynamic)) return
     let candidate = `__child${++seq}`
     while (used.has(candidate)) {
       candidate = `__child${++seq}`

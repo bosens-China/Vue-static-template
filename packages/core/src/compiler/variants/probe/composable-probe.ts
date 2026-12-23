@@ -11,13 +11,8 @@ import {
 } from '../../../utils/ast.js'
 import { evaluateStaticExpression } from '../../../utils/expr.js'
 import type { CompilePageContext } from '../../context.js'
-import {
-  PROBE_FORBIDDEN_GLOBALS,
-  ProbeAbortError,
-  hasForbiddenGlobalInFnSource,
-  runInProbeGuard,
-  unwrapTopLevelBinding,
-} from './guard.js'
+import { unwrapTopLevelBinding, unwrapJsonSerializable } from './guard.js'
+import { collectProbeFunctions, isProbeExpression } from './pure.js'
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 
@@ -31,38 +26,6 @@ interface ProbeCandidate {
   propName: string | null
   declId: Node
   callExpr: CallExpression
-}
-
-const probeModuleCache = new WeakMap<
-  CompilePageContext,
-  Map<string, Record<string, unknown> | null>
->()
-
-function getProbeModuleCache(ctx: CompilePageContext): Map<string, Record<string, unknown> | null> {
-  let cache = probeModuleCache.get(ctx)
-  if (!cache) {
-    cache = new Map()
-    probeModuleCache.set(ctx, cache)
-  }
-  return cache
-}
-
-async function loadModuleForProbe(
-  ctx: CompilePageContext,
-  resolvedPath: string,
-): Promise<Record<string, unknown> | null> {
-  if (!ctx.resolver || typeof ctx.resolver.loadStaticData !== 'function') return null
-  const cache = getProbeModuleCache(ctx)
-  if (cache.has(resolvedPath)) return cache.get(resolvedPath) ?? null
-  try {
-    const mod = await ctx.resolver.loadStaticData(resolvedPath)
-    const normalized = mod && typeof mod === 'object' ? mod : null
-    cache.set(resolvedPath, normalized)
-    return normalized
-  } catch {
-    cache.set(resolvedPath, null)
-    return null
-  }
 }
 
 function collectLocalComposableImportMap(
@@ -157,6 +120,7 @@ function evaluateStaticCallArgs(
     if (arg.type === 'SpreadElement') return null
     const argSrc = sliceNodeSource(scriptContent, arg).trim()
     if (!argSrc) return null
+    if (!isProbeExpression(arg)) return null
     const freeIds = extractFreeIdentifiers(argSrc)
     for (const id of freeIds) {
       if (
@@ -164,13 +128,19 @@ function evaluateStaticCallArgs(
         analyzed.reactivePropNames.has(id) ||
         analyzed.templateRefs.has(id) ||
         analyzed.nonStaticBindings.has(id) ||
-        PROBE_FORBIDDEN_GLOBALS.has(id)
+        (!Object.hasOwn(staticScope, id) && id !== 'undefined')
       ) {
         return null
       }
     }
     try {
-      args.push(evaluateStaticExpression(argSrc, staticScope, filePath))
+      const val = evaluateStaticExpression(argSrc, staticScope, filePath)
+      if (val === undefined) args.push(undefined)
+      else {
+        const copy = unwrapJsonSerializable(val)
+        if (!copy.ok) return null
+        args.push(copy.value)
+      }
     } catch {
       return null
     }
@@ -190,6 +160,8 @@ function compilePatternExtractor(
   if (!patternSrc) return null
   try {
     const { expr: fnAst } = parseJsExpression(`(${patternSrc}) => {}`)
+    if (!isProbeExpression(fnAst) || extractFreeIdentifiers(`(${patternSrc}) => {}`).size)
+      return null
     if (fnAst.type !== 'ArrowFunctionExpression' || fnAst.params.length === 0) return null
     const collected = new Set<string>()
     for (const param of fnAst.params) collectBindingNames(param, collected)
@@ -205,43 +177,22 @@ function compilePatternExtractor(
   }
 }
 
-function resolveComposableFunction(
-  mod: Record<string, unknown>,
-  binding: LocalComposableImportBinding,
-  propName: string | null,
-): ((...args: unknown[]) => unknown) | null {
-  const exported =
-    binding.importedName === 'default'
-      ? 'default' in mod
-        ? mod.default
-        : mod
-      : binding.importedName === '*'
-        ? mod
-        : mod[binding.importedName]
-  const target =
-    propName !== null && exported && typeof exported === 'object'
-      ? (exported as Record<string, unknown>)[propName]
-      : exported
-  return typeof target === 'function' ? (target as (...args: unknown[]) => unknown) : null
-}
-
 /**
  * Conservatively probe local pure-state `useXxx(...)` composables at build time
  * to seed `initialScope` for static HTML pre-rendering. Any browser-global access,
  * side effect, non-serializable value, or thrown error silently aborts probing
  * and falls back to client-only empty initial HTML.
  */
-export async function probeLocalComposables(
+export function probeLocalComposables(
   ctx: CompilePageContext,
   sfc: ParsedSfc,
   analyzed: AnalyzedScript,
   staticScope: Record<string, unknown>,
   filePath: string,
-): Promise<Map<string, unknown>> {
+): Map<string, unknown> {
   const probed = new Map<string, unknown>()
   if (
     !ctx.resolver ||
-    typeof ctx.resolver.loadStaticData !== 'function' ||
     analyzed.localBrowserImports.length === 0 ||
     analyzed.composableBindings.size === 0 ||
     !sfc.scriptAst ||
@@ -254,20 +205,27 @@ export async function probeLocalComposables(
   const candidates = collectProbeCandidates(sfc, localImports)
   if (candidates.length === 0) return probed
 
+  const modules = new Map<string, ReturnType<typeof collectProbeFunctions>>()
   for (const cand of candidates) {
     const evalArgs = ctx.withRuntime(() =>
       evaluateStaticCallArgs(cand.callExpr, sfc.scriptContent!, analyzed, staticScope, filePath),
     )
     if (!evalArgs) continue
 
-    const mod = await loadModuleForProbe(ctx, cand.binding.resolvedPath)
-    if (!mod) continue
-
-    const fn = resolveComposableFunction(mod, cand.binding, cand.propName)
+    const { resolvedPath, importedName } = cand.binding
+    if (cand.propName !== null && importedName !== '*') continue
+    let mod = modules.get(resolvedPath)
+    if (!mod) {
+      try {
+        const source = ctx.resolver.readFile(resolvedPath)
+        mod = ctx.withRuntime(() => collectProbeFunctions(source))
+        modules.set(resolvedPath, mod)
+      } catch {
+        continue
+      }
+    }
+    const fn = mod.get(cand.propName ?? importedName)
     if (!fn) continue
-
-    const safeToCall = ctx.withRuntime(() => !hasForbiddenGlobalInFnSource(fn))
-    if (!safeToCall) continue
 
     const extractor = ctx.withRuntime(() =>
       compilePatternExtractor(cand.declId, sfc.scriptContent!),
@@ -275,29 +233,19 @@ export async function probeLocalComposables(
     if (!extractor) continue
 
     try {
-      const probedEntries = runInProbeGuard(() => {
-        const rawResult = fn(...evalArgs)
-        if (
-          rawResult &&
-          typeof rawResult === 'object' &&
-          typeof (rawResult as { then?: unknown }).then === 'function'
-        ) {
-          throw new ProbeAbortError('Async composable result is not statically probeable')
-        }
-        const extracted = extractor(rawResult)
-        const out = new Map<string, unknown>()
-        for (const [name, rawVal] of Object.entries(extracted)) {
-          const unwrapped = unwrapTopLevelBinding(rawVal)
-          if (unwrapped.ok) out.set(name, unwrapped.value)
-        }
-        return out
-      })
-      for (const [name, val] of probedEntries) {
-        probed.set(name, val)
+      const rawResult = fn(...evalArgs)
+      if (rawResult && typeof (rawResult as { then?: unknown }).then === 'function') {
+        void Promise.resolve(rawResult).catch(() => {})
+        continue
       }
-      if (probedEntries.size > 0) {
-        ctx.usedFiles.add(cand.binding.resolvedPath)
+      const extracted = extractor(rawResult)
+      const out = new Map<string, unknown>()
+      for (const [name, rawVal] of Object.entries(extracted)) {
+        const unwrapped = unwrapTopLevelBinding(rawVal)
+        if (unwrapped.ok) out.set(name, unwrapped.value)
       }
+      for (const [name, val] of out) probed.set(name, val)
+      if (out.size) ctx.usedFiles.add(resolvedPath)
     } catch {
       continue
     }

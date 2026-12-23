@@ -134,7 +134,12 @@ export function finalizeChildCompiledOutput(params: {
       ),
       eventCallbacks,
       ...(childCompiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
-      ...(hydrateStrategy ? { hydrateStrategy } : {}),
+      ...(hydrateStrategy
+        ? { hydrateStrategy }
+        : {
+            needsOwnerScope: childCompiled.needsOwnerScope,
+            returnsStop: childCompiled.returnsStop,
+          }),
     })
     let outHtml = childCompiled.html
     if (!childInstanceId) {

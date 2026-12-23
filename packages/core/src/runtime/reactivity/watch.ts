@@ -9,7 +9,7 @@ import {
   stopSub,
 } from './dep.js'
 import { cancelWatcherJob, queueWatcherJob, type SchedulerJob } from './scheduler.js'
-import { recordScopeStop } from './scope.js'
+import { getActiveWatcherCleanup, recordScopeStop, withWatcherCleanup } from './scope.js'
 
 export interface ReadableRef<T = unknown> {
   readonly value: T
@@ -46,20 +46,9 @@ function readSourceValue(source: WatchSource<unknown>): unknown {
   return typeof source === 'function' ? (source as () => unknown)() : source.value
 }
 
-let activeWatcherCleanup: OnCleanup | null = null
-
-function withWatcherCleanup<T>(cleanup: OnCleanup | null, fn: () => T): T {
-  const prev = activeWatcherCleanup
-  activeWatcherCleanup = cleanup
-  try {
-    return fn()
-  } finally {
-    activeWatcherCleanup = prev
-  }
-}
-
 export function onWatcherCleanup(cleanupFn: () => void, failSilently = false): void {
-  if (activeWatcherCleanup) activeWatcherCleanup(cleanupFn)
+  const register = getActiveWatcherCleanup()
+  if (register) register(cleanupFn)
   else if (!failSilently) console.warn('[vue-static] onWatcherCleanup() has no active watcher.')
 }
 

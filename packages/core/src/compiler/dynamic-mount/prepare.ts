@@ -1,15 +1,28 @@
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import { attachOwnerStackToDiagnostic } from '../../diagnostics/owner-stack.js'
-import { NODE_TYPES, type ParsedSfc, type TemplateElementNode } from '../../sfc/parse.js'
+import {
+  NODE_TYPES,
+  type ParsedSfc,
+  type TemplateElementNode,
+  type TemplatePropNode,
+} from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers } from '../../utils/ast.js'
-import { evaluateStaticExpression } from '../../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { toCamelCase } from '../../utils/html.js'
 import type { CompilePageContext, RenderComponentOptions } from '../context.js'
 import type { InternalCompileArgs, InternalCompileResult } from '../variants/binding-types.js'
+import type { FallthroughLayer, MountBase } from '../fallthrough/index.js'
+import { makeStaticAttr } from '../inline/expr-rewrite.js'
+import { checkDynamicTreeHelpers } from '../render-helpers.js'
 import { throwDynamicBlockComponentError } from '../inline/stateless-check.js'
-import { checkDynamicStatefulMountable, type DynamicMountWalkInfo } from './check.js'
+import {
+  checkDynamicStatefulMountable,
+  exposeLoopVars,
+  type DynamicMountWalkInfo,
+} from './check.js'
 import { partitionDynamicMountProps } from './partition.js'
+import type { MountRootAttrs } from './root-attrs.js'
 import {
   attachDynamicMountSpec,
   type DynamicMountCompileInput,
@@ -17,6 +30,37 @@ import {
   type DynamicMountPropSpec,
   type DynamicMountSpec,
 } from './types.js'
+
+// The parent owns listeners and live bindings. Only evaluate attributes here, using
+// the same root attribute merging as a statically instantiated child.
+function mountLayers(
+  props: TemplatePropNode[],
+  declaredPropKeys: ReadonlySet<string>,
+  scope: Record<string, unknown>,
+  opts: RenderComponentOptions,
+  mountBase?: MountBase,
+  mountRoot?: MountRootAttrs,
+): FallthroughLayer[] | undefined {
+  if (!props.length && !mountBase) return undefined
+  return [
+    {
+      props,
+      declaredPropKeys,
+      scope,
+      mountBase,
+      mountRoot,
+      localStaticVars: new Set(),
+      sfc: opts.sfc,
+      analyzed: { ...opts.analyzed, reactiveVarNames: new Set() },
+      componentPrefix: opts.componentPrefix,
+      isRoot: opts.isRoot,
+      bindings: opts.bindings,
+      scopeAttr: opts.scopeAttr,
+      scopeMatcher: opts.scopeMatcher,
+      isComponentRoot: false,
+    },
+  ]
+}
 
 export async function prepareDynamicMountElement(params: {
   el: TemplateElementNode
@@ -26,7 +70,8 @@ export async function prepareDynamicMountElement(params: {
   blockKind: 'v-if' | 'v-for'
   walkCtx: DynamicMountWalkInfo
 }): Promise<TemplateElementNode[]> {
-  const { el, childFilePath, childSfc, childAnalyzed, blockKind, walkCtx } = params
+  const { el, childFilePath, childSfc, childAnalyzed, blockKind } = params
+  const walkCtx = exposeLoopVars(params.walkCtx)
   const fail = (reason: string): never =>
     throwDynamicBlockComponentError({
       tag: el.tag,
@@ -45,7 +90,31 @@ export async function prepareDynamicMountElement(params: {
   if (!check.ok) return fail(check.reason)
 
   const partitioned = partitionDynamicMountProps(el, childAnalyzed, walkCtx)
+  const { declaredPropKeys, fallthroughProps } = partitioned
+  const initialAttrs = fallthroughProps.filter(
+    (p) => p.type === NODE_TYPES.ATTRIBUTE || p.name !== 'on',
+  )
+  const staticAttrs = walkCtx.opts.pageCtx.withRuntime(() =>
+    initialAttrs.filter((p) => {
+      if (p.type === NODE_TYPES.ATTRIBUTE) return true
+      const raw = p.exp?.content.trim() || toCamelCase(p.arg?.content ?? '')
+      return !isDynamicExpression(raw, walkCtx.reactiveVars, walkCtx.localVars)
+    }),
+  )
+  const liveAttrs = fallthroughProps.filter((p) => !staticAttrs.includes(p) || p.name === 'ref')
+  const base: MountBase | undefined = liveAttrs.some((p) => p.name === 'bind')
+    ? { staticClass: '', staticStyle: '' }
+    : undefined
+  const mountRoot: MountRootAttrs = { childFilePath, site: {} }
   const compiled = await walkCtx.opts.compileDynamicMountChild({
+    fallthroughLayers: mountLayers(
+      staticAttrs,
+      declaredPropKeys,
+      walkCtx.scope,
+      walkCtx.opts,
+      base,
+      mountRoot,
+    ),
     childFilePath,
     passedProps: partitioned.staticPassedProps,
     reactivePropKeys: partitioned.reactivePropKeys,
@@ -53,6 +122,12 @@ export async function prepareDynamicMountElement(params: {
     parentScopeAttr: walkCtx.opts.scopeAttr,
     parentScopeMatcher: walkCtx.opts.scopeMatcher,
   })
+
+  if (base?.sharesRootAttrs) walkCtx.opts.bindings.needsMergeHelper = true
+  if (base?.staticClass) liveAttrs.push(makeStaticAttr('class', el.loc, base.staticClass))
+  if (base?.staticStyle) liveAttrs.push(makeStaticAttr('style', el.loc, base.staticStyle))
+  if (liveAttrs.length)
+    checkDynamicTreeHelpers([{ ...el, props: liveAttrs, children: [] }], walkCtx.opts.bindings)
 
   const filteredRuntimeProps: DynamicMountPropSpec[] = []
   for (const rp of partitioned.runtimeProps) {
@@ -87,7 +162,11 @@ export async function prepareDynamicMountElement(params: {
     reactivePropKeys: partitioned.reactivePropKeys,
     ...(check.staticSlots ? { staticSlots: check.staticSlots } : {}),
     ...(compiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
-    fallthroughProps: partitioned.fallthroughProps,
+    fallthroughProps: liveAttrs,
+    ...(base?.sharesRootAttrs ? { sharesRootAttrs: true } : {}),
+    rootAttrs: mountRoot.site,
+    initialAttrs,
+    declaredPropKeys,
     parentScopeAttr: walkCtx.opts.scopeAttr,
     parentScopeMatcher: walkCtx.opts.scopeMatcher,
   }
@@ -114,6 +193,7 @@ export async function renderDynamicMountPrerender(
     }
   })
   return opts.prerenderDynamicMountChild({
+    fallthroughLayers: mountLayers(spec.initialAttrs, spec.declaredPropKeys, scope, opts),
     childFilePath: spec.childFilePath,
     passedProps,
     reactivePropKeys: spec.reactivePropKeys,
@@ -163,11 +243,14 @@ export async function runDynamicMountChildCompile(
 ): Promise<DynamicMountCompileOutput> {
   const childId = ctx.getIdentity(args.childFilePath)
   ctx.pushOwnerFrame({ file: args.childFilePath, componentName: childId.pascalName })
+  const previous = ctx.buildingMountTemplate
+  ctx.buildingMountTemplate = true
   try {
     const compiled = await compileInternal({
       ctx,
       filePath: args.childFilePath,
       passedProps: args.passedProps,
+      fallthroughLayers: args.fallthroughLayers,
       slots: args.slots,
       parentScopeAttr: args.parentScopeAttr,
       parentScopeMatcher: args.parentScopeMatcher,
@@ -189,6 +272,7 @@ export async function runDynamicMountChildCompile(
     }
     throw err
   } finally {
+    ctx.buildingMountTemplate = previous
     ctx.popOwnerFrame()
   }
 }
@@ -205,6 +289,7 @@ export async function runDynamicMountChildPrerender(
       ctx,
       filePath: args.childFilePath,
       passedProps: args.passedProps,
+      fallthroughLayers: args.fallthroughLayers,
       slots: args.slots,
       parentScopeAttr: args.parentScopeAttr,
       parentScopeMatcher: args.parentScopeMatcher,

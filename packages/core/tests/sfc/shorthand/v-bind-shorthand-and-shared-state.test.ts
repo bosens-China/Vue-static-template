@@ -6,7 +6,6 @@ import {
   ref,
   toValue,
   type MaybeRefOrGetter,
-  type StaticDataResolver,
 } from '../../../src/index.js'
 import * as domRuntime from '../../../src/runtime/dom/index.js'
 import * as reactivityRuntime from '../../../src/runtime/reactivity.js'
@@ -181,8 +180,13 @@ describe('cross-component shared top-level ref state and toValue prop-getter com
       },
     })
 
-    const base = createMemoryResolver({
-      '/src/composables/useSharedCounter.ts': 'export function useSharedCounter() {}',
+    const resolver = createMemoryResolver({
+      '/src/composables/useSharedCounter.ts': `import { ref } from '@vue-static-template/core/reactivity'
+const sharedCount = ref(1)
+export const useSharedCounter = () => ({
+  count: sharedCount,
+  inc: () => { sharedCount.value++ },
+})`,
       '/src/components/CounterA.vue': `<script setup lang="ts">
 import { useSharedCounter } from '../composables/useSharedCounter'
 const { count, inc } = useSharedCounter()
@@ -210,17 +214,6 @@ import CounterB from '../components/CounterB.vue'
   <main><CounterA /><CounterB /></main>
 </template>`,
     })
-
-    const resolver: StaticDataResolver = {
-      resolveImport: base.resolveImport,
-      readFile: base.readFile,
-      async loadStaticData(filePath) {
-        if (filePath === '/src/composables/useSharedCounter.ts') {
-          return { useSharedCounter }
-        }
-        return base.loadStaticData(filePath)
-      },
-    }
 
     const page = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
     expect(page.html).toMatch(/<span class="a-val"[^>]*>1<\/span>/)

@@ -370,9 +370,6 @@ export function pruneDeadScriptState(
     }
   }
 
-  const hasSurvivingComposableImport = analyzed.localBrowserImports.some((i) =>
-    nextBrowserIndices.has(i.statementIndex),
-  )
   const pruned: AnalyzedScript = {
     ...analyzed,
     refs: nextRefs,
@@ -382,7 +379,8 @@ export function pruneDeadScriptState(
     browserStatementIndices: nextBrowserIndices,
     reactiveVarNames: new Set([...analyzed.reactiveVarNames].filter((n) => !removedNames.has(n))),
     hasTopLevelBrowserLogic: hasTopLevel,
-    useSignalRuntime: hasSurvivingComposableImport || analyzed.models.size > 0,
+    // `bindings` already hold expressions rewritten for this tier, so pruning must not switch it.
+    useSignalRuntime: analyzed.useSignalRuntime,
     usedReactivityApis: new Set<string>(),
   }
 

@@ -7,6 +7,7 @@ import { generateRoutesDtsContent } from '../../src/routing/routes-dts.js'
 
 const CORE_DTS = path.resolve(import.meta.dirname, '../../../core/dist/index.d.ts')
 const CORE_CLIENT_DTS = path.resolve(import.meta.dirname, '../../../core/client.d.ts')
+const CORE_AMBIENT_DTS = path.resolve(import.meta.dirname, '../../../core/ambient.d.ts')
 const MD_DTS = path.resolve(import.meta.dirname, '../../../markdown/dist/index.d.ts')
 const TSC_BIN = path.resolve(
   import.meta.dirname,
@@ -114,7 +115,9 @@ export const extraArg = href('/', { nope: 'x' })
 
   it('allows plain TS interface in client.d.ts PageContext and defineSlots', () => {
     const clientDts = fs.readFileSync(CORE_CLIENT_DTS, 'utf-8')
+    const ambientDts = fs.readFileSync(CORE_AMBIENT_DTS, 'utf-8')
     const diags = runTscTypecheck({
+      'ambient.d.ts': ambientDts,
       'client.d.ts': clientDts,
       'check.ts': `
 interface MyFrontmatter {

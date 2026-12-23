@@ -59,6 +59,7 @@
   },
   "files": [
     "dist",
+    "ambient.d.ts",
     "client.d.ts",
     "README.md"
   ],

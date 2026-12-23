@@ -8,6 +8,12 @@ import { extractFreeIdentifiers } from '../utils/ast.js'
 import { computedGetterName } from '../utils/expr.js'
 import { toPascalCase } from '../utils/html.js'
 import { buildNativeModelSyncLine } from './dom-helpers.js'
+import {
+  buildAttrWrite,
+  buildClassWrite,
+  buildSpreadWrite,
+  buildStyleWrite,
+} from './helpers/dom-templates.js'
 import { buildForLocalVars } from './helpers/dynamic-for.js'
 import type { DomHelperNames, IdentifierAllocator } from './helpers/hygiene/index.js'
 import { formatPropKeyExpr } from './helpers/props/index.js'
@@ -20,11 +26,13 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   toClass: '__toClass',
   toStyle: '__toStyle',
   bindAttrs: '__bindAttrs',
+  mergeAttr: '__mergeAttr',
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
   safeMount: 'safeMount',
   hydrateOnVisible: 'hydrateOnVisible',
   hydrateOnIdle: 'hydrateOnIdle',
+  hydrateOnInteraction: 'hydrateOnInteraction',
   hydrateOnMediaQuery: 'hydrateOnMediaQuery',
 }
 
@@ -190,19 +198,20 @@ export function buildTrackedUpdateEntries(
   for (const ab of bindings.attrBindings) {
     const el = resolveElVar(ab.varName)
     let line = ''
+    const { staticClass = '', staticStyle = '', mergeSlot } = ab
     if (ab.targetAttr === 'class') {
-      const base = ab.staticClass ? `${JSON.stringify(ab.staticClass)} + ' ' + ` : ''
-      line = `if (${el}) { const __c = (${base}${domHelpers.toClass}(${ab.expr})).trim(); if (__c) ${el}.setAttribute('class', __c); else ${el}.removeAttribute('class') }`
+      line = buildClassWrite(el, staticClass, ab.expr, domHelpers, mergeSlot)
     } else if (ab.targetAttr === 'style') {
-      const base = ab.staticStyle ? `${JSON.stringify(ab.staticStyle + '; ')} + ` : ''
-      line = `if (${el}) { const __s = (${base}${domHelpers.toStyle}(${ab.expr})).trim(); if (__s) ${el}.setAttribute('style', __s); else ${el}.removeAttribute('style'); if (${el}.__vsh) ${el}.style.display = 'none' }`
+      line = buildStyleWrite(el, staticStyle, ab.expr, domHelpers, mergeSlot)
     } else if (ab.targetAttr === '*') {
-      line = `if (${el}) ${domHelpers.bindAttrs}(${el}, Object.entries(${wrapNullishFallback(ab.expr, '{}')}), ${JSON.stringify(ab.staticClass ?? '')}, ${JSON.stringify(ab.staticStyle ?? '')})`
+      const entriesExpr = wrapNullishFallback(ab.expr, '{}')
+      line = buildSpreadWrite(el, { staticClass, staticStyle }, entriesExpr, domHelpers, mergeSlot)
     } else if (ab.isBoolean) {
-      line = `if (${el}) ${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
+      line = `${el}.toggleAttribute(${JSON.stringify(ab.targetAttr)}, Boolean(${ab.expr}))`
     } else {
-      line = `if (${el}) { const __v = ${ab.expr}; if (__v == null || __v === false) ${el}.removeAttribute(${JSON.stringify(ab.targetAttr)}); else ${el}.setAttribute(${JSON.stringify(ab.targetAttr)}, String(__v)) }`
+      line = buildAttrWrite(el, ab.targetAttr, ab.expr)
     }
+    line = `if (${el}) ${line}`
     entries.push({ line, deps: exprDeps(ab.expr) })
   }
   for (const sb of bindings.showBindings) {

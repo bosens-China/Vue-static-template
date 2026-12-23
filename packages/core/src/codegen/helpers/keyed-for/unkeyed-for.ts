@@ -1,5 +1,4 @@
 import type { DynamicForBlock } from '../../../compiler/context.js'
-import { getDynamicMountSpec, hasDynamicMountNodes } from '../../../compiler/dynamic-mount/types.js'
 import { isIsolatedInlinedElement } from '../../../compiler/inline/scope-isolation.js'
 import { extractRootRefsFromExpr } from '../../../compiler/fallthrough/model.js'
 import { buildStaticSubstitutions } from '../../../compiler/render-helpers.js'
@@ -9,6 +8,7 @@ import {
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../../../sfc/parse.js'
+import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
 import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
 import type { DynamicRenderCodegenContext } from '../../dynamic-render.js'
 import { rewriteTemplateExpr } from '../../signal-codegen.js'
@@ -18,10 +18,6 @@ import {
   emitNestedForLoop,
   findForDirective,
 } from '../dynamic-for.js'
-import {
-  emitDynamicMountInUnkeyed,
-  emitUnkeyedDirectMountAdoptBlock,
-} from '../dynamic-mount/emit-mount.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
 import { emitDynamicElementPropsAndDirectives } from '../listeners.js'
 import { wrapNullishFallback } from '../shared-transform.js'
@@ -39,7 +35,6 @@ interface UnkeyedEmitEnv {
   ctx: DynamicRenderCodegenContext
   domHelpers: DomHelperNames
   lines: string[]
-  stopsExpr: string | null
 }
 
 function rwDynExpr(
@@ -52,13 +47,8 @@ function rwDynExpr(
   return rewriteTemplateExpr(raw, ctx.analyzed, staticSubs, localVars, isEvent)
 }
 
-export interface GeneratedUnkeyedForBundle {
-  stateInitLines: string[]
-  fnCode: string
-  stopCode?: string
-}
-
-export function generateUnkeyedForBundle(params: {
+/** Rows are stateless here: lists with stateful children are routed to the keyed generator. */
+export function generateUnkeyedForFunction(params: {
   block: DynamicForBlock
   fnName: string
   hostElVar: string
@@ -68,7 +58,7 @@ export function generateUnkeyedForBundle(params: {
   ctx: DynamicRenderCodegenContext
   hoistedHelpers?: string[]
   templateCache?: Map<string, string>
-}): GeneratedUnkeyedForBundle {
+}): string {
   const { block, fnName, hostElVar, canSkipInitial, allocator, domHelpers, ctx } = params
   const { hoistedHelpers, templateCache } = params
   const staticSubs = buildStaticSubstitutions(
@@ -77,10 +67,6 @@ export function generateUnkeyedForBundle(params: {
     ctx.excludedStaticNames,
   )
   const localVars = buildForLocalVars(EMPTY_SET, block.valueVar, block.indexVar, block.keyVar)
-  const hasMounts = hasDynamicMountNodes([block.templateNode])
-  const stateVar = hasMounts ? allocator.allocateNumbered('__forState') : ''
-  const stateInitLines = hasMounts ? [`const ${stateVar} = { stops: [], hydrated: false }`] : []
-  const stopsExpr = hasMounts ? `${stateVar}.stops` : null
   const fnAlloc = allocator.fork(localVars)
   const fragVar = fnAlloc.allocate('frag')
   const sourceCode = rwDynExpr(block.sourceExpr, ctx, staticSubs)
@@ -104,35 +90,11 @@ export function generateUnkeyedForBundle(params: {
   ]
 
   const patternHead = `[${block.valueVar}${block.indexVar ? `, ${block.indexVar}` : ''}${block.keyVar ? `, ${block.keyVar}` : ''}]`
-  const directSpec = hasMounts ? getDynamicMountSpec(block.templateNode) : undefined
   const rwFor = (
     raw: string,
     lcs: ReadonlySet<string> = localVars,
     isEvt: boolean | 'callback' = false,
   ) => rwDynExpr(raw, blockCtx, staticSubs, lcs, isEvt)
-  if (
-    directSpec &&
-    !block.templateNode.props.some((p) => p.type === NODE_TYPES.DIRECTIVE && p.name === 'if')
-  ) {
-    lines.push(
-      ...emitUnkeyedDirectMountAdoptBlock({
-        block,
-        spec: directSpec,
-        hostElVar,
-        stateVar,
-        entriesVar,
-        patternHead,
-        useAnchor: Boolean(ctx.needsAnchorHelper),
-        staticSubs,
-        localVars,
-        ctx: blockCtx,
-        alloc: fnAlloc,
-        domHelpers,
-        rwExpr: rwFor,
-      }),
-    )
-  }
-  if (hasMounts) lines.push(`  for (const __s of ${stateVar}.stops) __s(); ${stateVar}.stops = []`)
   if (skipParam) {
     const trackLines: string[] = []
     emitUnkeyedTrackNodes(
@@ -162,24 +124,27 @@ export function generateUnkeyedForBundle(params: {
     `  const ${fragVar} = document.createDocumentFragment()`,
     `  for (const ${patternHead} of ${entriesVar}) {`,
   )
-  const usedClone = tryEmitTemplateClonedUnkeyedRow({
-    rootEl: block.templateNode,
-    parentVar: fragVar,
-    staticSubs,
-    locals: localVars,
-    ctx: blockCtx,
-    alloc: fnAlloc,
-    moduleAllocator: allocator,
-    domHelpers,
-    lines,
-    indent: '    ',
-    rwExpr: rwFor,
-    hoistedHelpers,
-    templateCache,
-  })
+  const usedClone =
+    !block.inSvg &&
+    tryEmitTemplateClonedUnkeyedRow({
+      rootEl: block.templateNode,
+      parentVar: fragVar,
+      staticSubs,
+      locals: localVars,
+      ctx: blockCtx,
+      alloc: fnAlloc,
+      moduleAllocator: allocator,
+      domHelpers,
+      lines,
+      indent: '    ',
+      rwExpr: rwFor,
+      hoistedHelpers,
+      templateCache,
+    })
   if (!usedClone) {
-    const env: UnkeyedEmitEnv = { staticSubs, ctx: blockCtx, domHelpers, lines, stopsExpr }
-    emitDomNodes([block.templateNode], fragVar, localVars, fnAlloc, env, '    ', false)
+    const env: UnkeyedEmitEnv = { staticSubs, ctx: blockCtx, domHelpers, lines }
+    const inSvg = Boolean(block.inSvg)
+    emitDomNodes([block.templateNode], fragVar, localVars, fnAlloc, env, '    ', inSvg)
   }
   const mountCall = ctx.needsAnchorHelper
     ? `${domHelpers.replaceAnchor}(${hostElVar}, ${fragVar})`
@@ -193,16 +158,7 @@ export function generateUnkeyedForBundle(params: {
     '  ',
   )
   lines.push(`  }`, `  ${mountCall}`, ...refSyncLines, `}`)
-  const stopCode = hasMounts
-    ? `for (const __s of ${stateVar}.stops) __s(); ${stateVar}.stops = []`
-    : undefined
-  return { stateInitLines, fnCode: lines.join('\n'), ...(stopCode ? { stopCode } : {}) }
-}
-
-export function generateUnkeyedForFunction(
-  params: Parameters<typeof generateUnkeyedForBundle>[0],
-): string {
-  return generateUnkeyedForBundle(params).fnCode
+  return lines.join('\n')
 }
 
 function emitDomNodes(
@@ -313,32 +269,12 @@ function emitSingleElement(
   indent: string,
   inSvg: boolean,
 ): void {
-  const mountSpec = getDynamicMountSpec(el)
-  if (mountSpec) {
-    emitDynamicMountInUnkeyed({
-      el,
-      spec: mountSpec,
-      parentVar,
-      adoptExpr: null,
-      stopsExpr: env.stopsExpr,
-      staticSubs: env.staticSubs,
-      localVars,
-      ctx: env.ctx,
-      alloc,
-      domHelpers: env.domHelpers,
-      lines: env.lines,
-      indent,
-      rwExpr: (raw, lcs = localVars, isEvt = false) =>
-        rwDynExpr(raw, env.ctx, env.staticSubs, lcs, isEvt),
-    })
-    return
-  }
   if (el.tag === 'template') {
     emitDomNodes(el.children, parentVar, localVars, alloc, env, indent, inSvg)
     return
   }
   const tagLower = el.tag.toLowerCase()
-  const isSvgNode = inSvg || tagLower === 'svg'
+  const isSvgNode = inSvg || isSvgOnlyTag(tagLower)
   const varName = alloc.allocateNumbered('el')
   env.lines.push(
     isSvgNode

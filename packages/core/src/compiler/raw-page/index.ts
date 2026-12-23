@@ -1,6 +1,9 @@
 import { applyFormatOption } from '../../format.js'
 import { generateComponentJs } from '../../codegen/js-codegen.js'
-import { buildMountFactoryExport } from '../../codegen/helpers/dynamic-mount/child-export.js'
+import {
+  buildMountFactoryExport,
+  needsOwnerScope,
+} from '../../codegen/helpers/dynamic-mount/child-export.js'
 import { IdentifierAllocator } from '../../codegen/helpers/hygiene/index.js'
 import { pruneDeadScriptState } from '../../codegen/helpers/pruning/index.js'
 import type { FormatOption } from '../../runtime/adapter.js'
@@ -49,6 +52,7 @@ export function compileRenderedScript(
   let js = ''
   let usedNpmPackages: string[] = []
   let needsRootPrefix = false
+  let returnsStop = false
   if (hasInteraction) {
     const localModuleImportMap = ctx.resolveLocalBrowserImports(pruned, filePath, jsFileName)
     const jsRes = ctx.withRuntime(() =>
@@ -75,6 +79,7 @@ export function compileRenderedScript(
     js = jsRes.code
     usedNpmPackages = jsRes.usedNpmPackages
     needsRootPrefix = Boolean(jsRes.needsRootPrefix)
+    returnsStop = Boolean(jsRes.returnsStop)
     for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
   } else if (emitMountTemplateHtml !== undefined && !isRoot) {
     js = buildMountFactoryExport({
@@ -82,7 +87,7 @@ export function compileRenderedScript(
       templateHtml: emitMountTemplateHtml,
       hasInitFn: false,
       hasSecondParam: false,
-      useSignalRuntime: false,
+      useOwnerScope: false,
       scopeFnName: '_createScope',
       allocator: new IdentifierAllocator(),
     })
@@ -93,6 +98,8 @@ export function compileRenderedScript(
     usedNpmPackages,
     runtimePropNames,
     reactiveRuntimePropNames,
+    needsOwnerScope: needsOwnerScope(pruned, rendered.bindings.childInits),
+    returnsStop,
     ...(needsRootPrefix ? { needsRootPrefix } : {}),
   }
 }

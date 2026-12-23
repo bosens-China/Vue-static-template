@@ -1,3 +1,6 @@
+import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
+import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
+import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
 import type { IdentifierAllocator } from '../hygiene/index.js'
 
 export interface MountFactoryExportParams {
@@ -5,9 +8,18 @@ export interface MountFactoryExportParams {
   templateHtml: string
   hasInitFn: boolean
   hasSecondParam: boolean
-  useSignalRuntime: boolean
+  /** Collect effects created below this mount, whichever component of the subtree creates them. */
+  useOwnerScope: boolean
   scopeFnName: string
   allocator: IdentifierAllocator
+}
+
+/** Whether initializing the component creates effects, directly or in a statically nested child. */
+export function needsOwnerScope(
+  analyzed: AnalyzedScript,
+  childInits: readonly ChildInitCall[],
+): boolean {
+  return analyzed.useSignalRuntime || childInits.some((child) => child.needsOwnerScope)
 }
 
 export function buildMountFactoryExport(params: MountFactoryExportParams): string {
@@ -16,10 +28,15 @@ export function buildMountFactoryExport(params: MountFactoryExportParams): strin
     templateHtml,
     hasInitFn,
     hasSecondParam,
-    useSignalRuntime,
+    useOwnerScope,
     scopeFnName,
     allocator,
   } = params
+  // Without an `<svg>` parent the HTML parser would create these roots as unknown HTML elements.
+  const rootTag = /<([a-z][\w-]*)/i.exec(templateHtml)?.[1] ?? ''
+  const svgRoot = rootTag !== 'svg' && isSvgOnlyTag(rootTag)
+  const html = svgRoot ? `<svg>${templateHtml}</svg>` : templateHtml
+  const rootPath = svgRoot ? 'firstElementChild.firstElementChild' : 'firstElementChild'
   const tplVar = allocator.allocate('__tpl', 'underscore')
   const cloneFn = allocator.allocate('__clone', 'underscore')
   const mountFn = `mount${componentPascalName}`
@@ -27,19 +44,21 @@ export function buildMountFactoryExport(params: MountFactoryExportParams): strin
 
   const cloneBlock = [
     `let ${tplVar}`,
-    `function ${cloneFn}() {`,
+    `function ${cloneFn}(attrs) {`,
     `  if (!${tplVar}) {`,
     `    ${tplVar} = document.createElement('template')`,
-    `    ${tplVar}.innerHTML = ${JSON.stringify(templateHtml)}`,
+    `    ${tplVar}.innerHTML = ${JSON.stringify(html)}`,
     `  }`,
-    `  return ${tplVar}.content.firstElementChild.cloneNode(true)`,
+    `  const root = ${tplVar}.content.${rootPath}.cloneNode(true)`,
+    `  for (const name in attrs) root.setAttribute(name, attrs[name])`,
+    `  return root`,
     `}`,
   ].join('\n')
 
   if (!hasInitFn) {
     const mountBlock = [
-      `export function ${mountFn}(__props, __existing) {`,
-      `  const __root = __existing || ${cloneFn}()`,
+      `export function ${mountFn}(__props, __existing, __attrs) {`,
+      `  const __root = __existing || ${cloneFn}(__attrs)`,
       `  return {`,
       `    nodes: [__root],`,
       `    update() {},`,
@@ -51,10 +70,10 @@ export function buildMountFactoryExport(params: MountFactoryExportParams): strin
   }
 
   const initCall = hasSecondParam ? `${initFn}(__root, __props)` : `${initFn}(__root)`
-  if (useSignalRuntime) {
+  if (useOwnerScope) {
     const mountBlock = [
-      `export function ${mountFn}(__props, __existing) {`,
-      `  const __root = __existing || ${cloneFn}()`,
+      `export function ${mountFn}(__props, __existing, __attrs) {`,
+      `  const __root = __existing || ${cloneFn}(__attrs)`,
       `  const __scope = ${scopeFnName}()`,
       `  const __handle = __scope.run(() => ${initCall})`,
       `  return {`,
@@ -73,8 +92,8 @@ export function buildMountFactoryExport(params: MountFactoryExportParams): strin
   }
 
   const mountBlock = [
-    `export function ${mountFn}(__props, __existing) {`,
-    `  const __root = __existing || ${cloneFn}()`,
+    `export function ${mountFn}(__props, __existing, __attrs) {`,
+    `  const __root = __existing || ${cloneFn}(__attrs)`,
     `  const __handle = ${initCall}`,
     `  return {`,
     `    nodes: [__root],`,
@@ -96,19 +115,30 @@ export function resolveChildMountAndStop(params: {
   componentPascalName: string
   secondParam: string
   emitMountTemplateHtml?: string
-  stopLines: readonly string[]
+  ownStopLines: readonly string[]
+  childInits: readonly ChildInitCall[]
+  childHandleMap: ReadonlyMap<number, string>
   scopeFnName: string
   onDisposeFnName: string
   allocator: IdentifierAllocator
   baseEmittedParts: readonly string[]
-}): { scopeStopLine: string; mountExportCode: string; emittedCodeParts: string[] } {
+}): {
+  stopLines: string[]
+  scopeStopLines: string[]
+  mountExportCode: string
+  emittedCodeParts: string[]
+} {
   const { isRoot, useSignalRuntime, componentPascalName, secondParam, emitMountTemplateHtml } =
     params
-  const { stopLines, scopeFnName, onDisposeFnName, allocator, baseEmittedParts } = params
-  const scopeStopLine =
+  const { childInits, childHandleMap, scopeFnName, onDisposeFnName, allocator } = params
+  const stopLines = [...params.ownStopLines]
+  childInits.forEach((child, index) => {
+    if (!isRoot && child.returnsStop) stopLines.push(`${childHandleMap.get(index)}?.stop?.()`)
+  })
+  const scopeStopLines =
     !isRoot && useSignalRuntime && stopLines.length > 0
-      ? `${onDisposeFnName}(() => { ${stopLines.join('; ')} })`
-      : ''
+      ? [`${onDisposeFnName}(() => { ${stopLines.join('; ')} })`]
+      : []
   const mountExportCode =
     !isRoot && emitMountTemplateHtml !== undefined
       ? buildMountFactoryExport({
@@ -116,17 +146,17 @@ export function resolveChildMountAndStop(params: {
           templateHtml: emitMountTemplateHtml,
           hasInitFn: true,
           hasSecondParam: Boolean(secondParam),
-          useSignalRuntime,
+          useOwnerScope: useSignalRuntime || childInits.some((child) => child.needsOwnerScope),
           scopeFnName,
           allocator,
         })
       : ''
   const emittedCodeParts = [
-    ...baseEmittedParts,
-    ...(scopeStopLine ? [scopeStopLine] : []),
+    ...params.baseEmittedParts,
+    ...scopeStopLines,
     ...(mountExportCode ? [mountExportCode] : []),
   ]
-  return { scopeStopLine, mountExportCode, emittedCodeParts }
+  return { stopLines, scopeStopLines, mountExportCode, emittedCodeParts }
 }
 
 export function appendMountExportAndAssert(
@@ -152,10 +182,16 @@ export function emitAndAssembleChildModule(params: {
   usedNpmPackages: readonly string[]
   needsRootPrefix: boolean
   mountExportCode: string
+  returnsStop: boolean
   filePath: string
   assembleAndAssert: typeof import('../local-imports.js').assembleAndAssertCode
   assertValid: (code: string, filePath: string) => void
-}): { code: string; usedNpmPackages: string[]; needsRootPrefix?: boolean } {
+}): {
+  code: string
+  usedNpmPackages: string[]
+  needsRootPrefix?: boolean
+  returnsStop: boolean
+} {
   const assembled = params.assembleAndAssert({
     isRoot: params.isRoot,
     componentPascalName: params.componentPascalName,
@@ -169,12 +205,11 @@ export function emitAndAssembleChildModule(params: {
     filePath: params.filePath,
     assertValid: params.assertValid,
   })
-  return appendMountExportAndAssert(
-    assembled,
-    params.mountExportCode,
-    params.filePath,
-    params.assertValid,
-  )
+  const { mountExportCode, filePath, assertValid, returnsStop } = params
+  return {
+    ...appendMountExportAndAssert(assembled, mountExportCode, filePath, assertValid),
+    returnsStop,
+  }
 }
 
 export function buildComponentReturnBlock(params: {

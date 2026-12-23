@@ -41,6 +41,8 @@ interface InlineWalkContext {
   opts: RenderComponentOptions
   reactiveVars: ReadonlySet<string>
   localVars: ReadonlySet<string>
+  /** Aliases of `v-for` loops inside the block: their values only exist while the emitted loop runs. */
+  loopVars: ReadonlySet<string>
   blockKind: 'v-if' | 'v-for'
   visiting: ReadonlySet<string>
   ancestorReservedNames: ReadonlySet<string>
@@ -191,6 +193,7 @@ async function inlineSingleComponentElement(
         opts,
         reactiveVars: childAnalyzed.reactiveVarNames,
         localVars: new Set(),
+        loopVars: new Set(),
         blockKind,
         visiting: new Set([...walkCtx.visiting, childFilePath]),
         ancestorReservedNames: nextAncestorReserved,
@@ -270,6 +273,7 @@ async function inlineNodesInternal(
             ...walkCtx,
             ancestorReservedNames: addFor(walkCtx.ancestorReservedNames),
             localVars: addFor(walkCtx.localVars),
+            loopVars: addFor(walkCtx.loopVars),
           }
     }
     const imported = resolveImportedComponent(node.tag, walkCtx.analyzed)
@@ -309,6 +313,7 @@ export async function inlineStatelessComponentsInNodes(
     opts,
     reactiveVars,
     localVars: localStaticVars,
+    loopVars: new Set(),
     blockKind,
     visiting: new Set([opts.sfc.filePath]),
     ancestorReservedNames: new Set([...reactiveVars, ...localStaticVars]),

@@ -10,11 +10,13 @@ import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.
 import { toCamelCase, toEmitCallbackName, toKebabCase } from '../../utils/html.js'
 import { validateModelModifiers } from '../fallthrough/model.js'
 import type { DynamicMountWalkInfo } from './check.js'
+import { expandSpreadBinds } from './spread-bind.js'
 import type { DynamicMountEventSpec, DynamicMountPropSpec } from './types.js'
 
 const CONTROL_DIRECTIVES = new Set(['if', 'else-if', 'else', 'for'])
 
 export interface PartitionedDynamicMountProps {
+  declaredPropKeys: ReadonlySet<string>
   staticPassedProps: Record<string, unknown>
   reactivePropKeys: Set<string>
   runtimeProps: DynamicMountPropSpec[]
@@ -56,7 +58,10 @@ export function partitionDynamicMountProps(
   let keyProp: TemplatePropNode | null = null
 
   walkCtx.opts.pageCtx.withRuntime(() => {
-    for (const prop of el.props) {
+    const props = expandSpreadBinds(el.props, childAnalyzed, (expr) =>
+      isDynamicExpression(expr, walkCtx.reactiveVars, walkCtx.localVars),
+    )
+    for (const prop of props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE) {
         if (prop.name === 'key') {
           keyProp = prop
@@ -231,6 +236,7 @@ export function partitionDynamicMountProps(
   })
 
   return {
+    declaredPropKeys,
     staticPassedProps,
     reactivePropKeys,
     runtimeProps,

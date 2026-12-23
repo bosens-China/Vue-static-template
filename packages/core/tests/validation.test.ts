@@ -109,17 +109,25 @@ export default {
     )
   })
 
-  it('rejects redundant directive aliases: v-bind:attr, v-on:event, v-slot:name, v-text', async () => {
-    await expectCompileError(
-      `<template><a v-bind:href="url">link</a></template>`,
-      'NO_V_BIND_ALIAS',
+  it('allows compiling redundant directive aliases (v-bind:, v-on:, v-slot:) while still rejecting uncompilable v-on="obj", slot="...", and v-text', async () => {
+    const bindRes = await compileSfc(
+      `<script setup lang="ts">\nconst url = '/home'\n</script>\n<template><a v-bind:href="url">link</a></template>`,
+      '/virtual/BindAlias.vue',
     )
+    expect(bindRes.html).toContain('href="/home"')
+
+    const onRes = await compileSfc(
+      `<script setup lang="ts">\nfunction handleClick() {}\n</script>\n<template><button v-on:click="handleClick">go</button></template>`,
+      '/virtual/OnAlias.vue',
+    )
+    expect(onRes.hasInteraction).toBe(true)
+
     await expectCompileError(
-      `<template><button v-on:click="handleClick">go</button></template>`,
+      `<template><button v-on="handlers">go</button></template>`,
       'NO_V_ON_ALIAS',
     )
     await expectCompileError(
-      `<template><Card><template v-slot:header>hi</template></Card></template>`,
+      `<template><Card><div slot="header">hi</div></Card></template>`,
       'NO_V_SLOT_ALIAS',
     )
     await expectCompileError(`<template><p v-text="msg"></p></template>`, 'NO_V_TEXT')

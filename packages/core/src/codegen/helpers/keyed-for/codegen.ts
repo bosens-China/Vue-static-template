@@ -1,4 +1,5 @@
 import type { DynamicForBlock } from '../../../compiler/context.js'
+import { hasDynamicMountNodes } from '../../../compiler/dynamic-mount/types.js'
 import { extractRootRefsFromExpr } from '../../../compiler/fallthrough/model.js'
 import { buildStaticSubstitutions } from '../../../compiler/render-helpers.js'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../../../sfc/parse.js'
@@ -33,6 +34,17 @@ export function extractKeyDirectiveExpr(el: TemplateElementNode): string | null 
   return null
 }
 
+/** Every generated row receives its position as the third argument, whatever the source type. */
+const POSITION_KEY_EXPR = '__k'
+
+/**
+ * Key used to patch rows in place. Unkeyed rows holding stateful children are matched by position,
+ * as Vue does, so a list change never recreates the instances that stay.
+ */
+export function resolveRowKeyExpr(el: TemplateElementNode): string | null {
+  return extractKeyDirectiveExpr(el) ?? (hasDynamicMountNodes([el]) ? POSITION_KEY_EXPR : null)
+}
+
 export function hasEditableDescendant(nodes: readonly TemplateChildNode[]): boolean {
   for (const node of nodes) {
     if (node.type !== NODE_TYPES.ELEMENT) continue
@@ -58,7 +70,7 @@ export function buildRowLoopBindings(
   indexVar: string | null,
   keyVar: string | null,
   localVars: ReadonlySet<string>,
-): { declLine: string; assignLine: string } {
+): { declLine: string; assignLine: string; resyncLine: string | null } {
   const isSimpleVal = SIMPLE_IDENT_RE.test(valuePattern)
   const isSimpleIdx = !indexVar || SIMPLE_IDENT_RE.test(indexVar)
   const isSimpleKey = !keyVar || SIMPLE_IDENT_RE.test(keyVar)
@@ -77,6 +89,7 @@ export function buildRowLoopBindings(
     return {
       declLine: `let ${decls.join(', ')}`,
       assignLine: assigns.join('; '),
+      resyncLine: null,
     }
   }
 
@@ -86,10 +99,13 @@ export function buildRowLoopBindings(
   }
   const lhsTuple = `[${patternTuple.join(', ')}]`
   const rhsInit = `[${['__v', '__i', '__k'].slice(0, patternTuple.length).join(', ')}]`
+  const rhsPrev = `[${['__pv', '__pi', '__pk'].slice(0, patternTuple.length).join(', ')}]`
   const rhsNext = `[${['__nv', '__ni', '__nk'].slice(0, patternTuple.length).join(', ')}]`
   return {
     declLine: `let ${[...localVars].join(', ')}; (${lhsTuple} = ${rhsInit})`,
-    assignLine: `(${lhsTuple} = ${rhsNext})`,
+    assignLine: `;(${lhsTuple} = ${rhsNext})`,
+    // Destructure inside the row effect so in-place item mutations are tracked.
+    resyncLine: `;(${lhsTuple} = ${rhsPrev})`,
   }
 }
 
@@ -185,16 +201,18 @@ export function generateKeyedForBundle(params: {
     deferInitialSyncToEffect: useSignal,
   }
 
-  const usedClone = tryEmitTemplateClonedKeyedRow({
-    rootEl: block.templateNode,
-    locals: localVars,
-    state: subState,
-    indent: '    ',
-    topRootsOut: topRoots,
-    moduleAllocator: allocator,
-    hoistedHelpers,
-    templateCache,
-  })
+  const usedClone =
+    !block.inSvg &&
+    tryEmitTemplateClonedKeyedRow({
+      rootEl: block.templateNode,
+      locals: localVars,
+      state: subState,
+      indent: '    ',
+      topRootsOut: topRoots,
+      moduleAllocator: allocator,
+      hoistedHelpers,
+      templateCache,
+    })
   if (!usedClone) {
     emitSubtreeNodes(
       [block.templateNode],
@@ -203,12 +221,12 @@ export function generateKeyedForBundle(params: {
       localVars,
       subState,
       '    ',
-      false,
+      Boolean(block.inSvg),
       topRoots,
     )
   }
 
-  const { declLine, assignLine } = buildRowLoopBindings(
+  const { declLine, assignLine, resyncLine } = buildRowLoopBindings(
     block.valueVar,
     block.indexVar,
     block.keyVar,
@@ -252,14 +270,14 @@ export function generateKeyedForBundle(params: {
           ]
       return [
         `    let __pv = __v, __pi = __i, __pk = __k`,
-        `    const __sync = () => {\n${syncLines.join('\n')}\n    }`,
+        `    const __sync = () => {\n${[...(resyncLine ? [`      ${resyncLine}`] : []), ...syncLines].join('\n')}\n    }`,
         ...initRunLines,
         `    return {`,
         `      ${nodesPropLine},`,
         `      update(__nv, __ni, __nk) {`,
-        `        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
+        `        if (Object(__nv) !== __nv && Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `        __pv = __nv; __pi = __ni; __pk = __nk`,
-        `        ${assignLine}`,
+        ...(resyncLine ? [] : [`        ${assignLine}`]),
         `        __stop?.(); __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
         `      },`,
         `      stop() { ${scopeVar}.stop() },`,

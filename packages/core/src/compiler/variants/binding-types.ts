@@ -40,6 +40,8 @@ export interface InternalCompileResult {
   runtimePropNames: Set<string>
   reactiveRuntimePropNames: Set<string>
   needsRootPrefix?: boolean
+  needsOwnerScope: boolean
+  returnsStop: boolean
   pageMeta?: PageMeta
 }
 
@@ -66,6 +68,8 @@ export interface AttrBinding {
   staticClass?: string
   staticStyle?: string
   isBoolean?: boolean
+  /** Set when several writers share this root's `class`/`style`; see `buildMergeAttrHelperCode`. */
+  mergeSlot?: number
 }
 
 export interface ShowBinding {
@@ -114,6 +118,7 @@ export interface DynamicIfBlock {
   prerenderedBranchIndex?: number
   adoptableBranchIndex?: number
   slottedScopes?: readonly SlottedScopeEntry[]
+  inSvg?: boolean
 }
 
 export interface DynamicForBlock {
@@ -127,6 +132,7 @@ export interface DynamicForBlock {
   staticScope: Record<string, unknown>
   prerendered?: boolean
   slottedScopes?: readonly SlottedScopeEntry[]
+  inSvg?: boolean
 }
 
 export interface ChildEventCallback {
@@ -144,6 +150,10 @@ export interface ChildInitCall {
   eventCallbacks: ChildEventCallback[]
   needsRootPrefix?: boolean
   hydrateStrategy?: CompiledHydrateStrategy
+  /** `init` registers effects on the active scope, so an unmountable ancestor must provide one. */
+  needsOwnerScope?: boolean
+  /** `init` returns a `stop()` that an unmountable parent must call. */
+  returnsStop?: boolean
 }
 
 export interface HoistedInlineImport {
@@ -171,6 +181,7 @@ export interface ComponentRenderBindings {
   needsClassHelper: boolean
   needsStyleHelper: boolean
   needsBindHelper: boolean
+  needsMergeHelper: boolean
   needsAnchorHelper: boolean
 }
 
@@ -235,6 +246,7 @@ export function createRenderBindings(): ComponentRenderBindings {
     needsClassHelper: false,
     needsStyleHelper: false,
     needsBindHelper: false,
+    needsMergeHelper: false,
     needsAnchorHelper: false,
   }
 }

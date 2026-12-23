@@ -22,71 +22,76 @@ export interface RewriteImportStatementParams {
   topImports: string[]
   usedNpmPackages: string[]
   localModuleTarget?: string
+  /** Bindings compiled as components (e.g. unwrapped from a barrel) that must not stay imported. */
+  componentNames?: { has(name: string): boolean }
 }
 
-/**
- * Safely wrap an arbitrary JS expression on the left-hand side of `??` so
- * lower-precedence or non-mixable operators (`||`, `&&`, `?:`) never produce
- * invalid syntax when combined with nullish coalescing.
- */
+/** Wrap `expr` before `??` so lower-precedence operators never break syntax. */
 export function wrapNullishFallback(expr: string, fallback: string): string {
   return `(${expr}) ?? ${fallback}`
 }
 
-/**
- * Rewrite a local browser ESM `ImportDeclaration` to point at its mapped output
- * path and strip TypeScript syntax / type-only specifiers.
- */
+/** Rewrite a local browser ESM import and strip TS / type-only specifiers. */
 export function rewriteLocalImport(
   stmt: ImportDeclaration,
   source: string,
   mappedSpec: string,
+  componentNames?: { has(name: string): boolean },
 ): string | null {
   const escaped = mappedSpec.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-  const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-  impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, `'${escaped}'`)
-  const stripped = stripTypeScriptCached(impMs.toString(), 'import.ts').trim()
-  return stripped || null
+  return retargetImport(stmt, source, `'${escaped}'`, componentNames)
 }
 
-/**
- * Rewrite an external/framework `ImportDeclaration` into a vendor import,
- * stripping compile-time framework macros and TypeScript syntax.
- */
+function retargetImport(
+  stmt: ImportDeclaration,
+  source: string,
+  targetLiteral: string,
+  componentNames?: { has(name: string): boolean },
+): string | null {
+  if (stmt.importKind === 'type') return null
+  if (componentNames && stmt.specifiers.some((s) => componentNames.has(s.local.name))) {
+    const clauses: string[] = []
+    const named: string[] = []
+    for (const s of stmt.specifiers) {
+      if (componentNames.has(s.local.name)) continue
+      if (s.type === 'ImportDefaultSpecifier') clauses.push(s.local.name)
+      else if (s.type === 'ImportNamespaceSpecifier') clauses.push(`* as ${s.local.name}`)
+      else if (s.importKind !== 'type') named.push(source.slice(s.start, s.end))
+    }
+    if (named.length > 0) clauses.push(`{ ${named.join(', ')} }`)
+    return clauses.length > 0 ? `import ${clauses.join(', ')} from ${targetLiteral}` : null
+  }
+  const impMs = new MagicString(source.slice(stmt.start, stmt.end))
+  impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetLiteral)
+  return stripTypeScriptCached(impMs.toString(), 'import.ts').trim() || null
+}
+
+/** Rewrite an external/framework import into a vendor import, stripping compile-time macros. */
 export function rewriteExternalImport(
   stmt: ImportDeclaration,
   source: string,
   vendorPrefix: string,
+  componentNames?: { has(name: string): boolean },
 ): { code: string | null; npmPackage: string | null } {
   const origSpec = stmt.source.value
   const targetSource = `'${vendorPrefix}${origSpec}.js'`
   const macroRewrite = rewriteFrameworkMacroImport(stmt, targetSource)
-
-  let strippedImport: string | null
-  if (macroRewrite.matched) {
-    strippedImport = macroRewrite.code
-  } else {
-    const impMs = new MagicString(source.slice(stmt.start, stmt.end))
-    impMs.overwrite(stmt.source.start - stmt.start, stmt.source.end - stmt.start, targetSource)
-    strippedImport = stripTypeScriptCached(impMs.toString(), 'import.ts').trim() || null
-  }
-
+  const strippedImport = macroRewrite.matched
+    ? macroRewrite.code
+    : retargetImport(stmt, source, targetSource, componentNames)
   return strippedImport
     ? { code: strippedImport, npmPackage: origSpec }
     : { code: null, npmPackage: null }
 }
 
-/**
- * Shared handler for browser-retained `ImportDeclaration` statements across
- * both 0 B erased mode (`script-transform.ts`) and signal mode (`signal-codegen.ts`).
- */
+/** Shared browser-retained import handler for 0 B erased and signal modes. */
 export function rewriteBrowserImportStatement(params: RewriteImportStatementParams): void {
   const { stmt, source, ms, vendorPrefix, topImports, usedNpmPackages, localModuleTarget } = params
   if (localModuleTarget !== undefined) {
-    const stripped = rewriteLocalImport(stmt, source, localModuleTarget)
+    const stripped = rewriteLocalImport(stmt, source, localModuleTarget, params.componentNames)
     if (stripped) topImports.push(stripped)
   } else {
-    const rewritten = rewriteExternalImport(stmt, source, vendorPrefix)
+    const rewritten = rewriteExternalImport(stmt, source, vendorPrefix, params.componentNames)
     if (rewritten.code) {
       if (rewritten.npmPackage) usedNpmPackages.push(rewritten.npmPackage)
       topImports.push(rewritten.code)

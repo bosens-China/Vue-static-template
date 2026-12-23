@@ -6,11 +6,8 @@ import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { emitForLoopHeader } from './helpers/dynamic-for.js'
 import { generateDynamicIfBundle } from './helpers/dynamic-if/codegen.js'
 import { IdentifierAllocator, type DomHelperNames } from './helpers/hygiene/index.js'
-import { extractKeyDirectiveExpr, generateKeyedForBundle } from './helpers/keyed-for/codegen.js'
-import {
-  generateUnkeyedForBundle,
-  generateUnkeyedForFunction,
-} from './helpers/keyed-for/unkeyed-for.js'
+import { generateKeyedForBundle, resolveRowKeyExpr } from './helpers/keyed-for/codegen.js'
+import { generateUnkeyedForFunction } from './helpers/keyed-for/unkeyed-for.js'
 import { buildComputedRefDeps, collectForBlockRefDeps } from './ref-deps.js'
 
 export { emitForLoopHeader }
@@ -19,11 +16,13 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   toClass: '__toClass',
   toStyle: '__toStyle',
   bindAttrs: '__bindAttrs',
+  mergeAttr: '__mergeAttr',
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
   safeMount: 'safeMount',
   hydrateOnVisible: 'hydrateOnVisible',
   hydrateOnIdle: 'hydrateOnIdle',
+  hydrateOnInteraction: 'hydrateOnInteraction',
   hydrateOnMediaQuery: 'hydrateOnMediaQuery',
 }
 
@@ -43,6 +42,7 @@ export interface DynamicRenderCodegenContext {
   refUpdateFnMap?: ReadonlyMap<string, string>
   mutatedRefs?: Set<string>
   importedMountAlias?: ReadonlyMap<string, string>
+  traverseProp?: (expr: string) => string
   rootPrefixExpr?: string
 }
 
@@ -168,7 +168,7 @@ export function buildDynamicRenderPlan(params: {
     const hostElVar = resolveElVar(block.varName)
     const deps = collectForBlockRefDeps(block, refNames, computedNames, computedRefDeps)
     const canSkip = canSkipPrerenderForDeps(block.prerendered, deps)
-    const keyRawExpr = extractKeyDirectiveExpr(block.templateNode)
+    const keyRawExpr = resolveRowKeyExpr(block.templateNode)
 
     if (keyRawExpr !== null) {
       needsKeyedForHelper = true
@@ -191,7 +191,7 @@ export function buildDynamicRenderPlan(params: {
       stopLines.push(keyed.stopCode)
       if (keyed.usesEffect) usesEffect = true
     } else {
-      const unkeyed = generateUnkeyedForBundle({
+      const fnCode = generateUnkeyedForFunction({
         block,
         fnName: renderFnName,
         hostElVar,
@@ -202,9 +202,7 @@ export function buildDynamicRenderPlan(params: {
         hoistedHelpers,
         templateCache,
       })
-      stateInitLines.push(...unkeyed.stateInitLines)
-      dynamicFnLines.push(unkeyed.fnCode)
-      if (unkeyed.stopCode) stopLines.push(unkeyed.stopCode)
+      dynamicFnLines.push(fnCode)
     }
 
     forEntries.push({ line: `${renderFnName}()`, deps, skipInitial: canSkip })

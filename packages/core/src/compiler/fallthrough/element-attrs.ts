@@ -18,8 +18,11 @@ import {
   tryEvalInitialValue,
 } from '../render-helpers.js'
 import type { RenderComponentOptions } from '../static-render.js'
+import { splitMountRootAttrs } from '../dynamic-mount/root-attrs.js'
+import type { AttrBinding } from '../variants/binding-types.js'
 import {
   applyFallthroughLayers,
+  assignSharedRootAttrSlots,
   applyFallthroughScopedCss,
   applyStaticEntry,
   type ElementAttrState,
@@ -159,6 +162,7 @@ export function resolveElementAttributesAndBindings(
     return { attrName: 'data-ref', attrValue: id, varName }
   }
 
+  const firstBinding = opts.bindings.attrBindings.length
   // Pass 2: register dynamic bindings & event listeners
   for (const prop of el.props) {
     if (prop.type !== NODE_TYPES.DIRECTIVE) continue
@@ -310,55 +314,82 @@ export function resolveElementAttributesAndBindings(
     }
   }
 
+  const rootBindings: AttrBinding[] = []
   if (inheritParentScope && opts.fallthroughLayers?.length) {
+    const bindingStarts = new Map([[opts.bindings, firstBinding]])
+    for (const { bindings } of opts.fallthroughLayers) {
+      if (!bindingStarts.has(bindings)) bindingStarts.set(bindings, bindings.attrBindings.length)
+    }
     applyFallthroughLayers(el.tag, opts.fallthroughLayers, state)
-  }
-
-  const finalHtmlStyle = state.initialHiddenByShow
-    ? mergeStyleStrings(state.staticStyle, 'display: none')
-    : state.staticStyle
-  if (state.staticClass) state.attrs.set('class', state.staticClass)
-  if (finalHtmlStyle) state.attrs.set('style', finalHtmlStyle)
-
-  if (tagLower === 'option' && opts.enclosingSelectValue && state.attrs.has('value')) {
-    applyInitialOptionSelected(state.attrs, '', opts.enclosingSelectValue)
-  }
-
-  const matchInput = {
-    tag: el.tag,
-    classes: new Set(state.staticClass.split(/\s+/).filter(Boolean)),
-    id: typeof state.attrs.get('id') === 'string' ? (state.attrs.get('id') as string) : null,
-    attrNames: new Set([...state.attrs.keys()].map((k) => k.toLowerCase())),
-    hasDynamicClass: state.hasDynamicClass,
-    hasDynamicId: state.hasDynamicId,
-    hasDynamicAttr: state.hasDynamicAttr,
-  }
-  const isolated = isIsolatedInlinedElement(el)
-  if (!isolated && opts.scopeAttr && elementMatchesScopedCss(opts.scopeMatcher, matchInput)) {
-    state.attrs.set(opts.scopeAttr, true)
-  }
-  if (
-    !isolated &&
-    inheritParentScope &&
-    opts.parentScopeAttr &&
-    elementMatchesScopedCss(opts.parentScopeMatcher, matchInput)
-  ) {
-    state.attrs.set(opts.parentScopeAttr, true)
-  }
-  if (!isolated && opts.slottedScopes?.length) {
-    for (const s of opts.slottedScopes) {
-      if (elementMatchesScopedCss(s.matcher, matchInput)) {
-        state.attrs.set(s.attr, true)
+    assignSharedRootAttrSlots(opts.fallthroughLayers, bindingStarts)
+    for (const [bindings, from] of bindingStarts) {
+      rootBindings.push(...bindings.attrBindings.slice(from))
+    }
+    // The child's next patch must retain the inherited base on this root.
+    for (const binding of opts.bindings.attrBindings.slice(firstBinding)) {
+      if (binding.targetAttr === 'class' || binding.targetAttr === '*') {
+        binding.staticClass = state.staticClass || undefined
+      }
+      if (binding.targetAttr === 'style' || binding.targetAttr === '*') {
+        binding.staticStyle = state.staticStyle || undefined
       }
     }
   }
-  if (inheritParentScope && opts.fallthroughLayers?.length) {
-    applyFallthroughScopedCss(opts.fallthroughLayers, state.attrs, matchInput)
+
+  const finalize = (state: ElementAttrState): void => {
+    const finalHtmlStyle = state.initialHiddenByShow
+      ? mergeStyleStrings(state.staticStyle, 'display: none')
+      : state.staticStyle
+    if (state.staticClass) state.attrs.set('class', state.staticClass)
+    if (finalHtmlStyle) state.attrs.set('style', finalHtmlStyle)
+
+    if (tagLower === 'option' && opts.enclosingSelectValue && state.attrs.has('value')) {
+      applyInitialOptionSelected(state.attrs, '', opts.enclosingSelectValue)
+    }
+
+    const matchInput = {
+      tag: el.tag,
+      classes: new Set(state.staticClass.split(/\s+/).filter(Boolean)),
+      id: typeof state.attrs.get('id') === 'string' ? (state.attrs.get('id') as string) : null,
+      attrNames: new Set([...state.attrs.keys()].map((k) => k.toLowerCase())),
+      hasDynamicClass: state.hasDynamicClass,
+      hasDynamicId: state.hasDynamicId,
+      hasDynamicAttr: state.hasDynamicAttr,
+    }
+    const isolated = isIsolatedInlinedElement(el)
+    if (!isolated && opts.scopeAttr && elementMatchesScopedCss(opts.scopeMatcher, matchInput)) {
+      state.attrs.set(opts.scopeAttr, true)
+    }
+    if (
+      !isolated &&
+      inheritParentScope &&
+      opts.parentScopeAttr &&
+      elementMatchesScopedCss(opts.parentScopeMatcher, matchInput)
+    ) {
+      state.attrs.set(opts.parentScopeAttr, true)
+    }
+    if (!isolated && opts.slottedScopes?.length) {
+      for (const s of opts.slottedScopes) {
+        if (elementMatchesScopedCss(s.matcher, matchInput)) {
+          state.attrs.set(s.attr, true)
+        }
+      }
+    }
+    if (inheritParentScope && opts.fallthroughLayers?.length) {
+      applyFallthroughScopedCss(opts.fallthroughLayers, state.attrs, matchInput)
+    }
+    if (instanceAttr) state.attrs.set('data-c', instanceAttr)
   }
-  if (instanceAttr) state.attrs.set('data-c', instanceAttr)
+  const mountRoot = inheritParentScope
+    ? opts.fallthroughLayers?.find((l) => l.mountRoot?.childFilePath === opts.sfc.filePath)
+        ?.mountRoot
+    : undefined
+  let attrs = state.attrs
+  if (mountRoot) attrs = splitMountRootAttrs(mountRoot, state, rootBindings, finalize)
+  else finalize(state)
 
   return {
-    attrs: state.attrs,
+    attrs,
     staticSubs,
     ensureRef,
     htmlDirectiveContent,

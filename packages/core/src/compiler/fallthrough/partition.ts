@@ -9,6 +9,7 @@ import {
 } from '../../utils/expr.js'
 import { normalizeEventHandlerExpr, parseJsExpression } from '../../utils/ast.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
+import { expandSpreadBinds } from '../dynamic-mount/spread-bind.js'
 import {
   buildStaticSubstitutions,
   collectPropDerivedNames,
@@ -71,7 +72,10 @@ export function partitionChildProps(
   const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
-  for (const prop of el.props) {
+  const props = expandSpreadBinds(el.props, childAnalyzed, (expr) =>
+    isDynamicExpression(expr, reactiveVars, localStaticVars),
+  )
+  for (const prop of props) {
     if (prop.type === NODE_TYPES.ATTRIBUTE) {
       if (prop.name === 'key') continue
       const propKey = toCamelCase(prop.name)

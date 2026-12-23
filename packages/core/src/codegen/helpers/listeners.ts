@@ -15,6 +15,13 @@ import {
   buildNativeModelSyncLine,
 } from '../dom-helpers.js'
 import { refUpdateFnName } from '../ref-deps.js'
+import {
+  buildAttrWrite,
+  buildClassWrite,
+  buildSpreadWrite,
+  buildStyleWrite,
+  type AttrWriteHelpers,
+} from './dom-templates.js'
 import { wrapNullishFallback } from './shared-transform.js'
 
 export function resolveSignalBatchFnName(analyzed: AnalyzedScript): string | undefined {
@@ -99,17 +106,17 @@ export function emitDynamicElementBind(params: {
   staticStyle: string
   lines: string[]
   evalBindExpr: (raw: string) => string
-  domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
+  domHelpers: AttrWriteHelpers
+  mergeSlot?: number
 }): boolean {
   const { prop, tagLower, varName, indent, staticClass, staticStyle, lines } = params
-  const { evalBindExpr, domHelpers } = params
-  const bindAttrsFn = domHelpers?.bindAttrs ?? '__bindAttrs'
-  const toClassFn = domHelpers?.toClass ?? '__toClass'
-  const toStyleFn = domHelpers?.toStyle ?? '__toStyle'
+  const { evalBindExpr, domHelpers, mergeSlot } = params
   if (!prop.arg) {
     const exprCode = evalBindExpr(prop.exp?.content.trim() ?? '{}')
+    const entriesExpr = wrapNullishFallback(exprCode, '{}')
     lines.push(
-      `${indent}${bindAttrsFn}(${varName}, Object.entries(${wrapNullishFallback(exprCode, '{}')}), ${JSON.stringify(staticClass)}, ${JSON.stringify(staticStyle)})`,
+      indent +
+        buildSpreadWrite(varName, { staticClass, staticStyle }, entriesExpr, domHelpers, mergeSlot),
     )
     return false
   }
@@ -117,17 +124,11 @@ export function emitDynamicElementBind(params: {
   if (attrName === 'key') return false
   const exprCode = evalBindExpr(prop.exp?.content.trim() || toCamelCase(attrName))
   if (attrName === 'class') {
-    const basePart = staticClass ? `${JSON.stringify(staticClass)} + ' ' + ` : ''
-    lines.push(
-      `${indent}{ const __c = (${basePart}${toClassFn}(${exprCode})).trim(); if (__c) ${varName}.setAttribute('class', __c); else ${varName}.removeAttribute('class') }`,
-    )
+    lines.push(indent + buildClassWrite(varName, staticClass, exprCode, domHelpers, mergeSlot))
     return false
   }
   if (attrName === 'style') {
-    const basePart = staticStyle ? `${JSON.stringify(staticStyle + '; ')} + ` : ''
-    lines.push(
-      `${indent}{ const __s = (${basePart}${toStyleFn}(${exprCode})).trim(); if (__s) ${varName}.setAttribute('style', __s); else ${varName}.removeAttribute('style'); if (${varName}.__vsh) ${varName}.style.display = 'none' }`,
-    )
+    lines.push(indent + buildStyleWrite(varName, staticStyle, exprCode, domHelpers, mergeSlot))
     return false
   }
   if (BOOLEAN_HTML_ATTRS.has(attrName)) {
@@ -140,9 +141,7 @@ export function emitDynamicElementBind(params: {
     tagLower === 'textarea' && attrName === 'value'
       ? `; const __sv = String(__v ?? ''); if (${varName}.value !== __sv) ${varName}.value = __sv`
       : ''
-  lines.push(
-    `${indent}{ const __v = ${exprCode}; if (__v == null || __v === false) ${varName}.removeAttribute(${JSON.stringify(attrName)}); else ${varName}.setAttribute(${JSON.stringify(attrName)}, String(__v))${syncProp} }`,
-  )
+  lines.push(indent + buildAttrWrite(varName, attrName, exprCode, syncProp))
   return false
 }
 
@@ -239,7 +238,8 @@ export function emitDynamicElementPropsAndDirectives(params: {
   enclosingForRootRefs?: readonly string[]
   refUpdateFnMap?: ReadonlyMap<string, string>
   mutatedRefs?: Set<string>
-  domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
+  domHelpers: AttrWriteHelpers
+  mergeSlot?: number
   lines: string[]
   rwExpr: (raw: string, locals?: ReadonlySet<string>, isEvent?: boolean) => string
   skipStaticAttrs?: boolean
@@ -312,6 +312,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
           lines,
           evalBindExpr: (raw) => rwExpr(raw),
           domHelpers,
+          mergeSlot: params.mergeSlot,
         })
       ) {
         isMultipleSelect = true

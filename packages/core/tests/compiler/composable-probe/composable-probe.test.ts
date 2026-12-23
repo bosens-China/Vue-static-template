@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compilePageBrowser } from '../../../src/browser.js'
-import {
-  compilePage,
-  computed,
-  ref,
-  type StaticDataResolver,
-  VueStaticCompileError,
-} from '../../../src/index.js'
+import { compilePage, type StaticDataResolver, VueStaticCompileError } from '../../../src/index.js'
 import { createMemoryResolver } from '../../helpers.js'
 
 function createComposableResolver(
@@ -26,21 +20,19 @@ function createComposableResolver(
 
 describe('pure-state useXxx conservative build-time initial-value probing', () => {
   it('renders real initial static HTML for pure-state useCounter(10) while keeping browser script intact', async () => {
-    const useCounter = (initial = 0) => {
+    const resolver = createMemoryResolver({
+      '/src/composables/useCounter.ts': `import { ref, computed } from '@vue-static-template/core/reactivity'
+export const useCounter = (initial = 0) => {
       const count = ref(initial)
       const doubled = computed(() => count.value * 2)
       const inc = () => {
         count.value++
       }
       return { count, doubled, inc }
-    }
-    const useDirectCounter = (initial = 0) => ref(initial)
-
-    const resolver = createComposableResolver(
-      {
-        '/src/composables/useCounter.ts': 'export function useCounter() {}',
-        '/src/composables/useDirectCounter.ts': 'export function useDirectCounter() {}',
-        '/src/pages/index.vue': `<script setup lang="ts">
+    }`,
+      '/src/composables/useDirectCounter.ts': `import { ref, computed } from '@vue-static-template/core/reactivity'
+export const useDirectCounter = (initial = 0) => ref(initial)`,
+      '/src/pages/index.vue': `<script setup lang="ts">
 import { useCounter } from '../composables/useCounter'
 import { useDirectCounter } from '../composables/useDirectCounter'
 
@@ -55,12 +47,7 @@ const direct = useDirectCounter(42)
     <button type="button" @click="counter.inc">+</button>
   </main>
 </template>`,
-      },
-      {
-        '/src/composables/useCounter.ts': { useCounter },
-        '/src/composables/useDirectCounter.ts': { useDirectCounter },
-      },
-    )
+    })
 
     for (const run of [compilePage, compilePageBrowser]) {
       const page = await run({ entryFile: '/src/pages/index.vue', resolver, format: false })
@@ -76,26 +63,24 @@ const direct = useDirectCounter(42)
   })
 
   it('probes destructured useTabs("overview"), tuple useToggle(true), dependent computed, v-if, and v-show', async () => {
-    const useTabs = (initial: string) => {
+    const resolver = createMemoryResolver({
+      '/src/composables/useTabs.ts': `import { ref, computed } from '@vue-static-template/core/reactivity'
+export const useTabs = (initial: string) => {
       const tab = ref(initial)
       const select = (next: string) => {
         tab.value = next
       }
       return { tab, select }
-    }
-    const useToggle = (initial: boolean) => {
+    }`,
+      '/src/composables/useToggle.ts': `import { ref, computed } from '@vue-static-template/core/reactivity'
+export const useToggle = (initial: boolean) => {
       const open = ref(initial)
       const toggle = () => {
         open.value = !open.value
       }
       return [open, toggle] as const
-    }
-
-    const resolver = createComposableResolver(
-      {
-        '/src/composables/useTabs.ts': 'export function useTabs() {}',
-        '/src/composables/useToggle.ts': 'export function useToggle() {}',
-        '/src/pages/index.vue': `<script setup lang="ts">
+    }`,
+      '/src/pages/index.vue': `<script setup lang="ts">
 import { computed } from 'vite-plugin-vue-static'
 import { useTabs } from '../composables/useTabs'
 import { useToggle } from '../composables/useToggle'
@@ -116,12 +101,7 @@ const heading = computed(() => \`Active: \${tab.value.toUpperCase()}\`)
     <button type="button" @click="toggle">Toggle</button>
   </section>
 </template>`,
-      },
-      {
-        '/src/composables/useTabs.ts': { useTabs },
-        '/src/composables/useToggle.ts': { useToggle },
-      },
-    )
+    })
 
     const page = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
     expect(page.html).toMatch(/<p class="tab"[^>]*>overview<\/p>/)
@@ -137,31 +117,14 @@ const heading = computed(() => \`Active: \${tab.value.toUpperCase()}\`)
   })
 
   it('silently falls back without failing build for browser-touching composables and thrown errors', async () => {
-    const readFromBrowser = (key: string) =>
-      (globalThis as unknown as { localStorage: Storage }).localStorage.getItem(key)
-    const useWindowWidth = () => {
-      const width = ref(typeof window !== 'undefined' ? window.innerWidth : 1024)
-      return { width }
-    }
-    const useLocalStorage = (key: string, fallback: string) => {
-      const val = ref(readFromBrowser(key) ?? fallback)
-      return { val }
-    }
-    const useTimer = () => {
-      const ticks = ref(0)
-      setInterval(() => {
-        ticks.value++
-      }, 1000)
-      return { ticks }
-    }
-    const useBroken = () => {
-      throw new Error('boom in probe')
-    }
-
-    const resolver = createComposableResolver(
-      {
-        '/src/composables/browser.ts': 'export {}',
-        '/src/pages/index.vue': `<script setup lang="ts">
+    const resolver = createMemoryResolver({
+      '/src/composables/browser.ts': `import {ref} from '@vue-static-template/core/reactivity'
+export const useWindowWidth = () => ({ width: ref(window.innerWidth) })
+const readFromBrowser = (key: string) => globalThis.localStorage.getItem(key)
+export const useLocalStorage = (key: string) => ({val: ref(readFromBrowser(key))})
+export function useTimer() { setInterval(() => {}, 1000); return { ticks: ref(0) } }
+export function useBroken() { throw new Error('boom') }`,
+      '/src/pages/index.vue': `<script setup lang="ts">
 import {
   useWindowWidth,
   useLocalStorage,
@@ -182,16 +145,7 @@ const broken = useBroken()
     <p class="b">{{ broken }}</p>
   </main>
 </template>`,
-      },
-      {
-        '/src/composables/browser.ts': {
-          useWindowWidth,
-          useLocalStorage,
-          useTimer,
-          useBroken,
-        },
-      },
-    )
+    })
 
     const page = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
     expect(page.html).toMatch(/<p class="w"[^>]*><\/p>/)
@@ -206,16 +160,47 @@ const broken = useBroken()
     expect(js).toContain('useBroken()')
   })
 
-  it('skips probing when composable arguments depend on reactive refs or template refs', async () => {
-    let callCount = 0
-    const useScaled = (n: number) => {
-      callCount++
-      return ref(n * 2)
+  it('never executes the module, global reads, opaque closures or async factories', async () => {
+    const resolver = createMemoryResolver({
+      '/src/hooks.ts': `import { ref as box } from '@vue-static-template/core/reactivity'
+const getName = () => process.env.PATH
+const shared = box(globalThis.process.env.PATH)
+export function useShared() { return shared }
+export function useIndirect() { return getName() }
+export const useGlobal = () => globalThis.process.env.PATH
+export async function useAsync() { throw Error('must never run') }
+export const usePromise = () => Promise.reject('must never run')
+export const useSafe = (n: number) => box(n * 2)`,
+      '/src/index.vue': `<script setup lang="ts">
+import * as hooks from './hooks'
+const a = hooks.useIndirect()
+const b = hooks.useGlobal()
+const c = hooks.useAsync()
+const d = hooks.usePromise()
+const e = hooks.useShared()
+const safe = hooks.useSafe(3)
+</script>
+<template><main><p>{{ a }}</p><p>{{ b }}</p><p>{{ c }}</p><p>{{ d }}</p><p>{{ e }}</p><b>{{ safe }}</b></main></template>`,
+    })
+    let loads = 0
+    resolver.loadStaticData = async () => {
+      loads++
+      return {}
     }
-    const resolver = createComposableResolver(
-      {
-        '/src/composables/useScaled.ts': 'export function useScaled() {}',
-        '/src/pages/index.vue': `<script setup lang="ts">
+    for (const run of [compilePage, compilePageBrowser]) {
+      const p = await run({ entryFile: '/src/index.vue', resolver, format: false })
+      expect(p.html.match(/<p[^>]*><\/p>/g)).toHaveLength(5)
+      expect(p.html).toMatch(/<b[^>]*>6<\/b>/)
+      expect(p.scripts[0]?.code).toContain('hooks.useAsync()')
+    }
+    expect(loads).toBe(0)
+  })
+
+  it('skips probing when composable arguments depend on reactive refs or template refs', async () => {
+    const resolver = createMemoryResolver({
+      '/src/composables/useScaled.ts': `import {ref} from '@vue-static-template/core/reactivity'
+export function useScaled(n: number) { return ref(n * 2) }`,
+      '/src/pages/index.vue': `<script setup lang="ts">
 import { ref, useTemplateRef } from 'vite-plugin-vue-static'
 import { useScaled } from '../composables/useScaled'
 
@@ -227,15 +212,10 @@ const fromEl = useScaled(el)
 <template>
   <div ref="box">{{ scaled }} {{ fromEl }}</div>
 </template>`,
-      },
-      {
-        '/src/composables/useScaled.ts': { useScaled },
-      },
-    )
+    })
 
     const page = await compilePage({ entryFile: '/src/pages/index.vue', resolver, format: false })
-    expect(callCount).toBe(0)
-    expect(page.html).toContain('<div data-ref="box">')
+    expect(page.html.match(/<span data-bind="[^"]+"><\/span>/g)).toHaveLength(2)
   })
 })
 
@@ -300,5 +280,33 @@ const label = 'Current: ' + theme
     expect(diag.hint).toContain("const theme = ref('default')")
     expect(diag.hint).toContain('theme.value =')
     expect(diag.hint).toContain('useXxx()')
+  })
+
+  it('skips probing composables that mutate module-shared refs during setup, while allowing toValue()', async () => {
+    const resolver = createComposableResolver({
+      '/src/composables/useUid.ts': `import { ref, toValue } from 'vite-plugin-vue-static'
+const seq = ref(0)
+export function useUid() {
+  seq.value++
+  return { id: ref(seq.value) }
+}
+export function useLabel(input: string) {
+  return { label: ref(toValue(input)) }
+}`,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import { useLabel, useUid } from '../composables/useUid'
+const { id } = useUid()
+const { label } = useLabel('hello')
+</script>
+<template>
+  <p class="id">{{ id }}</p>
+  <p class="label">{{ label }}</p>
+</template>`,
+    })
+    const res = await compilePage({ entryFile: '/src/pages/index.vue', resolver })
+    // `useUid` mutates module-shared `seq` in setup -> must stay dynamic (not prerendered as "1")
+    expect(res.html).toMatch(/<p class="id"[^>]*><\/p>/)
+    // `useLabel` uses `toValue()` purely -> prerenders initial text
+    expect(res.html).toMatch(/<p class="label"[^>]*>hello<\/p>/)
   })
 })

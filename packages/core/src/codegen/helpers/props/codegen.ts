@@ -1,3 +1,4 @@
+import { refUpdateFnName } from '../../ref-deps.js'
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
@@ -92,11 +93,36 @@ export function expandPropDerivedReferencedIds(
   }
 }
 
+export function planPropUpdates(
+  analyzed: AnalyzedScript,
+  allocator: IdentifierAllocator,
+): Map<string, string> {
+  const plan = new Map<string, string>()
+  if (!analyzed.useSignalRuntime) {
+    for (const name of [...analyzed.refs.keys(), ...analyzed.reactivePropNames]) {
+      plan.set(name, allocator.allocate(refUpdateFnName(name)))
+    }
+  }
+  return plan
+}
+
+export function createPropTraversal(allocator: IdentifierAllocator) {
+  let name: string | undefined
+  return {
+    read(expr: string): string {
+      name ??= allocator.allocate('__traverse')
+      return `${name}(${expr})`
+    },
+    emit(helpers: string[]): void {
+      if (name) helpers.push(buildTraverseHelperCode(name))
+    },
+  }
+}
+
 export interface ChildInitCodegenResult {
   childHandleDecls: string[]
   childInitLines: string[]
   childSyncLines: string[]
-  traverseHelperCode: string | null
   usesWatch: boolean
   usesEffect: boolean
   usesSafeMount: boolean
@@ -106,6 +132,7 @@ export interface ChildInitCodegenResult {
 export function buildChildInitAndSyncLines(params: {
   childInits: readonly ChildInitCall[]
   importedChildAlias: ReadonlyMap<string, string>
+  traverseProp: (expr: string) => string
   compImportPrefix?: string
   queryRoot: string
   useSignalRuntime: boolean
@@ -128,7 +155,6 @@ export function buildChildInitAndSyncLines(params: {
   const childInitLines: string[] = []
   const childSyncLines: string[] = []
   const usedHydrateHelpers = new Set<HydrateHelperName>()
-  let traverseFnName: string | null = null
   let usesWatch = false
   let usesEffect = false
   const eagerCount = childInits.filter((c) => !c.hydrateStrategy).length
@@ -196,15 +222,12 @@ export function buildChildInitAndSyncLines(params: {
             `${watchFnName}(() => ${rp.expr}, (__v) => { ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v }) }, { flush: 'sync' })`,
           )
         } else {
-          if (!traverseFnName) {
-            traverseFnName = allocator ? allocator.allocate('__traverse') : '__traverse'
-          }
           const initFlag = allocator
             ? allocator.allocateNumbered('__init')
             : `__initP${childSyncLines.length + 1}`
           usesEffect = true
           childSyncLines.push(
-            `let ${initFlag} = true\n${effectFnName}(() => {\n  const __v = ${traverseFnName}(${rp.expr})\n  if (${initFlag}) { ${initFlag} = false; return }\n  ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v })\n})`,
+            `let ${initFlag} = true\n${effectFnName}(() => {\n  const __v = ${params.traverseProp(rp.expr)}\n  if (${initFlag}) { ${initFlag} = false; return }\n  ${handleVar}?.update({ ${formatPropKeyExpr(rp.key)}: __v })\n})`,
           )
         }
       }
@@ -218,7 +241,6 @@ export function buildChildInitAndSyncLines(params: {
     childHandleDecls,
     childInitLines,
     childSyncLines,
-    traverseHelperCode: traverseFnName ? buildTraverseHelperCode(traverseFnName) : null,
     usesWatch,
     usesEffect,
     usesSafeMount,

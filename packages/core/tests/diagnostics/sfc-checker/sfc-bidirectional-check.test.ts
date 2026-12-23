@@ -260,6 +260,27 @@ const href = '/home'
     expect(msgs).not.toContain('`style`')
   })
 
+  it('reports NO_V_BIND_ALIAS, NO_V_ON_ALIAS, and NO_V_SLOT_ALIAS in checkSfc while keeping compilation non-blocking', () => {
+    const source = `<script setup lang="ts">
+import Card from './Card.vue'
+const url = '/about'
+function handleClick() {}
+</script>
+<template>
+  <a v-bind:href="url">link</a>
+  <button v-on:click="handleClick">go</button>
+  <Card><template v-slot:header>hi</template></Card>
+</template>
+`
+    const res = checkSfc(source, { filename: 'Aliases.vue' })
+    expect(res.ok).toBe(false)
+    expect(res.errors.map((e) => e.code)).toEqual([
+      'NO_V_BIND_ALIAS',
+      'NO_V_ON_ALIAS',
+      'NO_V_SLOT_ALIAS',
+    ])
+  })
+
   it('reports zero errors and zero warnings across all site/src/**/*.vue files', () => {
     const siteSrcDir = path.resolve(import.meta.dirname, '../../../../../site/src')
     const vueFiles = collectVueFiles(siteSrcDir)

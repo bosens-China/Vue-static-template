@@ -26,7 +26,7 @@ import {
   maybeAddSignalRuntimeImports,
   resolveSignalPropBoxPreamble,
 } from './helpers/signal-imports/index.js'
-import { buildRefUpdatePlan, buildTrackedUpdateEntries, refUpdateFnName } from './ref-deps.js'
+import { buildRefUpdatePlan, buildTrackedUpdateEntries } from './ref-deps.js'
 import { transformUserScript } from './script-transform.js'
 import { buildSignalEffectLines, transformSignalUserScript } from './signal-codegen.js'
 
@@ -98,12 +98,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       allocator,
     })
 
-  const plannedRefUpdateFnMap = new Map<string, string>()
-  if (!useSignalRuntime) {
-    for (const rName of [...analyzed.refs.keys(), ...analyzed.reactivePropNames]) {
-      plannedRefUpdateFnMap.set(rName, allocator.allocate(refUpdateFnName(rName)))
-    }
-  }
+  const plannedRefUpdateFnMap = propsCodegen.planPropUpdates(analyzed, allocator)
 
   const topLevelMutations = detectTopLevelMutatedRefs(sfc, analyzed)
   const canSkipPrerenderForDeps = (pre: boolean | undefined, deps: ReadonlySet<string>): boolean =>
@@ -117,6 +112,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       ),
     )
 
+  const traversal = propsCodegen.createPropTraversal(allocator)
   const dynamicPlan = buildDynamicRenderPlan({
     dynamicIfBlocks: bindings.dynamicIfBlocks,
     dynamicForBlocks: bindings.dynamicForBlocks,
@@ -132,6 +128,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       queryRoot,
       needsAnchorHelper: bindings.needsAnchorHelper,
       importedMountAlias,
+      traverseProp: traversal.read,
       rootPrefixExpr: isRoot ? JSON.stringify(opts.rootPrefix ?? './') : 'rootPrefix',
     },
     allocator,
@@ -195,6 +192,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       propSignalMap.values(),
       hygiene.allUsed,
     ),
+    isRoot,
   )
   for (const h of childHandleMap.values()) allocator.reserve(h)
 
@@ -270,6 +268,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
 
   const childBuild = propsCodegen.buildChildInitAndSyncLines({
     childInits: rpPlan.patchedChildInits,
+    traverseProp: traversal.read,
     importedChildAlias,
     compImportPrefix,
     queryRoot,
@@ -284,7 +283,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     watchFnName: hygiene.reactivityAliases.watch,
     domHelpers: hygiene.domHelpers,
   })
-  if (childBuild.traverseHelperCode) helperLines.push(childBuild.traverseHelperCode)
+  traversal.emit(helperLines)
 
   const { propsParamName, signalPreambleCode } = resolveSignalPropBoxPreamble({
     useSignalPropBox,
@@ -318,13 +317,15 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         propsParamName,
         implicitRootPrefixParam: rpPlan.implicitRootPrefixParam,
       })
-  const { scopeStopLine, mountExportCode, emittedCodeParts } = resolveChildMountAndStop({
+  const mount = resolveChildMountAndStop({
     isRoot,
     useSignalRuntime,
     componentPascalName,
     secondParam,
     emitMountTemplateHtml: opts.emitMountTemplateHtml,
-    stopLines: dynamicPlan.stopLines,
+    ownStopLines: dynamicPlan.stopLines,
+    childInits: bindings.childInits,
+    childHandleMap,
     scopeFnName: hygiene.reactivityAliases._createScope,
     onDisposeFnName: hygiene.reactivityAliases._onScopeDispose,
     allocator,
@@ -348,7 +349,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     domHelpers: hygiene.domHelpers,
     analyzed,
     signalEffectLines,
-    emittedCodeParts,
+    emittedCodeParts: mount.emittedCodeParts,
     reactivityAliases: hygiene.reactivityAliases,
     vendorPrefix,
     topImports,
@@ -361,7 +362,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     propSignalMap,
     modelBoxMap,
     refUpdateFnMap: updatePlan?.refUpdateFnMap,
-    stopLines: dynamicPlan.stopLines,
+    stopLines: mount.stopLines,
     buildUpdateBlock: propsCodegen.buildChildUpdateReturnBlock,
   })
   localImports.appendComponentBodyTail(bodyChunks, {
@@ -376,9 +377,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     updateInitLines: updatePlan?.initLines,
     listenerLines,
     childInitLines: childBuild.childInitLines,
-    childSyncLines: scopeStopLine
-      ? [...childBuild.childSyncLines, scopeStopLine]
-      : childBuild.childSyncLines,
+    childSyncLines: [...childBuild.childSyncLines, ...mount.scopeStopLines],
     returnBlock,
   })
   return emitAndAssembleChildModule({
@@ -391,7 +390,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     bodyChunks,
     usedNpmPackages,
     needsRootPrefix: rpPlan.needsDynamicRootPrefix,
-    mountExportCode,
+    mountExportCode: mount.mountExportCode,
+    returnsStop: !isRoot && !useSignalRuntime && mount.stopLines.length > 0,
     filePath: sfc.filePath,
     assembleAndAssert: localImports.assembleAndAssertCode,
     assertValid: assertValidGeneratedJs,

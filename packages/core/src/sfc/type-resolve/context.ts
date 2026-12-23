@@ -287,7 +287,13 @@ export function withMacroTypeResolveSession<R>(
   let activeMacro: MacroKind = 'defineProps'
   let activeCallStart = 0
   const deps = new Set<string>()
-  const genericAliases = buildBabelGenericTypeAliases(scriptGeneric)
+  const propsType = propsMacro?.typeNode
+  const genericAliases = buildBabelGenericTypeAliases(
+    scriptGeneric,
+    propsType?.type === 'TSTypeReference' && propsType.typeName.type === 'Identifier'
+      ? propsType.typeName.name
+      : undefined,
+  )
   const ast = genericAliases.length > 0 ? [...body, ...genericAliases] : body
   const ctx: SimpleTypeResolveContext = {
     filename: normalizedFilename,

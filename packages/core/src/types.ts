@@ -55,6 +55,8 @@ export interface StaticDataResolver {
   resolveImport(specifier: string, importer: string): string | null
   /** Optional: resolve TypeScript type/declaration imports (including `.d.ts` and `"types"` package exports). */
   resolveTypeImport?(specifier: string, importer: string): string | null
+  /** Optional: locate a bare package entry that `resolveImport` keeps external, to find re-exported `.vue` files. */
+  resolvePackageEntry?(specifier: string, importer: string): string | null
   readFile(filePath: string): string
   loadStaticData(filePath: string): Promise<Record<string, unknown>>
   /** Optional: read binary bytes for static assets / `?inline` data URIs. */

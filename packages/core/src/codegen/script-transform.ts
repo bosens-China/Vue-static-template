@@ -67,7 +67,6 @@ export function transformUserScript(args: {
   const { sfc, analyzed, queryRoot, vendorPrefix, refNames, computedNames } = args
   const { templateRefNames, allTemplateRefNames, emitVarName, refUpdateFnMap } = args
   const { rootElementSelectors, foldedRefInits, topImports, usedNpmPackages } = args
-
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
   const program = sfc.scriptAst ?? parseScriptAst(source, false).program
@@ -90,7 +89,6 @@ export function transformUserScript(args: {
     refUpdateFnMap,
     retTempVar,
   }
-
   const retainedStmts: Statement[] = []
   program.body.forEach((stmt, index) => {
     if (!analyzed.browserStatementIndices.has(index)) {
@@ -98,7 +96,16 @@ export function transformUserScript(args: {
       return
     }
     if (stmt.type === 'ImportDeclaration') {
-      rewriteBrowserImportStatement({ stmt, source, ms, vendorPrefix, topImports, usedNpmPackages })
+      const componentNames = analyzed.componentImports
+      rewriteBrowserImportStatement({
+        stmt,
+        source,
+        ms,
+        vendorPrefix,
+        topImports,
+        usedNpmPackages,
+        componentNames,
+      })
       return
     }
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
@@ -378,14 +385,8 @@ function rewriteSingleStatement(
 }
 
 function rewriteBranchStatement(stmt: Statement, ctx: RewriteCtx, scope: AstScope): void {
-  if (stmt.type === 'BlockStatement') {
-    rewriteBlockStatements(stmt, ctx, scope)
-    return
-  }
-  if (stmt.type === 'ReturnStatement') {
-    rewriteSingleStatement(stmt, ctx, scope)
-    return
-  }
+  if (stmt.type === 'BlockStatement') return rewriteBlockStatements(stmt, ctx, scope)
+  if (stmt.type === 'ReturnStatement') return rewriteSingleStatement(stmt, ctx, scope)
   const mutatedRefs = rewriteInnerExpressions(stmt, ctx, scope)
   const calls = formatUpdateCalls(mutatedRefs, ctx.refUpdateFnMap, ' ')
   if (calls && CAN_EMIT_STMT_UPDATES.has(stmt.type)) {

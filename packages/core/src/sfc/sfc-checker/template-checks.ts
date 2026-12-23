@@ -1,13 +1,5 @@
 import { VueStaticCompileError, type CompileDiagnostic } from '../../types.js'
-import {
-  analyzeAstScope,
-  getStringLiteralValue,
-  normalizeEventHandlerExpr,
-  parseJsExpression,
-  parseScriptAst,
-  unwrapTsExpr,
-  walkScopedRuntimeAst,
-} from '../../utils/ast.js'
+import { getStringLiteralValue, parseJsExpression } from '../../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../../utils/html.js'
 import { extractArrowPatternBindings, parseTemplateForScope } from '../macro-decl/emit-events.js'
 import {
@@ -20,12 +12,16 @@ import {
 } from '../parse.js'
 import {
   ALLOWED_TEMPLATE_DIRECTIVES,
-  STANDARD_TEMPLATE_GLOBALS,
-  VALID_PAGE_CONTEXT_KEYS,
   findClosestName,
-  formatUnknownPagePropertyMessage,
   isKnownNativeOrBuiltinTag,
 } from './constants.js'
+import {
+  checkDirectiveAliasShorthand,
+  checkTemplateExpression,
+  hasDirective,
+  isEmptyDirectiveExpr,
+  isValidEventHandlerExpr,
+} from './expr-checks.js'
 import type { ScriptCheckInfo } from './script-info.js'
 
 export interface TemplateCheckResult {
@@ -37,35 +33,6 @@ export interface TemplateCheckResult {
 interface InteractiveAncestors {
   a: boolean
   button: boolean
-}
-
-function hasDirective(el: TemplateElementNode, name: string): boolean {
-  return el.props.some((p) => p.type === NODE_TYPES.DIRECTIVE && p.name === name)
-}
-
-function isValidEventHandlerExpr(expText: string): boolean {
-  const parsed = parseScriptAst(expText, false)
-  if (parsed.error || parsed.program.body.length !== 1) return false
-  const stmt = parsed.program.body[0]!
-  if (stmt.type !== 'ExpressionStatement') return false
-  const expr = stmt.expression
-  if (expr.type === 'Identifier' || expr.type === 'MemberExpression') return true
-  if (expr.type === 'CallExpression') {
-    return expr.callee.type === 'Identifier' || expr.callee.type === 'MemberExpression'
-  }
-  return false
-}
-
-function isEmptyDirectiveExpr(dir: TemplateDirectiveNode): boolean {
-  const hasContent = Boolean(dir.exp?.content.trim())
-  if (dir.name === 'if' || dir.name === 'else-if' || dir.name === 'show' || dir.name === 'html') {
-    return !hasContent
-  }
-  if (dir.name === 'bind') {
-    if (!dir.arg) return !hasContent
-    return dir.loc.source.includes('=') && !hasContent
-  }
-  return false
 }
 
 export function checkTemplateAgainstScript(params: {
@@ -102,76 +69,17 @@ export function checkTemplateAgainstScript(params: {
     localVars: ReadonlySet<string>,
     loc: AstLoc,
     opts: { checkUndeclared: boolean; isEvent?: boolean },
-  ): void => {
-    const exprText = opts.isEvent ? normalizeEventHandlerExpr(rawExpr) : rawExpr.trim()
-    if (!exprText) return
-
-    let parsed: ReturnType<typeof parseJsExpression>
-    try {
-      parsed = parseJsExpression(exprText)
-    } catch {
-      return
-    }
-
-    const analysis = analyzeAstScope(parsed.expr)
-    for (const id of analysis.globals) {
-      if (!localVars.has(id)) {
-        result.usedTemplateIdentifiers.add(id)
-      }
-    }
-
-    if (!skipScriptDependentChecks && scriptInfo.usePageVars.size > 0) {
-      walkScopedRuntimeAst(
-        parsed.expr,
-        (node, _parent, _key, scope) => {
-          if (node.type !== 'MemberExpression') return undefined
-          const obj = unwrapTsExpr(node.object)
-          if (
-            obj?.type === 'Identifier' &&
-            scriptInfo.usePageVars.has(obj.name) &&
-            !localVars.has(obj.name) &&
-            scope.find_owner(obj.name) === null
-          ) {
-            const propName =
-              !node.computed && node.property.type === 'Identifier'
-                ? node.property.name
-                : node.computed
-                  ? getStringLiteralValue(node.property)
-                  : null
-            if (propName && !VALID_PAGE_CONTEXT_KEYS.has(propName)) {
-              raise(
-                'UNKNOWN_PAGE_PROPERTY',
-                formatUnknownPagePropertyMessage(obj.name, propName),
-                loc,
-              )
-            }
-          }
-          return undefined
-        },
-        analysis,
-      )
-    }
-
-    if (opts.checkUndeclared && !skipScriptDependentChecks && !scriptInfo.hasUnresolvedPropsType) {
-      const candidates = [...scriptInfo.declaredIdentifiers, ...localVars]
-      for (const id of analysis.globals) {
-        if (
-          localVars.has(id) ||
-          scriptInfo.declaredIdentifiers.has(id) ||
-          STANDARD_TEMPLATE_GLOBALS.has(id)
-        ) {
-          continue
-        }
-        const closest = findClosestName(id, candidates)
-        const hint = closest ? ` Did you mean \`${closest}\`?` : ''
-        raise(
-          'UNDECLARED_TEMPLATE_IDENTIFIER',
-          `Identifier \`${id}\` is used in \`<template>\` but not declared in \`<script setup lang="ts">\`.${hint}`,
-          loc,
-        )
-      }
-    }
-  }
+  ): void =>
+    checkTemplateExpression({
+      rawExpr,
+      localVars,
+      loc,
+      opts,
+      skipScriptDependentChecks,
+      scriptInfo,
+      usedTemplateIdentifiers: result.usedTemplateIdentifiers,
+      raise,
+    })
 
   const checkElementAttrsAndDirs = (
     el: TemplateElementNode,
@@ -221,6 +129,7 @@ export function checkTemplateAgainstScript(params: {
       }
 
       if (prop.name === 'slot') {
+        checkDirectiveAliasShorthand(prop, raise)
         if (prop.exp?.content) {
           const slotVars = extractArrowPatternBindings(prop.exp.content)
           if (slotVars.size > 0) childLocals = new Set([...childLocals, ...slotVars])
@@ -231,6 +140,8 @@ export function checkTemplateAgainstScript(params: {
       if (!ALLOWED_TEMPLATE_DIRECTIVES.has(prop.name)) continue
       if (prop.arg && !prop.arg.isStatic) continue
       if (prop.name === 'on' && !prop.arg) continue
+
+      checkDirectiveAliasShorthand(prop, raise)
 
       if (isEmptyDirectiveExpr(prop)) {
         const label = prop.rawName ?? `v-${prop.name}`

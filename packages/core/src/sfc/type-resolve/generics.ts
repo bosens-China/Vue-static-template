@@ -64,12 +64,33 @@ export function parseGenericParamNames(scriptGeneric: string | undefined): Set<s
   return new Set(parseGenericParamConstraints(scriptGeneric).keys())
 }
 
+/** Constraints such as `object` or `Record<string, unknown>` name no props, so they cannot describe `T`. */
+function declaresNoMembers(type: BabelTsType | null | undefined): boolean {
+  if (!type) return true
+  if (type.type === 'TSTypeLiteral') return type.members.length === 0
+  if (type.type === 'TSTypeReference') {
+    const key = type.typeParameters?.params[0]
+    return (
+      type.typeName.type === 'Identifier' &&
+      type.typeName.name === 'Record' &&
+      key?.type === 'TSStringKeyword'
+    )
+  }
+  return ['TSObjectKeyword', 'TSUnknownKeyword', 'TSAnyKeyword'].includes(type.type)
+}
+
 /**
  * Convert `<script setup lang="ts" generic="...">` type parameters into synthetic
  * Babel `TSTypeAliasDeclaration` statements so `@vue/compiler-sfc` resolves generic
  * references and `extends` constraints inside `defineProps` / `defineEmits`.
+ * A parameter without known members falls back to its default, then to an empty object, so the
+ * other half of `T & { ... }` still resolves. `soleTypeName` (a bare `defineProps<T>()`) stays
+ * unknown instead: with nothing else to read props from, it must be reported.
  */
-export function buildBabelGenericTypeAliases(scriptGeneric: string | undefined): BabelStatement[] {
+export function buildBabelGenericTypeAliases(
+  scriptGeneric: string | undefined,
+  soleTypeName?: string,
+): BabelStatement[] {
   if (!scriptGeneric) return []
   let parsed: ReturnType<typeof babelParse>
   try {
@@ -90,12 +111,19 @@ export function buildBabelGenericTypeAliases(scriptGeneric: string | undefined):
   for (const param of typeParams.params) {
     const name = typeof param.name === 'string' ? param.name : ''
     if (!name) continue
-    const constraint: BabelTsType = param.constraint ?? { type: 'TSUnknownKeyword' }
-    stripSyntheticLocations(constraint)
+    const memberless: BabelTsType =
+      name === soleTypeName ? { type: 'TSUnknownKeyword' } : { type: 'TSTypeLiteral', members: [] }
+    const resolved: BabelTsType =
+      param.constraint && !declaresNoMembers(param.constraint)
+        ? param.constraint
+        : param.default && !declaresNoMembers(param.default)
+          ? param.default
+          : memberless
+    stripSyntheticLocations(resolved)
     const alias: BabelTypeAliasDecl = {
       type: 'TSTypeAliasDeclaration',
       id: { type: 'Identifier', name },
-      typeAnnotation: constraint,
+      typeAnnotation: resolved,
     }
     aliases.push(alias)
   }

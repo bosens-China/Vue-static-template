@@ -230,38 +230,14 @@ export function validateTemplate(
     }
 
     if (dir.name === 'bind') {
-      if (dir.arg && rawName.startsWith('v-bind:')) {
-        raise(
-          'NO_V_BIND_ALIAS',
-          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`:${dir.arg.content}\` instead.`,
-          dir.loc,
-        )
-      }
       return
     }
 
     if (dir.name === 'slot') {
-      if (rawName.startsWith('v-slot')) {
-        const slotName = dir.arg ? dir.arg.content : 'default'
-        raise(
-          'NO_V_SLOT_ALIAS',
-          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`#${slotName}\` instead.`,
-          dir.loc,
-        )
-      }
       return
     }
 
     if (dir.name === 'on') {
-      if (rawName.startsWith('v-on')) {
-        const evt = dir.arg ? dir.arg.content : 'click'
-        raise(
-          'NO_V_ON_ALIAS',
-          `Redundant \`${rawName}\` syntax is not supported. Use shorthand \`@${evt}="handler"\` instead.`,
-          dir.loc,
-        )
-      }
-
       if (!dir.arg) {
         raise(
           'NO_V_ON_ALIAS',

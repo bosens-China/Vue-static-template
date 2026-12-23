@@ -7,14 +7,16 @@ import {
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../../../sfc/parse.js'
+import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
 import { shouldScopeTemplateElement } from '../../../utils/css-match.js'
 import type { DynamicRenderCodegenContext } from '../../dynamic-render.js'
 import { collectNestedIfChain, findForDirective } from '../dynamic-for.js'
 import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
-import { extractKeyDirectiveExpr } from '../keyed-for/codegen.js'
+import { resolveRowKeyExpr } from '../keyed-for/codegen.js'
 import { emitInlineKeyedFor } from '../keyed-for/inline-keyed.js'
 import { emitFineGrainedAttrsAndDirectives } from './subtree-attrs.js'
 import { emitSoleChildUnkeyedFor } from './sole-for.js'
+import { allocateBranchKeep } from './branch-keep.js'
 import {
   consumeContiguousTextRun,
   emitNestedDynamicRange,
@@ -121,6 +123,7 @@ export function emitSubtreeNodes(
         state.canAdopt = false
         const { branches, nextIndex } = collectNestedIfChain([...nodes], i, ifDir, node)
         i = nextIndex
+        const keep = allocateBranchKeep(branches, locals, state)
         emitNestedDynamicRange(
           parentVar,
           state,
@@ -131,7 +134,10 @@ export function emitSubtreeNodes(
             branches.forEach((br, bIdx) => {
               if (br.cond !== null) mergeUnionDeps(rangeDeps, state.collectDeps(br.cond, locals))
               const kw = bIdx === 0 ? 'if' : br.cond !== null ? 'else if' : 'else'
-              const condCode = br.cond !== null ? ` (${state.rwExpr(br.cond, locals)})` : ''
+              const cond = keep
+                ? `${keep.nextVar} === ${bIdx}`
+                : state.rwExpr(br.cond ?? '', locals)
+              const condCode = br.cond !== null ? ` (${cond})` : ''
               out.push(`${rangeIndent}${kw}${condCode} {`)
               emitPlainImperativeElementOrFor(
                 br.el,
@@ -144,12 +150,14 @@ export function emitSubtreeNodes(
                 rangeDeps,
                 stopsVar,
                 markHasStops,
+                keep?.patchVar,
               )
               out.push(`${rangeIndent}}`)
             })
             return out
           },
           branches.map((br) => br.el),
+          keep,
         )
         continue
       }
@@ -157,7 +165,7 @@ export function emitSubtreeNodes(
       const forDir = findForDirective(node)
       if (forDir) {
         state.canAdopt = false
-        const keyRawExpr = extractKeyDirectiveExpr(node)
+        const keyRawExpr = resolveRowKeyExpr(node)
         if (keyRawExpr !== null && forDir.exp?.content.trim()) {
           const isKeyedRowTop = Boolean(topRootVarsOut && state.keyedRowSlices)
           const ancVar = state.allocator.allocateNumbered('__kAnc')
@@ -273,7 +281,7 @@ export function emitFineGrainedElement(
   isTopRoot: boolean,
 ): string {
   const tagLower = el.tag.toLowerCase()
-  const isSvgNode = inSvg || tagLower === 'svg'
+  const isSvgNode = inSvg || isSvgOnlyTag(tagLower)
   const varName = state.allocator.allocateNumbered('el')
 
   state.createLines.push(
@@ -319,7 +327,7 @@ export function emitFineGrainedElement(
 
   if (soleChildFor && meaningful[0]!.type === NODE_TYPES.ELEMENT) {
     const childForEl = meaningful[0]!
-    const keyRawExpr = extractKeyDirectiveExpr(childForEl)
+    const keyRawExpr = resolveRowKeyExpr(childForEl)
     if (keyRawExpr !== null && soleChildFor.exp?.content.trim()) {
       emitInlineKeyedFor({
         forEl: childForEl,

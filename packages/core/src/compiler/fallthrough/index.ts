@@ -9,6 +9,7 @@ import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import { elementMatchesScopedCss, type ElementMatchInput } from '../../utils/css-match.js'
 import {
   BOOLEAN_HTML_ATTRS,
+  keepsFalseAttrValue,
   mergeClassStrings,
   mergeStyleStrings,
   normalizeClass,
@@ -19,13 +20,22 @@ import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.
 import { applyInitialDynamicAttr } from '../../utils/initial-eval.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 import { nextScopedCounter, registerElementRef, type ComponentRenderBindings } from '../context.js'
+import type { AttrBinding } from '../variants/binding-types.js'
+import { snapshotRootState, type MountRootAttrs } from '../dynamic-mount/root-attrs.js'
 import {
   buildStaticSubstitutions,
   getRuntimeExcludedStaticNames,
   tryEvalInitialValue,
 } from '../render-helpers.js'
 
+export interface MountBase extends Pick<ElementAttrState, 'staticClass' | 'staticStyle'> {
+  /** Set by the child when its own root also patches `class`/`style`. */
+  sharesRootAttrs?: boolean
+}
+
 export interface FallthroughLayer {
+  mountRoot?: MountRootAttrs
+  mountBase?: MountBase
   props: TemplatePropNode[]
   declaredPropKeys?: ReadonlySet<string>
   scope: Record<string, unknown>
@@ -59,7 +69,11 @@ export function applyStaticEntry(state: ElementAttrState, name: string, value: u
   } else if (BOOLEAN_HTML_ATTRS.has(name)) {
     if (value) state.attrs.set(name, true)
     else state.attrs.delete(name)
-  } else if (value !== null && value !== undefined && value !== false) {
+  } else if (
+    value !== null &&
+    value !== undefined &&
+    (value !== false || keepsFalseAttrValue(name))
+  ) {
     state.attrs.set(name, String(value))
   } else {
     state.attrs.delete(name)
@@ -79,6 +93,7 @@ export function applyFallthroughLayers(
   // Pass 1: apply all static fallthrough attributes in declaration order
   for (const layer of layers) {
     const reactiveVars = layer.analyzed.reactiveVarNames
+    if (layer.mountRoot) layer.mountRoot.before = snapshotRootState(state)
 
     for (const prop of layer.props) {
       if (prop.type === NODE_TYPES.ATTRIBUTE) {
@@ -146,6 +161,11 @@ export function applyFallthroughLayers(
           }
         }
       }
+    }
+    if (layer.mountRoot) layer.mountRoot.after = snapshotRootState(state)
+    if (layer.mountBase) {
+      layer.mountBase.staticClass = state.staticClass
+      layer.mountBase.staticStyle = state.staticStyle
     }
   }
 
@@ -276,6 +296,29 @@ export function applyFallthroughLayers(
         })
       }
     }
+  }
+}
+
+/** Give each writer of a shared root `class`/`style` its own slot instead of overwriting the others. */
+export function assignSharedRootAttrSlots(
+  layers: readonly FallthroughLayer[],
+  bindingStarts: ReadonlyMap<ComponentRenderBindings, number>,
+): void {
+  const writers: Array<{ bindings: ComponentRenderBindings; binding: AttrBinding }> = []
+  for (const [bindings, from] of bindingStarts) {
+    for (const binding of bindings.attrBindings.slice(from)) writers.push({ bindings, binding })
+  }
+  const mountBases = layers.flatMap((l) => (l.mountBase ? [l.mountBase] : []))
+  for (const name of ['class', 'style']) {
+    const hits = writers.filter(
+      ({ binding }) => binding.targetAttr === name || binding.targetAttr === '*',
+    )
+    if (hits.length === 0 || hits.length + mountBases.length < 2) continue
+    for (const { bindings, binding } of hits) {
+      binding.mergeSlot = writers.findIndex((w) => w.binding === binding) + 1
+      bindings.needsMergeHelper = true
+    }
+    for (const base of mountBases) base.sharesRootAttrs = true
   }
 }
 

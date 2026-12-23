@@ -135,7 +135,7 @@ export function generateDynamicIfBundle(params: {
       EMPTY_SET,
       subState,
       '      ',
-      false,
+      Boolean(block.inSvg),
       topRoots,
     )
     allInnerBindingsByBranch.push(subState.bindings)
@@ -269,7 +269,7 @@ export function generateDynamicIfBundle(params: {
     `    ${mountHostExpr('document.createDocumentFragment()')}`,
     `    return`,
     `  }`,
-    `  ${ctxVar} = ${mountFnName}(__next, ${skipParam ? 'Boolean(__skipDom)' : 'false'})`,
+    `  ${ctxVar} = ${mountFnName}(__next, false)`,
     `}`,
   )
   fnParts.push(renderLines.join('\n'))

@@ -1,4 +1,5 @@
 import { NODE_TYPES, type TemplateElementNode } from '../sfc/parse.js'
+import { hasSvgChildren } from '../sfc/sfc-checker/constants.js'
 import { VOID_HTML_TAGS, escapeHtml, serializeAttributes } from '../utils/html.js'
 import { isDynamicExpression } from '../utils/expr.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
@@ -186,6 +187,7 @@ export async function renderElement(
             templateNode: inlined,
             staticScope: { ...scope },
             prerendered: prerender.ok,
+            ...(hasSvgChildren(tagLower) ? { inSvg: true } : {}),
           })
           warnIfUnkeyedEditableFor(
             inlined,

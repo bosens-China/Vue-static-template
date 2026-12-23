@@ -17,7 +17,19 @@ export interface DynamicMountWalkInfo {
   opts: RenderComponentOptions
   reactiveVars: ReadonlySet<string>
   localVars: ReadonlySet<string>
+  loopVars: ReadonlySet<string>
   visiting: ReadonlySet<string>
+}
+
+/** A mounted child receives loop aliases as runtime props, unlike inlined templates that keep the loop. */
+export function exposeLoopVars(walkCtx: DynamicMountWalkInfo): DynamicMountWalkInfo {
+  const { loopVars, localVars, reactiveVars } = walkCtx
+  if (loopVars.size === 0) return walkCtx
+  return {
+    ...walkCtx,
+    reactiveVars: new Set([...reactiveVars, ...loopVars]),
+    localVars: new Set([...localVars].filter((name) => !loopVars.has(name))),
+  }
 }
 
 export type DynamicMountCheckResult =

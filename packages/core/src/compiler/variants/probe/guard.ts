@@ -1,54 +1,8 @@
-import { extractFreeIdentifiers } from '../../../utils/ast.js'
 import { isRefLikeValue } from '../../../utils/eval/serialize.js'
-import { WEB_RUNTIME_GLOBALS } from '../../../utils/eval/web-globals.js'
 
 const MAX_UNWRAP_DEPTH = 16
 
-const EXTRA_PROBE_SIDE_EFFECT_GLOBALS = [
-  'fetch',
-  'setTimeout',
-  'clearTimeout',
-  'setInterval',
-  'clearInterval',
-  'setImmediate',
-  'clearImmediate',
-  'queueMicrotask',
-  'addEventListener',
-  'removeEventListener',
-  'dispatchEvent',
-  'postMessage',
-  'AbortController',
-  'MessageChannel',
-  'performance',
-  'crypto',
-] as const
-
-const PROBE_TRAP_GLOBALS: ReadonlyArray<string> = [
-  ...WEB_RUNTIME_GLOBALS,
-  ...EXTRA_PROBE_SIDE_EFFECT_GLOBALS,
-]
-
-export const PROBE_FORBIDDEN_GLOBALS = new Set<string>([...PROBE_TRAP_GLOBALS, 'process'])
-
-export class ProbeAbortError extends Error {
-  constructor(reason: string) {
-    super(reason)
-    this.name = 'ProbeAbortError'
-  }
-}
-
 export type UnwrapResult = { ok: true; value: unknown } | { ok: false }
-
-export function hasForbiddenGlobalInFnSource(fn: (...args: unknown[]) => unknown): boolean {
-  const src = Function.prototype.toString.call(fn).trim()
-  if (!src || src.includes('[native code]')) return false
-  let ids = extractFreeIdentifiers(`(${src})`)
-  if (ids.size === 0) ids = extractFreeIdentifiers(`({ ${src} })`)
-  for (const id of ids) {
-    if (PROBE_FORBIDDEN_GLOBALS.has(id)) return true
-  }
-  return false
-}
 
 export function unwrapJsonSerializable(
   val: unknown,
@@ -125,43 +79,4 @@ export function unwrapTopLevelBinding(val: unknown): UnwrapResult {
   }
 
   return unwrapJsonSerializable(val)
-}
-
-export function runInProbeGuard<T>(run: () => T): T {
-  const globalObj = globalThis as Record<string, unknown>
-  const saved: Array<[string, PropertyDescriptor | undefined]> = []
-
-  try {
-    for (const name of PROBE_TRAP_GLOBALS) {
-      let desc: PropertyDescriptor | undefined
-      try {
-        desc = Object.getOwnPropertyDescriptor(globalObj, name)
-      } catch {
-        continue
-      }
-      if (desc && !desc.configurable) continue
-      try {
-        Object.defineProperty(globalObj, name, {
-          get() {
-            throw new ProbeAbortError(`Blocked browser global \`${name}\` during composable probe`)
-          },
-          configurable: true,
-        })
-        saved.push([name, desc])
-      } catch {
-        // Skip host globals that reject redefinition
-      }
-    }
-    return run()
-  } finally {
-    for (let i = saved.length - 1; i >= 0; i--) {
-      const [name, desc] = saved[i]!
-      try {
-        if (desc) Object.defineProperty(globalObj, name, desc)
-        else delete globalObj[name]
-      } catch {
-        // Ignore host global cleanup edge cases
-      }
-    }
-  }
 }

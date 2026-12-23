@@ -334,4 +334,36 @@ function clear() { active.value = null }
       }
     }
   })
+
+  it.each([
+    ['T extends object', 'T & { label: string }'],
+    ['T extends Record<string, unknown>', 'T & { label: string }'],
+    ['T = {}', 'T & { label: string }'],
+    ['T', 'T & { label: string }'],
+  ])('ignores the memberless generic part of defineProps for <%s>', async (generic, type) => {
+    const box = `<script setup lang="ts" generic="${generic}">
+const { label } = defineProps<${type}>()
+</script>
+<template><b>{{ label }}</b></template>`
+    expect(checkSfc(box, { filename: 'Box.vue' }).ok).toBe(true)
+    const resolver = createMemoryResolver({
+      '/src/pages/Box.vue': box,
+      '/src/pages/index.vue': `<script setup lang="ts">
+import Box from './Box.vue'
+</script>
+<template><Box label="hi" /></template>`,
+    })
+    for (const [, compile] of PAGE_COMPILERS) {
+      const res = await compile({ entryFile: '/src/pages/index.vue', resolver })
+      expect(res.html).toContain('<b>hi</b>')
+    }
+  })
+
+  it('still reports defineProps<T>() when T gives no prop names', () => {
+    const bare = `<script setup lang="ts" generic="T">
+const props = defineProps<T>()
+</script>
+<template><b>{{ props }}</b></template>`
+    expect(checkSfc(bare, { filename: 'Bare.vue' }).ok).toBe(false)
+  })
 })

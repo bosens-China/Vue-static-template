@@ -1,3 +1,7 @@
+import { runUntracked } from './dep.js'
+
+type RegisterCleanup = (cleanupFn: () => void) => void
+
 export interface InternalEffectScope {
   readonly active: boolean
   run<T>(fn: () => T): T | undefined
@@ -11,6 +15,21 @@ interface ScopeNode extends InternalEffectScope {
 }
 
 let activeScope: ScopeNode | null = null
+let activeWatcherCleanup: RegisterCleanup | null = null
+
+export function getActiveWatcherCleanup(): RegisterCleanup | null {
+  return activeWatcherCleanup
+}
+
+export function withWatcherCleanup<T>(cleanup: RegisterCleanup | null, fn: () => T): T {
+  const prev = activeWatcherCleanup
+  activeWatcherCleanup = cleanup
+  try {
+    return fn()
+  } finally {
+    activeWatcherCleanup = prev
+  }
+}
 
 export function swapActiveScope(next: ScopeNode | null): ScopeNode | null {
   const prev = activeScope
@@ -47,7 +66,8 @@ export function _createScope(detached = false): InternalEffectScope {
       if (!scope.c) return undefined
       const prev = swapActiveScope(scope)
       try {
-        return fn()
+        // Setup owns its reads and cleanups; an enclosing effect or watcher must not adopt them.
+        return withWatcherCleanup(null, () => runUntracked(fn))
       } finally {
         swapActiveScope(prev)
       }
