@@ -7,7 +7,7 @@ import {
 } from '../../../src/runtime/dom/index.js'
 
 describe('lazy hydration runtime helpers', () => {
-  it('ignores updates before hydration, reads fresh props on activation, and forwards updates after hydration', async () => {
+  it('buffers updates before hydration, replays the merged patch after init, and forwards later updates', async () => {
     let ioCallback: ((entries: ReadonlyArray<{ isIntersecting: boolean }>) => void) | undefined
     const observed: unknown[] = []
     let disconnected = false
@@ -73,12 +73,12 @@ describe('lazy hydration runtime helpers', () => {
       await Promise.resolve()
       await Promise.resolve()
       expect(initCalls).toEqual([{ el: fakeEl, count: 3 }])
-      expect(updatePatches).toEqual([])
+      expect(updatePatches).toEqual([{ count: 3 }])
 
       // Subsequent updates forward after hydration
       currentCount = 4
       handle.update({ count: currentCount })
-      expect(updatePatches).toEqual([{ count: 4 }])
+      expect(updatePatches).toEqual([{ count: 3 }, { count: 4 }])
     } finally {
       ;(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = prevIO
     }
