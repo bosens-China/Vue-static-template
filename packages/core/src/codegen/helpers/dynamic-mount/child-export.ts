@@ -1,7 +1,8 @@
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
+import { REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import { isSvgOnlyTag } from '../../../sfc/sfc-checker/constants.js'
-import type { IdentifierAllocator } from '../hygiene/index.js'
+import { IdentifierAllocator } from '../hygiene/index.js'
 
 export interface MountFactoryExportParams {
   componentPascalName: string
@@ -109,28 +110,56 @@ export function buildMountFactoryExport(params: MountFactoryExportParams): strin
   return `${cloneBlock}\n\n${mountBlock}`
 }
 
+export function buildStandaloneMountModule(params: {
+  componentPascalName: string
+  templateHtml: string
+  initScriptKebab?: string
+  hasSecondParam: boolean
+  useOwnerScope: boolean
+}): { code: string; usesReactivity: boolean } {
+  const { componentPascalName, templateHtml, initScriptKebab, hasSecondParam, useOwnerScope } =
+    params
+  const hasInitFn = Boolean(initScriptKebab)
+  const usesReactivity = hasInitFn && useOwnerScope
+  const initFn = `init${componentPascalName}`
+  const mountFn = `mount${componentPascalName}`
+  const allocator = new IdentifierAllocator([initFn, mountFn, '_createScope'])
+  const imports: string[] = []
+  if (initScriptKebab) {
+    imports.push(`import { ${initFn} } from './${initScriptKebab}.js'`)
+  }
+  if (usesReactivity) {
+    imports.push(`import { _createScope } from '../vendor/${REACTIVITY_RUNTIME_PACKAGE}.js'`)
+  }
+  const factory = buildMountFactoryExport({
+    componentPascalName,
+    templateHtml,
+    hasInitFn,
+    hasSecondParam,
+    useOwnerScope: usesReactivity,
+    scopeFnName: '_createScope',
+    allocator,
+  })
+  return {
+    code: imports.length > 0 ? `${imports.join('\n')}\n\n${factory}` : factory,
+    usesReactivity,
+  }
+}
+
 export function resolveChildMountAndStop(params: {
   isRoot: boolean
   useSignalRuntime: boolean
-  componentPascalName: string
-  secondParam: string
-  emitMountTemplateHtml?: string
   ownStopLines: readonly string[]
   childInits: readonly ChildInitCall[]
   childHandleMap: ReadonlyMap<number, string>
-  scopeFnName: string
   onDisposeFnName: string
-  allocator: IdentifierAllocator
   baseEmittedParts: readonly string[]
 }): {
   stopLines: string[]
   scopeStopLines: string[]
-  mountExportCode: string
   emittedCodeParts: string[]
 } {
-  const { isRoot, useSignalRuntime, componentPascalName, secondParam, emitMountTemplateHtml } =
-    params
-  const { childInits, childHandleMap, scopeFnName, onDisposeFnName, allocator } = params
+  const { isRoot, useSignalRuntime, childInits, childHandleMap, onDisposeFnName } = params
   const stopLines = [...params.ownStopLines]
   childInits.forEach((child, index) => {
     if (!isRoot && child.returnsStop) stopLines.push(`${childHandleMap.get(index)}?.stop?.()`)
@@ -139,36 +168,8 @@ export function resolveChildMountAndStop(params: {
     !isRoot && useSignalRuntime && stopLines.length > 0
       ? [`${onDisposeFnName}(() => { ${stopLines.join('; ')} })`]
       : []
-  const mountExportCode =
-    !isRoot && emitMountTemplateHtml !== undefined
-      ? buildMountFactoryExport({
-          componentPascalName,
-          templateHtml: emitMountTemplateHtml,
-          hasInitFn: true,
-          hasSecondParam: Boolean(secondParam),
-          useOwnerScope: useSignalRuntime || childInits.some((child) => child.needsOwnerScope),
-          scopeFnName,
-          allocator,
-        })
-      : ''
-  const emittedCodeParts = [
-    ...params.baseEmittedParts,
-    ...scopeStopLines,
-    ...(mountExportCode ? [mountExportCode] : []),
-  ]
-  return { stopLines, scopeStopLines, mountExportCode, emittedCodeParts }
-}
-
-export function appendMountExportAndAssert(
-  assembled: { code: string; usedNpmPackages: string[]; needsRootPrefix?: boolean },
-  mountExportCode: string,
-  filePath: string,
-  assertValid: (code: string, filePath: string) => void,
-): { code: string; usedNpmPackages: string[]; needsRootPrefix?: boolean } {
-  if (!mountExportCode) return assembled
-  const fullCode = `${assembled.code}\n\n${mountExportCode}`
-  assertValid(fullCode, filePath)
-  return { ...assembled, code: fullCode }
+  const emittedCodeParts = [...params.baseEmittedParts, ...scopeStopLines]
+  return { stopLines, scopeStopLines, emittedCodeParts }
 }
 
 export function emitAndAssembleChildModule(params: {
@@ -181,7 +182,6 @@ export function emitAndAssembleChildModule(params: {
   bodyChunks: readonly string[]
   usedNpmPackages: readonly string[]
   needsRootPrefix: boolean
-  mountExportCode: string
   returnsStop: boolean
   filePath: string
   assembleAndAssert: typeof import('../local-imports.js').assembleAndAssertCode
@@ -191,6 +191,7 @@ export function emitAndAssembleChildModule(params: {
   usedNpmPackages: string[]
   needsRootPrefix?: boolean
   returnsStop: boolean
+  hasSecondParam: boolean
 } {
   const assembled = params.assembleAndAssert({
     isRoot: params.isRoot,
@@ -205,10 +206,10 @@ export function emitAndAssembleChildModule(params: {
     filePath: params.filePath,
     assertValid: params.assertValid,
   })
-  const { mountExportCode, filePath, assertValid, returnsStop } = params
   return {
-    ...appendMountExportAndAssert(assembled, mountExportCode, filePath, assertValid),
-    returnsStop,
+    ...assembled,
+    returnsStop: params.returnsStop,
+    hasSecondParam: Boolean(params.secondParam),
   }
 }
 

@@ -20,7 +20,6 @@ export interface JsCodegenOptions {
   rootPrefix?: string
   cleanUrls?: boolean
   indexRoutes?: ReadonlySet<string>
-  emitMountTemplateHtml?: string
 }
 
 export interface JsCodegenResult {
@@ -28,6 +27,7 @@ export interface JsCodegenResult {
   usedNpmPackages: string[]
   needsRootPrefix?: boolean
   returnsStop?: boolean
+  hasSecondParam?: boolean
 }
 
 export function buildClassHelperCode(fnName = '__toClass'): string {

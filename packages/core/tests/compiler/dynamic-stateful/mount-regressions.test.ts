@@ -127,7 +127,11 @@ describe('dynamic child templates', () => {
     files[entryFile] += '<style scoped>.right { color: green }</style>'
     const { doc, pageResult, html } = await mountCompiledPage(files)
     const cards = pageResult.scripts.filter((s) => s.code.includes('function mountCard'))
-    expect(cards.map((s) => s.fileName)).toEqual(['assets/js/components/card.js'])
+    expect(cards.map((s) => s.fileName)).toEqual(['assets/js/components/card-mount.js'])
+    expect(cards[0]!.code).toContain("import { initCard } from './card.js'")
+    expect(cards[0]!.code).not.toContain('function initCard')
+    const initScripts = pageResult.scripts.filter((s) => s.code.includes('function initCard'))
+    expect(initScripts.map((s) => s.fileName)).toEqual(['assets/js/components/card.js'])
 
     const attrs = (d: MiniDocument) =>
       d
@@ -192,5 +196,38 @@ const id = useId()
         hint: expect.stringContaining('row.id'),
       },
     })
+  })
+
+  it('shares a single init<Comp> module across static and dynamic-mount usages without duplicating its body', async () => {
+    const files = fixture(`
+      <Card :user="items[0]" class="static-card" />
+      <Card v-if="visible" :user="items[0]" class="dyn-card" />
+      <Card v-for="item in items" :key="item.id" :user="item" class="row-card" />
+    `)
+    const { doc, pageResult } = await mountCompiledPage(files)
+
+    const initChunks = pageResult.scripts.filter((s) => s.code.includes('export function initCard'))
+    const mountChunks = pageResult.scripts.filter((s) =>
+      s.code.includes('export function mountCard'),
+    )
+    expect(initChunks.map((s) => s.fileName)).toEqual(['assets/js/components/card.js'])
+    expect(mountChunks.map((s) => s.fileName)).toEqual(['assets/js/components/card-mount.js'])
+    expect(mountChunks[0]!.code).toContain("import { initCard } from './card.js'")
+    expect(mountChunks[0]!.code).not.toContain('function initCard')
+
+    // All three instances (static, v-if dynamic, v-for dynamic) work independently at runtime
+    const buttons = doc.querySelectorAll('.card')
+    expect(buttons).toHaveLength(3)
+    buttons[0]!.click()
+    buttons[1]!.click()
+    buttons[1]!.click()
+    expect(buttons.map((b) => b.querySelector('b')!.textContent)).toEqual(['2', '3', '1'])
+
+    doc.querySelector('.rename')!.click()
+    expect(buttons.map((b) => b.querySelector('span')!.textContent)).toEqual([
+      'renamed',
+      'renamed',
+      'renamed',
+    ])
   })
 })

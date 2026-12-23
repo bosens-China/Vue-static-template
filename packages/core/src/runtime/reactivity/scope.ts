@@ -1,4 +1,4 @@
-import { runUntracked } from './dep.js'
+import { runAll, runUntracked } from './dep.js'
 
 type RegisterCleanup = (cleanupFn: () => void) => void
 
@@ -84,24 +84,11 @@ export function _createScope(detached = false): InternalEffectScope {
       fns.clear()
       const nested = [...children]
       children.clear()
-      let hasError = false
-      let firstError: unknown
-      const runOne = (fn: () => void): void => {
-        try {
-          fn()
-        } catch (err) {
-          if (!hasError) {
-            hasError = true
-            firstError = err
-          }
-        }
-      }
-      for (const fn of list) runOne(fn)
       for (const child of nested) {
         child.p = null
-        runOne(child.stop)
+        list.push(child.stop)
       }
-      if (hasError) throw firstError
+      runAll(list)
     },
   }
 

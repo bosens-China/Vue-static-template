@@ -12,7 +12,10 @@ import {
   walkScopedRuntimeAst,
 } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
-import { parseAsyncComponentStatement } from '../async-component/index.js'
+import {
+  isDefineAsyncComponentCall,
+  parseAsyncComponentStatement,
+} from '../async-component/index.js'
 import type { ParsedSfc } from '../parse.js'
 import { resolveMacroTypes } from '../type-resolve/index.js'
 import { VALID_PAGE_CONTEXT_KEYS, formatUnknownPagePropertyMessage } from './constants.js'
@@ -152,6 +155,11 @@ export function extractScriptCheckInfo(
       }
       for (const decl of stmt.declarations) {
         collectBindingNames(decl.id, info.declaredIdentifiers)
+        if (decl.id.type === 'Identifier' && isDefineAsyncComponentCall(decl.init)) {
+          // Record errored `defineAsyncComponent()` bindings so template checks do not emit a cascading UNIMPORTED_COMPONENT.
+          info.availableComponentNames.add(decl.id.name)
+          continue
+        }
         const init = unwrapTsExpr(decl.init)
 
         if (init?.type === 'CallExpression' && init.callee.type === 'Identifier') {

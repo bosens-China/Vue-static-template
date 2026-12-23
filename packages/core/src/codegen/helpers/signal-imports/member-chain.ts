@@ -8,6 +8,10 @@ export interface TextPatch {
   replacement: string
 }
 
+function isExplicitValueSegment(seg: { computed: boolean; property: Node }): boolean {
+  return !seg.computed && seg.property.type === 'Identifier' && seg.property.name === 'value'
+}
+
 export function tryRewriteComposableMemberChain(params: {
   node: Node
   expr: string
@@ -17,6 +21,7 @@ export function tryRewriteComposableMemberChain(params: {
   isBoundLocally: (name: string) => boolean
   propSignalMap?: ReadonlyMap<string, string>
   objectVars: ReadonlySet<string>
+  parentIsValueAccess?: boolean
   walkSubtree: (rootNode: Node, targetPatches: TextPatch[], startScope: AstScope) => void
 }): string | null {
   const {
@@ -28,6 +33,7 @@ export function tryRewriteComposableMemberChain(params: {
     isBoundLocally,
     propSignalMap,
     objectVars,
+    parentIsValueAccess = false,
     walkSubtree,
   } = params
   const segments: Array<{ computed: boolean; optional: boolean; property: Node }> = []
@@ -49,8 +55,13 @@ export function tryRewriteComposableMemberChain(params: {
   segments.reverse()
   let acc = `${unrefFn}(${cur.name})`
   let seenOptional = false
-  for (const seg of segments) {
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!
+    const nextSeg = segments[i + 1]
+    const isValue = isExplicitValueSegment(seg)
+    const nextIsValue = nextSeg ? isExplicitValueSegment(nextSeg) : parentIsValueAccess
     if (seg.optional) seenOptional = true
+    let access: string
     if (seg.computed) {
       const pPatches: TextPatch[] = []
       walkSubtree(seg.property, pPatches, scope)
@@ -64,11 +75,12 @@ export function tryRewriteComposableMemberChain(params: {
           replacement: p.replacement,
         })),
       )
-      acc = `${unrefFn}(${acc}${seenOptional ? '?.' : ''}[${propCode}])`
+      access = `${acc}${seenOptional ? '?.' : ''}[${propCode}]`
     } else {
       const propName = (seg.property as { name: string }).name
-      acc = `${unrefFn}(${acc}${seenOptional ? '?.' : '.'}${propName})`
+      access = `${acc}${seenOptional ? '?.' : '.'}${propName}`
     }
+    acc = isValue || nextIsValue ? access : `${unrefFn}(${access})`
   }
   return acc
 }

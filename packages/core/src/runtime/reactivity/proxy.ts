@@ -6,15 +6,13 @@ export const rawToProxy = new WeakMap<object, object>()
 const proxyToRaw = new WeakMap<object, object>()
 export const objectToString = Object.prototype.toString
 
-export const BUILTIN_SYMBOLS: ReadonlySet<symbol> = new Set(
-  Object.getOwnPropertyNames(Symbol)
-    .map((k) =>
-      k !== 'arguments' && k !== 'caller'
-        ? (Symbol as unknown as Record<string, unknown>)[k]
-        : null,
-    )
-    .filter((val): val is symbol => typeof val === 'symbol'),
-)
+export const BUILTIN_SYMBOLS = new Set<symbol>()
+for (const k of Object.getOwnPropertyNames(Symbol)) {
+  if (k !== 'arguments' && k !== 'caller') {
+    const val = (Symbol as unknown as Record<string, unknown>)[k]
+    if (typeof val === 'symbol') BUILTIN_SYMBOLS.add(val)
+  }
+}
 
 export function toRaw<T>(value: T): T {
   let current = value
@@ -22,6 +20,10 @@ export function toRaw<T>(value: T): T {
     current = proxyToRaw.get(current) as T
   }
   return current
+}
+
+export function toRawValue(value: unknown): unknown {
+  return isRefValue(value) ? value : toRaw(value)
 }
 
 function isPlainObject(value: object): boolean {

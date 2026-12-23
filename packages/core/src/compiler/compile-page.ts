@@ -17,6 +17,7 @@ import {
   assembleCompilePageResult,
   compileRenderedScript,
   createRawHtmlRenderedStage,
+  registerComponentAndMountScripts,
 } from './raw-page/index.js'
 import { buildDefaultPageContext, resolvePageHref } from './routing/index.js'
 import {
@@ -41,7 +42,6 @@ import {
   finalizeChildCompiledOutput,
   isComponentInteractiveRecursive,
   nextChildInstanceId,
-  registerComponentScriptVariant,
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 import { probeLocalComposables } from './variants/probe/composable-probe.js'
@@ -361,24 +361,15 @@ async function compileComponentInternal(args: InternalCompileArgs): Promise<Inte
   const compJsFile = isRoot
     ? 'assets/js/pages/index.js'
     : `assets/js/components/${rendered.identity.kebabName}.js`
-  const script = compileRenderedScript(
+  const script = compileRenderedScript(ctx, rendered, filePath, compJsFile, isRoot)
+  const scriptKebab = registerComponentAndMountScripts({
     ctx,
     rendered,
     filePath,
-    compJsFile,
     isRoot,
-    emitMountFactory ? rendered.html : undefined,
-  )
-  const scriptKebab =
-    !isRoot && script.js.trim()
-      ? registerComponentScriptVariant(
-          ctx,
-          rendered.identity.kebabName,
-          script.js,
-          filePath,
-          ctx.snapshotOwnerStack(),
-        ).scriptKebab
-      : undefined
+    emitMountFactory,
+    script,
+  })
 
   return {
     html: rendered.html,

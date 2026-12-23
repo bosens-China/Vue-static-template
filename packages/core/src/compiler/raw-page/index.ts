@@ -1,11 +1,12 @@
 import { applyFormatOption } from '../../format.js'
 import { generateComponentJs } from '../../codegen/js-codegen.js'
 import {
-  buildMountFactoryExport,
+  buildStandaloneMountModule,
   needsOwnerScope,
 } from '../../codegen/helpers/dynamic-mount/child-export.js'
-import { IdentifierAllocator } from '../../codegen/helpers/hygiene/index.js'
 import { pruneDeadScriptState } from '../../codegen/helpers/pruning/index.js'
+import { assertValidGeneratedJs } from '../../codegen/helpers/shared-transform.js'
+import { REACTIVITY_RUNTIME_PACKAGE } from '../../macros.js'
 import type { FormatOption } from '../../runtime/adapter.js'
 import { analyzeScript, type AnalyzedScript } from '../../sfc/analyze-script.js'
 import { parseSfc, type ParsedSfc } from '../../sfc/parse.js'
@@ -21,7 +22,10 @@ import {
   computeHasInteraction,
   formatCompiledAssets,
 } from '../render-helpers.js'
-import { collectReactiveRuntimePropNames } from '../variants/component-variants.js'
+import {
+  collectReactiveRuntimePropNames,
+  registerComponentScriptVariant,
+} from '../variants/component-variants.js'
 
 export interface RenderedStageLike {
   identity: { pascalName: string; kebabName: string }
@@ -39,7 +43,6 @@ export function compileRenderedScript(
   filePath: string,
   jsFileName: string,
   isRoot: boolean,
-  emitMountTemplateHtml?: string,
 ) {
   const pruned = ctx.withRuntime(() =>
     pruneDeadScriptState(rendered.sfc, rendered.analyzed, rendered.bindings),
@@ -53,6 +56,7 @@ export function compileRenderedScript(
   let usedNpmPackages: string[] = []
   let needsRootPrefix = false
   let returnsStop = false
+  let hasSecondParam = false
   if (hasInteraction) {
     const localModuleImportMap = ctx.resolveLocalBrowserImports(pruned, filePath, jsFileName)
     const jsRes = ctx.withRuntime(() =>
@@ -73,24 +77,14 @@ export function compileRenderedScript(
         rootPrefix: ctx.rootPrefix,
         cleanUrls: ctx.cleanUrls,
         indexRoutes: ctx.indexRoutes,
-        ...(emitMountTemplateHtml !== undefined ? { emitMountTemplateHtml } : {}),
       }),
     )
     js = jsRes.code
     usedNpmPackages = jsRes.usedNpmPackages
     needsRootPrefix = Boolean(jsRes.needsRootPrefix)
     returnsStop = Boolean(jsRes.returnsStop)
+    hasSecondParam = Boolean(jsRes.hasSecondParam)
     for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
-  } else if (emitMountTemplateHtml !== undefined && !isRoot) {
-    js = buildMountFactoryExport({
-      componentPascalName: rendered.identity.pascalName,
-      templateHtml: emitMountTemplateHtml,
-      hasInitFn: false,
-      hasSecondParam: false,
-      useOwnerScope: false,
-      scopeFnName: '_createScope',
-      allocator: new IdentifierAllocator(),
-    })
   }
   return {
     js,
@@ -100,8 +94,48 @@ export function compileRenderedScript(
     reactiveRuntimePropNames,
     needsOwnerScope: needsOwnerScope(pruned, rendered.bindings.childInits),
     returnsStop,
+    hasSecondParam,
     ...(needsRootPrefix ? { needsRootPrefix } : {}),
   }
+}
+
+export function registerComponentAndMountScripts(params: {
+  ctx: CompilePageContext
+  rendered: RenderedStageLike & { html: string }
+  filePath: string
+  isRoot: boolean
+  emitMountFactory?: boolean
+  script: ReturnType<typeof compileRenderedScript>
+}): string | undefined {
+  const { ctx, rendered, filePath, isRoot, emitMountFactory, script } = params
+  if (isRoot) return undefined
+  const ownerStack = ctx.snapshotOwnerStack()
+  const initKebab = script.js.trim()
+    ? registerComponentScriptVariant(
+        ctx,
+        rendered.identity.kebabName,
+        script.js,
+        filePath,
+        ownerStack,
+      ).scriptKebab
+    : undefined
+  if (!emitMountFactory) return initKebab
+  const mountMod = buildStandaloneMountModule({
+    componentPascalName: rendered.identity.pascalName,
+    templateHtml: rendered.html,
+    initScriptKebab: initKebab,
+    hasSecondParam: script.hasSecondParam,
+    useOwnerScope: script.needsOwnerScope,
+  })
+  ctx.withRuntime(() => assertValidGeneratedJs(mountMod.code, filePath))
+  if (mountMod.usesReactivity) ctx.npmImports.add(REACTIVITY_RUNTIME_PACKAGE)
+  return registerComponentScriptVariant(
+    ctx,
+    `${rendered.identity.kebabName}-mount`,
+    mountMod.code,
+    filePath,
+    ownerStack,
+  ).scriptKebab
 }
 
 export function createRawHtmlRenderedStage(

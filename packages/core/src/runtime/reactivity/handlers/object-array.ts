@@ -2,7 +2,7 @@ import {
   type Dep,
   ITERATE_KEY,
   REF_BRAND,
-  endBatch,
+  endWrite,
   hasOwn,
   isObject,
   isRefValue,
@@ -10,11 +10,11 @@ import {
   notifyTarget,
   pauseTracking,
   resetTracking,
-  startBatch,
+  startWrite,
   targetMap,
   trackKey,
 } from '../dep.js'
-import { BUILTIN_SYMBOLS, rawToProxy, toRaw, toReactive } from '../proxy.js'
+import { BUILTIN_SYMBOLS, rawToProxy, toRaw, toRawValue, toReactive } from '../proxy.js'
 
 function isArrayIndex(key: unknown): boolean {
   if (typeof key !== 'string') return false
@@ -27,23 +27,19 @@ const arrayInstrumentations: Record<string, (...args: unknown[]) => unknown> = {
 for (const method of ['includes', 'indexOf', 'lastIndexOf'] as const) {
   arrayInstrumentations[method] = function (this: unknown[], ...args: unknown[]): unknown {
     const arr = toRaw(this)
-    for (let i = 0, len = arr.length; i < len; i++) trackKey(arr, String(i))
+    for (let i = 0; i < arr.length; i++) trackKey(arr, String(i))
     trackKey(arr, 'length')
 
     const fn = arr[method] as (...a: unknown[]) => unknown
     const res = fn.apply(arr, args)
     if (res !== -1 && res !== false) return res
 
-    const first = args[0]
-    const rest = args.slice(1)
-    const rawFirst = toRaw(first)
-    if (rawFirst !== first) {
-      const rawRes = fn.call(arr, rawFirst, ...rest)
-      if (rawRes !== -1 && rawRes !== false) return rawRes
-    }
-    if (isObject(first)) {
-      const proxyFirst = rawToProxy.get(first)
-      if (proxyFirst !== undefined) return fn.call(arr, proxyFirst, ...rest)
+    const [first, ...rest] = args
+    for (const alt of [toRaw(first), isObject(first) ? rawToProxy.get(first) : undefined]) {
+      if (alt !== undefined && alt !== first) {
+        const altRes = fn.call(arr, alt, ...rest)
+        if (altRes !== -1 && altRes !== false) return altRes
+      }
     }
     return res
   }
@@ -55,11 +51,11 @@ for (const method of ['includes', 'indexOf', 'lastIndexOf'] as const) {
   const shouldPause = idx < 5
   arrayInstrumentations[method] = function (this: unknown[], ...args: unknown[]): unknown {
     if (shouldPause) pauseTracking()
-    startBatch()
+    startWrite()
     try {
       return (Array.prototype[method] as (...a: unknown[]) => unknown).apply(this, args)
     } finally {
-      endBatch()
+      endWrite()
       if (shouldPause) resetTracking()
     }
   }
@@ -90,7 +86,7 @@ export const baseHandlers: ProxyHandler<object> = {
   },
 
   set(target, key, value, receiver) {
-    const rawValue = isRefValue(value) ? value : toRaw(value)
+    const rawValue = toRawValue(value)
     if (target !== toRaw(receiver)) return Reflect.set(target, key, rawValue, receiver)
 
     const isArray = Array.isArray(target)

@@ -11,37 +11,29 @@ const jobQueue = new Set<SchedulerJob>()
 let isFlushing = false
 let currentFlushPromise: Promise<void> | null = null
 
-function drainQueue(counts: Map<SchedulerJob, number>, onError: (err: unknown) => void): boolean {
-  const jobs = [...jobQueue].sort((a, b) => a.id - b.id)
-  jobQueue.clear()
-  for (const job of jobs) {
-    const seen = (counts.get(job) ?? 0) + 1
-    if (seen > MAX_FLUSH_ITERATIONS) {
-      jobQueue.clear()
-      onError(flushOverflowError())
-      return false
-    }
-    counts.set(job, seen)
-    try {
-      job()
-    } catch (err) {
-      onError(err)
-    }
-  }
-  return true
-}
-
 function flushWatcherJobs(): void {
   if (isFlushing) return
   isFlushing = true
   let firstError: unknown = NO_ERR
   const counts = new Map<SchedulerJob, number>()
-  const recordError = (err: unknown): void => {
-    if (firstError === NO_ERR) firstError = err
-  }
   try {
-    while (jobQueue.size > 0 && drainQueue(counts, recordError)) {
-      // drain until empty or overflow
+    outer: while (jobQueue.size > 0) {
+      const jobs = [...jobQueue].sort((a, b) => a.id - b.id)
+      jobQueue.clear()
+      for (const job of jobs) {
+        const seen = (counts.get(job) ?? 0) + 1
+        if (seen > MAX_FLUSH_ITERATIONS) {
+          jobQueue.clear()
+          if (firstError === NO_ERR) firstError = flushOverflowError()
+          break outer
+        }
+        counts.set(job, seen)
+        try {
+          job()
+        } catch (err) {
+          if (firstError === NO_ERR) firstError = err
+        }
+      }
     }
   } finally {
     isFlushing = false

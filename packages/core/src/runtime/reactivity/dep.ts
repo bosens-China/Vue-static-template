@@ -13,16 +13,21 @@ export interface Dep {
 }
 
 export interface Subscriber {
+  /** Computed / eager propagator (or post-watcher job enqueuer) notified inline during trigger. */
   readonly c?: boolean
+  /** Synchronous watcher flushed immediately after each atomic write, even inside `batch()`. */
+  readonly s?: boolean
   readonly d: Map<Dep, number>
   n(): void
 }
 
 let activeSub: Subscriber | null = null
 let pauseDepth = 0
+let writeDepth = 0
 let batchDepth = 0
 export let triggerEpoch = 0
-let isFlushing = false
+let flushMask = 0
+const pendingSyncSubs = new Set<Subscriber>()
 const pendingSubs = new Set<Subscriber>()
 export const targetMap = new WeakMap<object, Map<unknown, Dep>>()
 const hasOwnProp = Object.prototype.hasOwnProperty
@@ -55,12 +60,39 @@ export function resetTracking(): void {
   if (pauseDepth > 0) pauseDepth--
 }
 
-export function startBatch(): void {
-  batchDepth++
+export function runAll(fns: Iterable<() => void>): void {
+  let firstError: unknown = NO_ERR
+  for (const fn of fns) {
+    try {
+      fn()
+    } catch (err) {
+      if (firstError === NO_ERR) firstError = err
+    }
+  }
+  if (firstError !== NO_ERR) throw firstError
 }
 
-export function endBatch(): void {
-  if (--batchDepth === 0 && !isFlushing && pendingSubs.size > 0) flushPendingSubs()
+function finishFlush(err: unknown): void {
+  if (!batchDepth && !writeDepth && !flushMask) err = flushQueue(pendingSubs, 2, err)
+  if (err !== NO_ERR) throw err
+}
+
+export function batch<T>(fn: () => T): T {
+  batchDepth++
+  try {
+    return fn()
+  } finally {
+    batchDepth--
+    finishFlush(NO_ERR)
+  }
+}
+
+export function startWrite(): void {
+  writeDepth++
+}
+
+export function endWrite(): void {
+  if (--writeDepth === 0) finishFlush(flushQueue(pendingSyncSubs, 1, NO_ERR))
 }
 
 function cleanupSub(sub: Subscriber): void {
@@ -70,6 +102,7 @@ function cleanupSub(sub: Subscriber): void {
 
 export function stopSub(sub: Subscriber): void {
   pendingSubs.delete(sub)
+  pendingSyncSubs.delete(sub)
   cleanupSub(sub)
 }
 
@@ -132,45 +165,48 @@ export function hasDepsChanged(sub: Subscriber): boolean {
   return false
 }
 
-function flushPendingSubs(): void {
-  if (isFlushing) return
-  isFlushing = true
-  let firstError: unknown = NO_ERR
+function flushQueue(queue: Set<Subscriber>, bit: number, prevError: unknown): unknown {
+  if ((flushMask & bit) !== 0 || queue.size === 0) return prevError
+  flushMask |= bit
+  let firstError = prevError
   let iterations = 0
   const prevScope = swapActiveScope(null)
   try {
-    while (pendingSubs.size > 0) {
-      if (++iterations > MAX_FLUSH_ITERATIONS) {
-        pendingSubs.clear()
-        throw flushOverflowError()
-      }
-      for (const sub of [...pendingSubs]) {
-        if (!pendingSubs.delete(sub)) continue
-        try {
-          sub.n()
-        } catch (err) {
-          if (firstError === NO_ERR) firstError = err
+    runUntracked(() => {
+      while (queue.size > 0) {
+        if (++iterations > MAX_FLUSH_ITERATIONS) {
+          queue.clear()
+          if (firstError === NO_ERR) firstError = flushOverflowError()
+          break
+        }
+        for (const sub of [...queue]) {
+          if (!queue.delete(sub)) continue
+          try {
+            sub.n()
+          } catch (err) {
+            if (firstError === NO_ERR) firstError = err
+          }
         }
       }
-    }
+    })
   } finally {
-    isFlushing = false
+    flushMask &= ~bit
     swapActiveScope(prevScope)
   }
-  if (firstError !== NO_ERR) throw firstError
+  return firstError
 }
 
 export function trigger(subs: Set<Subscriber>): void {
   if (subs.size === 0) return
-  startBatch()
+  writeDepth++
   try {
     for (const sub of [...subs]) {
       if (sub === activeSub) continue
       if (sub.c) sub.n()
-      else pendingSubs.add(sub)
+      else (sub.s ? pendingSyncSubs : pendingSubs).add(sub)
     }
   } finally {
-    endBatch()
+    endWrite()
   }
 }
 
@@ -184,13 +220,13 @@ export function notifyDeps(deps: readonly (Dep | undefined)[]): void {
   }
   if (!hasSubs) return
   triggerEpoch++
-  startBatch()
+  writeDepth++
   try {
     for (const dep of deps) {
       if (dep && dep.s.size > 0) trigger(dep.s)
     }
   } finally {
-    endBatch()
+    endWrite()
   }
 }
 

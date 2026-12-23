@@ -195,6 +195,12 @@ export function rewriteSignalExpr(
             (parent?.type === 'AssignmentExpression' && key === 'left') ||
             (parent?.type === 'UpdateExpression' && key === 'argument')
           if (!isCallee && !isDirectWrite) {
+            const parentIsValueAccess =
+              parent?.type === 'MemberExpression' &&
+              key === 'object' &&
+              !parent.computed &&
+              parent.property.type === 'Identifier' &&
+              parent.property.name === 'value'
             const rewritten = tryRewriteComposableMemberChain({
               node,
               expr,
@@ -204,6 +210,7 @@ export function rewriteSignalExpr(
               isBoundLocally,
               propSignalMap,
               objectVars,
+              parentIsValueAccess,
               walkSubtree,
             })
             if (rewritten !== null) {

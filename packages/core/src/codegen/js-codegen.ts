@@ -320,15 +320,10 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const mount = resolveChildMountAndStop({
     isRoot,
     useSignalRuntime,
-    componentPascalName,
-    secondParam,
-    emitMountTemplateHtml: opts.emitMountTemplateHtml,
     ownStopLines: dynamicPlan.stopLines,
     childInits: bindings.childInits,
     childHandleMap,
-    scopeFnName: hygiene.reactivityAliases._createScope,
     onDisposeFnName: hygiene.reactivityAliases._onScopeDispose,
-    allocator,
     baseEmittedParts: [
       ...signalEffectLines,
       ...dynamicPlan.dynamicFnLines,
@@ -390,7 +385,6 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     bodyChunks,
     usedNpmPackages,
     needsRootPrefix: rpPlan.needsDynamicRootPrefix,
-    mountExportCode: mount.mountExportCode,
     returnsStop: !isRoot && !useSignalRuntime && mount.stopLines.length > 0,
     filePath: sfc.filePath,
     assembleAndAssert: localImports.assembleAndAssertCode,

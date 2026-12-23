@@ -107,6 +107,8 @@ function inc() {
     expect(DIAGNOSTIC_CATALOG.INVALID_PAGE_META!.hint).toContain('canonical')
     expect(DIAGNOSTIC_CATALOG.INVALID_PAGE_META!.hint).toContain('links')
     expect(DIAGNOSTIC_CATALOG.EXTERNAL_COMPILE_ONLY_MACRO!.hint).toContain('href()')
+    expect(DIAGNOSTIC_CATALOG.EXTERNAL_COMPILE_ONLY_MACRO!.hint).toContain('defineAsyncComponent()')
+    expect(DIAGNOSTIC_CATALOG.EXTERNAL_COMPILE_ONLY_MACRO!.hint).toContain('hydrateOn*()')
   })
 
   it('reports style diagnostics alongside script and template diagnostics without masking (BUG #3)', () => {
@@ -136,6 +138,44 @@ watch(count, onChange, { flush: 'pre' })
       const cssDiag = res.errors.find((e) => e.code === 'NO_CSS_V_BIND')!
       expect(cssDiag.message).toContain('v-bind(color)')
       expect(cssDiag.hint).not.toContain('v-bind(accent)')
+    }
+  })
+
+  it('suppresses cascading UNIMPORTED_COMPONENT when defineAsyncComponent fails validation', () => {
+    const cases = [
+      `<script setup lang="ts">
+import { defineAsyncComponent, hydrateOnInteraction } from 'vite-plugin-vue-static'
+const LazyZero = defineAsyncComponent({
+  loader: () => import('./Lazy.vue'),
+  hydrate: hydrateOnInteraction(),
+})
+</script>
+<template><LazyZero /></template>`,
+      `<script setup lang="ts">
+import { defineAsyncComponent, hydrateOnVisible } from 'vite-plugin-vue-static'
+const LazySpa = defineAsyncComponent({
+  loader: () => import('./Lazy.vue'),
+  hydrate: hydrateOnVisible(),
+  delay: 200,
+})
+</script>
+<template><LazySpa /></template>`,
+      `<script setup lang="ts">
+import { defineAsyncComponent, hydrateOnVisible } from 'vite-plugin-vue-static'
+let LazyLet = defineAsyncComponent({
+  loader: () => import('./Lazy.vue'),
+  hydrate: hydrateOnVisible(),
+})
+</script>
+<template><LazyLet /></template>`,
+    ]
+
+    for (const src of cases) {
+      const res = checkSfc(src, { filename: 'InvalidAsync.vue' })
+      expect(res.ok).toBe(false)
+      const codes = res.errors.map((e) => e.code)
+      expect(codes).toContain('INVALID_ASYNC_COMPONENT')
+      expect(codes).not.toContain('UNIMPORTED_COMPONENT')
     }
   })
 })

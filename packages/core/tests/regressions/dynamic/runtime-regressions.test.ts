@@ -108,4 +108,30 @@ function inc() { c.value++ }
     doc.querySelector('button')!.click()
     expect(texts(doc, 'button')).toEqual(['1'])
   })
+
+  it('omits unreachable __hydrate_* closures from the non-adopt create branch of keyed v-for inside v-if', async () => {
+    const source = `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const show = ref(true)
+const items = ref([{ id: 1, name: 'a' }, { id: 2, name: 'b' }])
+function toggle() { show.value = !show.value }
+function add() { items.value.push({ id: 3, name: 'c' }) }
+</script><template><div><button class="t" @click="toggle">t</button><button class="a" @click="add">a</button><ul v-if="show"><li v-for="it in items" :key="it.id">{{ it.name }}</li></ul></div></template>`
+
+    const { doc, js } = await mountCompiledSfc(source, '/src/KeyedInIf.vue')
+    // Only one __hydrate___kState* definition should exist (inside the adopt branch), never duplicated in createLines
+    const hydrateDefs = js.match(/const __hydrate___kState\d+\s*=/g) ?? []
+    expect(hydrateDefs).toHaveLength(1)
+    // The else/create branch passes null, 0 to reconcileKeyed instead of a dead hydrate closure
+    expect(js).toContain(', null, 0, false)')
+
+    // Initial SSR hydration + live append + toggle off/on (fresh create branch) all work cleanly
+    expect(texts(doc, 'li')).toEqual(['a', 'b'])
+    doc.querySelector('.a')!.click()
+    expect(texts(doc, 'li')).toEqual(['a', 'b', 'c'])
+    doc.querySelector('.t')!.click()
+    expect(texts(doc, 'li')).toEqual([])
+    doc.querySelector('.t')!.click()
+    expect(texts(doc, 'li')).toEqual(['a', 'b', 'c'])
+  })
 })

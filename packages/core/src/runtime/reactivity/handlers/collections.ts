@@ -5,13 +5,12 @@ import {
   REF_BRAND,
   hasOwn,
   isObject,
-  isRefValue,
   notifyDeps,
   notifyTarget,
   targetMap,
   trackKey,
 } from '../dep.js'
-import { objectToString, rawToProxy, toRaw, toReactive } from '../proxy.js'
+import { objectToString, rawToProxy, toRaw, toRawValue, toReactive } from '../proxy.js'
 
 type CollectionTarget = Map<unknown, unknown> | Set<unknown>
 
@@ -48,16 +47,26 @@ function wrapIterator<T, R>(
   }
 }
 
+function createIter<T, R>(
+  self: CollectionTarget,
+  key: symbol,
+  method: 'values' | 'entries' | 'keys',
+  mapValue: (value: T) => R,
+): IterableIterator<R> {
+  const target = toRaw(self)
+  trackKey(target, key)
+  return wrapIterator((target[method] as () => IterableIterator<T>)(), mapValue)
+}
+
 function colValues(this: CollectionTarget): IterableIterator<unknown> {
-  const target = toRaw(this)
-  trackKey(target, ITERATE_KEY)
-  return wrapIterator(target.values(), toReactive)
+  return createIter(this, ITERATE_KEY, 'values', toReactive)
 }
 
 function colEntries(this: CollectionTarget): IterableIterator<[unknown, unknown]> {
-  const target = toRaw(this)
-  trackKey(target, ITERATE_KEY)
-  return wrapIterator(target.entries(), ([k, v]) => [toReactive(k), toReactive(v)])
+  return createIter(this, ITERATE_KEY, 'entries', ([k, v]: [unknown, unknown]) => [
+    toReactive(k),
+    toReactive(v),
+  ])
 }
 
 const collectionInstrumentations: Record<PropertyKey, unknown> = {
@@ -79,7 +88,7 @@ const collectionInstrumentations: Record<PropertyKey, unknown> = {
     const target = toRaw(this)
     const [rawKey, storedKey, exists] = resolveKey(target, key)
     const oldValue = exists ? target.get(storedKey) : undefined
-    const rawValue = isRefValue(value) ? value : toRaw(value)
+    const rawValue = toRawValue(value)
     target.set(storedKey, rawValue)
 
     if (!exists) notifyTarget(target, rawKey, ITERATE_KEY, MAP_KEY_ITERATE_KEY)
@@ -91,7 +100,7 @@ const collectionInstrumentations: Record<PropertyKey, unknown> = {
     const target = toRaw(this)
     const [rawKey, , exists] = resolveKey(target, value)
     if (!exists) {
-      target.add(isRefValue(value) ? value : rawKey)
+      target.add(toRawValue(value))
       notifyTarget(target, rawKey, ITERATE_KEY, MAP_KEY_ITERATE_KEY)
     }
     return this
@@ -133,9 +142,12 @@ const collectionInstrumentations: Record<PropertyKey, unknown> = {
   },
 
   keys(this: CollectionTarget): IterableIterator<unknown> {
-    const target = toRaw(this)
-    trackKey(target, isSetTarget(target) ? ITERATE_KEY : MAP_KEY_ITERATE_KEY)
-    return wrapIterator(target.keys(), toReactive)
+    return createIter(
+      this,
+      isSetTarget(toRaw(this)) ? ITERATE_KEY : MAP_KEY_ITERATE_KEY,
+      'keys',
+      toReactive,
+    )
   },
 
   values: colValues,

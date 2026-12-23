@@ -3,12 +3,11 @@ import {
   type Subscriber,
   createDep,
   hasDepsChanged,
-  isRefValue,
   notifyDeps,
   runTracked,
   track,
 } from './dep.js'
-import { toRaw, toReactive } from './proxy.js'
+import { toRaw, toRawValue, toReactive } from './proxy.js'
 import type { Ref } from '../reactivity.js'
 
 /**
@@ -70,7 +69,7 @@ export function useModel<T>(
       return toReactive(localRaw) as T
     },
     set value(next: T) {
-      const nextRaw = isRefValue(next) ? next : toRaw(next)
+      const nextRaw = toRawValue(next)
       if (Object.is(localRaw, nextRaw)) return
       localRaw = nextRaw
       notifyDeps([dep])

@@ -1,9 +1,9 @@
 import {
-  NO_ERR,
   type Subscriber,
   hasDepsChanged,
   isObject,
   isRefValue,
+  runAll,
   runTracked,
   runUntracked,
   stopSub,
@@ -38,10 +38,6 @@ export type WatchCallback<V = unknown, OV = unknown> = (
 
 let nextJobId = 0
 
-function createJob(fn: () => void): SchedulerJob {
-  return Object.assign(fn, { id: ++nextJobId })
-}
-
 function readSourceValue(source: WatchSource<unknown>): unknown {
   return typeof source === 'function' ? (source as () => unknown)() : source.value
 }
@@ -52,55 +48,27 @@ export function onWatcherCleanup(cleanupFn: () => void, failSilently = false): v
   else if (!failSilently) console.warn('[vue-static] onWatcherCleanup() has no active watcher.')
 }
 
-function createCleanupRunner(isStopped: () => boolean): [OnCleanup, () => void] {
-  let cleanups: Array<() => void> = []
-  return [
-    (cb) => {
-      if (isStopped()) cb()
-      else cleanups.push(cb)
-    },
-    () => {
-      if (!cleanups.length) return
-      const fns = cleanups
-      cleanups = []
-      let firstErr: unknown = NO_ERR
-      for (const fn of fns) {
-        try {
-          fn()
-        } catch (err) {
-          if (firstErr === NO_ERR) firstErr = err
-        }
-      }
-      if (firstErr !== NO_ERR) throw firstErr
-    },
-  ]
-}
-
-function traverse(value: unknown, depth = Infinity, seen?: Map<unknown, number>): unknown {
-  if (!isObject(value) || depth <= 0) return value
-  const visited = seen ?? new Map<unknown, number>()
-  if ((visited.get(value) ?? 0) >= depth) return value
-  visited.set(value, depth)
-
+function traverse(value: unknown, depth = Infinity, seen = new Map<unknown, number>()): unknown {
+  if (!isObject(value) || depth <= 0 || (seen.get(value) ?? 0) >= depth) return value
+  seen.set(value, depth)
   if (isRefValue(value)) {
-    traverse((value as { value: unknown }).value, depth, visited)
+    traverse((value as { value: unknown }).value, depth, seen)
     return value
   }
+  const next = depth - 1
   if (Array.isArray(value)) {
-    for (const item of value) traverse(item, depth - 1, visited)
-    return value
-  }
-  if (value instanceof Map || value instanceof Set) {
+    for (const item of value) traverse(item, next, seen)
+  } else if (value instanceof Map || value instanceof Set) {
     value.forEach((v: unknown, k: unknown) => {
-      if (value instanceof Map) traverse(k, depth - 1, visited)
-      traverse(v, depth - 1, visited)
+      if (value instanceof Map) traverse(k, next, seen)
+      traverse(v, next, seen)
     })
-    return value
-  }
-  const proto = Object.getPrototypeOf(value)
-  if (proto === null || proto === Object.prototype) {
-    for (const key of Reflect.ownKeys(value)) {
-      traverse((value as Record<PropertyKey, unknown>)[key], depth - 1, visited)
+  } else {
+    const proto = Object.getPrototypeOf(value)
+    if (proto === null || proto === Object.prototype) {
+      for (const key of Reflect.ownKeys(value)) {
+        traverse((value as Record<PropertyKey, unknown>)[key], next, seen)
+      }
     }
   }
   return value
@@ -108,9 +76,7 @@ function traverse(value: unknown, depth = Infinity, seen?: Map<unknown, number>)
 
 function resolveWatchFlush(flush: WatchFlush | undefined): WatchFlush {
   if ((flush as string | undefined) === 'pre') {
-    throw new Error(
-      "Unsupported watch option `flush: 'pre'`. Omit `flush` (defaults to `'post'`) or use `flush: 'sync'`.",
-    )
+    throw new Error("Unsupported watch option `flush: 'pre'`. Use `'post'` or `'sync'`.")
   }
   return flush ?? 'post'
 }
@@ -118,14 +84,30 @@ function resolveWatchFlush(flush: WatchFlush | undefined): WatchFlush {
 function createWatchControl(
   flush: WatchFlush,
   run: () => void,
-): [Subscriber, OnCleanup, () => void, WatchStopHandle, () => void, () => boolean] {
+): [Subscriber, OnCleanup, () => void, WatchStopHandle, () => void] {
   let active = true
   let stopped = false
-  const [onCleanup, runCleanup] = createCleanupRunner(() => stopped)
-  const job = createJob(() => {
-    if (active && hasDepsChanged(sub)) run()
-  })
+  let cleanups: Array<() => void> = []
+  const onCleanup: OnCleanup = (cb) => {
+    if (stopped) cb()
+    else cleanups.push(cb)
+  }
+  const runCleanup = (): void => {
+    if (!cleanups.length) return
+    const fns = cleanups
+    cleanups = []
+    runAll(fns)
+  }
+  const job: SchedulerJob = Object.assign(
+    () => {
+      if (active && hasDepsChanged(sub)) run()
+    },
+    { id: ++nextJobId },
+  )
   const sub: Subscriber = {
+    // Post watchers only enqueue into the deduplicated microtask Set (never read computed.value eagerly).
+    c: flush === 'post',
+    s: flush === 'sync',
     d: new Map(),
     n() {
       if (!active) return
@@ -147,24 +129,24 @@ function createWatchControl(
     deactivate()
     runCleanup()
   })
-  return [sub, onCleanup, runCleanup, stop, deactivate, () => active]
+  return [sub, onCleanup, runCleanup, stop, deactivate]
 }
 
 export function watchEffect(
   fn: (onCleanup: OnCleanup) => void,
   options?: WatchEffectOptions,
 ): WatchStopHandle {
-  const flush = resolveWatchFlush(options?.flush)
-  const [sub, onCleanup, runCleanup, stop, , isActive] = createWatchControl(flush, execute)
+  const [sub, onCleanup, runCleanup, stop] = createWatchControl(
+    resolveWatchFlush(options?.flush),
+    execute,
+  )
 
   function execute(): void {
-    if (!isActive()) return
     runCleanup()
     withWatcherCleanup(onCleanup, () => runTracked(sub, () => fn(onCleanup)))
   }
 
   execute()
-
   return stop
 }
 
@@ -189,40 +171,23 @@ export function watch(
 ): WatchStopHandle {
   const isMulti = Array.isArray(source)
   const flush = resolveWatchFlush(options?.flush)
+  const deep = options?.deep
   const maxDepth =
-    options?.deep === true
-      ? Infinity
-      : typeof options?.deep === 'number' && options.deep > 0
-        ? Math.floor(options.deep)
-        : 0
+    deep === true ? Infinity : typeof deep === 'number' && deep > 0 ? Math.floor(deep) : 0
 
   const getter = (): unknown => {
     const val = isMulti
-      ? (source as readonly WatchSource<unknown>[]).map((s) => readSourceValue(s))
+      ? (source as readonly WatchSource<unknown>[]).map(readSourceValue)
       : readSourceValue(source as WatchSource<unknown>)
     if (maxDepth > 0) {
-      if (isMulti) {
-        for (const item of val as unknown[]) traverse(item, maxDepth)
-      } else {
-        traverse(val, maxDepth)
-      }
+      for (const item of isMulti ? (val as unknown[]) : [val]) traverse(item, maxDepth)
     }
     return val
   }
 
   let initialized = false
   let oldValue: unknown
-
-  const hasChanged = (next: unknown, prev: unknown): boolean =>
-    isMulti
-      ? (next as unknown[]).length !== (prev as unknown[]).length ||
-        (next as unknown[]).some((v, i) => !Object.is(v, (prev as unknown[])[i]))
-      : !Object.is(next, prev)
-
-  const [sub, onCleanup, runCleanup, stop, deactivate, isActive] = createWatchControl(
-    flush,
-    evaluate,
-  )
+  const [sub, onCleanup, runCleanup, stop, deactivate] = createWatchControl(flush, evaluate)
 
   function invokeCallback(value: unknown, prevValue: unknown): void {
     runCleanup()
@@ -234,14 +199,11 @@ export function watch(
         })
       })
     } finally {
-      if (options?.once) {
-        stop()
-      }
+      if (options?.once) stop()
     }
   }
 
   function evaluate(): void {
-    if (!isActive()) return
     const nextValue = withWatcherCleanup(null, () => runTracked(sub, getter))
     if (!initialized) {
       initialized = true
@@ -249,7 +211,11 @@ export function watch(
       if (options?.immediate) invokeCallback(nextValue, undefined)
       return
     }
-    if (maxDepth === 0 && !hasChanged(nextValue, oldValue)) return
+    const changed = isMulti
+      ? (nextValue as unknown[]).length !== (oldValue as unknown[]).length ||
+        (nextValue as unknown[]).some((v, i) => !Object.is(v, (oldValue as unknown[])[i]))
+      : !Object.is(nextValue, oldValue)
+    if (maxDepth === 0 && !changed) return
     const prevValue = oldValue
     oldValue = nextValue
     invokeCallback(nextValue, prevValue)

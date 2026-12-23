@@ -186,6 +186,16 @@ export function parseAsyncComponentStatement(
   }
 }
 
+export function isDefineAsyncComponentCall(node: Expression | null | undefined): boolean {
+  const call = unwrapTsExpr(node)
+  return Boolean(
+    call &&
+    call.type === 'CallExpression' &&
+    call.callee.type === 'Identifier' &&
+    call.callee.name === 'defineAsyncComponent',
+  )
+}
+
 export function tryRecordAsyncComponentDecl(
   stmt: Statement,
   componentImports: Map<

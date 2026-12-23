@@ -295,7 +295,7 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     docsPath: '/docs/css-and-unocss.html',
   },
   EXTERNAL_COMPILE_ONLY_MACRO: {
-    hint: 'Move `useId()`, `useTemplateRef()`, `usePage()`, `href()`, and `definePageMeta()` calls inside a `.vue` `<script setup lang="ts">` block.',
+    hint: 'Move `useId()`, `useTemplateRef()`, `usePage()`, `href()`, `definePageMeta()`, `defineAsyncComponent()`, and `hydrateOn*()` calls inside a `.vue` `<script setup lang="ts">` block.',
     docsPath: '/api/macros.html',
   },
   UNSUPPORTED_WATCH_FLUSH: {

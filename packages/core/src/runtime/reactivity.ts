@@ -8,21 +8,20 @@ import {
   REF_BRAND,
   type Subscriber,
   createDep,
-  endBatch,
   hasDepsChanged,
   isRefValue,
   notifyDeps,
   runTracked,
-  startBatch,
   stopSub,
   track,
   trigger,
   triggerEpoch,
 } from './reactivity/dep.js'
-import { toRaw, toReactive } from './reactivity/proxy.js'
+import { toRaw, toRawValue, toReactive } from './reactivity/proxy.js'
 import { recordScopeStop } from './reactivity/scope.js'
 import type { WatchStopHandle } from './reactivity/watch.js'
 
+export { batch } from './reactivity/dep.js'
 export { nextTick } from './reactivity/scheduler.js'
 export { useModel } from './reactivity/model.js'
 export {
@@ -76,7 +75,7 @@ export function isRef<T = unknown>(value: unknown): value is Ref<T> {
 
 /* @__NO_SIDE_EFFECTS__ */
 export function unref<T>(value: MaybeRef<T>): T {
-  return isRef(value) ? (value.value as T) : (value as T)
+  return isRefValue(value) ? ((value as Ref<T>).value as T) : (value as T)
 }
 
 /* @__NO_SIDE_EFFECTS__ */
@@ -101,7 +100,7 @@ export function ref(initialValue?: unknown): Ref<unknown> {
       return toReactive(currentRaw)
     },
     set value(next: unknown) {
-      const nextRaw = isRefValue(next) ? next : toRaw(next)
+      const nextRaw = toRawValue(next)
       if (Object.is(currentRaw, nextRaw)) return
       currentRaw = nextRaw
       notifyDeps([dep])
@@ -181,15 +180,6 @@ export function computed<T>(getter: () => T): ComputedRef<T> {
       }
     },
   } as ComputedRef<T>
-}
-
-export function batch<T>(fn: () => T): T {
-  startBatch()
-  try {
-    return fn()
-  } finally {
-    endBatch()
-  }
 }
 
 export function effect(fn: () => void): WatchStopHandle {
