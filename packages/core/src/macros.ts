@@ -12,6 +12,7 @@ export {
   shallowRef,
   toValue,
   unref,
+  useModel,
   watch,
   watchEffect,
   type ComputedRef,
@@ -32,6 +33,12 @@ export {
 type DomElement = typeof globalThis extends { Element: { prototype: infer E } } ? E : unknown
 type DomHtmlElement = typeof globalThis extends { HTMLElement: { prototype: infer E } }
   ? E
+  : unknown
+type DomRoot = typeof globalThis extends {
+  Element: { prototype: infer E }
+  Document: { prototype: infer D }
+}
+  ? E | D
   : unknown
 
 export const REACTIVITY_RUNTIME_PACKAGE = '@vue-static-template/core/reactivity'
@@ -59,6 +66,7 @@ export const REACTIVITY_RUNTIME_SYMBOLS: ReadonlySet<string> = new Set([
   'isRef',
   'unref',
   'toValue',
+  'useModel',
 ])
 
 export const COMPILE_TIME_ONLY_SYMBOLS: ReadonlySet<string> = new Set([
@@ -70,6 +78,11 @@ export const COMPILE_TIME_ONLY_SYMBOLS: ReadonlySet<string> = new Set([
   'defineProps',
   'defineEmits',
   'defineSlots',
+  'defineModel',
+  'defineAsyncComponent',
+  'hydrateOnVisible',
+  'hydrateOnIdle',
+  'hydrateOnMediaQuery',
 ])
 
 export const ALLOWED_COMPILE_TIME_SYMBOLS: ReadonlySet<string> = new Set([
@@ -223,4 +236,41 @@ export function href<R extends HrefRoutePattern>(
 
 export function definePageMeta(_meta: PageMeta): void {
   throw compileTimeOnlyError('definePageMeta')
+}
+
+export interface HydrateVisibleOptions {
+  root?: DomRoot | null
+  rootMargin?: string
+  threshold?: number | number[]
+}
+
+export interface HydrationStrategy {
+  readonly __vstHydrateStrategy?: 'visible' | 'idle' | 'mediaQuery'
+}
+
+type UnwrapAsyncComponent<M> = M extends { default: infer C } ? C : M
+
+export type AsyncComponentLoader<M = Record<string, unknown>> = () => Promise<M>
+
+export interface AsyncComponentOptions<M = Record<string, unknown>> {
+  loader: AsyncComponentLoader<M>
+  hydrate: HydrationStrategy
+}
+
+export function defineAsyncComponent<M = Record<string, unknown>>(
+  _options: AsyncComponentOptions<M>,
+): UnwrapAsyncComponent<M> {
+  throw compileTimeOnlyError('defineAsyncComponent')
+}
+
+export function hydrateOnVisible(_options?: HydrateVisibleOptions): HydrationStrategy {
+  throw compileTimeOnlyError('hydrateOnVisible')
+}
+
+export function hydrateOnIdle(_maxTimeout?: number): HydrationStrategy {
+  throw compileTimeOnlyError('hydrateOnIdle')
+}
+
+export function hydrateOnMediaQuery(_query: string): HydrationStrategy {
+  throw compileTimeOnlyError('hydrateOnMediaQuery')
 }

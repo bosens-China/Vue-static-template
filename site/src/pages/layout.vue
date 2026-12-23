@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import '@vue-static-template/lulu/tokens.css'
 import '@/styles/theme.css'
-import { href, usePage } from 'vite-plugin-vue-static'
-import LuBackTop from '@vue-static-template/lulu/LuBackTop.vue'
+import { defineAsyncComponent, href, hydrateOnIdle, usePage } from 'vite-plugin-vue-static'
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
 import LuDrawer from '@vue-static-template/lulu/LuDrawer.vue'
@@ -12,6 +11,11 @@ import LuTag from '@vue-static-template/lulu/LuTag.vue'
 import type { LuMenuItem } from '@vue-static-template/lulu/types'
 import SiteSearch from '@/components/SiteSearch.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+
+const LuBackTop = defineAsyncComponent({
+  loader: () => import('@vue-static-template/lulu/LuBackTop.vue'),
+  hydrate: hydrateOnIdle(),
+})
 
 const page = usePage()
 

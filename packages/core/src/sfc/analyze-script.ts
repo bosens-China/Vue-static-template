@@ -3,12 +3,14 @@ import { FRAMEWORK_MACRO_SOURCES, hasRuntimeImportSpecifier } from '../macros.js
 import type { StaticDataResolver } from '../types.js'
 import { collectBindingNames, sliceNodeSource, unwrapTsExpr } from '../utils/ast.js'
 import { isPureStaticExpression } from '../utils/expr.js'
+import { tryRecordAsyncComponentDecl } from './async-component/index.js'
 import { applyBarrelComponentUnwrap } from './barrel/unwrap.js'
 import type { ParsedSfc } from './parse.js'
 import {
   appendResolvedEmitEvents,
   appendResolvedTypeProps,
   collectComposableNamespaceOwners,
+  createEmptyAnalyzedScript,
   extractDestructuredProps,
   finalizeAnalyzedScript,
   getComposableCallName,
@@ -33,7 +35,9 @@ import {
   type NonStaticBindingOrigin,
 } from './macro-decl/static-origin.js'
 import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
+import type { ModelDefInfo } from './macro-decl/define-model.js'
 
+export type { ModelDefInfo } from './macro-decl/define-model.js'
 export type { NonStaticBindingOrigin } from './macro-decl/static-origin.js'
 
 export {
@@ -60,6 +64,7 @@ export interface AnalyzedScript {
   localBrowserImports: LocalBrowserImportInfo[]
   props: PropDefInfo[]
   propsStatementIndex: number | null
+  models: Map<string, ModelDefInfo>
   emitVarName: string | null
   emitEvents: string[]
   emitsStatementIndex: number | null
@@ -86,6 +91,7 @@ export interface AnalyzedScript {
   computedGetterMap?: ReadonlyMap<string, string>
   sharedObjectStaticNames?: ReadonlySet<string>
   shallowSafeRefs?: ReadonlySet<string>
+  probedComposableValues?: ReadonlyMap<string, unknown>
 }
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
@@ -98,43 +104,12 @@ export function analyzeScript(
   sfc: ParsedSfc,
   resolver?: StaticDataResolver | null,
 ): AnalyzedScript {
-  const result: AnalyzedScript = {
-    componentImports: new Map(),
-    styleImports: [],
-    staticDataImports: [],
-    npmImports: [],
-    localBrowserImports: [],
-    props: [],
-    propsStatementIndex: null,
-    emitVarName: null,
-    emitEvents: [],
-    emitsStatementIndex: null,
-    slotsStatementIndex: null,
-    pageMetaExprs: undefined,
-    useIdVars: [],
-    usePageDecls: [],
-    usesHref: false,
-    refs: new Map(),
-    computeds: new Map(),
-    templateRefs: new Map(),
-    composableBindings: new Set(),
-    composableObjectVars: new Set(),
-    staticConsts: [],
-    nonStaticBindings: new Map(),
-    browserStatementIndices: new Set(),
-    reactiveVarNames: new Set(),
-    reactivePropNames: new Set(),
-    hasTopLevelBrowserLogic: false,
-    useSignalRuntime: false,
-    usedReactivityApis: new Set(),
-    typeDependencyFiles: [],
-  }
+  const result = createEmptyAnalyzedScript()
 
   if (!sfc.scriptAst || sfc.scriptContent === null) {
     finalizeAnalyzedScript(sfc, result)
     return result
   }
-
   const source = sfc.scriptContent
   const body = sfc.scriptAst.body
   const composableOwners = collectComposableNamespaceOwners(body)
@@ -154,14 +129,14 @@ export function analyzeScript(
   body.forEach((stmt, index) => {
     if (stmt.type === 'ImportDeclaration') {
       if (
-        stmt.importKind === 'type' ||
-        (stmt.specifiers.length > 0 &&
-          stmt.specifiers.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type'))
+        stmt.type === 'ImportDeclaration' &&
+        (stmt.importKind === 'type' ||
+          (stmt.specifiers.length > 0 &&
+            stmt.specifiers.every((s) => s.type === 'ImportSpecifier' && s.importKind === 'type')))
       ) {
         return
       }
       const spec = stmt.source.value
-
       if (
         tryClassifySpecialSfcImport({
           stmt,
@@ -192,17 +167,14 @@ export function analyzeScript(
         }
         return
       }
-
       const barrelUnwrap = FRAMEWORK_MACRO_SOURCES.has(spec)
         ? null
         : applyBarrelComponentUnwrap(stmt, sfc.filePath, resolvedTarget, resolver, result)
       if (barrelUnwrap?.allRuntimeSpecifiersUnwrapped) return
-
       const isComposableImp = hasComposableImportBinding(stmt, composableOwners)
       const canUseResolvedStaticData =
         Boolean(localPath) ||
         (isNodeModulesTarget && stmt.specifiers.length > 0 && !isComposableImp)
-
       if (isBare && !canUseResolvedStaticData) {
         if (FRAMEWORK_MACRO_SOURCES.has(spec)) {
           for (const s of stmt.specifiers) {
@@ -287,6 +259,7 @@ export function analyzeScript(
     }
 
     if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
+      if (tryRecordAsyncComponentDecl(stmt, result.componentImports)) return
       const decl = stmt.declarations[0]!
       const init = decl.init
       const unwrappedInit = unwrapTsExpr(init)
@@ -319,19 +292,16 @@ export function analyzeScript(
           appendResolvedTypeProps(getMacroTypes().propNames, result.props, knownStaticNames)
           return
         }
-
         if (calleeName === 'defineEmits') {
           result.emitsStatementIndex = index
           if (decl.id.type === 'Identifier') result.emitVarName = decl.id.name
           appendResolvedEmitEvents(getMacroTypes().emitEvents, result.emitEvents)
           return
         }
-
         if (calleeName === 'defineSlots') {
           result.slotsStatementIndex = index
           return
         }
-
         if (
           tryRecordReactiveMacroDecl({
             init,
@@ -342,9 +312,8 @@ export function analyzeScript(
             result,
             knownStaticNames,
           })
-        ) {
+        )
           return
-        }
       }
 
       if (getComposableCallName(unwrappedInit)) {

@@ -242,6 +242,7 @@ export function allocateElementQueryLines(params: {
     ...(analyzed.hygiene?.declared ?? []),
     ...analyzed.templateRefs.keys(),
     ...analyzed.refs.keys(),
+    ...analyzed.models.keys(),
     ...analyzed.computeds.keys(),
     ...analyzed.composableBindings,
     ...analyzed.props.map((p) => p.localName),

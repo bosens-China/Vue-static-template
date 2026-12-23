@@ -1,4 +1,31 @@
 import type { ComponentRenderBindings } from '../../compiler/context.js'
+import type { AnalyzedScript } from '../../sfc/analyze-script.js'
+import type { ParsedSfc } from '../../sfc/parse.js'
+import type { ScopedCssMatcher } from '../../utils/css-match.js'
+
+export interface JsCodegenOptions {
+  sfc: ParsedSfc
+  analyzed: AnalyzedScript
+  bindings: ComponentRenderBindings
+  staticScope: Record<string, unknown>
+  isRoot: boolean
+  componentPascalName: string
+  scopeAttr: string | null
+  scopeMatcher: ScopedCssMatcher | null
+  runtimePropNames: Set<string>
+  jsFileName: string
+  localModuleImportMap?: ReadonlyMap<string, string>
+  resolveUtilImportPath?: (specifier: string, importerFile?: string) => string | null
+  rootPrefix?: string
+  cleanUrls?: boolean
+  indexRoutes?: ReadonlySet<string>
+}
+
+export interface JsCodegenResult {
+  code: string
+  usedNpmPackages: string[]
+  needsRootPrefix?: boolean
+}
 
 export function buildClassHelperCode(fnName = '__toClass'): string {
   return `function ${fnName}(val) {

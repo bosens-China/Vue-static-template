@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   compilePage,
+  extractOxcModuleMetadata,
   type CompiledAsset,
   type CompilePageResult,
   type ReactivityMode,
@@ -57,23 +58,85 @@ function resolveRelativeScript(importer: string, specifier: string): string | nu
 
 function readScriptImports(script: CompiledAsset): {
   specifiers: string[]
+  dynamicSpecifiers: string[]
   pullsRuntime: boolean
 } {
-  if (!script.code.trim()) return { specifiers: [], pullsRuntime: false }
+  if (!script.code.trim()) return { specifiers: [], dynamicSpecifiers: [], pullsRuntime: false }
   const parsed = parseSync(script.fileName, script.code, {
     sourceType: 'module',
     lang: 'js',
     preserveParens: false,
   })
-  if (parsed.errors.length === 0) {
-    // Only read `parsed.module.staticImports`; never touch `parsed.program`.
-    const specifiers = parsed.module.staticImports.map((imp) => imp.moduleRequest.value)
+  if (parsed.errors.length > 0) {
     return {
-      specifiers,
-      pullsRuntime: specifiers.some((s) => REACTIVITY_IMPORT_RE.test(s)),
+      specifiers: [],
+      dynamicSpecifiers: [],
+      pullsRuntime: REACTIVITY_IMPORT_RE.test(script.code),
     }
   }
-  return { specifiers: [], pullsRuntime: REACTIVITY_IMPORT_RE.test(script.code) }
+  // Only read `parsed.module`; never touch `parsed.program`.
+  const specifiers = parsed.module.staticImports.map((imp) => imp.moduleRequest.value)
+  const staticSet = new Set(specifiers)
+  const dynamicSpecifiers =
+    parsed.module.dynamicImports.length > 0
+      ? [
+          ...new Set(
+            extractOxcModuleMetadata(script.code, parsed.module)
+              .sources.map((s) => s.value)
+              .filter((v) => !staticSet.has(v)),
+          ),
+        ]
+      : []
+  return {
+    specifiers,
+    dynamicSpecifiers,
+    pullsRuntime: specifiers.some((s) => REACTIVITY_IMPORT_RE.test(s)),
+  }
+}
+
+function partitionPageJsScripts(
+  root: string,
+  pagePrefix: string,
+  scripts: readonly CompiledAsset[],
+): { initialJsBytes: number; lazyJsBytes: number; lazyComponents: string[] } {
+  if (scripts.length === 0) return { initialJsBytes: 0, lazyJsBytes: 0, lazyComponents: [] }
+  const scriptByName = new Map(scripts.map((s) => [s.fileName, s]))
+  const staticDeps = new Map<string, string[]>()
+  const dynamicTargets = new Set<string>()
+  for (const script of scripts) {
+    const info = readScriptImports(script)
+    const resolveKnown = (spec: string) => {
+      const target = resolveRelativeScript(script.fileName, spec)
+      return target && scriptByName.has(target) ? target : null
+    }
+    staticDeps.set(script.fileName, [
+      ...new Set(info.specifiers.map(resolveKnown).filter(Boolean) as string[]),
+    ])
+    for (const spec of info.dynamicSpecifiers) {
+      const target = resolveKnown(spec)
+      if (target) dynamicTargets.add(target)
+    }
+  }
+  const pageEntryName = `assets/js/pages/${pagePrefix}.js`
+  const roots = scriptByName.has(pageEntryName)
+    ? [pageEntryName]
+    : scripts.filter((s) => !dynamicTargets.has(s.fileName)).map((s) => s.fileName)
+  const eager = new Set<string>(roots)
+  for (const cur of eager) {
+    for (const dep of staticDeps.get(cur) ?? []) eager.add(dep)
+  }
+  let initialJsBytes = 0
+  let lazyJsBytes = 0
+  const lazySet = new Set<string>()
+  for (const script of scripts) {
+    const size = bytesOf(script.code)
+    if (eager.has(script.fileName)) initialJsBytes += size
+    else {
+      lazyJsBytes += size
+      lazySet.add(script.sourceFile ? rel(root, script.sourceFile) : script.fileName)
+    }
+  }
+  return { initialJsBytes, lazyJsBytes, lazyComponents: [...lazySet].sort() }
 }
 
 function buildPageRuntimeAttributions(
@@ -96,7 +159,7 @@ function buildPageRuntimeAttributions(
   for (const script of scripts) {
     const info = readScriptImports(script)
     const children: string[] = []
-    for (const spec of info.specifiers) {
+    for (const spec of [...info.specifiers, ...info.dynamicSpecifiers]) {
       const target = resolveRelativeScript(script.fileName, spec)
       if (!target || !scriptByName.has(target) || children.includes(target)) continue
       children.push(target)
@@ -189,7 +252,12 @@ export function inspectPage(
 ): PageInspection {
   const { route, result } = compiled
   const scripts = result.scripts.filter((s) => s.code.trim().length > 0)
-  const jsBytes = scripts.reduce((sum, s) => sum + bytesOf(s.code), 0)
+  const { initialJsBytes, lazyJsBytes, lazyComponents } = partitionPageJsScripts(
+    root,
+    route.pagePrefix,
+    scripts,
+  )
+  const jsBytes = initialJsBytes + lazyJsBytes
   const usesReactivityRuntime =
     result.npmImports.some((p) => p.includes('core/reactivity')) ||
     scripts.some((s) => REACTIVITY_IMPORT_RE.test(s.code))
@@ -203,6 +271,9 @@ export function inspectPage(
     htmlBytes: bytesOf(result.html),
     cssBytes: result.styles.reduce((sum, s) => sum + bytesOf(s.code), 0),
     jsBytes,
+    initialJsBytes,
+    lazyJsBytes,
+    lazyComponents,
     isStatic: !hasCompiledPageClientJs(result),
     usesReactivityRuntime,
     usedFiles: [...new Set(usedFiles.map((f) => rel(root, f)))],

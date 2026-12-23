@@ -1,5 +1,6 @@
 import { attachOwnerStackToDiagnostic, recordOwnerChain } from '../../diagnostics/owner-stack.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
+import type { CompiledHydrateStrategy } from '../../sfc/async-component/index.js'
 import { VueStaticCompileError, type OwnerStackFrame } from '../../types.js'
 import { toCamelCase } from '../../utils/html.js'
 import type { CompilePageContext, ComponentRenderBindings, SlotEntry } from '../context.js'
@@ -55,6 +56,10 @@ export function collectReactiveRuntimePropNames(
   runtimePropNames: ReadonlySet<string>,
 ): Set<string> {
   const out = new Set<string>()
+  for (const model of analyzed.models.values()) {
+    out.add(model.propName)
+    out.add(toCamelCase(model.propName))
+  }
   if (analyzed.reactivePropNames.size === 0) return out
   for (const prop of analyzed.props) {
     if (analyzed.reactivePropNames.has(prop.localName) && runtimePropNames.has(prop.localName)) {
@@ -95,6 +100,7 @@ export function finalizeChildCompiledOutput(params: {
   runtimeProps: readonly { key: string; expr: string; isDynamic?: boolean; line?: number }[]
   eventCallbacks: ChildEventCallback[]
   forwardedInstanceAttr?: string
+  hydrateStrategy?: CompiledHydrateStrategy
   nextScoped: (bindings: ComponentRenderBindings, prefix: string) => number
 }): string {
   const {
@@ -109,6 +115,7 @@ export function finalizeChildCompiledOutput(params: {
     runtimeProps,
     eventCallbacks,
     forwardedInstanceAttr,
+    hydrateStrategy,
     nextScoped,
   } = params
 
@@ -127,6 +134,7 @@ export function finalizeChildCompiledOutput(params: {
       ),
       eventCallbacks,
       ...(childCompiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
+      ...(hydrateStrategy ? { hydrateStrategy } : {}),
     })
     let outHtml = childCompiled.html
     if (!childInstanceId) {

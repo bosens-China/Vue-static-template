@@ -23,6 +23,7 @@ import { toRaw, toReactive } from './reactivity/proxy.js'
 import type { WatchStopHandle } from './reactivity/watch.js'
 
 export { nextTick } from './reactivity/scheduler.js'
+export { useModel } from './reactivity/model.js'
 export {
   onWatcherCleanup,
   watch,

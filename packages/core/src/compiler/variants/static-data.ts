@@ -319,18 +319,21 @@ export function evaluateStaticConstsWithDemotion(
     if (demotedDep) {
       demotedIndices.push(sc.statementIndex)
       demotedNames.add(sc.name)
-      const depOrigin = demotedOrigins.get(demotedDep)!
+      const dep = demotedOrigins.get(demotedDep)!
       const loc = stmtLoc(sc.statementIndex)
+      const rootCause = dep.rootCause ?? {
+        name: dep.name,
+        line: dep.line,
+        reason: dep.reason,
+        ...(dep.browserGlobal ? { browserGlobal: true } : {}),
+      }
       demotedOrigins.set(sc.name, {
         name: sc.name,
         line: loc.line,
         column: loc.column,
-        reason: `depends on \`${demotedDep}\` (line ${depOrigin.line})`,
-        rootCause: depOrigin.rootCause ?? {
-          name: depOrigin.name,
-          line: depOrigin.line,
-          reason: depOrigin.reason,
-        },
+        reason: `depends on \`${demotedDep}\` (line ${dep.line})`,
+        ...(dep.browserGlobal || rootCause.browserGlobal ? { browserGlobal: true } : {}),
+        rootCause,
       })
       continue
     }
@@ -360,6 +363,7 @@ export function evaluateStaticConstsWithDemotion(
           line: loc.line,
           column: loc.column,
           reason: 'accesses browser runtime globals during evaluation (demoted to client runtime)',
+          browserGlobal: true,
         })
       } else {
         const offendingCall = [...refs].find(

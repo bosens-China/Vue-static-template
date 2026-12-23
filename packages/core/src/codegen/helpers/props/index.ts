@@ -5,6 +5,7 @@ import {
   analyzeAstScope,
   isNonReferenceKeyPosition,
   parseJsExpression,
+  stripTsExpressionForEval,
   walkScopedRuntimeAst,
 } from '../../../utils/ast.js'
 import { applyPatches, isBindingIdentifierPosition } from '../../../utils/expr.js'
@@ -224,6 +225,7 @@ export function buildPropSignalMap(analyzed: AnalyzedScript): Map<string, string
 
   const taken = new Set<string>([
     ...analyzed.refs.keys(),
+    ...analyzed.models.keys(),
     ...analyzed.computeds.keys(),
     ...analyzed.templateRefs.keys(),
     ...analyzed.composableBindings,
@@ -285,13 +287,20 @@ export function rewriteReactivePropRefs(
   browserStatementIndices: ReadonlySet<number>,
   propSignalMap: ReadonlyMap<string, string>,
   ms: MagicString,
+  skipStatementIndices?: ReadonlySet<number>,
 ): void {
   if (propSignalMap.size === 0) return
   const analysis = analyzeAstScope(program)
   const rootScope = analysis.rootScope
 
   program.body.forEach((stmt, index) => {
-    if (!browserStatementIndices.has(index) || stmt.type === 'ImportDeclaration') return
+    if (
+      !browserStatementIndices.has(index) ||
+      skipStatementIndices?.has(index) ||
+      stmt.type === 'ImportDeclaration'
+    ) {
+      return
+    }
     walkScopedRuntimeAst(
       stmt,
       (node, parent, key, scope) => {
@@ -366,4 +375,18 @@ export function rewritePropExprForSignal(
     analysis,
   )
   return applyPatches(expr, patches)
+}
+
+export function formatPropDerivedInitExpr(
+  rawExpr: string,
+  useSignalPropBox: boolean,
+  propSignalMap: ReadonlyMap<string, string>,
+): string {
+  let stripped = rawExpr
+  try {
+    stripped = stripTsExpressionForEval(rawExpr, parseJsExpression(rawExpr).expr)
+  } catch {
+    // Keep original expression if stripping fails
+  }
+  return useSignalPropBox ? rewritePropExprForSignal(stripped, propSignalMap) : stripped
 }

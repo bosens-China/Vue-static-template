@@ -12,6 +12,7 @@ import {
   walkScopedRuntimeAst,
 } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
+import { parseAsyncComponentStatement } from '../async-component/index.js'
 import type { ParsedSfc } from '../parse.js'
 import { resolveMacroTypes } from '../type-resolve/index.js'
 import { VALID_PAGE_CONTEXT_KEYS, formatUnknownPagePropertyMessage } from './constants.js'
@@ -138,6 +139,17 @@ export function extractScriptCheckInfo(
     }
 
     if (stmt.type === 'VariableDeclaration') {
+      const asyncComp = parseAsyncComponentStatement(stmt)
+      if (asyncComp) {
+        info.declaredIdentifiers.add(asyncComp.localName)
+        info.vueComponentImports.push({
+          localName: asyncComp.localName,
+          specifier: asyncComp.specifier,
+          start: stmt.declarations[0]!.id.start,
+        })
+        info.availableComponentNames.add(asyncComp.localName)
+        return
+      }
       for (const decl of stmt.declarations) {
         collectBindingNames(decl.id, info.declaredIdentifiers)
         const init = unwrapTsExpr(decl.init)

@@ -19,15 +19,13 @@ import {
 } from '../utils/expr.js'
 import { buildComputedRenameMap } from './dom-helpers.js'
 import { buildPropSignalMap, rewriteReactivePropRefs } from './helpers/props/index.js'
+import { tryRewriteSignalVarDecl, type ModelBoxInfo } from './helpers/props/model-codegen.js'
 import {
   rewriteAllEmitCalls,
   rewriteBrowserImportStatement,
   rewriteEmitCallInExpr,
 } from './helpers/shared-transform.js'
-import {
-  formatTemplateRefInitializer,
-  getStaticTemplateRefNames,
-} from './helpers/template-ref/index.js'
+import { getStaticTemplateRefNames } from './helpers/template-ref/index.js'
 import {
   tryRewriteComposableMemberChain,
   type TextPatch,
@@ -64,7 +62,11 @@ function getCachedTemplateExprMeta(analyzed: AnalyzedScript): CachedTemplateExpr
       computedNames,
       computedRenames: buildComputedRenameMap(computedNames, analyzed.computedGetterMap),
       templateRefNames: getStaticTemplateRefNames(analyzed),
-      knownSignalBoxes: new Set([...analyzed.refs.keys(), ...analyzed.computeds.keys()]),
+      knownSignalBoxes: new Set([
+        ...analyzed.refs.keys(),
+        ...analyzed.models.keys(),
+        ...analyzed.computeds.keys(),
+      ]),
       unwrapNames,
       objectVars,
       propSignalMap: analyzed.useSignalRuntime ? buildPropSignalMap(analyzed) : new Map(),
@@ -80,6 +82,7 @@ export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSet
   return {
     unwrapNames: new Set<string>([
       ...analyzed.refs.keys(),
+      ...analyzed.models.keys(),
       ...analyzed.computeds.keys(),
       ...analyzed.composableBindings,
     ]),
@@ -301,25 +304,27 @@ export function transformSignalUserScript(args: {
   localModuleImportMap: ReadonlyMap<string, string>
   foldedRefInits?: ReadonlyMap<string, string>
   propSignalMap?: ReadonlyMap<string, string>
+  modelBoxMap?: ReadonlyMap<string, ModelBoxInfo>
+  staticScope?: Record<string, unknown>
   topImports: string[]
   usedNpmPackages: string[]
 }): string {
   const { sfc, analyzed, queryRoot, vendorPrefix, emitVarName, rootElementSelectors } = args
   const { templateRefElVarByKey, localModuleImportMap, foldedRefInits, propSignalMap } = args
-  const { topImports, usedNpmPackages } = args
+  const { modelBoxMap, staticScope, topImports, usedNpmPackages } = args
 
   if (!sfc.scriptContent) return ''
   const source = sfc.scriptContent
   const program = sfc.scriptAst ?? parseScriptAst(source, false).program
   const ms = new MagicString(source)
   const localBrowserIndices = new Set(analyzed.localBrowserImports.map((i) => i.statementIndex))
+  const skipPropRewriteIndices = new Set<number>()
 
   program.body.forEach((stmt, index) => {
     if (!analyzed.browserStatementIndices.has(index)) {
       ms.remove(stmt.start, stmt.end)
       return
     }
-
     if (stmt.type === 'ImportDeclaration') {
       const origSpec = stmt.source.value
       rewriteBrowserImportStatement({
@@ -335,45 +340,38 @@ export function transformSignalUserScript(args: {
       })
       return
     }
-
-    if (stmt.type === 'VariableDeclaration' && stmt.declarations.length === 1) {
-      const decl = stmt.declarations[0]!
-      if (decl.id.type === 'Identifier' && decl.init) {
-        const folded = foldedRefInits?.get(decl.id.name)
-        if (folded !== undefined && decl.init.type === 'CallExpression' && decl.init.arguments[0]) {
-          const arg = decl.init.arguments[0]
-          ms.overwrite(arg.start, arg.end, folded)
-          return
-        }
-        const tplRef = analyzed.templateRefs.get(decl.id.name)
-        if (tplRef) {
-          ms.overwrite(
-            decl.init.start,
-            decl.init.end,
-            formatTemplateRefInitializer({
-              tplRef,
-              queryRoot,
-              rootElementSelectors,
-              existingElVar: templateRefElVarByKey.get(tplRef.refKey),
-              useSignalRuntime: true,
-              shallowRefFn: analyzed.hygiene?.reactivityAliases.shallowRef,
-            }),
-          )
-          return
-        }
-        if (analyzed.computeds.has(decl.id.name) && decl.init.type === 'CallExpression') {
-          if (!/\/\*\s*[#@]__PURE__\s*\*\/\s*$/.test(source.slice(stmt.start, decl.init.start))) {
-            ms.prependLeft(decl.init.start, '/*#__PURE__*/ ')
-          }
-        }
-      }
+    if (
+      stmt.type === 'VariableDeclaration' &&
+      tryRewriteSignalVarDecl({
+        stmt,
+        index,
+        source,
+        filePath: sfc.filePath,
+        analyzed,
+        queryRoot,
+        rootElementSelectors,
+        templateRefElVarByKey,
+        foldedRefInits,
+        propSignalMap,
+        modelBoxMap,
+        staticScope,
+        ms,
+        skipPropRewriteIndices,
+      })
+    ) {
+      return
     }
-
     if (emitVarName) rewriteAllEmitCalls(stmt, ms, emitVarName, analyzed.hygiene?.emitCallbackMap)
   })
 
   if (propSignalMap && propSignalMap.size > 0) {
-    rewriteReactivePropRefs(program, analyzed.browserStatementIndices, propSignalMap, ms)
+    rewriteReactivePropRefs(
+      program,
+      analyzed.browserStatementIndices,
+      propSignalMap,
+      ms,
+      skipPropRewriteIndices,
+    )
   }
 
   const editedTs = ms.toString().trim()

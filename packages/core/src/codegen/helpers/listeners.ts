@@ -242,6 +242,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
   domHelpers?: { toClass: string; toStyle: string; bindAttrs: string }
   lines: string[]
   rwExpr: (raw: string, locals?: ReadonlySet<string>, isEvent?: boolean) => string
+  skipStaticAttrs?: boolean
 }): {
   hasHtmlDirective: boolean
   deferredModelSyncLines: string[]
@@ -249,7 +250,7 @@ export function emitDynamicElementPropsAndDirectives(params: {
 } {
   const { el, tagLower, varName, indent, filePath, analyzed, computedNames } = params
   const { templateRefNames, staticSubs, localVars, enclosingForRootRefs } = params
-  const { refUpdateFnMap, mutatedRefs, domHelpers, lines, rwExpr } = params
+  const { refUpdateFnMap, mutatedRefs, domHelpers, lines, rwExpr, skipStaticAttrs = false } = params
 
   let staticClass = ''
   let staticStyle = ''
@@ -264,20 +265,28 @@ export function emitDynamicElementPropsAndDirectives(params: {
     if (prop.type !== NODE_TYPES.ATTRIBUTE) continue
     if (prop.name === 'class') {
       staticClass = prop.value?.content ?? ''
-      lines.push(`${indent}${varName}.setAttribute('class', ${JSON.stringify(staticClass)})`)
+      if (!skipStaticAttrs) {
+        lines.push(`${indent}${varName}.setAttribute('class', ${JSON.stringify(staticClass)})`)
+      }
     } else if (prop.name === 'style') {
       staticStyle = prop.value?.content ?? ''
-      lines.push(`${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`)
+      if (!skipStaticAttrs) {
+        lines.push(`${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`)
+      }
     } else if (prop.name === 'ref') {
-      lines.push(
-        `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(prop.value?.content ?? '')})`,
-      )
+      if (!skipStaticAttrs) {
+        lines.push(
+          `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(prop.value?.content ?? '')})`,
+        )
+      }
     } else {
       if (prop.name === 'type' && prop.value) inputType = prop.value.content
       if (prop.name === 'multiple') isMultipleSelect = true
-      lines.push(
-        `${indent}${varName}.setAttribute(${JSON.stringify(prop.name)}, ${JSON.stringify(prop.value?.content ?? '')})`,
-      )
+      if (!skipStaticAttrs) {
+        lines.push(
+          `${indent}${varName}.setAttribute(${JSON.stringify(prop.name)}, ${JSON.stringify(prop.value?.content ?? '')})`,
+        )
+      }
     }
   }
 

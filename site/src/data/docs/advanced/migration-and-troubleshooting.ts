@@ -15,7 +15,7 @@ export const migrationAndTroubleshootingDocs: DocEntry[] = [
         id: 'ecosystem-boundaries',
         heading: '哪些库能直接用，哪些需要改造',
         paragraphs: [
-          "本项目对齐的是 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，而非 `vue` 运行时包：浏览器端不带 Vue 运行时和虚拟 DOM，插件也不劫持 `'vue'`。挑选生态库前只需确认它**是否绑定了 Vue 运行时**：",
+          "本项目对齐的是 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，而非 `vue` 运行时包：浏览器端不带 Vue 运行时和虚拟 DOM，插件也不劫持 `'vue'`。挑选生态库前只需确认它**是否绑定了 Vue 运行时**：",
         ],
         cards: {
           columns: 2,

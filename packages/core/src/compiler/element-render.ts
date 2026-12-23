@@ -60,6 +60,7 @@ export async function renderElement(
       inheritParentScope,
       instanceAttr,
       childComp.resolvedPath,
+      childComp.hydrateStrategy,
     )
   }
 

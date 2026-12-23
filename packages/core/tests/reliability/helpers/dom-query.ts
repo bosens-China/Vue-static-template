@@ -112,3 +112,22 @@ export function parseHtmlIntoTarget(
     if (converted) target.appendChild(converted)
   }
 }
+
+export function cloneMiniNode(
+  node: MiniNode,
+  deep: boolean,
+  makeNode: (d: MiniDocument, t: number, tag: string, txt?: string) => MiniNode,
+): MiniNode {
+  const clone = makeNode(
+    node.ownerDocument,
+    node.nodeType,
+    node.tagName,
+    node.nodeType === 3 || node.nodeType === 8 ? node.textContent : '',
+  )
+  for (const [k, v] of node.attrs.entries()) clone.setAttribute(k, v)
+  clone.attrWriteCount = 0
+  if (deep) {
+    for (const c of node.childNodes) clone.appendChild(cloneMiniNode(c, true, makeNode))
+  }
+  return clone
+}

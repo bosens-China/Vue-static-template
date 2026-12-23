@@ -1,3 +1,12 @@
+export {
+  hydrateOnIdle,
+  hydrateOnMediaQuery,
+  hydrateOnVisible,
+  type ChildUpdateHandle,
+  type HydrateVisibleInit,
+  type LazyHydrationHandle,
+} from './hydrate.js'
+
 export interface ReconcileFragmentLike {
   appendChild: (node: ReconcileNodeLike) => unknown
 }

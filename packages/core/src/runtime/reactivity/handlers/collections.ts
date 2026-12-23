@@ -10,8 +10,8 @@ import {
   notifyTarget,
   targetMap,
   trackKey,
-} from './dep.js'
-import { objectToString, rawToProxy, toRaw, toReactive } from './proxy.js'
+} from '../dep.js'
+import { objectToString, rawToProxy, toRaw, toReactive } from '../proxy.js'
 
 type CollectionTarget = Map<unknown, unknown> | Set<unknown>
 

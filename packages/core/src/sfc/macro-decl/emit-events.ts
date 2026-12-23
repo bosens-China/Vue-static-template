@@ -12,6 +12,7 @@ import {
 import { toCamelCase, toEmitCallbackName } from '../../utils/html.js'
 import type { ParsedSfc } from '../parse.js'
 import { resolveMacroTypes } from '../type-resolve/index.js'
+import { extractDefineModelDefs } from './define-model.js'
 import { formatUndeclaredEmitMessage } from './early-checks.js'
 
 /**
@@ -71,6 +72,11 @@ function resolveDeclaredEmitCallbacks(sfc: ParsedSfc): ReadonlySet<string> | nul
     const renamedProps = collectRenamedDestructuredPropKeys(sfc)
     declared = new Set<string>()
     for (const evt of types.emitEvents) declared.add(toEmitCallbackName(evt))
+    if (sfc.scriptAst && sfc.scriptContent !== null) {
+      for (const m of extractDefineModelDefs(sfc.scriptAst, sfc.scriptContent)) {
+        declared.add(toEmitCallbackName(m.emitEvent))
+      }
+    }
     for (const prop of types.propNames) {
       const camel = toCamelCase(prop)
       if (!renamedProps.has(camel)) declared.add(camel)

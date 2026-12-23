@@ -19,6 +19,9 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
   safeMount: 'safeMount',
+  hydrateOnVisible: 'hydrateOnVisible',
+  hydrateOnIdle: 'hydrateOnIdle',
+  hydrateOnMediaQuery: 'hydrateOnMediaQuery',
 }
 
 export interface DynamicRenderCodegenContext {
@@ -41,6 +44,7 @@ export interface DynamicRenderCodegenContext {
 export interface DynamicRenderPlan {
   stateInitLines: string[]
   dynamicFnLines: string[]
+  hoistedHelpers: string[]
   ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
   forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }>
   mutatedRefs: Set<string>
@@ -87,12 +91,18 @@ export function buildDynamicRenderPlan(params: {
     canSkipPrerenderForDeps,
   } = params
 
-  const refNames = new Set([...ctx.analyzed.refs.keys(), ...ctx.analyzed.reactivePropNames])
+  const refNames = new Set([
+    ...ctx.analyzed.refs.keys(),
+    ...ctx.analyzed.models.keys(),
+    ...ctx.analyzed.reactivePropNames,
+  ])
   const computedNames = new Set(ctx.analyzed.computeds.keys())
   const computedRefDeps = buildComputedRefDeps(ctx.analyzed)
 
   const stateInitLines: string[] = []
   const dynamicFnLines: string[] = []
+  const hoistedHelpers: string[] = []
+  const templateCache = new Map<string, string>()
   const ifEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
   const forEntries: Array<{ line: string; deps: Set<string>; skipInitial: boolean }> = []
   const mutatedRefs = new Set<string>()
@@ -165,6 +175,8 @@ export function buildDynamicRenderPlan(params: {
         effectFnName,
         refUpdateFnMap,
         ctx: ctxWithUpdates,
+        hoistedHelpers,
+        templateCache,
       })
       stateInitLines.push(...keyed.stateInitLines)
       dynamicFnLines.push(keyed.fnCode)
@@ -179,6 +191,8 @@ export function buildDynamicRenderPlan(params: {
           allocator,
           domHelpers,
           ctx: ctxWithUpdates,
+          hoistedHelpers,
+          templateCache,
         }),
       )
     }
@@ -189,6 +203,7 @@ export function buildDynamicRenderPlan(params: {
   return {
     stateInitLines,
     dynamicFnLines,
+    hoistedHelpers,
     ifEntries,
     forEntries,
     mutatedRefs,

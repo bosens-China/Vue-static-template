@@ -7,7 +7,7 @@ export const apiDiagnosticsDoc: DocEntry = {
     'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800',
   title: '诊断策略、verify 工作流和 CLI',
   summary:
-    '说明 diagnostics.rules 与 strictProps、strictStatic 的优先级，vue-static check、inspect 与脚手架 verify 脚本的分工，以及 ESLint 的安全自动修复。',
+    '说明 diagnostics.rules 与 strictProps、strictStatic 的优先级，vue-static check、inspect 与脚手架 verify 脚本的分工，以及 Oxlint 的外部宏检查。',
   sections: [
     {
       id: 'diagnostics-precedence',
@@ -86,10 +86,10 @@ interface VueStaticDiagnosticsOptions {
       },
     },
     {
-      id: 'eslint-autofix',
-      heading: 'ESLint 安全自动修复与 Quick Fix',
+      id: 'oxlint-and-check',
+      heading: 'Oxlint 与 vue-static check 协同',
       paragraphs: [
-        "`@vue-static-template/eslint-plugin` 仍然只做薄桥：诊断来自 `checkSfc()`，修复只覆盖行为完全确定的改写（例如把从 `'vue'` 导入的受支持原语改为从当前安装的框架包导入）。`eslint --fix` 只应用这类安全修复；行为敏感的改动（如 `flush: 'pre'`）以编辑器 Quick Fix 建议的形式提供，由你确认。",
+        '`.vue` 模板与脚本的双向静态诊断统一由 `@vue-static-template/core` 的 `checkSfc()` 与 `vue-static check` 承载（单一事实来源）；通用 JS、TS 和 `.vue` 脚本校验交给 Rust 原生 **Oxlint**，并在 `.oxlintrc.json` 中通过 `jsPlugins` 接入 `vite-plugin-vue-static/oxlint` 拦截非 `.vue` 模块误导入编译期专用宏。',
       ],
     },
   ],

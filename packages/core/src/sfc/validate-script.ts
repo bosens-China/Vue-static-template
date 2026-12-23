@@ -2,6 +2,11 @@ import type { Node } from 'oxc-parser'
 import { VueStaticCompileError, type CompileDiagnostic } from '../types.js'
 import { getStringLiteralValue, offsetToLineCol, unwrapTsExpr, walkAst } from '../utils/ast.js'
 import { analyzeAstScope, walkScopedRuntimeAst } from '../utils/ast.js'
+import {
+  HYDRATE_STRATEGY_NAMES,
+  parseAsyncComponentStatement,
+  type AsyncCallTracker,
+} from './async-component/index.js'
 import type { ParsedSfc } from './parse.js'
 import { validateDefinePageMetaCall } from './page-meta/validate.js'
 import {
@@ -13,6 +18,7 @@ import {
   validateEmitUsageInScript,
 } from './macro-decl/early-checks.js'
 import { isEmitEventDeclared } from './macro-decl/emit-events.js'
+import { validateDefineModelStatements } from './macro-decl/define-model.js'
 
 const SINGLE_DECLARATOR_MACROS = new Set([
   'ref',
@@ -24,7 +30,9 @@ const SINGLE_DECLARATOR_MACROS = new Set([
   'defineProps',
   'defineEmits',
   'defineSlots',
+  'defineModel',
   'definePageMeta',
+  'defineAsyncComponent',
 ])
 
 const BANNED_LIFECYCLES = new Set([
@@ -54,14 +62,10 @@ const BANNED_REACTIVITY_APIS: Record<string, string> = {
   provide: 'Unsupported `provide()`. Pass data explicitly through component props.',
   inject: 'Unsupported `inject()`. Receive data explicitly through component props.',
   defineComponent: 'Unsupported `defineComponent()`. Use `<script setup lang="ts">` directly.',
-  defineAsyncComponent:
-    'Unsupported `defineAsyncComponent()`. Import child components statically with `import`.',
   defineOptions:
     'Unsupported `defineOptions()`. Use `definePageMeta()` for page metadata or standard attributes instead.',
   defineExpose:
     'Unsupported `defineExpose()`. Communicate via props and `defineEmits()`, or use `useTemplateRef()` for DOM access.',
-  defineModel:
-    "Unsupported `defineModel()`. Replace with `const { modelValue = '' } = defineProps<{ modelValue?: string }>()` and `const emit = defineEmits<{ 'update:modelValue': [value: string] }>()`.",
   ...EXTRA_BANNED_VUE_APIS,
 }
 
@@ -98,8 +102,10 @@ export function validateScript(
   }
 
   const validUsePageCalls = new Set<Node>()
+  const asyncTracker: AsyncCallTracker = { asyncCalls: new Set(), hydrateCalls: new Set() }
   let emitVarName: string | null = null
   for (const stmt of sfc.scriptAst.body) {
+    parseAsyncComponentStatement(stmt, raise, asyncTracker)
     if (
       stmt.type === 'VariableDeclaration' &&
       stmt.kind === 'const' &&
@@ -135,6 +141,7 @@ export function validateScript(
           init.callee.type === 'Identifier' &&
           SINGLE_DECLARATOR_MACROS.has(init.callee.name)
         ) {
+          if (init.callee.name === 'defineAsyncComponent') asyncTracker.asyncCalls.add(init)
           raise(
             'NO_MULTI_DECLARATOR_MACRO',
             `Cannot combine \`${init.callee.name}()\` with multiple declarators in a single \`${stmt.kind}\` statement. Split each declaration into its own statement (e.g. \`const a = ref(0); const b = ref(1);\`).`,
@@ -198,6 +205,7 @@ export function validateScript(
   const isBannedCallName = (name: string): boolean =>
     BANNED_LIFECYCLES.has(name) || Object.hasOwn(BANNED_REACTIVITY_APIS, name)
   const userBoundCalls = collectUserBoundCalls(sfc.scriptAst, isBannedCallName)
+  validateDefineModelStatements(sfc.scriptAst, source, raise)
 
   walkAst(sfc.scriptAst, (node) => {
     if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
@@ -248,6 +256,22 @@ export function validateScript(
         raise(
           'INVALID_USE_PAGE',
           '`usePage()` takes no arguments and must be declared as a top-level binding (`const page = usePage()`).',
+          node,
+        )
+      }
+
+      if (name === 'defineAsyncComponent' && !asyncTracker.asyncCalls.has(node)) {
+        raise(
+          'INVALID_ASYNC_COMPONENT',
+          "`defineAsyncComponent()` must be declared as a top-level `const` binding (e.g. `const Comments = defineAsyncComponent({ loader: () => import('./Comments.vue'), hydrate: hydrateOnVisible() })`).",
+          node,
+        )
+      }
+
+      if (HYDRATE_STRATEGY_NAMES.has(name) && !asyncTracker.hydrateCalls.has(node)) {
+        raise(
+          'INVALID_ASYNC_COMPONENT',
+          `\`${name}()\` can only be used as the \`hydrate\` option inside \`defineAsyncComponent({ loader, hydrate })\`.`,
           node,
         )
       }

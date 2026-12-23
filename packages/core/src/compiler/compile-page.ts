@@ -44,6 +44,7 @@ import {
   registerComponentScriptVariant,
 } from './variants/component-variants.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
+import { probeLocalComposables } from './variants/probe/composable-probe.js'
 
 function rethrowWithOwnerStack(err: unknown, stack: readonly OwnerStackFrame[]): never {
   if (err instanceof VueStaticCompileError) {
@@ -214,6 +215,16 @@ async function renderComponentStage(args: InternalCompileArgs) {
       }
     })
 
+    const probedComposableValues = await probeLocalComposables(
+      ctx,
+      sfc,
+      analyzed,
+      staticScope,
+      filePath,
+    )
+    const effectiveAnalyzed =
+      probedComposableValues.size > 0 ? { ...analyzed, probedComposableValues } : analyzed
+
     const { css, scopedMatcher, slottedMatcher } = registerChildComponentCss(
       ctx,
       filePath,
@@ -231,7 +242,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
           staticScope,
           {
             sfc,
-            analyzed,
+            analyzed: effectiveAnalyzed,
             staticScope,
             scopeAttr,
             scopeMatcher: scopedMatcher,
@@ -256,7 +267,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
     return {
       identity,
       sfc,
-      analyzed,
+      analyzed: effectiveAnalyzed,
       staticScope,
       scopeAttr,
       scopeMatcher: scopedMatcher,
@@ -325,6 +336,7 @@ async function compileAndRegisterChild(
       runtimeProps: args.runtimeProps,
       eventCallbacks: args.eventCallbacks,
       forwardedInstanceAttr: args.forwardedInstanceAttr,
+      hydrateStrategy: args.hydrateStrategy,
       nextScoped: nextScopedCounter,
     })
   } catch (err) {

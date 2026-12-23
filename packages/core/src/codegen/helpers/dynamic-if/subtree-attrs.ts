@@ -20,6 +20,7 @@ export function emitFineGrainedAttrsAndDirectives(
   locals: ReadonlySet<string>,
   state: SubtreeEmitState,
   indent: string,
+  skipStaticAttrs = false,
 ): { hasHtmlDirective: boolean; modelSyncLines: string[]; listenerLines: string[] } {
   let staticClass = ''
   let staticStyle = ''
@@ -34,19 +35,25 @@ export function emitFineGrainedAttrsAndDirectives(
     if (prop.type !== NODE_TYPES.ATTRIBUTE) continue
     if (prop.name === 'class') {
       staticClass = prop.value?.content ?? ''
-      state.createLines.push(
-        `${indent}${varName}.setAttribute('class', ${JSON.stringify(staticClass)})`,
-      )
+      if (!skipStaticAttrs) {
+        state.createLines.push(
+          `${indent}${varName}.setAttribute('class', ${JSON.stringify(staticClass)})`,
+        )
+      }
     } else if (prop.name === 'style') {
       staticStyle = prop.value?.content ?? ''
-      state.createLines.push(
-        `${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`,
-      )
+      if (!skipStaticAttrs) {
+        state.createLines.push(
+          `${indent}${varName}.setAttribute('style', ${JSON.stringify(staticStyle)})`,
+        )
+      }
     } else if (prop.name === 'ref') {
       const refKey = prop.value?.content ?? ''
-      state.createLines.push(
-        `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(refKey)})`,
-      )
+      if (!skipStaticAttrs) {
+        state.createLines.push(
+          `${indent}${varName}.setAttribute('data-ref', ${JSON.stringify(refKey)})`,
+        )
+      }
       if (state.ctx.analyzed.useSignalRuntime && state.templateRefSyncs && refKey) {
         for (const tplRef of getDynamicTemplateRefsForKey(state.ctx.analyzed, refKey)) {
           state.templateRefSyncs.push({ refVarName: tplRef.name, elVarName: varName })
@@ -55,9 +62,11 @@ export function emitFineGrainedAttrsAndDirectives(
     } else {
       if (prop.name === 'type' && prop.value) inputType = prop.value.content
       if (prop.name === 'multiple') isMultipleSelect = true
-      state.createLines.push(
-        `${indent}${varName}.setAttribute(${JSON.stringify(prop.name)}, ${JSON.stringify(prop.value?.content ?? '')})`,
-      )
+      if (!skipStaticAttrs) {
+        state.createLines.push(
+          `${indent}${varName}.setAttribute(${JSON.stringify(prop.name)}, ${JSON.stringify(prop.value?.content ?? '')})`,
+        )
+      }
     }
   }
 

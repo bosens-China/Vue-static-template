@@ -382,7 +382,7 @@ export function pruneDeadScriptState(
     browserStatementIndices: nextBrowserIndices,
     reactiveVarNames: new Set([...analyzed.reactiveVarNames].filter((n) => !removedNames.has(n))),
     hasTopLevelBrowserLogic: hasTopLevel,
-    useSignalRuntime: hasSurvivingComposableImport,
+    useSignalRuntime: hasSurvivingComposableImport || analyzed.models.size > 0,
     usedReactivityApis: new Set<string>(),
   }
 

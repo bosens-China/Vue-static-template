@@ -162,6 +162,9 @@ export function checkStatelessInlinableComponent(
   if (analyzed.refs.size > 0) {
     return { ok: false, reason: 'declares internal reactive `ref()` state' }
   }
+  if (analyzed.models.size > 0) {
+    return { ok: false, reason: 'declares stateful `defineModel()` state' }
+  }
   if (analyzed.computeds.size > 0) {
     return { ok: false, reason: 'declares internal `computed()` state' }
   }

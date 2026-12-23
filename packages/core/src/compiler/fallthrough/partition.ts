@@ -49,6 +49,10 @@ export function partitionChildProps(
     declaredPropKeys.add(toCamelCase(p.propName))
     declaredPropKeys.add(p.localName)
   }
+  for (const m of childAnalyzed.models.values()) {
+    declaredPropKeys.add(m.propName)
+    declaredPropKeys.add(toCamelCase(m.propName))
+  }
   const declaredEmitKeys = new Set<string>()
   for (const evt of childAnalyzed.emitEvents) {
     declaredEmitKeys.add(evt)

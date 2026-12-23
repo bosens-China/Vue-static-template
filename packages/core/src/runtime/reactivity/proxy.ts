@@ -1,6 +1,6 @@
-import { collectionHandlers, isSetTarget } from './collections.js'
+import { collectionHandlers, isSetTarget } from './handlers/collections.js'
 import { isObject, isRefValue } from './dep.js'
-import { baseHandlers } from './object-array.js'
+import { baseHandlers } from './handlers/object-array.js'
 
 export const rawToProxy = new WeakMap<object, object>()
 const proxyToRaw = new WeakMap<object, object>()

@@ -13,6 +13,58 @@ export const browserRecipeDocs: DocEntry[] = [
       '先问「这份数据每个访客都一样吗」：一样就在构建期抓取，0 B JS；不一样再在浏览器 fetch。第三方库按交互动态 import()，并把构建期库与浏览器库分模块存放。',
     sections: [
       {
+        id: 'recipe-build-vs-browser',
+        heading: '构建期 vs 浏览器环境分工速查表',
+        paragraphs: [
+          '写页面和组件前，先对照下面 6 类高频场景确定代码该留在构建期还是交给浏览器，避免把 `localStorage`、`window` 写进静态常量，或把构建期大依赖拖进 `vendor/`：',
+        ],
+        table: {
+          headers: ['场景', '运行阶段', '推荐写法', '产物特征'],
+          rows: [
+            [
+              '1. 静态数据与构建期聚合',
+              '构建期（Node.js）',
+              '放入 `src/data/*.ts`（支持顶层 `await` 与纯函数）并静态 `import`',
+              '编译期直接展开为 HTML，0 B JS',
+            ],
+            [
+              '2. 点击与表单交互回调',
+              '浏览器（交互触发）',
+              '在 `<script setup>` 写具名函数并绑定 `@click="handleAction"`',
+              '仅在事件触发时运行，保留原函数名',
+            ],
+            [
+              '3. 原生 DOM 挂载与测量',
+              '浏览器（页面加载 / 交互）',
+              "用 `useTemplateRef<T>('el')` 获取元素后再调 `focus()`、`showModal()` 等",
+              '编译为精准 `querySelector` 引用',
+            ],
+            [
+              '4. 浏览器专属第三方库',
+              '浏览器（按需懒加载）',
+              "在事件函数或顶层函数里动态 `await import('chart.js/auto')`",
+              'Rolldown 自动拆入 `vendor/`，未触发零下载',
+            ],
+            [
+              '5. 持久化与宿主状态复用',
+              '浏览器（组合式函数）',
+              '抽成 `src/composables/useXxx.ts` 封装 `localStorage`、`matchMedia` 或 `window`',
+              '拆至 `composables/*.js` 并自动按需共享轻信号内核',
+            ],
+            [
+              '6. 首屏静态占位 + 客户端接管',
+              '构建期占位 → 浏览器更新',
+              "先写 `const theme = ref('light')`，再在顶层读浏览器环境并赋值 `theme.value = ...`",
+              '首屏输出默认 HTML，加载后无缝更新 DOM',
+            ],
+          ],
+        },
+        tip: {
+          title: '不要把浏览器全局直接赋给顶层普通 const 并放进模板',
+          body: "写 `const theme = localStorage.getItem('theme')` 再在模板写 `{{ theme }}` 时，该变量会被降级到浏览器运行时，模板静态求值会报 `STATIC_EVAL_ERROR` 并提示改用 `const theme = ref('default')` + 顶层赋值或 `useXxx()` 组合式函数。",
+        },
+      },
+      {
         id: 'recipe-remote-decision',
         heading: '远程数据：构建期优先',
         paragraphs: [

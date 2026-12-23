@@ -14,7 +14,7 @@ export const sfcSyntaxDocs: DocEntry[] = [
         id: 'script-and-style-blocks',
         heading: '脚本块、样式块与类型化宏的唯一写法',
         paragraphs: [
-          '组件统一使用 `<script setup lang="ts">` 与现代原生 CSS（纯展示组件可省略脚本块），对齐 Vue 3 SFC 语法与 Volar、TypeScript、Prettier 和 `eslint-plugin-vue` 工具链（不依赖也不劫持 `vue` 运行时包）。',
+          '组件统一使用 `<script setup lang="ts">` 与现代原生 CSS（纯展示组件可省略脚本块），对齐 Vue 3 SFC 语法与 Volar、TypeScript、Oxlint 和 Oxfmt 工具链（不依赖也不劫持 `vue` 运行时包）。',
           '`defineProps<...>()` 与 `defineEmits<...>()` 完整支持内联类型以及本地或跨文件导入的 `interface`、`type`、`extends` 和交叉类型。',
         ],
         compare: {

@@ -1,17 +1,14 @@
-import type { ComponentRenderBindings } from '../compiler/context.js'
 import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
 import { maybePushHrefHelper, resolveRootPrefixAndChunks } from '../compiler/routing/index.js'
-import type { AnalyzedScript } from '../sfc/analyze-script.js'
-import type { ParsedSfc } from '../sfc/parse.js'
-import type { ScopedCssMatcher } from '../utils/css-match.js'
 import { allocateElementQueryLines, collectDomHelperBlocks } from './dom-helpers.js'
 import { buildDynamicRenderPlan } from './dynamic-render.js'
+import type { JsCodegenOptions, JsCodegenResult } from './helpers/dom-templates.js'
 import { detectTopLevelMutatedRefs } from './helpers/erasure/sync-and-coalesce.js'
 import { IdentifierAllocator, buildSfcHygienePlan } from './helpers/hygiene/index.js'
 import { buildListenerLines, resolveSignalBatchFnName } from './helpers/listeners.js'
 import * as localImports from './helpers/local-imports.js'
 import * as propsCodegen from './helpers/props/codegen.js'
-import { buildPropSignalMap, collectActiveReactiveProps } from './helpers/props/index.js'
+import { resolveSignalBoxPlan } from './helpers/props/model-codegen.js'
 import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
   computeFoldedRefInits,
@@ -27,31 +24,9 @@ import { buildRefUpdatePlan, buildTrackedUpdateEntries, refUpdateFnName } from '
 import { transformUserScript } from './script-transform.js'
 import { buildSignalEffectLines, transformSignalUserScript } from './signal-codegen.js'
 
+export type { JsCodegenOptions, JsCodegenResult }
+
 const EMPTY_SET: ReadonlySet<string> = new Set()
-
-export interface JsCodegenOptions {
-  sfc: ParsedSfc
-  analyzed: AnalyzedScript
-  bindings: ComponentRenderBindings
-  staticScope: Record<string, unknown>
-  isRoot: boolean
-  componentPascalName: string
-  scopeAttr: string | null
-  scopeMatcher: ScopedCssMatcher | null
-  runtimePropNames: Set<string>
-  jsFileName: string
-  localModuleImportMap?: ReadonlyMap<string, string>
-  resolveUtilImportPath?: (specifier: string, importerFile?: string) => string | null
-  rootPrefix?: string
-  cleanUrls?: boolean
-  indexRoutes?: ReadonlySet<string>
-}
-
-export interface JsCodegenResult {
-  code: string
-  usedNpmPackages: string[]
-  needsRootPrefix?: boolean
-}
 
 export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const { sfc, analyzed, bindings, staticScope, isRoot, componentPascalName } = opts
@@ -67,10 +42,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const useSignalRuntime = analyzed.useSignalRuntime
   if (useSignalRuntime) allocator.reserveAll(Object.values(hygiene.reactivityAliases))
 
-  const propSignalMap = useSignalRuntime ? buildPropSignalMap(analyzed) : new Map<string, string>()
-  allocator.reserveAll(propSignalMap.values())
-  const activeReactiveProps = isRoot ? [] : collectActiveReactiveProps(analyzed, runtimePropNames)
-  const useSignalPropBox = !isRoot && useSignalRuntime && activeReactiveProps.length > 0
+  const { propSignalMap, modelBoxMap, activeReactiveProps, useSignalPropBox } =
+    resolveSignalBoxPlan({ analyzed, isRoot, useSignalRuntime, runtimePropNames, allocator })
   const queryRoot = isRoot
     ? 'document'
     : hygiene.declared.has('root')
@@ -131,7 +104,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       !topLevelMutations.anyUnknownMutation &&
       ![...deps].some(
         (d) =>
-          topLevelMutations.mutatedRefs.has(d) || (!isRoot && analyzed.reactivePropNames.has(d)),
+          topLevelMutations.mutatedRefs.has(d) ||
+          (!isRoot && (analyzed.reactivePropNames.has(d) || analyzed.models.has(d))),
       ),
     )
 
@@ -246,7 +220,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       topImports,
       usedNpmPackages,
     },
-    { templateRefElVarByKey, localModuleImportMap, propSignalMap },
+    { templateRefElVarByKey, localModuleImportMap, propSignalMap, modelBoxMap, staticScope },
     {
       refNames,
       computedNames,
@@ -259,6 +233,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   )
 
   const helperLines = collectDomHelperBlocks({ bindings, domHelpers: hygiene.domHelpers })
+  helperLines.push(...dynamicPlan.hoistedHelpers)
   const hrefBindingLine = maybePushHrefHelper({
     helperLines,
     browserReferencedIds,
@@ -286,6 +261,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   const childBuild = propsCodegen.buildChildInitAndSyncLines({
     childInits: rpPlan.patchedChildInits,
     importedChildAlias,
+    compImportPrefix,
     queryRoot,
     useSignalRuntime,
     analyzed,
@@ -296,7 +272,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     unrefFnName: hygiene.reactivityAliases.unref,
     effectFnName: hygiene.reactivityAliases.effect,
     watchFnName: hygiene.reactivityAliases.watch,
-    safeMountFnName: hygiene.domHelpers.safeMount,
+    domHelpers: hygiene.domHelpers,
   })
   if (childBuild.traverseHelperCode) helperLines.push(childBuild.traverseHelperCode)
 
@@ -306,6 +282,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     activeReactiveProps,
     runtimePropNames,
     propSignalMap,
+    modelBoxMap,
     reservedUserNames,
     usedQueryVarNames,
     childHandleMap,
@@ -329,9 +306,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     dynamicUsesEffect: dynamicPlan.usesEffect,
     childSyncUsesEffect: childBuild.usesEffect,
     needsKeyedForHelper: dynamicPlan.needsKeyedForHelper,
-    reconcileKeyedAlias: hygiene.domHelpers.reconcileKeyed,
     needsSafeMount: childBuild.usesSafeMount,
-    safeMountAlias: hygiene.domHelpers.safeMount,
+    usedHydrateHelpers: childBuild.usedHydrateHelpers,
+    domHelpers: hygiene.domHelpers,
     analyzed,
     signalEffectLines,
     emittedCodeParts: [
@@ -348,11 +325,12 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
   })
 
   const returnBlock =
-    !isRoot && activeReactiveProps.length > 0
+    !isRoot && (activeReactiveProps.length > 0 || modelBoxMap.size > 0)
       ? propsCodegen.buildChildUpdateReturnBlock({
           activeReactiveProps,
           useSignalRuntime,
           propSignalMap,
+          modelBoxMap,
           refUpdateFnMap: updatePlan?.refUpdateFnMap,
         })
       : ''

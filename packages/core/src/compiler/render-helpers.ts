@@ -184,6 +184,7 @@ export function isComponentInteractiveStaticCheck(
 ): boolean {
   if (
     analyzed.refs.size > 0 ||
+    analyzed.models.size > 0 ||
     analyzed.computeds.size > 0 ||
     analyzed.templateRefs.size > 0 ||
     analyzed.emitEvents.length > 0 ||
@@ -233,6 +234,7 @@ export function computeHasInteraction(
 ): boolean {
   return (
     analyzed.refs.size > 0 ||
+    analyzed.models.size > 0 ||
     analyzed.computeds.size > 0 ||
     analyzed.templateRefs.size > 0 ||
     analyzed.emitEvents.length > 0 ||
@@ -307,6 +309,10 @@ export function collectRuntimePropNames(
       runtimeProps.add(prop.propName)
       runtimeProps.add(toCamelCase(prop.propName))
     }
+  }
+  for (const model of analyzed.models.values()) {
+    runtimeProps.add(model.propName)
+    runtimeProps.add(toCamelCase(model.propName))
   }
   return runtimeProps
 }

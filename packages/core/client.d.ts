@@ -66,6 +66,20 @@ declare global {
     ...args: T[K]
   ) => void
   function defineSlots<T extends { [K in keyof T]?: ((props: never) => unknown) | undefined }>(): T
+  function defineModel<T = unknown>(): Ref<T | undefined>
+  function defineModel<T>(options: { required: true; default?: T }): Ref<T>
+  function defineModel<T>(options: { default: T; required?: boolean }): Ref<T>
+  function defineModel<T = unknown>(options: {
+    default?: T
+    required?: boolean
+  }): Ref<T | undefined>
+  function defineModel<T = unknown>(name: string): Ref<T | undefined>
+  function defineModel<T>(name: string, options: { required: true; default?: T }): Ref<T>
+  function defineModel<T>(name: string, options: { default: T; required?: boolean }): Ref<T>
+  function defineModel<T = unknown>(
+    name: string,
+    options: { default?: T; required?: boolean },
+  ): Ref<T | undefined>
 }
 
 declare module '*.vue' {

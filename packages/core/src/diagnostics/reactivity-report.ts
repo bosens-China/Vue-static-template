@@ -66,16 +66,15 @@ function nodeLoc(sfc: ParsedSfc, node: Node): { line?: number; column?: number }
 }
 
 function templateHasInteractiveDirectives(nodes: readonly TemplateChildNode[]): boolean {
-  for (const node of nodes) {
-    if (node.type !== NODE_TYPES.ELEMENT) continue
-    for (const prop of node.props) {
-      if (prop.type === NODE_TYPES.DIRECTIVE && (prop.name === 'on' || prop.name === 'model')) {
-        return true
-      }
-    }
-    if (templateHasInteractiveDirectives(node.children)) return true
-  }
-  return false
+  return nodes.some(
+    (node) =>
+      node.type === NODE_TYPES.ELEMENT &&
+      (node.props.some(
+        (prop) =>
+          prop.type === NODE_TYPES.DIRECTIVE && (prop.name === 'on' || prop.name === 'model'),
+      ) ||
+        templateHasInteractiveDirectives(node.children)),
+  )
 }
 
 function collectNonPrimitiveRefReasons(
@@ -309,20 +308,17 @@ export function buildReactivityReport(sfc: ParsedSfc, analyzed: AnalyzedScript):
         ],
       }
     }
+    const hasRefsOrComp = analyzed.refs.size > 0 || analyzed.computeds.size > 0
     return {
       mode: 'erased',
       usesRuntime: false,
       erasedBindings: collectErasedBindings(sfc, analyzed),
       reasons: [
         {
-          code:
-            analyzed.refs.size > 0 || analyzed.computeds.size > 0
-              ? 'ERASED_SCALAR_REFS'
-              : 'ERASED_BROWSER_LOGIC',
-          message:
-            analyzed.refs.size > 0 || analyzed.computeds.size > 0
-              ? 'All local scalar refs/computeds were proven safe and erased at compile time (0 B reactivity runtime).'
-              : 'Component uses lightweight direct DOM event/browser logic with 0 B reactivity runtime.',
+          code: hasRefsOrComp ? 'ERASED_SCALAR_REFS' : 'ERASED_BROWSER_LOGIC',
+          message: hasRefsOrComp
+            ? 'All local scalar refs/computeds were proven safe and erased at compile time (0 B reactivity runtime).'
+            : 'Component uses lightweight direct DOM event/browser logic with 0 B reactivity runtime.',
         },
       ],
     }
@@ -356,6 +352,13 @@ export function buildReactivityReport(sfc: ParsedSfc, analyzed: AnalyzedScript):
         })
       }
     }
+  }
+
+  if (analyzed.models.size > 0) {
+    push({
+      code: 'DEFINE_MODEL',
+      message: `Component uses \`defineModel()\` (${[...analyzed.models.keys()].join(', ')}), requiring the shared reactivity runtime.`,
+    })
   }
 
   if (analyzed.reactivePropNames.size > 0) {

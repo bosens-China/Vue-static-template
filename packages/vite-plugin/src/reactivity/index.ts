@@ -8,6 +8,7 @@ export {
   shallowRef,
   toValue,
   unref,
+  useModel,
   watch,
   watchEffect,
   type ComputedRef,

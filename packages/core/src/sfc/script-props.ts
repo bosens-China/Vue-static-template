@@ -1,18 +1,10 @@
-import {
-  type CallExpression,
-  type Expression,
-  type ImportDeclaration,
-  type Node,
-  type Statement,
-} from 'oxc-parser'
+import { type CallExpression, type Node, type Statement } from 'oxc-parser'
 import { VueStaticCompileError } from '../types.js'
 import {
   collectFreeIdentifiersFromNode,
   getStringLiteralValue,
   offsetToLineCol,
   sliceNodeSource,
-  unwrapTsExpr,
-  walkRuntimeAst,
 } from '../utils/ast.js'
 import { evaluateStaticExpression } from '../utils/expr.js'
 import { toCamelCase } from '../utils/html.js'
@@ -21,11 +13,30 @@ import { buildSfcHygienePlan, type SfcHygienePlan } from '../codegen/helpers/hyg
 import { computeShallowSafeSignalRefs } from '../codegen/helpers/props/index.js'
 import { collectConditionalTemplateRefKeys } from '../codegen/helpers/template-ref/index.js'
 import type { ImportAssetMode } from '../compiler/assets/index.js'
+import type { CompiledHydrateStrategy } from './async-component/index.js'
 import type { ParsedSfc } from './parse.js'
 import type { AnalyzedScript } from './analyze-script.js'
-import { detectSignalRuntimeUsage } from './macro-decl/signal-detect.js'
+import {
+  resolveStaticModelPropValues,
+  tryRecordDefineModelDecl,
+} from './macro-decl/define-model.js'
+import {
+  collectComposableNamespaceOwners,
+  detectSignalRuntimeUsage,
+  getComposableCallName,
+  hasComposableImportBinding,
+  hasComposableSpecifier,
+  isComposableName,
+} from './macro-decl/signal-detect.js'
 
-export { detectSignalRuntimeUsage }
+export {
+  collectComposableNamespaceOwners,
+  detectSignalRuntimeUsage,
+  getComposableCallName,
+  hasComposableImportBinding,
+  hasComposableSpecifier,
+  isComposableName,
+}
 
 export type { SfcHygienePlan }
 
@@ -33,6 +44,7 @@ export interface ComponentImportInfo {
   localName: string
   specifier: string
   resolvedPath?: string
+  hydrateStrategy?: CompiledHydrateStrategy
 }
 
 export interface StyleImportInfo {
@@ -212,78 +224,43 @@ export function resolveStaticPropValues(
       scope[prop.localName] = undefined
     }
   }
+  resolveStaticModelPropValues(analyzed.models, passedProps, scope)
   return scope
 }
 
-export function isComposableName(name: string): boolean {
-  return (
-    /^use[A-Z]/.test(name) && name !== 'useTemplateRef' && name !== 'useId' && name !== 'usePage'
-  )
-}
-
-export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
-  for (const s of stmt.specifiers) {
-    if (s.type === 'ImportDefaultSpecifier' && isComposableName(s.local.name)) return true
-    if (s.type === 'ImportSpecifier' && s.importKind !== 'type') {
-      const imported = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value
-      if (isComposableName(imported) || isComposableName(s.local.name)) return true
-    }
+export function createEmptyAnalyzedScript(): AnalyzedScript {
+  return {
+    componentImports: new Map(),
+    styleImports: [],
+    staticDataImports: [],
+    npmImports: [],
+    localBrowserImports: [],
+    props: [],
+    propsStatementIndex: null,
+    models: new Map(),
+    emitVarName: null,
+    emitEvents: [],
+    emitsStatementIndex: null,
+    slotsStatementIndex: null,
+    pageMetaExprs: undefined,
+    useIdVars: [],
+    usePageDecls: [],
+    usesHref: false,
+    refs: new Map(),
+    computeds: new Map(),
+    templateRefs: new Map(),
+    composableBindings: new Set(),
+    composableObjectVars: new Set(),
+    staticConsts: [],
+    nonStaticBindings: new Map(),
+    browserStatementIndices: new Set(),
+    reactiveVarNames: new Set(),
+    reactivePropNames: new Set(),
+    hasTopLevelBrowserLogic: false,
+    useSignalRuntime: false,
+    usedReactivityApis: new Set(),
+    typeDependencyFiles: [],
   }
-  return false
-}
-
-export function getComposableCallName(node: Node | null | undefined): string | null {
-  const unwrapped = unwrapTsExpr(node as Expression | null | undefined)
-  if (!unwrapped || unwrapped.type !== 'CallExpression') return null
-  if (unwrapped.callee.type === 'Identifier' && isComposableName(unwrapped.callee.name)) {
-    return unwrapped.callee.name
-  }
-  if (
-    unwrapped.callee.type === 'MemberExpression' &&
-    !unwrapped.callee.computed &&
-    unwrapped.callee.property.type === 'Identifier' &&
-    isComposableName(unwrapped.callee.property.name)
-  ) {
-    return unwrapped.callee.property.name
-  }
-  return null
-}
-
-export function collectComposableNamespaceOwners(body: readonly Statement[]): Set<string> {
-  const owners = new Set<string>()
-  for (const stmt of body) {
-    if (stmt.type === 'ImportDeclaration') continue
-    walkRuntimeAst(stmt, {
-      enter(node) {
-        if (
-          node.type === 'CallExpression' &&
-          node.callee.type === 'MemberExpression' &&
-          !node.callee.computed &&
-          node.callee.property.type === 'Identifier' &&
-          isComposableName(node.callee.property.name)
-        ) {
-          let base: Node = node.callee.object
-          while (base.type === 'MemberExpression' && !base.computed) base = base.object
-          if (base.type === 'Identifier') owners.add(base.name)
-        }
-        return undefined
-      },
-    })
-  }
-  return owners
-}
-
-export function hasComposableImportBinding(
-  stmt: ImportDeclaration,
-  composableOwners: ReadonlySet<string>,
-): boolean {
-  if (hasComposableSpecifier(stmt)) return true
-  if (composableOwners.size === 0) return false
-  for (const s of stmt.specifiers) {
-    if (s.type === 'ImportSpecifier' && s.importKind === 'type') continue
-    if (composableOwners.has(s.local.name)) return true
-  }
-  return false
 }
 
 export function tryRecordReactiveMacroDecl(params: {
@@ -311,6 +288,7 @@ export function tryRecordReactiveMacroDecl(params: {
       sfc.source,
     )
   }
+  if (tryRecordDefineModelDecl({ init, declId, source, statementIndex, result })) return true
   if (name === 'useId') {
     result.useIdVars.push({ name: declId.name, statementIndex })
     knownStaticNames.add(declId.name)
@@ -377,6 +355,10 @@ export function finalizeAnalyzedScript(
         if (dynamicKeys.has(tplRef.refKey)) tplRef.dynamic = true
       }
     }
+  }
+  if (result.models.size > 0) {
+    result.useSignalRuntime = true
+    result.usedReactivityApis.add('useModel')
   }
   if (sfc.scriptAst) {
     detectSignalRuntimeUsage(sfc.scriptAst, result, includedIndices)

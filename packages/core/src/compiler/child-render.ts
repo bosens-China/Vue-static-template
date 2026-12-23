@@ -1,5 +1,6 @@
 import { VueStaticCompileError, type OwnerStackFrame } from '../types.js'
 import { attachOwnerStackToDiagnostic, withOwnerCallSiteAsync } from '../diagnostics/owner-stack.js'
+import type { CompiledHydrateStrategy } from '../sfc/async-component/index.js'
 import {
   NODE_TYPES,
   type TemplateChildNode,
@@ -175,6 +176,7 @@ export async function renderChildComponentTag(
   inheritParentScope = false,
   forwardedInstanceAttr?: string,
   resolvedPath?: string,
+  hydrateStrategy?: CompiledHydrateStrategy,
 ): Promise<string> {
   if (!opts.pageCtx.resolver) {
     throw new VueStaticCompileError({
@@ -234,6 +236,7 @@ export async function renderChildComponentTag(
         fallthroughLayers,
         forwardedInstanceAttr: inheritParentScope ? forwardedInstanceAttr : undefined,
         slottedScopes: opts.slottedScopes,
+        ...(hydrateStrategy ? { hydrateStrategy } : {}),
       })
     },
     rethrowWithCallSiteStack,

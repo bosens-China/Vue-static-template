@@ -1,8 +1,82 @@
-import type { Program } from 'oxc-parser'
+import type { Expression, ImportDeclaration, Node, Program, Statement } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../../macros.js'
-import { isNonReferenceKeyPosition, walkRuntimeAst } from '../../utils/ast.js'
+import { isNonReferenceKeyPosition, unwrapTsExpr, walkRuntimeAst } from '../../utils/ast.js'
 import type { AnalyzedScript } from '../analyze-script.js'
-import { getComposableCallName, isComposableName } from '../script-props.js'
+
+export function isComposableName(name: string): boolean {
+  return (
+    /^use[A-Z]/.test(name) &&
+    name !== 'useTemplateRef' &&
+    name !== 'useId' &&
+    name !== 'usePage' &&
+    name !== 'useModel'
+  )
+}
+
+export function getComposableCallName(node: Node | null | undefined): string | null {
+  const unwrapped = unwrapTsExpr(node as Expression | null | undefined)
+  if (!unwrapped || unwrapped.type !== 'CallExpression') return null
+  if (unwrapped.callee.type === 'Identifier' && isComposableName(unwrapped.callee.name)) {
+    return unwrapped.callee.name
+  }
+  if (
+    unwrapped.callee.type === 'MemberExpression' &&
+    !unwrapped.callee.computed &&
+    unwrapped.callee.property.type === 'Identifier' &&
+    isComposableName(unwrapped.callee.property.name)
+  ) {
+    return unwrapped.callee.property.name
+  }
+  return null
+}
+
+export function hasComposableSpecifier(stmt: ImportDeclaration): boolean {
+  for (const s of stmt.specifiers) {
+    if (s.type === 'ImportDefaultSpecifier' && isComposableName(s.local.name)) return true
+    if (s.type === 'ImportSpecifier' && s.importKind !== 'type') {
+      const imported = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value
+      if (isComposableName(imported) || isComposableName(s.local.name)) return true
+    }
+  }
+  return false
+}
+
+export function collectComposableNamespaceOwners(body: readonly Statement[]): Set<string> {
+  const owners = new Set<string>()
+  for (const stmt of body) {
+    if (stmt.type === 'ImportDeclaration') continue
+    walkRuntimeAst(stmt, {
+      enter(node) {
+        if (
+          node.type === 'CallExpression' &&
+          node.callee.type === 'MemberExpression' &&
+          !node.callee.computed &&
+          node.callee.property.type === 'Identifier' &&
+          isComposableName(node.callee.property.name)
+        ) {
+          let base: Node = node.callee.object
+          while (base.type === 'MemberExpression' && !base.computed) base = base.object
+          if (base.type === 'Identifier') owners.add(base.name)
+        }
+        return undefined
+      },
+    })
+  }
+  return owners
+}
+
+export function hasComposableImportBinding(
+  stmt: ImportDeclaration,
+  composableOwners: ReadonlySet<string>,
+): boolean {
+  if (hasComposableSpecifier(stmt)) return true
+  if (composableOwners.size === 0) return false
+  for (const s of stmt.specifiers) {
+    if (s.type === 'ImportSpecifier' && s.importKind === 'type') continue
+    if (composableOwners.has(s.local.name)) return true
+  }
+  return false
+}
 
 const SIGNAL_TRIGGER_APIS = new Set([
   'effect',

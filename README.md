@@ -21,27 +21,26 @@
 
 面向静态出包（SSG）的 Vue 3 单文件组件编译器。用熟悉的 Vue 3.5 `<script setup lang="ts">` 语法编写博客、官网、营销页和离线模板，构建时剥离虚拟 DOM（VDOM）和水合注释，输出贴近人工编写、可直接阅读维护的 Layout A 模块化静态产物，纯静态页面输出 0 B JS。
 
-产物默认分层：HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保留可读结构与作用域消歧标识符，默认经内置轻量排版器整理（可通过 `format` 回调接入 Prettier 或 Oxfmt）；全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。
+产物默认分层：HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保留可读结构与作用域消歧标识符，默认经内置轻量排版器整理（可通过 `format` 回调接入 Oxfmt 或自定义格式化器）；全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。
 
 在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skill：`npx skills add bosens-China/Vue-static-template`（[SKILL.md](./skills/vue-static-template/SKILL.md)）
 
 ## 包一览
 
-| 包名                                                                                                     | 版本                                                                                                                                   | 适用场景                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)                         | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)       | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                                                            |
-| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown)           | —                                                                                                                                      | 可选官方内容扩展：在 `src/pages/` 下直接编写 `.md` 页面、`validateFrontmatter` 校验、`usePage().headings` 目录和 `getPages()` |
-| [`@vue-static-template/eslint-plugin`](https://www.npmjs.com/package/@vue-static-template/eslint-plugin) | —                                                                                                                                      | 可选 ESLint Flat Config 薄桥：复用编译器诊断并提供安全 `--fix` 自动修复与 Quick Fix 建议                                      |
-| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                                   | —                                                                                                                                      | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`（内置 `dev` / `verify` / `build` 工作流）             |
-| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node) | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF、离线报表）                                                                    |
-| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)                   | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core) | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                                                    |
+| 包名                                                                                           | 版本                                                                                                                                   | 适用场景                                                                                                                      |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)               | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)       | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                                                            |
+| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown) | —                                                                                                                                      | 可选官方内容扩展：在 `src/pages/` 下直接编写 `.md` 页面、`validateFrontmatter` 校验、`usePage().headings` 目录和 `getPages()` |
+| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                         | —                                                                                                                                      | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`（内置 `dev` / `verify` / `build` 工作流）             |
+| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node) | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF、离线报表）                                                                    |
+| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core) | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                                                    |
 
 ## 核心能力
 
 | 能力                    | 说明                                                                                                                                                                                                                  |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **人类可读模块化产物**  | 按 `assets/{css,js,images,fonts}`（Layout A）输出纯 HTML、CSS 和可读业务 JS（页面、组件、组合式函数和工具清晰分目录，默认零十六进制哈希），方便前后端直接维护；纯静态页 0 B JS，支持 `strictStatic` 零脚本门禁        |
-| **精简 Vue 3.5 子集**   | 脚本固定 `<script setup lang="ts">`（纯静态模板可省略），对齐 Volar、`eslint-plugin-vue` 和 Prettier 工具链，支持现代原生 `<style>`、`<style scoped>` 与零 VDOM 源码 `.vue` 组件库（不引入 `vue` 虚拟 DOM 运行时）    |
+| **精简 Vue 3.5 子集**   | 脚本固定 `<script setup lang="ts">`（纯静态模板可省略），对齐 Volar、Oxlint 和 Oxfmt 工具链，支持现代原生 `<style>`、`<style scoped>` 与零 VDOM 源码 `.vue` 组件库（不引入 `vue` 虚拟 DOM 运行时）                    |
 | **三档按需深层响应式**  | 纯静态页 0 B JS；可证明安全的局部标量 `ref` / `computed` 编译期擦除（0 B 共享运行时）；涉及 Object、Array、`Map`、`Set` 深层修改、引用逃逸、`watch` 或 `useXxx` 时自动切换单份惰性深层 `Proxy` 内核（gzip 约 2.5 KB） |
 | **细粒度 DOM 保活**     | 动态 `v-if` 分离分支切换与内部局部更新以保留输入框焦点与选区；带 `:key` 动态 `v-for` 零 VDOM 复用真实 DOM 行节点；动态块支持编译期内联展开无状态纯展示与原生事件透传子组件                                            |
 | **多页 SSG 与数据门禁** | 基于 `src/pages/` 约定路由，支持嵌套 `layout.vue`、`[slug].vue` 加 `.paths.{ts,js,json}` 批量渲染、入口必填 Props 诊断（`[MISSING_REQUIRED_PROP]` 与 `strictProps`）、客户端 JS 来源归因（`reportStatic`）和 `files`  |
@@ -51,7 +50,7 @@
 
 ### 1. 安装依赖
 
-新项目推荐直接用脚手架生成（附带 `AGENTS.md`、ESLint、`tsconfig.json` 和 `dev` / `verify` / `build` 工作流）：
+新项目推荐直接用脚手架生成（附带 `AGENTS.md`、Oxlint `.oxlintrc.json`、`tsconfig.json` 和 `dev` / `verify` / `build` 工作流）：
 
 ```bash
 pnpm create vue-static my-site --template minimal   # 或 --template blog
@@ -128,7 +127,7 @@ button {
 </style>
 ```
 
-> **语法子集与组件库边界**：`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入（亦支持 `unplugin-auto-import`）。本项目对齐 Vue 3.5 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不引入 VDOM 或劫持 `'vue'` 包：`.vue` 内禁止从 `'vue'` 导入运行时符号（触发 `UNSUPPORTED_VUE_IMPORT`，纯 `import type` 允许），支持遵循本框架零 VDOM SFC 子集的源码 `.vue` 组件库，不兼容依赖虚拟 DOM `h()`、运行时生命周期（`onMounted`）、`provide`/`inject` 或 `<Teleport>`/`<Transition>` 的传统运行时 Vue UI 组件库。局部无逃逸的标量基本值 `ref` / `computed` 编译期直接擦除（0 B 运行时）；涉及普通对象、数组、`Map`、`Set` 深层状态、引用逃逸、`watch` / `watchEffect`（默认 `flush: 'post'` 微任务批处理，支持 `flush: 'sync'` 与 `deep`）或外部 `use*` 组合式函数时，自动切换至单份惰性深层 `Proxy` 信号内核（Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。
+> **语法子集与组件库边界**：`defineProps`、`defineEmits` 和 `defineSlots` 保持 Vue 3 原生全局写法（无需导入）；`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta` 须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入（亦支持 `unplugin-auto-import`）。本项目对齐 Vue 3.5 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不引入 VDOM 或劫持 `'vue'` 包：`.vue` 内禁止从 `'vue'` 导入运行时符号（触发 `UNSUPPORTED_VUE_IMPORT`，纯 `import type` 允许），支持遵循本框架零 VDOM SFC 子集的源码 `.vue` 组件库，不兼容依赖虚拟 DOM `h()`、运行时生命周期（`onMounted`）、`provide`/`inject` 或 `<Teleport>`/`<Transition>` 的传统运行时 Vue UI 组件库。局部无逃逸的标量基本值 `ref` / `computed` 编译期直接擦除（0 B 运行时）；涉及普通对象、数组、`Map`、`Set` 深层状态、引用逃逸、`watch` / `watchEffect`（默认 `flush: 'post'` 微任务批处理，支持 `flush: 'sync'` 与 `deep`）或外部 `use*` 组合式函数时，自动切换至单份惰性深层 `Proxy` 信号内核（Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。
 
 运行 `vite build` 即可在 `dist/` 中输出静态站点产物：HTML 位于根目录和路由目录，其余资源统一归口至 `assets/{css,js,images,fonts}/`（CSS 默认按 `build.cssCodeSplit: true` 输出为单页 `assets/css/pages/<page>.css` 或多页 `assets/css/common-[hash].css` 加 `assets/css/pages/<page>.css`，每页最多 1～2 个 `<link>`；JS 归口至 `assets/js/{pages,components,composables,utils,vendor}/`）。
 

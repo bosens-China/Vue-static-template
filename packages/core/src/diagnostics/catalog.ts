@@ -42,6 +42,10 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     hint: "Use type-based `defineEmits` with string-literal event names (e.g. `const emit = defineEmits<{ change: [value: number] }>()` and `emit('change', 1)`). Passing `emit` as a value or using dynamic event names is not supported.",
     docsPath: '/api/macros.html',
   },
+  INVALID_DEFINE_MODEL: {
+    hint: "Bind `defineModel()` to a top-level `const` identifier using an optional static string name and `{ default, required }` options, e.g. `const model = defineModel<string>({ default: '' })` or `const open = defineModel<boolean>('open', { default: false })`. Array destructuring (`[model, modifiers]`) and `get`/`set` transformers are not supported.",
+    docsPath: '/api/macros.html',
+  },
   NO_WITH_DEFAULTS: {
     hint: "Replace `withDefaults(defineProps<T>(), { ... })` with Vue 3.5 destructuring defaults: `const { title = 'Default' } = defineProps<T>()`.",
     docsPath: '/api/macros.html',
@@ -68,6 +72,10 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
   },
   INVALID_PAGE_META: {
     hint: "Pass a static object literal with `title`, `description`, `lang`, `canonical`, `meta`, or `links`, e.g. `definePageMeta({ title: 'Home' })`.",
+    docsPath: '/api/macros.html',
+  },
+  INVALID_ASYNC_COMPONENT: {
+    hint: "Declare a top-level `const Comp = defineAsyncComponent({ loader: () => import('./Comp.vue'), hydrate: hydrateOnVisible() })` using a static string-literal `import(...)` and `hydrateOnVisible` / `hydrateOnIdle` / `hydrateOnMediaQuery` (no SPA-only options like `loadingComponent`, `errorComponent`, `delay`, `timeout`, or `suspensible`).",
     docsPath: '/api/macros.html',
   },
   NO_COMPONENT_IN_DYNAMIC_BLOCK: {
@@ -223,7 +231,7 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     docsPath: '/docs/syntax.html',
   },
   STATIC_EVAL_ERROR: {
-    hint: 'Ensure compile-time template expressions only read props, static imports, `usePage()`, or pure JS values (no `$slots`/`$attrs`/`$refs`/`window`/`document`).',
+    hint: "Ensure compile-time template expressions only read props, static imports, `usePage()`, or pure JS values. For browser-only values (`window`, `localStorage`, etc.), declare `const state = ref('default')` + top-level browser assignment or wrap them in a `useXxx()` composable.",
     docsPath: '/docs/troubleshooting.html',
   },
   INVALID_DESTRUCTURE: {

@@ -12,89 +12,17 @@ import { computedGetterName } from '../../../utils/expr.js'
 import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
 import { extractForPatternBindings, findForDirective } from '../dynamic-for.js'
 
-const JS_RESERVED_AND_GLOBALS = new Set([
-  'arguments',
-  'await',
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'debugger',
-  'default',
-  'delete',
-  'do',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'false',
-  'finally',
-  'for',
-  'function',
-  'if',
-  'implements',
-  'import',
-  'in',
-  'instanceof',
-  'interface',
-  'let',
-  'new',
-  'null',
-  'package',
-  'private',
-  'protected',
-  'public',
-  'return',
-  'static',
-  'super',
-  'switch',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'typeof',
-  'undefined',
-  'var',
-  'void',
-  'while',
-  'with',
-  'yield',
-  'document',
-  'window',
-  'globalThis',
-  'Object',
-  'Array',
-  'Map',
-  'Set',
-  'WeakMap',
-  'WeakSet',
-  'String',
-  'Number',
-  'Boolean',
-  'Math',
-  'JSON',
-  'Symbol',
-  'BigInt',
-  'Promise',
-  'Error',
-  'TypeError',
-  'ReferenceError',
-  'RegExp',
-  'Date',
-  'console',
-  'Infinity',
-  'NaN',
-  'parseInt',
-  'parseFloat',
-  'isNaN',
-  'isFinite',
-  'encodeURI',
-  'encodeURIComponent',
-  'decodeURI',
-  'decodeURIComponent',
-])
+const JS_RESERVED_AND_GLOBALS = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum ' +
+    'export extends false finally for function if implements import in instanceof interface let ' +
+    'new null package private protected public return static super switch this throw true try ' +
+    'typeof undefined var void while with yield document window globalThis Object Array Map Set ' +
+    'WeakMap WeakSet String Number Boolean Math JSON Symbol BigInt Promise Error TypeError ' +
+    'ReferenceError RegExp Date console Infinity NaN parseInt parseFloat isNaN isFinite ' +
+    'encodeURI encodeURIComponent decodeURI decodeURIComponent'
+  ).split(' '),
+)
 
 export class IdentifierAllocator {
   private readonly occupied: Set<string>
@@ -191,6 +119,9 @@ export interface DomHelperNames {
   replaceAnchor: string
   reconcileKeyed: string
   safeMount: string
+  hydrateOnVisible: string
+  hydrateOnIdle: string
+  hydrateOnMediaQuery: string
 }
 
 export interface ReactivityHelperAliases {
@@ -201,6 +132,7 @@ export interface ReactivityHelperAliases {
   watch: string
   isRef: string
   batch: string
+  useModel: string
 }
 
 export interface SfcHygienePlan {
@@ -338,9 +270,7 @@ export function buildSfcHygienePlan(
     }
   }
 
-  const allocReactivity = (
-    api: 'unref' | 'effect' | 'ref' | 'shallowRef' | 'watch' | 'isRef' | 'batch',
-  ): string => {
+  const allocReactivity = (api: keyof ReactivityHelperAliases): string => {
     const importedLocal = frameworkImports.get(api)
     if (importedLocal) {
       allocator.reserve(importedLocal)
@@ -361,6 +291,17 @@ export function buildSfcHygienePlan(
     watch: allocReactivity('watch'),
     isRef: allocReactivity('isRef'),
     batch: allocReactivity('batch'),
+    useModel: allocReactivity('useModel'),
+  }
+
+  const allocHydrate = (
+    api: 'hydrateOnVisible' | 'hydrateOnIdle' | 'hydrateOnMediaQuery',
+  ): string => {
+    if (frameworkImports.get(api) === api) {
+      allocator.reserve(api)
+      return api
+    }
+    return allocator.allocate(api, 'underscore')
   }
 
   const domHelpers: DomHelperNames = {
@@ -370,6 +311,9 @@ export function buildSfcHygienePlan(
     replaceAnchor: allocator.allocate('__replaceAnchor'),
     reconcileKeyed: allocator.allocate('__reconcileKeyed'),
     safeMount: allocator.allocate('safeMount', 'underscore'),
+    hydrateOnVisible: allocHydrate('hydrateOnVisible'),
+    hydrateOnIdle: allocHydrate('hydrateOnIdle'),
+    hydrateOnMediaQuery: allocHydrate('hydrateOnMediaQuery'),
   }
 
   return {

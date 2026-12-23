@@ -4,56 +4,39 @@ import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js
 import {
   collectFreeIdentifiersFromNode,
   extractFreeIdentifiers,
-  parseJsExpression,
   parseScriptAst,
-  stripTsExpressionForEval,
 } from '../../../utils/ast.js'
 import { toCamelCase, toEmitCallbackName } from '../../../utils/html.js'
-import type { IdentifierAllocator } from '../hygiene/index.js'
+import type { DomHelperNames, IdentifierAllocator } from '../hygiene/index.js'
+import {
+  allocateChildHandles,
+  collectChildInitImports,
+  formatLazyChildInitCall,
+  type HydrateHelperName,
+} from './hydrate.js'
+export { allocateChildHandles, collectChildInitImports }
+import {
+  buildModelPreambleLines,
+  buildModelUpdateClauses,
+  type ModelBoxInfo,
+} from './model-codegen.js'
+export { buildModelBoxMap, type ModelBoxInfo } from './model-codegen.js'
+
+import {
+  formatChildEventCallbackEntries,
+  formatRuntimePropEntries,
+  planBatchedChildInits,
+} from './batch-init.js'
 import {
   buildTraverseHelperCode,
   collectShallowSafeRefNames,
   formatPropAccess,
+  formatPropDerivedInitExpr,
   formatPropKeyExpr,
   formatPropWithDefault,
   rewritePropExprForSignal,
 } from './index.js'
-
-export function formatPropDerivedInitExpr(
-  rawExpr: string,
-  useSignalPropBox: boolean,
-  propSignalMap: ReadonlyMap<string, string>,
-): string {
-  let stripped = rawExpr
-  try {
-    stripped = stripTsExpressionForEval(rawExpr, parseJsExpression(rawExpr).expr)
-  } catch {
-    // Keep original expression if stripping fails
-  }
-  return useSignalPropBox ? rewritePropExprForSignal(stripped, propSignalMap) : stripped
-}
-
-export function collectChildInitImports(
-  childInits: readonly ChildInitCall[],
-  compImportPrefix: string,
-  topImports: string[],
-  reservedNames?: ReadonlySet<string>,
-): Map<string, string> {
-  const importedChildAlias = new Map<string, string>()
-  const usedInitFnNames = new Set<string>(reservedNames)
-  for (const child of childInits) {
-    if (importedChildAlias.has(child.componentKebab)) continue
-    const exportFn = `init${child.componentPascal}`
-    let localFn = exportFn
-    let suffix = 2
-    while (usedInitFnNames.has(localFn)) localFn = `${exportFn}${suffix++}`
-    usedInitFnNames.add(localFn)
-    importedChildAlias.set(child.componentKebab, localFn)
-    const importSpec = localFn === exportFn ? exportFn : `${exportFn} as ${localFn}`
-    topImports.push(`import { ${importSpec} } from '${compImportPrefix}${child.componentKebab}.js'`)
-  }
-  return importedChildAlias
-}
+export { formatPropDerivedInitExpr }
 
 export function addBindingReferencedIds(
   bindings: ComponentRenderBindings,
@@ -109,25 +92,6 @@ export function expandPropDerivedReferencedIds(
   }
 }
 
-export function allocateChildHandles(
-  childInits: readonly ChildInitCall[],
-  reservedNames: ReadonlySet<string>,
-): Map<number, string> {
-  const handles = new Map<number, string>()
-  const used = new Set(reservedNames)
-  let seq = 0
-  childInits.forEach((child, index) => {
-    if (!child.runtimeProps.some((p) => p.isDynamic)) return
-    let candidate = `__child${++seq}`
-    while (used.has(candidate)) {
-      candidate = `__child${++seq}`
-    }
-    used.add(candidate)
-    handles.set(index, candidate)
-  })
-  return handles
-}
-
 export interface ChildInitCodegenResult {
   childHandleDecls: string[]
   childInitLines: string[]
@@ -136,11 +100,13 @@ export interface ChildInitCodegenResult {
   usesWatch: boolean
   usesEffect: boolean
   usesSafeMount: boolean
+  usedHydrateHelpers: Set<HydrateHelperName>
 }
 
 export function buildChildInitAndSyncLines(params: {
   childInits: readonly ChildInitCall[]
   importedChildAlias: ReadonlyMap<string, string>
+  compImportPrefix?: string
   queryRoot: string
   useSignalRuntime: boolean
   analyzed?: AnalyzedScript
@@ -151,60 +117,64 @@ export function buildChildInitAndSyncLines(params: {
   unrefFnName?: string
   effectFnName?: string
   watchFnName?: string
-  safeMountFnName?: string
+  domHelpers?: DomHelperNames
 }): ChildInitCodegenResult {
   const { childInits, importedChildAlias, queryRoot, useSignalRuntime, analyzed } = params
-  const { allocator, refUpdateFnMap, childHandleMap } = params
-  const {
-    unrefFnName = 'unref',
-    effectFnName = 'effect',
-    watchFnName = 'watch',
-    safeMountFnName = 'safeMount',
-  } = params
+  const { allocator, refUpdateFnMap, childHandleMap, domHelpers } = params
+  const compImportPrefix = params.compImportPrefix ?? '../components/'
+  const { unrefFnName = 'unref', effectFnName = 'effect', watchFnName = 'watch' } = params
+  const safeMountFnName = domHelpers?.safeMount ?? 'safeMount'
   const childHandleDecls: string[] = []
   const childInitLines: string[] = []
   const childSyncLines: string[] = []
+  const usedHydrateHelpers = new Set<HydrateHelperName>()
   let traverseFnName: string | null = null
   let usesWatch = false
   let usesEffect = false
-  const usesSafeMount = childInits.length >= 2
+  const eagerCount = childInits.filter((c) => !c.hydrateStrategy).length
+  const usesSafeMount = childInits.length >= 2 && eagerCount >= 1
+  const occupiedNames = analyzed?.hygiene?.allUsed
 
   const primitiveRefs = useSignalRuntime ? collectShallowSafeRefNames(analyzed) : new Set<string>()
+  const batchPlan = planBatchedChildInits({
+    childInits,
+    importedChildAlias,
+    queryRoot,
+    usesSafeMount,
+    safeMountFnName,
+    childHandleMap,
+    allocator,
+  })
 
   childInits.forEach((child, index) => {
-    const entries: string[] = []
-    for (const rp of child.runtimeProps) {
-      const k = formatPropKeyExpr(rp.key)
-      entries.push(k === rp.expr ? k : `${k}: ${rp.expr}`)
-    }
-    const handlersByCallback = new Map<string, string[]>()
-    for (const cb of child.eventCallbacks) {
-      let expr = cb.handlerExpr
-      if (cb.modelTargetVar && !useSignalRuntime) {
-        const updateFn = refUpdateFnMap?.get(cb.modelTargetVar)
-        if (updateFn && expr.endsWith(' }')) {
-          expr = `${expr.slice(0, -2)}; ${updateFn}() }`
-        }
-      }
-      const list = handlersByCallback.get(cb.callbackName) ?? []
-      list.push(expr)
-      handlersByCallback.set(cb.callbackName, list)
-    }
-    for (const [cbName, handlers] of handlersByCallback) {
-      const merged =
-        handlers.length === 1
-          ? handlers[0]!
-          : `(...__args) => { ${handlers.map((h) => `(${h})(...__args)`).join('; ')} }`
-      entries.push(`${cbName}: ${merged}`)
-    }
+    const batchLines = batchPlan.batchBlockByFirstIndex.get(index)
+    if (batchLines) return void childInitLines.push(...batchLines)
+    if (batchPlan.batchedIndices.has(index)) return
+    const entries = [
+      ...formatRuntimePropEntries(child.runtimeProps),
+      ...formatChildEventCallbackEntries(child.eventCallbacks, useSignalRuntime, refUpdateFnMap),
+    ]
 
     const propsArg = entries.length > 0 ? `, { ${entries.join(', ')} }` : ''
-    const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
-    const rawCall = `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`
-    const escapedPascal = child.componentPascal.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
-    const callExpr = usesSafeMount
-      ? `${safeMountFnName}('${escapedPascal}', () => ${rawCall})`
-      : rawCall
+    let callExpr: string
+    if (child.hydrateStrategy) {
+      callExpr = formatLazyChildInitCall({
+        child,
+        queryRoot,
+        compImportPrefix,
+        propsArg,
+        domHelpers,
+        occupiedNames,
+        usedHydrateHelpers,
+      })
+    } else {
+      const initFn = importedChildAlias.get(child.componentKebab) ?? `init${child.componentPascal}`
+      const rawCall = `${initFn}(${queryRoot}.querySelector('[data-c="${child.instanceId}"]')${propsArg})`
+      const escapedPascal = child.componentPascal.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+      callExpr = usesSafeMount
+        ? `${safeMountFnName}('${escapedPascal}', () => ${rawCall})`
+        : rawCall
+    }
     const handleVar = childHandleMap.get(index)
 
     if (!handleVar) {
@@ -252,6 +222,7 @@ export function buildChildInitAndSyncLines(params: {
     usesWatch,
     usesEffect,
     usesSafeMount,
+    usedHydrateHelpers,
   }
 }
 
@@ -260,6 +231,7 @@ export function buildSignalPropPreamble(params: {
   activeReactiveProps: readonly PropDefInfo[]
   runtimePropNames: ReadonlySet<string>
   propSignalMap: ReadonlyMap<string, string>
+  modelBoxMap?: ReadonlyMap<string, ModelBoxInfo>
   takenNames: ReadonlySet<string>
   refFnName?: string
   implicitRootPrefixParam?: string | null
@@ -271,7 +243,9 @@ export function buildSignalPropPreamble(params: {
   while (takenNames.has(propsParamName)) propsParamName = `__props${idx++}`
 
   const activeLocalSet = new Set(activeReactiveProps.map((p) => p.localName))
-  const lines: string[] = []
+  const lines: string[] = [
+    ...buildModelPreambleLines(params.modelBoxMap, propsParamName, refFnName),
+  ]
   const pendingStatic: string[] = []
   const seenDeclared = new Set<string>()
   const flushStatic = (): void => {
@@ -361,12 +335,14 @@ export function buildChildUpdateReturnBlock(params: {
   activeReactiveProps: readonly PropDefInfo[]
   useSignalRuntime: boolean
   propSignalMap: ReadonlyMap<string, string>
+  modelBoxMap?: ReadonlyMap<string, ModelBoxInfo>
   refUpdateFnMap?: ReadonlyMap<string, string>
 }): string {
-  const { activeReactiveProps, useSignalRuntime, propSignalMap, refUpdateFnMap } = params
-  if (activeReactiveProps.length === 0) return ''
+  const { activeReactiveProps, useSignalRuntime, propSignalMap, modelBoxMap, refUpdateFnMap } =
+    params
+  if (activeReactiveProps.length === 0 && !modelBoxMap?.size) return ''
 
-  const clauses: string[] = []
+  const clauses: string[] = [...buildModelUpdateClauses(modelBoxMap)]
   for (const prop of activeReactiveProps) {
     const wireKey = toCamelCase(prop.propName)
     const access = formatPropAccess('__next', wireKey)

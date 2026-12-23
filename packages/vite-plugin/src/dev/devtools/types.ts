@@ -58,6 +58,12 @@ export interface PageInspection {
   htmlBytes: number
   cssBytes: number
   jsBytes: number
+  /** Bytes of eagerly loaded JS scripts (reachable via static imports from page entry). */
+  initialJsBytes: number
+  /** Bytes of lazily hydrated component scripts (only loaded via dynamic `import()`). */
+  lazyJsBytes: number
+  /** Project-relative `.vue` files (or script filenames) lazily hydrated on this page. */
+  lazyComponents: string[]
   /** `true` when the page ships 0 B of client JS. */
   isStatic: boolean
   /** `true` when any page script imports the shared reactivity runtime. */

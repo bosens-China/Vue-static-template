@@ -5,8 +5,9 @@ import {
 } from '@vue/compiler-sfc'
 import { enrichCompileDiagnostic } from '../../diagnostics/index.js'
 import type { CompileDiagnostic, StaticDataResolver } from '../../types.js'
-import { offsetToLineCol } from '../../utils/ast.js'
+import { offsetToLineCol, parseScriptAst } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
+import { extractDefineModelDefs } from '../macro-decl/define-model.js'
 import { extractScriptGeneric } from '../parse.js'
 import { withMacroTypeResolveSession, type BabelTypeNode, type FoundMacroCall } from './context.js'
 
@@ -211,7 +212,29 @@ export function analyzeEntryRequiredProps(
     throw err
   }
 
-  return resolvedInfo ?? empty
+  const base: RequiredPropsInfo = resolvedInfo ?? {
+    propNames: [],
+    requiredPropNames: [],
+    typeDependencies: [],
+  }
+
+  const parsedScript = parseScriptAst(scriptContent, false)
+  if (!parsedScript.error) {
+    const models = extractDefineModelDefs(parsedScript.program, scriptContent)
+    for (const m of models) {
+      if (!base.propNames.includes(m.propName)) base.propNames.push(m.propName)
+      if (m.required && !base.requiredPropNames.includes(m.propName)) {
+        base.requiredPropNames.push(m.propName)
+        if (base.callLine === undefined) {
+          const pos = offsetToLineCol(scriptContent, m.callStart)
+          base.callLine = scriptLineOffset + pos.line
+          base.callColumn = pos.column
+        }
+      }
+    }
+  }
+
+  return base
 }
 
 function isPropProvided(

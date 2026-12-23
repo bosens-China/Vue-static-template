@@ -45,8 +45,8 @@ import {
 /// <reference types="@vue-static-template/core/client" />`,
       },
       paragraphs: [
-        '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、`eslint-plugin-vue` 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
-        "**轻响应式原语**（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与**编译期专用宏**（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含轻响应式原语及 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
+        '框架模板能力按来源分为三组：**3 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits` 和 `defineSlots`）保持免导入，由 Volar、Oxlint 和 `client.d.ts` 原生识别。`client.d.ts` 同时补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
+        "**轻响应式原语**（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与**编译期专用宏**（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 直接导出；三个主包在 `package.json` 的 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并同步暴露纯轻量的 `./reactivity` 子路径（含轻响应式原语及 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型，适合在 Node.js 单元测试中避免加载插件或编译器主入口）。本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
         '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不会进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或使用 `shallowRef`、`nextTick`、外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 2.5 KB）。上述轻响应式原语均可在 `.ts` 组合式函数和 Vitest 单元测试中直接运行；编译期专用宏仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。',
         '偏好省略导入的团队可按需安装 `unplugin-auto-import`，在 `vite.config.ts` 中配置导出清单并生成 `src/auto-imports.d.ts`。',
       ],
@@ -56,7 +56,7 @@ import {
           [
             'Vue 原生全局宏',
             'defineProps、defineEmits 和 defineSlots',
-            '保持全局免导入，由 client.d.ts、Volar 和 eslint-plugin-vue 原生识别',
+            '保持全局免导入，由 client.d.ts、Volar 和 Oxlint 原生识别',
           ],
           [
             '轻响应式原语',
@@ -86,8 +86,8 @@ import {
         ],
       },
       tip: {
-        title: '零自定义 ESLint 全局变量',
-        body: '采用默认显式导入时，eslint.config.mjs 只需传入 globals.browser，无需声明任何自定义全局变量。若启用了 unplugin-auto-import 省略导入，打开该插件的 eslintrc: { enabled: true } 即可。',
+        title: '零自定义 Oxlint 全局变量',
+        body: '采用默认显式导入时，.oxlintrc.json 只需启用 env.browser，无需声明任何自定义全局变量。若启用了 unplugin-auto-import 省略导入，只需在 tsconfig.json 中包含生成的 src/auto-imports.d.ts。',
       },
     },
     {

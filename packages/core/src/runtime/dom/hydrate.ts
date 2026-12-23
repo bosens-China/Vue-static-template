@@ -1,0 +1,171 @@
+export interface ChildUpdateHandle {
+  update?: (patch: Record<string, unknown>) => void
+}
+
+export interface LazyHydrationHandle {
+  update: (patch: Record<string, unknown>) => void
+}
+
+export interface HydrateVisibleInit {
+  root?: unknown
+  rootMargin?: string
+  threshold?: number | number[]
+}
+
+interface HydrateElementLike {
+  style?: { display?: string }
+  children?: ArrayLike<HydrateElementLike>
+}
+
+interface IntersectionEntryLike {
+  isIntersecting: boolean
+}
+
+interface IntersectionObserverLike {
+  observe: (target: unknown) => void
+  disconnect: () => void
+}
+
+type IntersectionObserverCtor = new (
+  callback: (entries: readonly IntersectionEntryLike[]) => void,
+  options?: HydrateVisibleInit,
+) => IntersectionObserverLike
+
+interface MediaQueryListLike {
+  matches: boolean
+  addEventListener?: (type: string, listener: (e: { matches: boolean }) => void) => void
+  removeEventListener?: (type: string, listener: (e: { matches: boolean }) => void) => void
+  addListener?: (listener: (e: { matches: boolean }) => void) => void
+  removeListener?: (listener: (e: { matches: boolean }) => void) => void
+}
+
+const NOOP_HANDLE: LazyHydrationHandle = {
+  update() {},
+}
+
+function reportHydrateError(err: unknown): void {
+  console.error('[vue-static] Failed to hydrate async component:', err)
+  const report = (globalThis as { reportError?: (error: unknown) => void }).reportError
+  if (typeof report === 'function') report(err)
+}
+
+function createHydrator<M, E>(
+  el: E,
+  load: () => Promise<M>,
+  init: (mod: M, el: E) => ChildUpdateHandle | void,
+): { handle: LazyHydrationHandle; trigger: () => void } {
+  let triggered = false
+  let inner: ChildUpdateHandle | void
+  const handle: LazyHydrationHandle = {
+    update(patch) {
+      inner?.update?.(patch)
+    },
+  }
+  const trigger = (): void => {
+    if (triggered) return
+    triggered = true
+    try {
+      Promise.resolve(load())
+        .then((mod) => {
+          inner = init(mod, el)
+        })
+        .catch(reportHydrateError)
+    } catch (err) {
+      reportHydrateError(err)
+    }
+  }
+  return { handle, trigger }
+}
+
+export function hydrateOnVisible<M, E = unknown>(
+  el: E,
+  load: () => Promise<M>,
+  init: (mod: M, el: E) => ChildUpdateHandle | void,
+  opts?: HydrateVisibleInit,
+): LazyHydrationHandle {
+  if (!el) return NOOP_HANDLE
+  const { handle, trigger } = createHydrator(el, load, init)
+  const IO = (globalThis as { IntersectionObserver?: IntersectionObserverCtor })
+    .IntersectionObserver
+  if (typeof IO !== 'function') {
+    trigger()
+    return handle
+  }
+  const io = new IO((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        io.disconnect()
+        trigger()
+        break
+      }
+    }
+  }, opts)
+  const elem = el as unknown as HydrateElementLike
+  if (elem.style?.display === 'contents' && elem.children && elem.children.length > 0) {
+    for (let i = 0; i < elem.children.length; i++) {
+      io.observe(elem.children[i])
+    }
+  } else {
+    io.observe(el)
+  }
+  return handle
+}
+
+export function hydrateOnIdle<M, E = unknown>(
+  el: E,
+  load: () => Promise<M>,
+  init: (mod: M, el: E) => ChildUpdateHandle | void,
+  maxTimeout?: number,
+): LazyHydrationHandle {
+  if (!el) return NOOP_HANDLE
+  const { handle, trigger } = createHydrator(el, load, init)
+  const ric = (
+    globalThis as {
+      requestIdleCallback?: (cb: () => void, options?: { timeout?: number }) => number
+    }
+  ).requestIdleCallback
+  if (typeof ric === 'function') {
+    if (maxTimeout !== undefined) ric(trigger, { timeout: maxTimeout })
+    else ric(trigger)
+  } else {
+    setTimeout(trigger, 1)
+  }
+  return handle
+}
+
+export function hydrateOnMediaQuery<M, E = unknown>(
+  el: E,
+  load: () => Promise<M>,
+  init: (mod: M, el: E) => ChildUpdateHandle | void,
+  query: string,
+): LazyHydrationHandle {
+  if (!el) return NOOP_HANDLE
+  const { handle, trigger } = createHydrator(el, load, init)
+  const matchMediaFn = (globalThis as { matchMedia?: (q: string) => MediaQueryListLike }).matchMedia
+  if (typeof matchMediaFn !== 'function') {
+    trigger()
+    return handle
+  }
+  const mql = matchMediaFn(query)
+  if (mql.matches) {
+    trigger()
+    return handle
+  }
+  const onChange = (e: { matches: boolean }): void => {
+    if (!e.matches) return
+    if (typeof mql.removeEventListener === 'function') {
+      mql.removeEventListener('change', onChange)
+    } else {
+      mql.removeListener?.(onChange)
+    }
+    trigger()
+  }
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', onChange)
+  } else if (typeof mql.addListener === 'function') {
+    mql.addListener(onChange)
+  } else {
+    trigger()
+  }
+  return handle
+}

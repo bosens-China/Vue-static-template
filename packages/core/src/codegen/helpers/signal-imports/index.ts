@@ -1,7 +1,12 @@
 import { DOM_RUNTIME_PACKAGE, REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
 import type { TrackedUpdateEntry } from '../../ref-deps.js'
-import type { IdentifierAllocator, ReactivityHelperAliases } from '../hygiene/index.js'
+import type {
+  DomHelperNames,
+  IdentifierAllocator,
+  ReactivityHelperAliases,
+} from '../hygiene/index.js'
+import type { HydrateHelperName } from '../props/hydrate.js'
 
 export function buildSignalEffectLines(
   entries: TrackedUpdateEntry[],
@@ -65,7 +70,7 @@ export function addSignalRuntimeImport(params: {
 }
 
 import type { PropDefInfo } from '../../../sfc/script-props.js'
-import { buildSignalPropPreamble } from '../props/codegen.js'
+import { buildSignalPropPreamble, type ModelBoxInfo } from '../props/codegen.js'
 
 export function resolveSignalPropBoxPreamble(params: {
   useSignalPropBox: boolean
@@ -73,6 +78,7 @@ export function resolveSignalPropBoxPreamble(params: {
   activeReactiveProps: PropDefInfo[]
   runtimePropNames: Set<string>
   propSignalMap: ReadonlyMap<string, string>
+  modelBoxMap?: ReadonlyMap<string, ModelBoxInfo>
   reservedUserNames: ReadonlySet<string>
   usedQueryVarNames: ReadonlySet<string>
   childHandleMap: ReadonlyMap<number, string>
@@ -87,6 +93,9 @@ export function resolveSignalPropBoxPreamble(params: {
     ...params.reservedUserNames,
     ...params.usedQueryVarNames,
     ...params.propSignalMap.values(),
+    ...(params.modelBoxMap
+      ? [...params.modelBoxMap.values()].flatMap((b) => [b.propSig, b.hasSig])
+      : []),
     ...params.childHandleMap.values(),
     ...params.hygieneAllUsed,
   ])
@@ -95,6 +104,7 @@ export function resolveSignalPropBoxPreamble(params: {
     activeReactiveProps: params.activeReactiveProps,
     runtimePropNames: params.runtimePropNames,
     propSignalMap: params.propSignalMap,
+    modelBoxMap: params.modelBoxMap,
     takenNames,
     refFnName: params.refFnName,
     implicitRootPrefixParam: params.implicitRootPrefixParam,
@@ -109,9 +119,9 @@ export function maybeAddSignalRuntimeImports(params: {
   dynamicUsesEffect: boolean
   childSyncUsesEffect: boolean
   needsKeyedForHelper: boolean
-  reconcileKeyedAlias: string
   needsSafeMount?: boolean
-  safeMountAlias?: string
+  usedHydrateHelpers?: ReadonlySet<HydrateHelperName>
+  domHelpers: DomHelperNames
   analyzed: AnalyzedScript
   signalEffectLines: string[]
   emittedCodeParts: string[]
@@ -121,16 +131,15 @@ export function maybeAddSignalRuntimeImports(params: {
   usedNpmPackages: string[]
 }): void {
   const domSpecs: string[] = []
-  if (params.needsKeyedForHelper) {
-    domSpecs.push(
-      params.reconcileKeyedAlias === 'reconcileKeyed'
-        ? 'reconcileKeyed'
-        : `reconcileKeyed as ${params.reconcileKeyedAlias}`,
-    )
+  const addDomSpec = (name: string, alias: string): void => {
+    domSpecs.push(alias === name ? name : `${name} as ${alias}`)
   }
-  if (params.needsSafeMount) {
-    const alias = params.safeMountAlias ?? 'safeMount'
-    domSpecs.push(alias === 'safeMount' ? 'safeMount' : `safeMount as ${alias}`)
+  if (params.needsKeyedForHelper) addDomSpec('reconcileKeyed', params.domHelpers.reconcileKeyed)
+  if (params.needsSafeMount) addDomSpec('safeMount', params.domHelpers.safeMount)
+  if (params.usedHydrateHelpers) {
+    for (const h of [...params.usedHydrateHelpers].sort()) {
+      addDomSpec(h, params.domHelpers[h])
+    }
   }
   if (domSpecs.length > 0) {
     params.topImports.push(

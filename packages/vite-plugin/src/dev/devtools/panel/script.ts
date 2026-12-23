@@ -169,6 +169,19 @@ export const PANEL_SCRIPT = String.raw`
       ))
       td.appendChild(okBox)
     }
+    if (p.lazyComponents && p.lazyComponents.length) {
+      var lazyBox = el('div', 'attr-block')
+      lazyBox.appendChild(el('div', 'attr-title', '懒水合组件（首屏 0 preload · 首屏 JS ' + fmt(p.initialJsBytes) + ' + 懒加载 ' + fmt(p.lazyJsBytes) + '）'))
+      var lazyList = el('div', 'used-list')
+      p.lazyComponents.forEach(function (file) {
+        var item = el('span', 'used-item')
+        item.appendChild(fileButton(file, file))
+        item.appendChild(badge('b-kind', '懒水合'))
+        lazyList.appendChild(item)
+      })
+      lazyBox.appendChild(lazyList)
+      td.appendChild(lazyBox)
+    }
     var usedBox = el('div', 'attr-block')
     usedBox.appendChild(el('div', 'attr-title', '参与构建的 .vue 文件（点击文件名可在编辑器中打开）'))
     var usedList = el('div', 'used-list')
@@ -218,11 +231,12 @@ export const PANEL_SCRIPT = String.raw`
       var entry = el('td'); entry.appendChild(fileButton(p.entryFile, p.entryFile)); tr.appendChild(entry)
       tr.appendChild(el('td', 'num', fmt(p.htmlBytes)))
       tr.appendChild(el('td', 'num', fmt(p.cssBytes)))
-      tr.appendChild(el('td', 'num', fmt(p.jsBytes)))
+      tr.appendChild(el('td', 'num', p.lazyJsBytes > 0 ? fmt(p.initialJsBytes) + ' (+' + fmt(p.lazyJsBytes) + ' 懒)' : fmt(p.jsBytes)))
       var tags = el('td')
       if (p.isStatic) tags.appendChild(badge('b-static', '0 B 静态'))
       if (p.usesReactivityRuntime) tags.appendChild(badge('b-runtime', '共享运行时'))
       if (!p.isStatic && !p.usesReactivityRuntime) tags.appendChild(badge('b-erased', '已擦除'))
+      if (p.lazyJsBytes > 0) tags.appendChild(badge('b-kind', '懒水合 ' + (p.lazyComponents ? p.lazyComponents.length : 0)))
       tr.appendChild(tags)
       var action = el('td')
       var open = !!state.expanded[p.routePath]

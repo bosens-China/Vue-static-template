@@ -1,4 +1,5 @@
 import {
+  cloneMiniNode,
   parseHtmlIntoTarget,
   queryMiniDescendants,
   serializeMiniNodeOuterHtml,
@@ -36,6 +37,7 @@ export class MiniNode {
   private _value = ''
   private _checked = false
   private _selected = false
+  private _content: MiniNode | null = null
   selectionStart = 0
   selectionEnd = 0
   readonly attrs = new Map<string, string>()
@@ -92,6 +94,19 @@ export class MiniNode {
     return this.childNodes[0] ?? null
   }
 
+  get firstElementChild(): MiniNode | null {
+    return this.children[0] ?? null
+  }
+
+  get content(): MiniNode {
+    if (!this._content) this._content = new MiniNode(this.ownerDocument, 11, '#FRAGMENT')
+    return this._content
+  }
+
+  cloneNode(deep = false): MiniNode {
+    return cloneMiniNode(this, deep, makeMiniNode)
+  }
+
   get nextSibling(): MiniNode | null {
     if (!this.parentNode) return null
     const list = this.parentNode.childNodes
@@ -122,6 +137,10 @@ export class MiniNode {
   }
 
   set innerHTML(html: string) {
+    if (this.tagName === 'TEMPLATE') {
+      this.content.innerHTML = html
+      return
+    }
     for (const c of this.childNodes) this.detachSubtreeFocus(c)
     this.childNodes = []
     parseHtmlIntoTarget(this.ownerDocument, this, String(html ?? ''), makeMiniNode)

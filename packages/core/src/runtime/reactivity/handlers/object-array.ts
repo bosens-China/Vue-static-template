@@ -13,8 +13,8 @@ import {
   startBatch,
   targetMap,
   trackKey,
-} from './dep.js'
-import { BUILTIN_SYMBOLS, rawToProxy, toRaw, toReactive } from './proxy.js'
+} from '../dep.js'
+import { BUILTIN_SYMBOLS, rawToProxy, toRaw, toReactive } from '../proxy.js'
 
 function isArrayIndex(key: unknown): boolean {
   if (typeof key !== 'string') return false

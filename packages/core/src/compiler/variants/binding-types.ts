@@ -1,5 +1,6 @@
 import type { ParsedSfc, TemplateChildNode, TemplateElementNode } from '../../sfc/parse.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
+import type { CompiledHydrateStrategy } from '../../sfc/async-component/index.js'
 import type { PageMeta } from '../../types.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import type { FallthroughLayer } from '../fallthrough/index.js'
@@ -139,6 +140,7 @@ export interface ChildInitCall {
   runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean }>
   eventCallbacks: ChildEventCallback[]
   needsRootPrefix?: boolean
+  hydrateStrategy?: CompiledHydrateStrategy
 }
 
 export interface HoistedInlineImport {
@@ -279,4 +281,5 @@ export type ChildComponentCompiler = (args: {
   fallthroughLayers?: FallthroughLayer[]
   forwardedInstanceAttr?: string
   slottedScopes?: readonly SlottedScopeEntry[]
+  hydrateStrategy?: CompiledHydrateStrategy
 }) => Promise<string>

@@ -138,16 +138,20 @@ export function evaluateStaticExpression(
   try {
     return evaluateWithWebGlobalTrap(jsExpr, scope, extractFreeIdentifiers(jsExpr))
   } catch (err) {
+    const isWebGlobal = isWebGlobalAccessError(err)
     const compileErr = new VueStaticCompileError({
       code: 'STATIC_EVAL_ERROR',
       message: `Failed to evaluate static expression \`${trimmed}\`: ${err instanceof Error ? err.message : String(err)}`,
       file,
       line,
       column,
+      ...(isWebGlobal
+        ? {
+            hint: `Browser global \`${err.globalName}\` cannot be read during build-time HTML generation. Declare a reactive placeholder with \`const value = ref('default')\` and assign \`value.value = ...\` at the top level of \`<script setup>\`, or wrap the browser read in a \`useXxx()\` composable.`,
+          }
+        : {}),
     })
-    if (isWebGlobalAccessError(err)) {
-      markWebGlobalCompileError(compileErr)
-    }
+    if (isWebGlobal) markWebGlobalCompileError(compileErr)
     throw compileErr
   }
 }

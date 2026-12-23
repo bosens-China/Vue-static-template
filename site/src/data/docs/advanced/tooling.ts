@@ -15,7 +15,7 @@ export const typescriptDocs: DocEntry[] = [
         heading: '客户端类型声明（src/env.d.ts）和显式导入',
         paragraphs: [
           'Vue 3 原生的 3 个编译器宏（`defineProps`、`defineEmits` 和 `defineSlots`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 3 个全局宏，以及 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和图片、字体等常见静态资源模块。',
-          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、`eslint-plugin-vue` 和 Prettier 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
+          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href` 和 `definePageMeta`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
         ],
         codes: [
           {
@@ -47,7 +47,7 @@ const double = computed(() => count.value * 2)
         heading: '可选：配合 unplugin-auto-import 自动导入',
         paragraphs: [
           '编译器在 `.vue` 文件内原生识别未导入的响应式原语和编译期宏。如果团队偏好省略导入语句，可以按需安装 `unplugin-auto-import` 自动生成全局类型声明。',
-          "在 `vite.config.ts` 中配置 `imports` 映射和 `dts: 'src/auto-imports.d.ts'`，即可在免手写导入的同时保留完整的 Volar 和 `tsc` 类型提示。如果项目启用了 ESLint 的 `no-undef` 规则，再开启 `eslintrc: { enabled: true }` 即可。",
+          "在 `vite.config.ts` 中配置 `imports` 映射和 `dts: 'src/auto-imports.d.ts'`，即可在免手写导入的同时保留完整的 Volar 和 `tsc` 类型提示。",
         ],
         codes: [
           {
@@ -76,8 +76,6 @@ export default defineConfig({
         },
       ],
       dts: 'src/auto-imports.d.ts',
-      // 若项目启用了 ESLint，可按需开启自动生成全局变量配置
-      // eslintrc: { enabled: true },
     }),
     UnoCSS(),
     vueStatic(),
@@ -87,7 +85,7 @@ export default defineConfig({
         ],
         tip: {
           title: '不要把 Vue 原生全局宏写进 imports',
-          body: 'defineProps、defineEmits 和 defineSlots 是 Vue 3 原生全局宏，Volar、eslint-plugin-vue 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
+          body: 'defineProps、defineEmits 和 defineSlots 是 Vue 3 原生全局宏，Volar、Oxlint 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
         },
       },
       {
@@ -152,7 +150,7 @@ export default definePaths(() =>
         id: 'optional-vue-tsc',
         heading: '可选：用 vue-tsc 开启模板表达式严格类型检查',
         paragraphs: [
-          '默认脚手架采用 `tsc --noEmit` 搭配 `vue-static check --full` 和 ESLint，零 `vue` 依赖即可覆盖 `.ts`、`.paths.ts`、共享 Props 类型、SFC 语法红线和站内断链。如果团队希望在 CI 命令行里进一步拦截 `.vue` `<template>` 中的属性拼写或类型不匹配（例如 `{{ user.agee }}`），可以按需接入 `vue-tsc`。',
+          '默认脚手架采用 `tsc --noEmit` 搭配 `vue-static check --full` 和 Oxlint，零 `vue` 依赖即可覆盖 `.ts`、`.paths.ts`、共享 Props 类型、SFC 语法红线和站内断链。如果团队希望在 CI 命令行里进一步拦截 `.vue` `<template>` 中的属性拼写或类型不匹配（例如 `{{ user.agee }}`），可以按需接入 `vue-tsc`。',
           '接入时需要注意三个要点：第一，必须同时在 `devDependencies` 安装 `vue`（或仅安装 `@vue/runtime-dom` 并在 `tsconfig.json` 设置 `"vueCompilerOptions": { "lib": "@vue/runtime-dom" }`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`；第二，保持项目中仅存在单份 `@vue/reactivity`（必要时在 `tsconfig.json` `paths` 中显式锁定），避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效；第三，可在 `.vscode/settings.json` 中排除 `^vue$` 和 `^@vue/` 自动导入，防止编辑器优先推荐从 `vue` 导入。',
         ],
         codes: [
@@ -187,7 +185,7 @@ export default definePaths(() =>
         ],
         tip: {
           title: '仅作用于开发期类型检查',
-          body: '上述依赖仅参与 vue-tsc 检查，不会进入最终静态产物；.vue 中仍禁止从 vue 导入运行时符号（ESLint --fix 也会自动改写回当前框架包）。',
+          body: '上述依赖仅参与 vue-tsc 检查，不会进入最终静态产物；.vue 中仍禁止从 vue 导入运行时符号（vue-static check 会在编译前直接拦截）。',
         },
       },
     ],
@@ -202,22 +200,22 @@ export const formattingDocs: DocEntry[] = [
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '代码格式化',
     summary:
-      '分清源码格式化（Prettier）和构建产物排版（format 选项）两件事：开箱即用零依赖内置排版，也支持按需接入 Prettier 或 Oxfmt。',
+      '分清源码格式化（Oxfmt）和构建产物排版（format 选项）两件事：开箱即用零依赖内置排版，也支持按需接入 Oxfmt 或自定义格式化回调。',
     sections: [
       {
         id: 'source-formatting',
-        heading: '源码格式化（Prettier 和提交钩子）',
+        heading: '源码格式化（Oxfmt 和提交钩子）',
         paragraphs: [
-          '开发阶段对 `.vue`、`.ts`、`.css` 和 `.json` 源码的格式化，直接使用 Prettier 即可；配合 `simple-git-hooks` 和 `lint-staged` 可在提交前自动整理本次改动的源码。',
+          '开发阶段对 `.vue`、`.ts`、`.css`、`.json` 和 `.md` 源码的格式化，推荐使用与 Vite 8 / Oxc 同源的 Rust 原生 **Oxfmt**；配合 `simple-git-hooks` 和 `lint-staged` 可在提交前毫秒级整理本次改动的源码。',
         ],
         compare: {
           left: {
             title: '源码格式化（开发与提交期）',
-            badge: 'Prettier',
+            badge: 'Oxfmt',
             tone: 'positive',
             items: [
-              '作用对象：`src/` 下的 `.vue`、`.ts`、`.css` 和 `.json` 源码。',
-              '运行方式：编辑器保存自动格式化 + `prettier --check .` 提交前校验。',
+              '作用对象：`src/` 下的 `.vue`、`.ts`、`.css`、`.json` 和 `.md` 源码。',
+              '运行方式：编辑器保存自动格式化 + `oxfmt --check .` 提交前校验。',
             ],
           },
           right: {
@@ -226,20 +224,21 @@ export const formattingDocs: DocEntry[] = [
             tone: 'positive',
             items: [
               '作用对象：`dist/` 中的 HTML 和业务 JS（默认内置零依赖轻量排版器）。',
-              '定制方式：设为 `false` 关闭，或传入回调接入 Prettier / Oxfmt。',
+              '定制方式：设为 `false` 关闭，或传入回调接入 Oxfmt 或自定义格式化器。',
             ],
           },
         },
         codes: [
           {
             lang: 'bash',
-            title: '安装 Prettier',
-            content: 'pnpm add -D prettier',
+            title: '安装 Oxfmt',
+            content: 'pnpm add -D oxfmt',
           },
           {
             lang: 'json',
-            title: '.prettierrc',
+            title: '.oxfmtrc.json',
             content: `{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "semi": false,
   "singleQuote": true,
   "trailingComma": "all",
@@ -249,8 +248,8 @@ export const formattingDocs: DocEntry[] = [
           {
             lang: 'bash',
             title: '检查或格式化全仓源码',
-            content: `pnpm exec prettier --check .
-pnpm exec prettier --write .`,
+            content: `pnpm exec oxfmt --check .
+pnpm exec oxfmt --write .`,
           },
         ],
       },
@@ -274,22 +273,22 @@ pnpm exec prettier --write .`,
             [
               '(code, parser) => string | Promise<string>',
               "把每份产物交给自定义回调处理（parser 为 'html' | 'css' | 'js'）",
-              '团队要求产物严格符合 Prettier 或 Oxfmt 规则',
+              '团队要求产物严格符合 Oxfmt 或自定义风格规则',
             ],
           ],
         },
       },
       {
         id: 'custom-formatter',
-        heading: '通过 format 回调接入 Oxfmt 或 Prettier',
+        heading: '通过 format 回调接入 Oxfmt',
         paragraphs: [
-          '产物默认由零依赖内置轻量排版器整理（`format: true`）。如果交付规范要求 `dist/` 产物与 Prettier 风格一致，推荐在 `format` 回调中接入 Rust 实现的 `oxfmt`（速度接近 Prettier 的 30 倍），也可以直接接入 `prettier`。',
+          '产物默认由零依赖内置轻量排版器整理（`format: true`）。如果交付规范要求 `dist/` 产物与仓库代码风格完全一致，推荐在 `format` 回调中接入 Rust 实现的 `oxfmt`。',
           '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 时可配置 `build: { minify: true }`。全部 CSS 默认经 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 时才以展开形式输出。',
         ],
         codes: [
           {
             lang: 'ts',
-            title: 'vite.config.ts：用 Oxfmt 高速格式化构建产物（Prettier 兼容）',
+            title: 'vite.config.ts：用 Oxfmt 高速格式化构建产物',
             content: `import { format as oxfmt } from 'oxfmt'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
@@ -304,24 +303,6 @@ export default defineConfig({
         })
         return formatted
       },
-    }),
-  ],
-})`,
-          },
-          {
-            lang: 'ts',
-            title: 'vite.config.ts：用 Prettier 格式化构建产物',
-            content: `import prettier from 'prettier'
-import { defineConfig } from 'vite'
-import { vueStatic } from 'vite-plugin-vue-static'
-
-const parserMap = { html: 'html', css: 'css', js: 'babel' } as const
-
-export default defineConfig({
-  plugins: [
-    vueStatic({
-      format: async (code, parser) =>
-        prettier.format(code, { parser: parserMap[parser], semi: false, singleQuote: true }),
     }),
   ],
 })`,

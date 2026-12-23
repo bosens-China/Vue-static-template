@@ -1,5 +1,6 @@
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
+import type { ChildInitCall } from '../variants/binding-types.js'
 import {
   analyzeAstScope,
   isNonReferenceKeyPosition,
@@ -143,19 +144,7 @@ export function planRootPrefixForwarding(params: {
   runtimePropNames: ReadonlySet<string>
   declaredNames: ReadonlySet<string>
   browserReferencedIds: ReadonlySet<string>
-  childInits: ReadonlyArray<{
-    componentKebab: string
-    componentPascal: string
-    instanceId: string
-    runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean }>
-    eventCallbacks: Array<{
-      callbackName: string
-      handlerExpr: string
-      modelTargetVar?: string
-      isMemberTarget?: boolean
-    }>
-    needsRootPrefix?: boolean
-  }>
+  childInits: readonly ChildInitCall[]
   dynamicFnLines: readonly string[]
   allocateFallbackParam: () => string
   reserveParam: (name: string) => void

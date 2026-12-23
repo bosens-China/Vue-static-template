@@ -23,6 +23,9 @@ const DEFAULT_DOM_HELPERS: DomHelperNames = {
   replaceAnchor: '__replaceAnchor',
   reconcileKeyed: '__reconcileKeyed',
   safeMount: 'safeMount',
+  hydrateOnVisible: 'hydrateOnVisible',
+  hydrateOnIdle: 'hydrateOnIdle',
+  hydrateOnMediaQuery: 'hydrateOnMediaQuery',
 }
 
 export interface TrackedUpdateEntry {

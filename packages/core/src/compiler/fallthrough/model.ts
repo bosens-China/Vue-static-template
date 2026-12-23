@@ -129,6 +129,14 @@ export function resolveModelTarget(params: {
         column: loc?.start.column,
       })
     }
+    if (analyzed.refs.has(name) || analyzed.models.has(name)) {
+      return {
+        assignLhs: analyzed.useSignalRuntime || analyzed.models.has(name) ? `${name}.value` : name,
+        modelTargetVar: name,
+        modelTargetVars: [name],
+        isMemberTarget: false,
+      }
+    }
     const isReadonly =
       analyzed.computeds.has(name) ||
       analyzed.props.some((p) => p.localName === name) ||
@@ -142,14 +150,6 @@ export function resolveModelTarget(params: {
         line: loc?.start.line,
         column: loc?.start.column,
       })
-    }
-    if (analyzed.refs.has(name)) {
-      return {
-        assignLhs: analyzed.useSignalRuntime ? `${name}.value` : name,
-        modelTargetVar: name,
-        modelTargetVars: [name],
-        isMemberTarget: false,
-      }
     }
     if (analyzed.composableBindings.has(name)) {
       return { assignLhs: `${name}.value`, modelTargetVars: [], isMemberTarget: false }
@@ -179,7 +179,7 @@ export function resolveModelTarget(params: {
     let isComposableBase = false
     if (base.type === 'Identifier') {
       if (!localVars?.has(base.name)) {
-        if (analyzed.refs.has(base.name)) {
+        if (analyzed.refs.has(base.name) || analyzed.models.has(base.name)) {
           rootRefs = [base.name]
         } else if (analyzed.computeds.has(base.name)) {
           rootRefs = [...(buildComputedRefDeps(analyzed).get(base.name) ?? [])].filter((dep) =>

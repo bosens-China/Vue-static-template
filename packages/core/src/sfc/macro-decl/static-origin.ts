@@ -23,6 +23,7 @@ export interface NonStaticOriginCause {
   name: string
   line: number
   reason: string
+  browserGlobal?: boolean
 }
 
 export interface NonStaticBindingOrigin {
@@ -30,26 +31,15 @@ export interface NonStaticBindingOrigin {
   line: number
   column?: number
   reason: string
+  browserGlobal?: boolean
   rootCause?: NonStaticOriginCause
 }
 
 const PURE_CONSTRUCTORS = new Set(['Set', 'Map', 'RegExp'])
 
-const MUTATING_METHODS = new Set([
-  'set',
-  'add',
-  'delete',
-  'clear',
-  'push',
-  'pop',
-  'shift',
-  'unshift',
-  'splice',
-  'sort',
-  'reverse',
-  'fill',
-  'copyWithin',
-])
+const MUTATING_METHODS = new Set(
+  'set add delete clear push pop shift unshift splice sort reverse fill copyWithin'.split(' '),
+)
 
 const TOP_LEVEL_CONTROL_LABEL: Readonly<Record<string, string>> = {
   ForStatement: '`for` loop',
@@ -72,7 +62,7 @@ function describeNonStaticExpr(params: {
   reactiveNames: ReadonlySet<string>
   nonStaticBindings: ReadonlyMap<string, NonStaticBindingOrigin>
   localFunctions: ReadonlySet<string>
-}): { reason: string; rootCause?: NonStaticOriginCause } {
+}): { reason: string; browserGlobal?: boolean; rootCause?: NonStaticOriginCause } {
   const { expr, knownStaticNames, reactiveNames, nonStaticBindings, localFunctions } = params
 
   let astReason: string | null = null
@@ -159,13 +149,16 @@ function describeNonStaticExpr(params: {
   for (const id of freeIds) {
     const depOrigin = nonStaticBindings.get(id)
     if (depOrigin) {
+      const rootCause = depOrigin.rootCause ?? {
+        name: depOrigin.name,
+        line: depOrigin.line,
+        reason: depOrigin.reason,
+        ...(depOrigin.browserGlobal ? { browserGlobal: true } : {}),
+      }
       return {
         reason: `depends on non-static binding \`${id}\` (line ${depOrigin.line})`,
-        rootCause: depOrigin.rootCause ?? {
-          name: depOrigin.name,
-          line: depOrigin.line,
-          reason: depOrigin.reason,
-        },
+        ...(depOrigin.browserGlobal || rootCause.browserGlobal ? { browserGlobal: true } : {}),
+        rootCause,
       }
     }
   }
@@ -179,6 +172,7 @@ function describeNonStaticExpr(params: {
     if (BROWSER_SIDE_EFFECT_GLOBALS.has(id)) {
       return {
         reason: `references runtime/browser global \`${id}\``,
+        browserGlobal: true,
       }
     }
     if (localFunctions.has(id)) {
@@ -286,6 +280,7 @@ export function recordBrowserStatementOrigin(params: {
         localFunctions.add(decl.id.name)
       }
       let reason: string
+      let browserGlobal = false
       let rootCause: NonStaticOriginCause | undefined
       if (stmt.kind !== 'const') {
         reason = `declared with \`${stmt.kind}\` (mutable variables run at client runtime; use \`const\` with a pure expression for compile-time static data)`
@@ -307,6 +302,7 @@ export function recordBrowserStatementOrigin(params: {
           localFunctions,
         })
         reason = described.reason
+        browserGlobal = Boolean(described.browserGlobal)
         rootCause = described.rootCause
       } else {
         reason = 'has no compile-time initializer'
@@ -317,6 +313,7 @@ export function recordBrowserStatementOrigin(params: {
           line,
           column,
           reason,
+          ...(browserGlobal ? { browserGlobal: true } : {}),
           ...(rootCause ? { rootCause } : {}),
         })
       }
@@ -380,9 +377,15 @@ export function enrichStaticEvalDiagnostic(
     ? `\`${origin.name}\` (line ${origin.line}) exited compile-time static evaluation because of \`${origin.rootCause.name}\` on line ${origin.rootCause.line}: ${origin.rootCause.reason}.`
     : `\`${origin.name}\` (line ${origin.line}) exited compile-time static evaluation: ${origin.reason}.`
 
+  const isBrowserDemoted = Boolean(origin.browserGlobal || origin.rootCause?.browserGlobal)
+  const targetName = origin.rootCause?.name ?? origin.name
+  const hint = isBrowserDemoted
+    ? `${detail} Browser-only values cannot be read during build-time HTML generation. Declare a reactive placeholder with \`const ${targetName} = ref('default')\` and assign \`${targetName}.value = ...\` at the top level of \`<script setup>\`, or wrap the browser read in a \`useXxx()\` composable.`
+    : `${detail} Rewrite the source expression using pure compile-time operations, or move build-time data preparation into an imported \`.ts\` module.`
+
   return {
     ...diag,
     message: `${diag.message} — ${detail}`,
-    hint: `${detail} Rewrite the source expression using pure compile-time operations, or move build-time data preparation into an imported \`.ts\` module.`,
+    hint,
   }
 }

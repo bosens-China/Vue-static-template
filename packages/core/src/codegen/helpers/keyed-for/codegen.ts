@@ -13,6 +13,7 @@ import {
   buildDynamicTemplateRefQuerySyncLines,
   collectMatchingDynamicTemplateRefs,
 } from '../template-ref/index.js'
+import { tryEmitTemplateClonedKeyedRow } from './template-clone.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 const SIMPLE_IDENT_RE = /^[A-Za-z_$][\w$]*$/
@@ -109,6 +110,8 @@ export function generateKeyedForBundle(params: {
   effectFnName: string
   refUpdateFnMap: ReadonlyMap<string, string>
   ctx: DynamicRenderCodegenContext
+  hoistedHelpers?: string[]
+  templateCache?: Map<string, string>
 }): GeneratedKeyedForBundle {
   const {
     block,
@@ -121,6 +124,8 @@ export function generateKeyedForBundle(params: {
     effectFnName,
     refUpdateFnMap,
     ctx,
+    hoistedHelpers,
+    templateCache,
   } = params
 
   const useSignal = ctx.analyzed.useSignalRuntime
@@ -175,16 +180,28 @@ export function generateKeyedForBundle(params: {
     deferInitialSyncToEffect: useSignal,
   }
 
-  emitSubtreeNodes(
-    [block.templateNode],
-    '__roots',
-    '__existing',
-    localVars,
-    subState,
-    '    ',
-    false,
-    topRoots,
-  )
+  const usedClone = tryEmitTemplateClonedKeyedRow({
+    rootEl: block.templateNode,
+    locals: localVars,
+    state: subState,
+    indent: '    ',
+    topRootsOut: topRoots,
+    moduleAllocator: allocator,
+    hoistedHelpers,
+    templateCache,
+  })
+  if (!usedClone) {
+    emitSubtreeNodes(
+      [block.templateNode],
+      '__roots',
+      '__existing',
+      localVars,
+      subState,
+      '    ',
+      false,
+      topRoots,
+    )
+  }
 
   const { declLine, assignLine } = buildRowLoopBindings(
     block.valueVar,

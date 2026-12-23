@@ -75,10 +75,34 @@ export function buildInitialReactiveScope(
     }
   }
 
+  if (analyzed.probedComposableValues) {
+    for (const [name, value] of analyzed.probedComposableValues) {
+      scope[name] = value
+      evaluatedReactive.add(name)
+    }
+  }
+
   const orderedDecls: Array<
     | { kind: 'ref'; name: string; expr: string; statementIndex: number }
     | { kind: 'computed'; name: string; expr: string; statementIndex: number }
   > = []
+
+  for (const [name, modelDef] of analyzed.models) {
+    if (Object.hasOwn(staticScope, name) && staticScope[name] !== undefined) {
+      scope[name] = staticScope[name]
+      evaluatedReactive.add(name)
+    } else if (modelDef.defaultExpr !== null) {
+      orderedDecls.push({
+        kind: 'ref',
+        name,
+        expr: modelDef.defaultExpr,
+        statementIndex: modelDef.statementIndex,
+      })
+    } else {
+      scope[name] = undefined
+      evaluatedReactive.add(name)
+    }
+  }
 
   for (const [name, refDef] of analyzed.refs) {
     orderedDecls.push({

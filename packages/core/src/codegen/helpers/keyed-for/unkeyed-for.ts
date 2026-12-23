@@ -24,6 +24,7 @@ import {
   buildDynamicTemplateRefQuerySyncLines,
   collectMatchingDynamicTemplateRefs,
 } from '../template-ref/index.js'
+import { tryEmitTemplateClonedUnkeyedRow } from './template-clone.js'
 import { emitUnkeyedTrackNodes } from './unkeyed-track.js'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -46,8 +47,20 @@ export function generateUnkeyedForFunction(params: {
   allocator: IdentifierAllocator
   domHelpers: DomHelperNames
   ctx: DynamicRenderCodegenContext
+  hoistedHelpers?: string[]
+  templateCache?: Map<string, string>
 }): string {
-  const { block, fnName, hostElVar, canSkipInitial, allocator, domHelpers, ctx } = params
+  const {
+    block,
+    fnName,
+    hostElVar,
+    canSkipInitial,
+    allocator,
+    domHelpers,
+    ctx,
+    hoistedHelpers,
+    templateCache,
+  } = params
   const staticSubs = buildStaticSubstitutions(
     block.staticScope,
     ctx.reactiveVarNames,
@@ -107,18 +120,36 @@ export function generateUnkeyedForFunction(params: {
     `  const ${fragVar} = document.createDocumentFragment()`,
     `  for (const ${patternHead} of ${entriesVar}) {`,
   )
-  emitDomNodes(
-    [block.templateNode],
-    fragVar,
+  const usedClone = tryEmitTemplateClonedUnkeyedRow({
+    rootEl: block.templateNode,
+    parentVar: fragVar,
     staticSubs,
-    localVars,
-    blockCtx,
-    fnAlloc,
+    locals: localVars,
+    ctx: blockCtx,
+    alloc: fnAlloc,
+    moduleAllocator: allocator,
     domHelpers,
     lines,
-    '    ',
-    false,
-  )
+    indent: '    ',
+    rwExpr: (raw, locals = localVars, isEvent = false) =>
+      rwDynExpr(raw, blockCtx, staticSubs, locals, isEvent),
+    hoistedHelpers,
+    templateCache,
+  })
+  if (!usedClone) {
+    emitDomNodes(
+      [block.templateNode],
+      fragVar,
+      staticSubs,
+      localVars,
+      blockCtx,
+      fnAlloc,
+      domHelpers,
+      lines,
+      '    ',
+      false,
+    )
+  }
   const mountCall = ctx.needsAnchorHelper
     ? `${domHelpers.replaceAnchor}(${hostElVar}, ${fragVar})`
     : `${hostElVar}.replaceChildren(${fragVar})`
