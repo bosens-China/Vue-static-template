@@ -11,6 +11,7 @@ import {
   type ModuleLoader,
   type SharedModuleRunner,
 } from './dev/module-runner.js'
+import { normalizeFsPath } from './path-utils.js'
 
 export {
   createSharedModuleRunner,
@@ -173,6 +174,7 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
   const resolveImportCache = new Map<string, string | null>()
   const resolveTypeImportCache = new Map<string, string | null>()
   const pkgRootCache = new Map<string, string | null>()
+  const pendingStaticData = new Map<string, Promise<Record<string, unknown>>>()
   const isSamePackageAsImporter = (importerDir: string, realResolved: string): boolean => {
     const importerPkg = findEnclosingPackageRoot(tryRealpath(importerDir), pkgRootCache)
     if (!importerPkg) return false
@@ -325,21 +327,36 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
         return { default: parsed }
       }
 
-      if (options.loadModule) {
-        const absPath = path.resolve(filePath)
-        const cached = options.moduleCache?.get(absPath)
-        if (cached) return cached
-        const loaded = await options.loadModule(absPath)
-        options.moduleCache?.set(absPath, loaded)
-        return loaded
+      const absPath = path.resolve(filePath)
+      const cacheKey = normalizeFsPath(absPath)
+      const cached = options.moduleCache?.get(cacheKey) ?? options.moduleCache?.get(absPath)
+      if (cached) return cached
+
+      const inFlight = pendingStaticData.get(cacheKey)
+      if (inFlight) return inFlight
+
+      const load = async (): Promise<Record<string, unknown>> => {
+        if (options.loadModule) {
+          const loaded = await options.loadModule(absPath)
+          options.moduleCache?.set(cacheKey, loaded)
+          return loaded
+        }
+        const server = options.getServer?.()
+        if (server) {
+          const loaded = await loadViaDevServer(server, absPath)
+          options.moduleCache?.set(cacheKey, loaded)
+          return loaded
+        }
+        return importEsmModule(absPath, options.root, options.aliases, options.moduleCache)
       }
 
-      const server = options.getServer?.()
-      if (server) {
-        return loadViaDevServer(server, path.resolve(filePath))
-      }
-
-      return importEsmModule(filePath, options.root, options.aliases, options.moduleCache)
+      const pending = load().finally(() => {
+        if (pendingStaticData.get(cacheKey) === pending) {
+          pendingStaticData.delete(cacheKey)
+        }
+      })
+      pendingStaticData.set(cacheKey, pending)
+      return pending
     },
   }
 }

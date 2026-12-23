@@ -19,6 +19,7 @@ import type {
   VueStaticPluginOptions,
 } from '../../types.js'
 import type { PreparedBuildState } from '../build-bundle.js'
+import { BuildDependencyGraph } from '../dep-graph/index.js'
 import { invalidateDevVendorModules, loadDevVendorModule } from '../vendor.js'
 import { resolveDevComponentStyleVariants } from './component-styles.js'
 import { resolveDevComponentScriptVariants } from './component-variants.js'
@@ -62,6 +63,7 @@ export class SiteCompileSession {
   readonly devCssDeps = new Set<string>()
   readonly devSfcSnapshots = new Map<string, SfcBlockSnapshot>()
   readonly compileCache: CompilePageCache = createCompilePageCache()
+  readonly depGraph = new BuildDependencyGraph()
 
   buildState: PreparedBuildState | null = null
   identityRegistry: ComponentIdentityRegistry | null = null
@@ -72,6 +74,7 @@ export class SiteCompileSession {
   private staticFilesPromise: Promise<Map<string, StaticFileEntry>> | null = null
   private cachedResolver: StaticDataResolver | null = null
   private cachedModuleRunner: SharedModuleRunner | null = null
+  private readonly pendingModules = new Map<string, Promise<Record<string, unknown>>>()
 
   constructor(options: SiteCompileSessionOptions) {
     this.virtualPrefix = options.virtualPrefix
@@ -142,12 +145,24 @@ export class SiteCompileSession {
       aliases: resolvedConfig.resolve.alias,
       getServer,
     })
-    return this.cachedModuleRunner.loadModule(filePath)
+    const cacheKey = normalizeFsPath(path.resolve(filePath))
+    const inFlight = this.pendingModules.get(cacheKey)
+    if (inFlight) return inFlight
+
+    const runner = this.cachedModuleRunner
+    const pending = runner.loadModule(filePath).finally(() => {
+      if (this.pendingModules.get(cacheKey) === pending) {
+        this.pendingModules.delete(cacheKey)
+      }
+    })
+    this.pendingModules.set(cacheKey, pending)
+    return pending
   }
 
   async closeModuleRunner(): Promise<void> {
     const runner = this.cachedModuleRunner
     this.cachedModuleRunner = null
+    this.pendingModules.clear()
     if (runner) await runner.close()
   }
 
@@ -161,6 +176,22 @@ export class SiteCompileSession {
       (p) => (this.staticFilesPromise = p),
       loader,
     )
+  }
+
+  recordPageDependencies(compiled: CachedPageCompilation): void {
+    const normEntry = normalizeFsPath(path.resolve(compiled.route.entryFile))
+    const requiredPropsTypes = this.requiredPropsCache.get(normEntry)?.typeDependencies
+    const extraTypeDeps = (compiled.result as Partial<{ typeDependencyFiles: readonly string[] }>)
+      .typeDependencyFiles
+    this.depGraph.recordPage(compiled.route.htmlFileName, {
+      entryFile: compiled.route.entryFile,
+      layouts: compiled.route.layouts,
+      usedFiles: compiled.result.usedFiles,
+      typeDependencyFiles:
+        requiredPropsTypes?.length || extraTypeDeps?.length
+          ? [...(requiredPropsTypes ?? []), ...(extraTypeDeps ?? [])]
+          : undefined,
+    })
   }
 
   recordCompiledPage(params: RecordCompiledPageParams): CachedPageCompilation {
@@ -194,6 +225,9 @@ export class SiteCompileSession {
       params.pluginOptions,
     )
     pagesMap.set(compiled.route.htmlFileName, compiled)
+    if (!targetPages) {
+      this.recordPageDependencies(compiled)
+    }
     return compiled
   }
 
@@ -212,12 +246,14 @@ export class SiteCompileSession {
     this.cachedResolver = null
     this.cachedPages.clear()
     this.moduleCache.clear()
+    this.pendingModules.clear()
     this.emittedWarnings.clear()
     this.requiredPropsCache.clear()
     this.emittedStaticAssets.clear()
     this.devCssDeps.clear()
     this.devSfcSnapshots.clear()
     this.compileCache.clear()
+    this.depGraph.clear()
     this.identityRegistry?.clear()
   }
 
@@ -248,14 +284,24 @@ export class SiteCompileSession {
     this.devCssDeps.clear()
     this.devSfcSnapshots.clear()
     this.compileCache.clear()
+    this.depGraph.clear()
     this.identityRegistry?.clear()
     this.invalidateVirtualModules(server)
   }
 
-  evictDevFile(normalizedFile: string): void {
+  evictDevFile(normalizedFile: string, extraModuleFiles?: Iterable<string>): void {
     this.resetResolver()
     this.devSfcSnapshots.delete(normalizedFile)
     this.emittedWarnings.clear()
+    this.moduleCache.delete(normalizedFile)
+    this.pendingModules.delete(normalizedFile)
+    if (extraModuleFiles) {
+      for (const file of extraModuleFiles) {
+        const norm = normalizeFsPath(path.resolve(file))
+        this.moduleCache.delete(norm)
+        this.pendingModules.delete(norm)
+      }
+    }
     this.requiredPropsCache.delete(normalizedFile)
     for (const [key, info] of Array.from(this.requiredPropsCache.entries())) {
       if (
@@ -272,15 +318,17 @@ export class SiteCompileSession {
     routeHtmlFileNames: Iterable<string>,
     changedFile?: string,
     server?: DevModuleGraphLike,
+    extraModuleFiles?: Iterable<string>,
   ): void {
     if (changedFile) {
-      this.evictDevFile(changedFile)
+      this.evictDevFile(changedFile, extraModuleFiles)
     } else {
       this.resetResolver()
       this.compileCache.clear()
     }
     for (const htmlFileName of routeHtmlFileNames) {
       this.cachedPages.delete(htmlFileName)
+      this.depGraph.removePage(htmlFileName)
     }
     this.invalidateVirtualModules(server)
   }

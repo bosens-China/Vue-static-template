@@ -1,5 +1,6 @@
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import { DEFAULT_BUILD_CONCURRENCY, mapWithConcurrency } from '../dep-graph/concurrency.js'
 
 export interface StyleAssetEntry {
   code: string
@@ -107,14 +108,22 @@ export async function recompileCollidingRoutes(
   compiledList: CachedPageCompilation[],
   changedFiles: ReadonlySet<string>,
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>,
+  concurrency = DEFAULT_BUILD_CONCURRENCY,
 ): Promise<void> {
   if (changedFiles.size === 0) return
+  const affectedIndices: number[] = []
   for (let i = 0; i < compiledList.length; i++) {
     const item = compiledList[i]!
-    const affected = item.result.usedFiles.some((f) => changedFiles.has(normalizeFsPath(f)))
-    if (affected) {
-      compiledList[i] = await compileRoute(item.route)
+    if (item.result.usedFiles.some((f) => changedFiles.has(normalizeFsPath(f)))) {
+      affectedIndices.push(i)
     }
+  }
+  if (affectedIndices.length === 0) return
+  const recompiled = await mapWithConcurrency(affectedIndices, concurrency, (idx) =>
+    compileRoute(compiledList[idx]!.route),
+  )
+  for (let j = 0; j < affectedIndices.length; j++) {
+    compiledList[affectedIndices[j]!] = recompiled[j]!
   }
 }
 

@@ -24,6 +24,7 @@ import type {
   VueStaticPluginOptions,
 } from '../types.js'
 import { emitBundledSiteCss } from './css/bundle.js'
+import { compileRoutesBounded } from './dep-graph/concurrency.js'
 import {
   collectDeduplicatedLocalModules,
   collectTransitiveJsPreloads,
@@ -32,7 +33,6 @@ import {
   registerChunkLogicalMappings,
   stripRolldownVirtualComments,
 } from './post-process.js'
-import { recompileCollidingRoutes } from './helpers/component-styles.js'
 import { deduplicateComponentScriptVariants } from './helpers/component-variants.js'
 import type { EmittedStaticAsset } from './helpers/static-assets.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from './static-files.js'
@@ -123,6 +123,7 @@ export async function prepareBuildState(params: {
   loadModule?: ModuleLoader
   knownVendorByPath?: Map<string, string>
   extensions?: readonly ContentExtension[]
+  concurrency?: number
 }): Promise<PreparedBuildState> {
   const routes = await scanPages(
     params.root,
@@ -132,17 +133,12 @@ export async function prepareBuildState(params: {
     params.loadModule,
     params.extensions,
   )
-  const compiledList: CachedPageCompilation[] = []
-  for (const route of routes) {
-    compiledList.push(await params.compileRoute(route))
-  }
-
-  if (params.identityRegistry) {
-    const changedFiles = params.identityRegistry.canonicalizeCollisions()
-    if (changedFiles.size > 0) {
-      await recompileCollidingRoutes(compiledList, changedFiles, params.compileRoute)
-    }
-  }
+  const compiledList = await compileRoutesBounded({
+    routes,
+    compileRoute: params.compileRoute,
+    identityRegistry: params.identityRegistry,
+    concurrency: params.concurrency,
+  })
 
   deduplicateComponentScriptVariants(compiledList)
   const sharedBatchScripts = deduplicateBatchEntryScripts(compiledList)

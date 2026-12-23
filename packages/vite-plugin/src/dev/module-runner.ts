@@ -6,6 +6,7 @@ import {
   runnerImport,
 } from 'vite'
 import type { Alias, RunnableDevEnvironment, ViteDevServer } from 'vite'
+import { normalizeFsPath } from '../path-utils.js'
 
 export type ModuleLoader = (filePath: string) => Promise<Record<string, unknown>>
 
@@ -71,6 +72,7 @@ export function createSharedModuleRunner(options: {
     importModule: (absPath: string) => Promise<unknown>
   }
   let headlessPromise: Promise<RunnerHandle> | null = null
+  const pendingImports = new Map<string, Promise<Record<string, unknown>>>()
 
   const getHeadlessRunner = (): Promise<RunnerHandle> => {
     if (!headlessPromise) {
@@ -100,17 +102,30 @@ export function createSharedModuleRunner(options: {
   }
 
   return {
-    async loadModule(filePath: string): Promise<Record<string, unknown>> {
+    loadModule(filePath: string): Promise<Record<string, unknown>> {
       const absPath = path.resolve(filePath)
+      const cacheKey = normalizeFsPath(absPath)
+      const inFlight = pendingImports.get(cacheKey)
+      if (inFlight) return inFlight
+
       const activeServer = options.getServer?.()
-      if (activeServer) {
-        return loadViaDevServer(activeServer, absPath)
-      }
-      const handle = await getHeadlessRunner()
-      return normalizeModuleExports(await handle.importModule(absPath))
+      const load = activeServer
+        ? loadViaDevServer(activeServer, absPath)
+        : getHeadlessRunner().then(async (handle) =>
+            normalizeModuleExports(await handle.importModule(absPath)),
+          )
+
+      const pending = load.finally(() => {
+        if (pendingImports.get(cacheKey) === pending) {
+          pendingImports.delete(cacheKey)
+        }
+      })
+      pendingImports.set(cacheKey, pending)
+      return pending
     },
 
     async close(): Promise<void> {
+      pendingImports.clear()
       const pending = headlessPromise
       headlessPromise = null
       if (!pending) return
@@ -139,7 +154,8 @@ export async function importEsmModule(
   cache?: Map<string, Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
   const absPath = path.resolve(filePath)
-  const cached = cache?.get(absPath)
+  const cacheKey = normalizeFsPath(absPath)
+  const cached = cache?.get(cacheKey) ?? cache?.get(absPath)
   if (cached) {
     return cached
   }
@@ -153,6 +169,6 @@ export async function importEsmModule(
     resolve: { alias: runnerAliases },
   })
   const normalized = normalizeModuleExports(result.module)
-  cache?.set(absPath, normalized)
+  cache?.set(cacheKey, normalized)
   return normalized
 }

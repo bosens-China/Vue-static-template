@@ -1,13 +1,14 @@
 import path from 'node:path'
 import type { ComponentIdentityRegistry } from '@vue-static-template/core'
 import { Parser } from 'htmlparser2'
-import {
-  isRunnableDevEnvironment,
-  type HmrContext,
-  type ResolvedConfig,
-  type ViteDevServer,
-} from 'vite'
+import type { HmrContext, ResolvedConfig, ViteDevServer } from 'vite'
 import { UNO_CSS_FILE } from '../assets/build-bundle.js'
+import {
+  collectCachedAffectedRoutes,
+  collectSsrTransitiveFiles,
+  invalidateNonSfcDevChange,
+  isStructuralRouteOrEndpointFile,
+} from '../assets/dep-graph/ssr-graph.js'
 import { DEV_CSS_HMR_EVENT } from '../assets/helpers/dev-css.js'
 import type { SiteCompileSession } from '../assets/helpers/site-session.js'
 import { findUnoContext } from '../assets/unocss.js'
@@ -73,33 +74,6 @@ export function extractSfcBlockSnapshot(source: string): SfcBlockSnapshot {
   }
 }
 
-function isPageAffectedByFile(page: CachedPageCompilation, normalizedFile: string): boolean {
-  const target = normalizeFsPath(path.resolve(normalizedFile))
-  return (
-    normalizeFsPath(path.resolve(page.route.entryFile)) === target ||
-    page.route.layouts.some((layout) => normalizeFsPath(path.resolve(layout)) === target) ||
-    page.result.usedFiles.some((used) => normalizeFsPath(path.resolve(used)) === target)
-  )
-}
-
-function isTrackedInSsrEnvironment(server: ViteDevServer, rawFile: string): boolean {
-  const ssrEnv = server.environments?.ssr
-  if (!ssrEnv) return false
-  const resolved = path.resolve(rawFile)
-  const posix = resolved.replace(/\\/g, '/')
-  const upperPosix = /^[a-z]:\//.test(posix) ? `${posix[0]!.toUpperCase()}${posix.slice(1)}` : posix
-  const lowerPosix = normalizeFsPath(resolved)
-  for (const candidate of new Set([rawFile, posix, upperPosix, lowerPosix, resolved])) {
-    const graphMods = ssrEnv.moduleGraph.getModulesByFile(candidate)
-    if (graphMods && graphMods.size > 0) return true
-    if (isRunnableDevEnvironment(ssrEnv)) {
-      const evalMods = ssrEnv.runner.evaluatedModules.getModulesByFile(candidate)
-      if (evalMods && evalMods.size > 0) return true
-    }
-  }
-  return false
-}
-
 function nonEmptyStyleFileNames(page: CachedPageCompilation): string[] {
   return page.result.styles.filter((s) => s.code.trim().length > 0).map((s) => s.fileName)
 }
@@ -130,9 +104,16 @@ export async function handleDevHotUpdate(params: {
 }): Promise<[] | undefined> {
   const { ctx, resolvedConfig, pagesRoot, devPrefix, session, compileRoute } = params
   const normalizedFile = normalizeFsPath(path.resolve(ctx.file))
-  const isSsrTracked = isTrackedInSsrEnvironment(ctx.server, ctx.file)
+  const ssrTransitiveFiles = collectSsrTransitiveFiles(ctx.server, ctx.file)
+  const isSsrTracked = ssrTransitiveFiles.size > 0
+  const isInDepGraph = session.depGraph.hasFile(normalizedFile)
+  const wasCssDep = Array.from(session.devCssDeps).some(
+    (dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile,
+  )
   if (
     !isSsrTracked &&
+    !isInDepGraph &&
+    !wasCssDep &&
     !isTrackedDevFile(
       normalizedFile,
       resolvedConfig.root,
@@ -144,10 +125,32 @@ export async function handleDevHotUpdate(params: {
     return undefined
   }
 
+  const hitsStructuralSsr =
+    isStructuralRouteOrEndpointFile(normalizedFile, pagesRoot) ||
+    Array.from(ssrTransitiveFiles).some((f) => isStructuralRouteOrEndpointFile(f, pagesRoot))
+  if (hitsStructuralSsr) {
+    session.invalidateDev(ctx.server)
+    ctx.server.ws.send({ type: 'full-reload' })
+    return []
+  }
+
+  const indexHtmlPath = normalizeFsPath(path.resolve(resolvedConfig.root, 'index.html'))
+  if (normalizedFile === indexHtmlPath) {
+    session.invalidatePagesOnly(ctx.server)
+    ctx.server.ws.send({ type: 'full-reload' })
+    return []
+  }
+
   const isVue = normalizedFile.endsWith('.vue')
   const isCss = normalizedFile.endsWith('.css')
   if (!isVue && !isCss) {
-    session.invalidateDev(ctx.server)
+    invalidateNonSfcDevChange({
+      normalizedFile,
+      pagesRoot,
+      ssrTransitiveFiles,
+      session,
+      server: ctx.server,
+    })
     ctx.server.ws.send({ type: 'full-reload' })
     return []
   }
@@ -158,19 +161,16 @@ export async function handleDevHotUpdate(params: {
     return []
   }
 
-  const wasCssDep = Array.from(session.devCssDeps).some(
-    (dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile,
-  )
   const previousPages = Array.from(session.cachedPages.values())
-  const affectedPages = previousPages.filter(
-    (page) => wasCssDep || isPageAffectedByFile(page, normalizedFile),
-  )
-  if (affectedPages.length === 0) {
-    session.evictDevFile(normalizedFile)
+  const affectedRouteKeys = collectCachedAffectedRoutes(session, [normalizedFile], wasCssDep)
+  if (affectedRouteKeys.size === 0) {
+    session.invalidatePagesOnly(ctx.server)
+    ctx.server.ws.send({ type: 'full-reload' })
     return []
   }
-
-  const affectedRouteKeys = new Set(affectedPages.map((p) => p.route.htmlFileName))
+  const affectedPages = previousPages.filter((page) =>
+    affectedRouteKeys.has(page.route.htmlFileName),
+  )
 
   let nextVueSnapshot: SfcBlockSnapshot | null = null
   if (isVue) {
@@ -230,6 +230,7 @@ export async function handleDevHotUpdate(params: {
 
   for (const item of recompiledAffected) {
     session.cachedPages.set(item.route.htmlFileName, item)
+    session.recordPageDependencies(item)
   }
   if (isVue && nextVueSnapshot) {
     session.devSfcSnapshots.set(normalizedFile, nextVueSnapshot)
@@ -280,7 +281,8 @@ export function handleDevFileUnlink(params: {
   const { changedFile, resolvedConfig, pagesRoot, session, server, extensions } = params
   const normalizedFile = normalizeFsPath(path.resolve(changedFile))
   const isStructure = isPageStructureFile(normalizedFile, pagesRoot, extensions)
-  if (isStructure || isTrackedInSsrEnvironment(server, changedFile)) {
+  const ssrTransitive = collectSsrTransitiveFiles(server, changedFile)
+  if (isStructure || ssrTransitive.size > 0) {
     if (isStructure) params.onPageStructureChange?.()
     session.invalidateDev(server)
     server.ws.send({ type: 'full-reload' })
@@ -289,6 +291,7 @@ export function handleDevFileUnlink(params: {
   const isVueOrCss = normalizedFile.endsWith('.vue') || normalizedFile.endsWith('.css')
   if (
     !isVueOrCss &&
+    !session.depGraph.hasFile(normalizedFile) &&
     isTrackedDevFile(
       normalizedFile,
       resolvedConfig.root,
@@ -304,12 +307,7 @@ export function handleDevFileUnlink(params: {
   const wasCssDep = Array.from(session.devCssDeps).some(
     (dep) => normalizeFsPath(path.resolve(dep)) === normalizedFile,
   )
-  const affectedRouteKeys = new Set<string>()
-  for (const page of session.cachedPages.values()) {
-    if (wasCssDep || isPageAffectedByFile(page, normalizedFile)) {
-      affectedRouteKeys.add(page.route.htmlFileName)
-    }
-  }
+  const affectedRouteKeys = collectCachedAffectedRoutes(session, [normalizedFile], wasCssDep)
   if (affectedRouteKeys.size > 0) {
     session.evictDevPages(affectedRouteKeys, normalizedFile, server)
     server.ws.send({ type: 'full-reload' })
