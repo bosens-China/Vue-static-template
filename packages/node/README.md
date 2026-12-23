@@ -21,7 +21,7 @@ pnpm add @vue-static-template/node
 - **`createNodeResolver(options?)`**：内置 Node.js 解析器，支持 `.vue`、`.css`、静态资源、`.ts`、`.mts`、`.mjs`、`.js`、`.cjs`、`.json`、自定义 `alias`、`resolveAssetUrl`、默认 `@/` 别名和 `node_modules` 包（含 `"style"` 导出条件）。
 - **`injectHtmlShell(shellHtml, params)`**：灵活组装 HTML5 文档壳，支持 `definePageMeta` 合并（含 `canonical` 和 `links`）、`htmlAttrs`、`head` 和 `body` 注入（`attrs`、`metas`、`links`、`styles`、`scripts`、`tags` 以及 `prepend` 和 `append` 位置控制）。
 - **标准裸 ESM 产物**：默认保留裸包名（如 `import { debounce } from 'lodash-es'`），可搭配浏览器 `<script type="importmap">` 或交给 `tsdown`、`Rolldown`、`esbuild` 和 `Vite` 二次打包，也支持通过 `resolveImport` 自定义映射。
-- **子路径入口**：提供 `@vue-static-template/node/client`（在 `env.d.ts` 中通过 `/// <reference types="@vue-static-template/node/client" />` 补齐全局宏、`*.vue`、`*.css` 和静态资源类型）与 `@vue-static-template/node/reactivity`（零依赖惰性深层 `Proxy` 轻响应式原语，含 `ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`effect` 和 `nextTick`）。
+- **子路径入口**：提供 `@vue-static-template/node/client`（在 `env.d.ts` 中通过 `/// <reference types="@vue-static-template/node/client" />` 补齐全局宏、`*.vue`、`*.css` 和静态资源类型）与 `@vue-static-template/node/reactivity`（零依赖惰性深层 `Proxy` 轻响应式原语，含 `ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect` 和 `nextTick`）。
 
 ## 快速示例
 
@@ -79,7 +79,9 @@ const pageB = await compiler.compile('pages/b.vue', { props: { name: 'B' } })
 compiler.clearCache()
 ```
 
-> **常驻进程缓存边界**：本包通过 Node.js 原生 ESM `import(data:...)` 执行 `.ts` 和 `.mts` 静态数据模块，并在调用 `clearCache()` 或单次无缓存 `compileFile()` 时递增版本戳。常规批处理复用 `createCompiler()`（不按请求调用 `clearCache()`）共享同一模块条目，内存零增长；CLI 构建与低频开发、测试重载也不受影响。请勿在 7×24 常驻 HTTP 服务进程中按请求调用 `clearCache()`（或对含 `.ts` 静态数据模块的模板按请求调用无缓存 `compileFile()`），因为 V8 进程级 ESM `ModuleMap` 无法驱逐旧 URL，内存会随重载次数增长。若常驻服务确需周期性热重载 `.ts` 数据模块，请将编译放入可定期回收的 `node:worker_threads` 工作线程中执行。
+> **常驻进程缓存边界**：本包通过 Node.js 原生 ESM `import(data:...)` 执行 `.ts` 和 `.mts` 静态数据模块，并在调用 `clearCache()` 或单次无缓存 `compileFile()` 时递增版本戳。常规批处理复用 `createCompiler()` 共享同一模块条目，内存零增长。
+>
+> 请勿在 7×24 常驻 HTTP 服务中按请求调用 `clearCache()`（或对含 `.ts` 静态数据的模板按请求调用无缓存 `compileFile()`），因为 V8 进程级 ESM `ModuleMap` 无法驱逐旧 URL。若常驻服务确需周期性热重载 `.ts` 数据模块，请放入可定期回收的 `node:worker_threads` 工作线程中执行。
 
 ## License
 

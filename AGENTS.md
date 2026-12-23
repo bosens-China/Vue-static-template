@@ -4,7 +4,7 @@
 
 ## 1. 产品定位与非目标红线
 
-- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层核心包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）以及可选官方内容扩展包 `@vue-static-template/markdown`，并配套零依赖脚手架 `create-vue-static`。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
+- 本项目是**编译期 Vue 3 静态出包（SSG）编译器**，采用三层核心包架构（`@vue-static-template/core` + `@vue-static-template/node` + `vite-plugin-vue-static`）、可选官方内容扩展包 `@vue-static-template/markdown` 和组合式函数包 `@vue-static-template/use`，并配套零依赖脚手架 `create-vue-static`。站点构建交付 Layout A 产物（`assets/{css,js,images,fonts}/`）：HTML 和业务 JS 默认经内置轻量排版保持可读（支持通过 `format` 回调接入自定义格式化器），CSS 默认开启 Vite 8 原生 Lightning CSS 压缩（可通过 `build: { cssMinify: false }` 切换为展开可读）。
 - **明确不做**：
   - 不引入 VDOM、客户端水合、SPA 客户端路由或局部 DOM 替换脚本，且不劫持 `'vue'` 包（本项目仅对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 等工具链，`.vue` 外交由 Vite 原生解析）；
   - 不对标 EJS / Eta 类高并发 HTTP 请求级服务端模板渲染（但支持经由独立包 `@vue-static-template/node` 的 `compileFile()` / `compileSource()` / `createCompiler()` 进行邮件 HTML 模板、报表导出、自定义流水线等 Node.js 离线/低频编程式编译）；
@@ -47,6 +47,7 @@
 - **全站宽屏对齐**：顶栏、页脚、首页、文档、API 和在线游乐场统一采用 `<LuContainer size="xl">`（`1440 px` 容器），保持大屏左右边线严格对齐。
 - **文档结构与 AI 友好**：指南与 API 参考沿用 Vue 3 官方文档清晰结构（类型签名 → 详细说明 → 参数表 → 示例），由 `files` 选项自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`；中文文案遵循 `chinese-article-writing`（中英文/数字/单位空格、并列顿号末项用「和」、短句克制、无 AI 套话）。
 - **单一事实来源与模块化数据**：站点指南与 API 内容拆分至 `< 400` 行的模块化 `.ts` 数据文件（`site/src/data/{docs,api}/`），禁止堆叠巨型 `.json`；侧边栏导航、`.paths.ts` 与 `llms.ts` 统一由数据层驱动，避免硬编码导航和跨文档手写易漂移的精确符号计数。
+- **Agent Skill 薄层约束（`skills/vue-static-template/SKILL.md`）**：`SKILL.md` 必须保持为薄入口层（控制在 `<= 4 KB`、短句分段，严禁单行塞入长段落），仅保留四类信息：线上 `llms.txt` 查阅指引、选包与脚手架入口、离线高频语法红线（一写就报错的顶层限制）以及改后校验命令。所有功能细节、API 参数、CSS/构建内部实现原理、进阶教程和边缘排错统一沉淀在 `site/src/data/`（由构建自动产出至 `llms.txt` 和单篇 `.md`），严禁随特性迭代向 `SKILL.md` 同步堆砌细节；仅在增删官方包或新增全局性顶层语法红线时，以 1～2 行短句更新 `SKILL.md` 并同步检查 frontmatter `description` 包清单。
 - **协议展示约定**：`LICENSE` 与 `package.json` 保留作者 `yliu`，`README.md` 结尾仅保留 `[MIT](./LICENSE)`，不出现作者名。
 
 ## 5. 质量门禁与提交验证

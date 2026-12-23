@@ -1,6 +1,6 @@
 # Vue Static Template 产品基线（PRD）
 
-- 状态：长期基线（已交付静态编译内核、轻响应式生成、Vite 多页和批量 SSG 插件、开发编译面板、Oxlint 薄桥入口、`create-vue-static` 脚手架，以及 Vue 风格的 `site/` 官方文档站）
+- 状态：长期基线（已交付静态编译内核、轻响应式生成、Vite 8 多页和批量 SSG 插件、Markdown 扩展、官方组合式函数包 `@vue-static-template/use`、开发编译面板、Oxlint 薄桥入口、`vue-static check`/`typecheck`、`create-vue-static` 脚手架，以及 Vue 风格的 `site/` 官方文档站）
 - 子文档：[支持语法清单](./prd/syntax-spec.md) · [自用体验与改进反馈](./dogfooding-feedback.md)
 
 ## 产品定位与目标
@@ -55,11 +55,11 @@
 
 ### 公共 API 三层心智模型
 
-| 层级              | 内容                                                                                                                                                                                                                                                                                                                       | 面向场景                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 日常核心（12 个） | `ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`definePaths`、`getPages`、`vueStatic()` 和 `markdown()`                                                                                                                                                           | 写页面、布局、组件和博客的全部常规需求 |
-| 进阶按需          | `shallowRef`、`watch`、`watchEffect`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`；`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight })`；`check` / `inspect` CLI | 具体需求出现时再查阅                   |
-| 框架扩展          | `@vue-static-template/node`、`@vue-static-template/core` 的编程式编译 API、`CompilerRuntime`、`ContentExtension`、`checkSite()` 和 `inspectSite()`                                                                                                                                                                         | 邮件、报表、自定义流水线和内容扩展     |
+| 层级              | 内容                                                                                                                                                                                                                                                                                                                                                                                                                                          | 面向场景                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 日常核心（12 个） | `ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`definePaths`、`getPages`、`vueStatic()` 和 `markdown()`                                                                                                                                                                                                                                                                              | 写页面、布局、组件和博客的全部常规需求 |
+| 进阶按需          | `shallowRef`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref`、`toValue`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOn*`、`@vue-static-template/use`；`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`；`markdown({ validateFrontmatter, highlight })`；`check`、`typecheck` 和 `inspect` CLI | 具体需求出现时再查阅                   |
+| 框架扩展          | `@vue-static-template/node`、`@vue-static-template/core` 的编程式编译 API、`CompilerRuntime`、`ContentExtension`、`checkSite()` 和 `inspectSite()`                                                                                                                                                                                                                                                                                            | 邮件、报表、自定义流水线和内容扩展     |
 
 官方文档的 API 导航与 Recipes 均按这三层组织，新增文档先判断所属层级。
 
@@ -67,7 +67,7 @@
 
 `diagnostics.rules[code]` 永远优先于便捷开关 `strictProps` 和 `strictStatic`（包括设为 `'warn'` 或 `'off'`），便捷开关再优先于诊断自带的默认级别；`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 无便捷开关，仅受 `diagnostics.rules` 控制。
 
-### 四层检查边界
+### 检查与构建边界
 
 | 命令                      | 检查范围                                                                                                                            | 典型场景                                  |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |

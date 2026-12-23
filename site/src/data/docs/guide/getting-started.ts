@@ -38,7 +38,17 @@ export const gettingStartedDocs: DocEntry[] = [
             [
               '`@vue-static-template/markdown`',
               '可选 · 官方 Markdown 内容扩展',
-              '独立依赖 `marked` 和 `yaml`；通过 `extensions: [markdown()]` 接入 `.md` 页面与 `getPages()` 查询',
+              '独立依赖 `marked` 和 `yaml`；通过 `extensions: [markdown()]` 接入 `.md` 页面、`validateFrontmatter` 与 `getPages()` 查询',
+            ],
+            [
+              '`@vue-static-template/use`',
+              '可选 · 官方浏览器与响应式组合式函数',
+              '零 `vue` 依赖、`sideEffects: false`；提供事件监听、元素观察、本地存储、防抖节流与可取消请求 `useAsyncAction`',
+            ],
+            [
+              '`create-vue-static`',
+              '可选 · 零交互官方脚手架',
+              '`pnpm create vue-static` 一键生成 `minimal` 或 `blog` 模板，内置 `AGENTS.md`、Oxlint 和 `verify` 工作流',
             ],
           ],
         },
@@ -90,7 +100,7 @@ export const gettingStartedDocs: DocEntry[] = [
             tone: 'positive',
             items: [
               '标准 SFC：`<script setup lang="ts">`、`<template>` 和 `<style scoped>`。',
-              '类型宏：`defineProps<...>()` 解构默认值、`defineEmits<...>()`、`defineSlots<...>()`、`useTemplateRef()` 和 `useId()`。',
+              '类型宏：`defineProps<...>()` 解构默认值、`defineEmits<...>()`、`defineSlots<...>()`、`defineModel<...>()`、`useTemplateRef()` 和 `useId()`。',
               '模板指令：`{{ expr }}`、`:attr`、`v-bind="obj"`、`v-if`、`v-for`、`v-show`、`v-model`、`@event` 和 `#slot`。',
               '轻响应式：`ref()`、`computed()`、`watch()`、`watchEffect()` 与 `use*` 组合式函数。',
             ],

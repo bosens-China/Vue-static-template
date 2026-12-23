@@ -43,7 +43,7 @@ export default defineConfig({
 })
 ```
 
-在 `src/env.d.ts` 中引入全局宏和静态资源类型声明（覆盖 `defineProps`、`defineEmits`、`defineSlots`、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和常见静态资源）：
+在 `src/env.d.ts` 中引入全局宏和静态资源类型声明（覆盖 `defineProps`、`defineEmits`、`defineSlots`、`defineModel`、`*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和常见静态资源）：
 
 ```ts
 /// <reference types="vite-plugin-vue-static/client" />
@@ -51,12 +51,12 @@ export default defineConfig({
 
 ## 核心特性
 
-- `src/pages/` 约定式多页路由、多层嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 加 `.paths.{ts,js,json}` 批量渲染（配套 `definePaths<Props, Params>()`）、构建期上下文 `usePage()`、类型安全相对/子路径链接 `href()` 与 `.vue-static/routes.d.ts` 自动生成、SEO 全局配置（`site` 和 `metaDefaults`）、`extensions?: ContentExtension[]`（搭配官方独立包 `@vue-static-template/markdown` 直接编写 `.md` 页面），以及 `src/pages/*.ts` 文件端点和 `files` 虚拟文件。
-- 全面接入 Vite 8（Rolldown、Oxc 和 Lightning CSS）管线：直接遵循 `build.target`、`build.cssCodeSplit`、`build.cssMinify`、PostCSS、`index.html` 全局样式、`unocss/vite` 和任意用户 Vite 插件；多页 `cssCodeSplit: true`（默认）下按保序布局前缀分组提取 `assets/css/common-[hash].css`（多套布局组按序输出 `common-2-[hash].css` 等，独立无布局页直接输出单份 `assets/css/pages/<page>.css`，每页严格 `<= 2` 个 `<link>`）；自动重写 CSS 中的相对 `url(...)` 资源，并支持 `<script setup>` 共享 CSS 导入以及 `?raw`、`?url`、`?inline` 和图片、字体导入。
-- 自动遵循 Vite `resolve.alias`，支持引入 `node_modules` 中遵循本框架零 VDOM SFC 子集的 `.vue` 源码组件包和 `.css` 样式包（不引入 `vue` 运行时包，也不兼容依赖 VDOM `h()` / 生命周期 / `<Teleport>` 的传统运行时 Vue UI 库）。
-- 页面客户端 JS 归因与交付门禁：支持通过 `reportStatic: true` 追踪每页产出业务脚本与引入 `vendor/reactivity-[hash].js` 的 `页面 -> layout.vue -> 子组件` 链路及原因；支持通过 `strictStatic`（`true` 或路径匹配数组）强制守护页面与组件 0 B 编译客户端 JS（自动忽略非脚本 `<script type="speculationrules">` 及 `index.html` 壳层手写内联脚本，且 `vite build` 与 `vue-static check --full` 口径一致）；同时为 `[param].paths.*` 批量路由提供必填 Props 缺失校验（`[MISSING_REQUIRED_PROP]` 与 `strictProps: true`）。
-- 分层哈希与可读业务命名（默认 `hash: 'external'`）：第三方依赖由 Rolldown 自动 Tree-shaking 并压缩拆至 `assets/js/vendor/<pkg>-[hash].js`；HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）默认保持轻量排版可读且零十六进制哈希，同名组件、共享样式和静态变体采用确定性目录前缀或顺序编号（`shared.css`、`shared-2.css`、`<dir>-<comp>.js` 和 `<comp>-2.js`），便于后端和 JSP 模板直接接入。
-- `vite dev` 分级缓存失效与纯 CSS 热更新：修改 `.vue` 或 `.css` 时不重跑 `.paths.ts`，仅样式内容变化时原地刷新 `<link rel="stylesheet">` 且不触发 `full-reload`（生产构建 0 B 注入）。
+- **路由与内容扩展**：支持 `src/pages/` 约定路由、嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 搭配 `.paths.{ts,js,json}` 批量渲染、`src/pages/*.ts` 文件端点和 `files` 虚拟文件。同时提供 `usePage()`、`href()`（自动生成 `.vue-static/routes.d.ts`）、`site` / `metaDefaults` SEO 配置，以及通过 `extensions` 接入 `@vue-static-template/markdown`。
+- **Vite 8 原生管线**：遵循 `build.target`、`build.cssCodeSplit`、`build.cssMinify`、PostCSS、`unocss/vite` 和任意用户插件。默认 `cssCodeSplit: true` 下，多页站点按布局前缀分组提取 `assets/css/common-[hash].css` 并合并各页剩余样式至 `pages/<page>.css`，每页保持 1～2 个 `<link>`；支持 `<script setup>` 共享 CSS 导入及相对 `url(...)` 资源重写。
+- **零 VDOM 组件库与延迟水合**：遵循 Vite `resolve.alias`，支持 `node_modules` 中的零 VDOM `.vue` 源码组件库和 `.css` 样式包（不引入 `vue` 运行时，不兼容依赖 `h()`、生命周期或 `<Teleport>` 的传统运行时 Vue UI 库）。首屏外重组件支持 `defineAsyncComponent` 配合 `hydrateOn*` 按时机激活。
+- **归因报告与交付门禁**：`reportStatic: true` 追踪每页客户端 JS 与共享内核的组件归因链路；`strictStatic` 强制守护全站或指定页面 0 B 编译脚本；`strictProps: true` 在批量路由漏传必填 Props 时报错中止。
+- **可读命名与分层哈希**：默认 `hash: 'external'` 为公共 CSS、`vendor/`、全局 CSS 和图片字体加内容哈希，HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保持零哈希可读命名，方便后端或 JSP 模板维护。
+- **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效和纯 CSS 原地热更新（无 `full-reload`）；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏。
 
 ## Vite 8 版本策略与原生能力
 
@@ -71,7 +71,7 @@ export default defineConfig({
 
 ## 产物格式化（可选接入 Oxfmt）
 
-HTML 和业务 JS 默认由零依赖内置轻量排版器整理（`format: true`）。如需 Prettier 兼容风格且接近 30 倍提速的产物格式化，可按需安装 `oxfmt` 并传入 `format` 回调：
+HTML 和业务 JS 默认由零依赖内置轻量排版器整理（`format: true`）。如需接入 Oxfmt 自定义产物风格，可按需安装 `oxfmt` 并传入 `format` 回调：
 
 ```ts
 import { format as oxfmt } from 'oxfmt'
@@ -112,6 +112,9 @@ pnpm exec vue-static check --full --typecheck
 
 # 输出结构化 JSON（便于 CI 和 AI 编程助手自动修复）
 pnpm exec vue-static check --full --format json
+
+# 查看各页面估算体积与组件响应式档位归因
+pnpm exec vue-static inspect
 ```
 
 ## License

@@ -136,7 +136,7 @@ export default definePaths<ArticleProps, { slug: string }>(async () => {
     },
     tip: {
       title: '产物格式化：默认轻量排版，可按需接入 Oxfmt',
-      body: 'HTML 和业务 JS 默认使用零依赖内置轻量排版器（format: true）。如需 Prettier 兼容风格且接近 30 倍提速的产物格式化，可在 format 回调中调用 oxfmt 的 format(`output.${parser}`, code, options)（详见文档指南“代码格式化”一章）。',
+      body: 'HTML 和业务 JS 默认使用零依赖内置轻量排版器（format: true）。如需自定义产物格式化风格，可在 format 回调中调用 oxfmt 的 format(`output.${parser}`, code, options)（详见文档指南“代码格式化”一章）。',
     },
   },
 ]

@@ -1,27 +1,27 @@
 # `create-vue-static`
 
-Zero-interaction scaffolding CLI for Vue Static Template projects. Every template ships with ready-to-use AI guardrails (`AGENTS.md`), fast linting (`oxlint` + `vue-static check`), and route-aware TypeScript config (`.vue-static/**/*.d.ts`).
+Vue Static Template 零运行时依赖脚手架 CLI。每个模板内置面向 AI 编程助手的 `AGENTS.md`、`oxlint` + `vue-static check` 校验配置，以及包含 `.vue-static/**/*.d.ts` 的路由感知 TypeScript 配置。
 
-## Usage
+## 快速使用
 
 ```bash
 pnpm create vue-static my-site --template minimal
 pnpm create vue-static my-blog --template blog
 ```
 
-When `<target-dir>` is provided, scaffolding completes immediately with no interactive prompts. Omitting `<target-dir>` falls back to lightweight `node:readline/promises` prompts on interactive TTYs and exits with a clear error in non-interactive environments.
+传入目标目录 `<target-dir>` 后立即零交互完成创建。省略目录时，在交互式终端中回退为轻量 `node:readline/promises` 引导；在非交互环境中给出清晰错误提示并退出。
 
-## Options
+## 命令行选项
 
-| Flag                             | Description                                               |
-| -------------------------------- | --------------------------------------------------------- |
-| `-t, --template <minimal\|blog>` | Choose template (`minimal` by default).                   |
-| `--pm <pnpm\|npm\|yarn>`         | Package manager used in printed commands and `AGENTS.md`. |
-| `-f, --force`                    | Overwrite template files inside a non-empty directory.    |
-| `-v, --version`                  | Show CLI version.                                         |
-| `-h, --help`                     | Show usage help.                                          |
+| 选项                             | 说明                                          |
+| -------------------------------- | --------------------------------------------- |
+| `-t, --template <minimal\|blog>` | 选择模板（默认 `minimal`）。                  |
+| `--pm <pnpm\|npm\|yarn>`         | 指定输出指引与 `AGENTS.md` 中使用的包管理器。 |
+| `-f, --force`                    | 允许在非空目录中覆盖写入模板文件。            |
+| `-v, --version`                  | 查看 CLI 版本号。                             |
+| `-h, --help`                     | 查看帮助信息。                                |
 
-## Programmatic API
+## 编程式调用
 
 ```ts
 import { scaffoldProject } from 'create-vue-static'
@@ -33,17 +33,21 @@ const result = scaffoldProject({
 })
 ```
 
-## Generated scripts
+## 生成的项目脚本
 
-Every project exposes a three-command workflow: `dev` (develop), `verify` (`check` → `typecheck` → `lint` → `build`, stops at the first failure) and `build`. `check` runs first because it also writes `.vue-static/routes.d.ts`, so `typecheck` works on a fresh clone without ever starting `vite dev`. No `prepare` / `postinstall` hook is added, keeping `install` fast and side-effect free. `verify` uses `pnpm <script>`, `npm run <script>` or `yarn run <script>` (`yarn check` is a yarn built-in).
+模板统一提供 `dev`、`verify` 和 `build` 三条日常命令：
 
-## Templates
+- `verify` 按 `check` → `typecheck` → `lint` → `build` 顺序执行，遇到首处失败即中止。
+- `check` 优先运行并同步写出 `.vue-static/routes.d.ts`，新克隆仓库无需先启动 `vite dev` 即可通过 `typecheck`。
+- 不注入 `prepare` 或 `postinstall` 钩子，保持依赖安装快速、无副作用；`yarn` 环境下自动生成 `yarn run check`（避开内置 `yarn check`）。
 
-Both templates include a default `public/favicon.svg`; replace it with your own icon.
+## 模板说明
 
-- `minimal`: `src/pages/layout.vue` (`usePage`, `href`), `src/pages/index.vue` (`definePageMeta`, `href`), `src/components/Counter.vue` (0 B erased scalar `ref` counter), and clean native CSS.
-- `blog`: Markdown extension setup (`@vue-static-template/markdown`), `src/data/posts.ts` (`getPages`), two sample posts under `src/pages/blog/`, and `src/pages/search-index.json.ts` static JSON search index endpoint.
+两个模板均附带默认 `public/favicon.svg`，按需替换为自己的站点图标即可：
+
+- `minimal`：包含 `src/pages/layout.vue`（`usePage`、`href`）、`src/pages/index.vue`（`definePageMeta`、`href`）、`src/components/Counter.vue`（0 B 擦除标量计数器）和简洁原生 CSS。
+- `blog`：包含 `@vue-static-template/markdown` 配置、`src/data/posts.ts`（`getPages`）、`src/pages/blog/` 示例文章，以及 `src/pages/search-index.json.ts` 静态 JSON 搜索索引端点。
 
 ## License
 
-[MIT](../../LICENSE)
+[MIT](https://github.com/bosens-China/Vue-static-template/blob/master/LICENSE)
