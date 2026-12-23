@@ -30,6 +30,7 @@ interface VueStaticDiagnosticsOptions {
       paragraphs: [
         '`strictProps: true` 与 `strictStatic` 是便捷开关，分别把 `MISSING_REQUIRED_PROP` 和 `STRICT_STATIC_VIOLATION` 升级为错误。当 `diagnostics.rules` 里为同一错误码给出了级别，**`diagnostics.rules` 永远优先**，包括把它设为 `warn` 或 `off`。',
         '`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
+        "`MISSING_IMAGE_DIMENSIONS` 与 `OVERSIZED_IMAGE_DIMENSIONS`（检测宽或高超过 `4096 px` 的本地图片）为**默认关闭（`'off'`）的可选规则**，仅在 `diagnostics.rules` 中显式设为 `'warn'` 或 `'error'` 时才会执行扫描，零默认构建开销。",
       ],
       table: {
         headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],
@@ -69,13 +70,17 @@ interface VueStaticDiagnosticsOptions {
       table: {
         headers: ['命令', '作用', '什么时候跑'],
         rows: [
-          ['`pnpm dev`', '开发服务器，热更新，内置 `/__vue-static/` 编译面板', '日常开发'],
-          ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
-          ['`pnpm build`', '仅生产出包', '部署'],
           [
-            '`vue-static check [--full] [--typecheck] [--format json]`',
-            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查',
-            '需要单独诊断时',
+            '`pnpm dev`',
+            '开发服务器，热更新，内置结构化 `checkSfc()` 错误遮罩层与 `/__vue-static/` 编译面板',
+            '日常开发',
+          ],
+          ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
+          ['`pnpm build`', '仅生产出包（加 `VUE_STATIC_TIMINGS=1` 打印阶段耗时）', '部署'],
+          [
+            '`vue-static check [--full] [-w|--watch] [--timings] [--typecheck] [--format json]`',
+            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查；`-w` 监听文件防抖重跑，`--timings` 打印阶段耗时',
+            '需要单独诊断或监听校验时',
           ],
           [
             '`vue-static typecheck [--format json]`',
@@ -83,8 +88,8 @@ interface VueStaticDiagnosticsOptions {
             '类型检查与 CI 门禁',
           ],
           [
-            '`vue-static inspect [--format json]`',
-            '页面体积、响应式档位和擦除原因',
+            '`vue-static inspect [--timings] [--format json]`',
+            '页面体积、响应式档位和擦除原因；`--timings` 附带阶段耗时表',
             '排查页面意外产出 JS',
           ],
         ],

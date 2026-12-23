@@ -154,7 +154,7 @@ This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on V
 
 - Script block: only \`<script setup lang="ts">\` (pure static components may omit it). No bare \`<script>\`, Options API, JSX, or TSX.
 - Style block: modern native \`<style>\` and \`<style scoped>\` only. No SCSS or Less.
-- Imports: import \`ref\`, \`shallowRef\`, \`computed\`, \`watch\`, \`watchEffect\`, \`effect\`, \`nextTick\`, \`isRef\`, \`unref\`, \`toValue\`, \`useTemplateRef\`, \`useId\`, \`usePage\`, \`href\`, and \`definePageMeta\` from \`'vite-plugin-vue-static'\` (never runtime imports from \`'vue'\`; \`import type\` from \`'vue'\` is fine).
+- Imports: import \`ref\`, \`shallowRef\`, \`computed\`, \`watch\`, \`watchEffect\`, \`onWatcherCleanup\`, \`effect\`, \`nextTick\`, \`isRef\`, \`unref\`, \`toValue\`, \`useTemplateRef\`, \`useId\`, \`usePage\`, \`href\`, \`definePageMeta\`, \`defineAsyncComponent\`, \`hydrateOnVisible\`, \`hydrateOnIdle\`, \`hydrateOnInteraction\`, and \`hydrateOnMediaQuery\` from \`'vite-plugin-vue-static'\` (never runtime imports from \`'vue'\`; \`import type\` from \`'vue'\` is fine).
 - Events: bind named functions (\`@click="increment"\` or \`@click="select(item.id)"\`). No inline assignments or arrow functions.
 - Props / Emits / Slots: use Vue 3.5 type-based destructuring with \`defineProps<T>()\`, \`defineEmits<T>()\`, and \`defineSlots<T>()\`.
 - No \`reactive()\`, lifecycle hooks (\`onMounted\`, etc.), or Vue built-in components (\`<Transition>\`, \`<KeepAlive>\`, \`<Teleport>\`).
@@ -184,7 +184,7 @@ ${verifyCmd}   # check (routes + SFC rules + links) -> typecheck -> lint -> buil
 ${buildCmd}    # produce the static site in dist/
 \`\`\`
 
-Always run \`verify\` before finishing changes. \`check\` runs first for SFC template rules and links; \`typecheck\` (\`vue-static typecheck\`) checks both \`.ts\` and \`.vue\` files via \`tsc\`; \`lint\` runs Oxlint on JS/TS/SFC scripts.
+Always run \`verify\` before finishing changes. \`check\` runs first for SFC template rules and links (add \`--watch\` / \`-w\` for continuous checking, \`--timings\` for phase durations); \`typecheck\` (\`vue-static typecheck\`) checks both \`.ts\` and \`.vue\` files via \`tsc\`; \`lint\` runs Oxlint on JS/TS/SFC scripts.
 `,
     'package.json': buildPackageJson(ctx),
   }

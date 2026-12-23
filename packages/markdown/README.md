@@ -28,6 +28,8 @@ export default defineConfig({
           gfm: true,
           headingIds: true,
           html: 'sanitize',
+          // 可选：跨构建持久化渲染缓存（true 写入 node_modules/.cache/vue-static/markdown）
+          // cache: true,
           // 可选：接入 Zod、Valibot 或自定义函数校验并规范化 Frontmatter
           // validateFrontmatter: (data) => postSchema.parse(data),
         }),
@@ -56,6 +58,7 @@ export default await getPages('/blog/**/*.md')
 - 正文以静态 HTML 注入布局 `<slot />`，代码块中的 `{{ count }}` 或 Vue 指令不会被二次当作模板解析。
 - 原始 HTML 默认采用 `'sanitize'` 清理策略（可选 `'escape'` 或 `'allow'`），并自动重写相对图片资源和内部 `.md` 链接（对齐 `cleanUrls` 与 `base`）。
 - 支持同步或异步 `highlight(code, lang)` 回调接入自定义代码高亮库（默认不绑定重型高亮依赖）。
+- 统一缓存正文、`components`/`containers` 管线与 `validateFrontmatter` 校验结果；可选 `cache: true | '<dir>'` 启用跨构建磁盘缓存（按内容、选项和依赖版本自动失效，损坏或只读目录静默回退）。
 
 ## 组件与容器映射（`components` / `containers`）
 

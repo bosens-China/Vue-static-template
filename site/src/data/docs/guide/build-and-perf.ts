@@ -69,7 +69,7 @@ export const buildAndPerfDocs: DocEntry[] = [
         paragraphs: [
           '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
           "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。",
-          '`vite dev` 开发服务器支持分级缓存失效、纯 CSS 热更新和可视化诊断面板：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。访问 `/__vue-static/`（或读取 `/__vue-static/api/inspect.json`）可查看各页面的编译状态、0 B 擦除档或运行时档判定结果以及回退原因。关于产物排版和源码格式化的详细配置，请阅读“代码格式化”一章。',
+          '`vite dev` 开发服务器支持分级缓存失效、纯 CSS 热更新、结构化 `checkSfc()` 错误遮罩层和可视化诊断面板：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。访问 `/__vue-static/`（或读取 `/__vue-static/api/inspect.json`）可查看各页面的编译状态、0 B 擦除档或运行时档判定结果以及回退原因。想排查构建耗时瓶颈时，可传入 `vueStatic({ timings: true })` 或设置 `VUE_STATIC_TIMINGS=1` 打印各阶段耗时表（`vue-static check --timings` 和 `vue-static inspect --timings` 同样支持）。',
         ],
         table: {
           headers: [
@@ -126,8 +126,8 @@ export default defineConfig({
           '跨页共享的外部 CSS 同样可在 `<script setup lang="ts">` 中直接写副作用导入 `import \'@/styles/prose.css\'`（详解见“CSS、UnoCSS 和样式导入”一章）。若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等浏览器运行时特性，请将其放入独立的 `.ts` 工具模块再由组件导入，交由 Vite 8（Rolldown）原生打包。',
         ],
         tip: {
-          title: '静态资源体积告警（[LARGE_IMAGE_ASSET]）',
-          body: '构建期若检测到超过 500 KB 的图片资源，终端会输出 [LARGE_IMAGE_ASSET] 告警并提示压缩或转换 WebP/AVIF，避免大图拖慢首屏加载。',
+          title: '静态资源体积告警与零 CLS 尺寸补齐',
+          body: '构建期若检测到超过 500 KB 的图片资源，终端会输出 [LARGE_IMAGE_ASSET] 告警（largeImageThreshold 可调）。开启 imageDimensions: true 可零依赖自动为本地静态 <img> 补齐整数 width/height；如需 WebP/AVIF 转码或 responsive srcset，见 Recipes「图片处理、防 CLS 和按需转码」。',
         },
         code: {
           lang: 'vue',

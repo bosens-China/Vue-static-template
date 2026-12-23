@@ -9,8 +9,8 @@ export const vitePluginExtraSections: DocSection[] = [
       lang: 'ts',
       title: 'vite-plugin-vue-static 新增导出',
       content: `export interface TypedDynamicPagePathEntry<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends Record<string, string> = Record<string, string>,
+  Props extends object = Record<string, unknown>,
+  Params extends { readonly [K in keyof Params]: string | number } = Record<string, string>,
 > {
   params: Params
   props: Props
@@ -18,15 +18,28 @@ export const vitePluginExtraSections: DocSection[] = [
 }
 
 export function definePaths<
-  Props extends Record<string, unknown> = Record<string, unknown>,
-  Params extends Record<string, string> = Record<string, string>,
+  Props extends object = Record<string, unknown>,
+  Params extends { readonly [K in keyof Params]: string | number } = Record<string, string>,
 >(paths: PagePathsLoader<Props, Params>): PagePathsLoader<Props, Params>
+
+export interface PhaseTiming {
+  phase: string
+  durationMs: number
+  count?: number
+  detail?: string
+}
+
+export interface BuildTimingsSummary {
+  phases: PhaseTiming[]
+  totalMs: number
+}
 
 export interface CheckSiteOptions {
   root?: string
   configFile?: string | false
   full?: boolean
   pluginOptions?: VueStaticPluginOptions
+  timings?: boolean
 }
 
 export interface CheckSiteResult {
@@ -38,6 +51,7 @@ export interface CheckSiteResult {
   warningCount: number
   durationMs: number
   diagnostics: CompileDiagnostic[]
+  timings?: BuildTimingsSummary
 }
 
 export function checkSite(options?: CheckSiteOptions): Promise<CheckSiteResult>
@@ -75,8 +89,9 @@ export interface ContentExtension {
 }`,
     },
     paragraphs: [
-      '`definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全包装，推荐与对应 `[param].vue` 共享具名扁平 `interface`，兼顾 `tsc`/Volar 和 `strictProps` 校验。',
-      '`checkSite()` 是 `vue-static check` CLI 的底层编程式接口，支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`）。',
+      '`definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全包装，`Props` 泛型约束为 `extends object`，可直接传入普通 TS `interface` 并与对应 `[param].vue` 共享，兼顾 `tsc`/Volar 和 `strictProps` 校验。',
+      '`checkSite()` 是 `vue-static check` CLI 的底层编程式接口，支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`），传入 `timings: true` 时在返回值中附带 `timings` 阶段耗时。CLI 额外支持 `-w` / `--watch` 防抖增量重跑和 `--timings`（同时兼容 `--format json`）。',
+      '`inspectSite()` 同样接受 `timings: true`，在 `vue-static inspect --timings` 中打印阶段耗时或在 JSON 中附带 `timings` 字段；`vite build` 可通过 `vueStatic({ timings: true })` 或 `VUE_STATIC_TIMINGS=1` 开启阶段耗时表。',
       '`typecheckSite()` 是 `vue-static typecheck` CLI 的编程式接口，自动同步 `.vue-static/routes.d.ts` 并把 `.vue` 模板、子组件 Props/Emits、`defineModel` 和 `href()` 映射到真实 TypeScript 检查与 `.vue` 行列诊断。',
       '`ContentExtension` 是扩展内容页面格式的统一契约；官方 `@vue-static-template/markdown` 即通过此接口接入。',
     ],

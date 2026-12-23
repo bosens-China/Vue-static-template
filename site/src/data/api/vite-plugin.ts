@@ -53,9 +53,12 @@ export interface VueStaticPluginOptions {
   strictStatic?: boolean | readonly string[]
   reportStatic?: boolean
   diagnostics?: VueStaticDiagnosticsOptions
+  imageDimensions?: boolean
   largeImageThreshold?: number
   largePageScriptThreshold?: number
+  devtools?: boolean
   onDiagnostic?: (diagnostic: CompileDiagnostic) => void
+  timings?: boolean
 }`,
       },
       paragraphs: [
@@ -132,6 +135,31 @@ export interface VueStaticPluginOptions {
             'diagnostics?',
             'VueStaticDiagnosticsOptions',
             "按错误码覆写策略与审计诊断级别（'error' | 'warn' | 'off'）；rules[code] 的优先级高于 strictProps 和 strictStatic，详见「诊断策略、verify 工作流和 CLI」",
+          ],
+          [
+            'imageDimensions?',
+            'boolean（默认 false）',
+            '开启后通过零依赖纯 JS 图片头解析（PNG、JPEG/EXIF、GIF、WebP、AVIF 和 SVG）为 .vue 静态 <img> 与 Markdown 本地图片自动补齐整数 width 和 height，避免布局抖动（CLS）',
+          ],
+          [
+            'largeImageThreshold?',
+            'number（默认 500 * 1024）',
+            '触发 [LARGE_IMAGE_ASSET] 告警的图片字节阈值（默认 500 KB）',
+          ],
+          [
+            'largePageScriptThreshold?',
+            'number（默认 48 * 1024）',
+            '页面入口脚本、本地 utils/composables 闭包或单个组件脚本触发 [LARGE_PAGE_SCRIPT] 告警的字节阈值（默认 48 KB）',
+          ],
+          [
+            'devtools?',
+            'boolean（默认 true）',
+            '开发期在 <base>__vue-static/ 提供编译与擦除诊断面板及 /api/inspect.json；生产构建 0 B 注入',
+          ],
+          [
+            'timings?',
+            'boolean（默认 false）',
+            '在 vite build 末段打印各构建阶段耗时拆解表；也可通过环境变量 VUE_STATIC_TIMINGS=1 开启',
           ],
           [
             'onDiagnostic?',

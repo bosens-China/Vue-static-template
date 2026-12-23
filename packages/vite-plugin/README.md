@@ -38,6 +38,8 @@ export default defineConfig({
       // strictProps: true, // [param].paths.* 漏传必填 Props 时由告警升级为报错中止
       // strictStatic: ['minimal-*.html', 'blog/**'], // 设为 true 或路径列表时，产出客户端 <script> 即报 [STRICT_STATIC_VIOLATION]
       // reportStatic: true, // 构建期输出每页客户端 JS 与共享内核的组件归因摘要
+      // imageDimensions: true, // 自动为本地静态 <img>（.vue 与 Markdown）补齐整数 width/height
+      // timings: true, // 构建末段打印阶段耗时表（也可用 VUE_STATIC_TIMINGS=1）
     }),
   ],
 })
@@ -54,9 +56,9 @@ export default defineConfig({
 - **路由与内容扩展**：支持 `src/pages/` 约定路由、嵌套 `layout.vue`、`(group)/` 分组、`[param].vue` 搭配 `.paths.{ts,js,json}` 批量渲染、`src/pages/*.ts` 文件端点和 `files` 虚拟文件。同时提供 `usePage()`、`href()`（自动生成 `.vue-static/routes.d.ts`）、`site` / `metaDefaults` SEO 配置，以及通过 `extensions` 接入 `@vue-static-template/markdown`。
 - **Vite 8 原生管线**：遵循 `build.target`、`build.cssCodeSplit`、`build.cssMinify`、PostCSS、`unocss/vite` 和任意用户插件。默认 `cssCodeSplit: true` 下，多页站点按布局前缀分组提取 `assets/css/common-[hash].css` 并合并各页剩余样式至 `pages/<page>.css`，每页保持 1～2 个 `<link>`；支持 `<script setup>` 共享 CSS 导入及相对 `url(...)` 资源重写。
 - **零 VDOM 组件库与延迟水合**：遵循 Vite `resolve.alias`，支持 `node_modules` 中的零 VDOM `.vue` 源码组件库和 `.css` 样式包（不引入 `vue` 运行时，不兼容依赖 `h()`、生命周期或 `<Teleport>` 的传统运行时 Vue UI 库）。首屏外重组件支持 `defineAsyncComponent` 配合 `hydrateOn*` 按时机激活。
-- **归因报告与交付门禁**：`reportStatic: true` 追踪每页客户端 JS 与共享内核的组件归因链路；`strictStatic` 强制守护全站或指定页面 0 B 编译脚本；`strictProps: true` 在批量路由漏传必填 Props 时报错中止。
+- **归因报告与交付门禁**：`reportStatic: true` 追踪每页客户端 JS 与共享内核的组件归因链路；`strictStatic` 强制守护全站或指定页面 0 B 编译脚本；`strictProps: true` 在批量路由漏传必填 Props 时报错中止；`imageDimensions: true` 可选自动为本地静态 `<img>` 补齐整数 `width`/`height`（配按需开启的 `MISSING_IMAGE_DIMENSIONS` / `OVERSIZED_IMAGE_DIMENSIONS` 规则）；`timings: true`（或 `VUE_STATIC_TIMINGS=1`）输出构建阶段耗时。
 - **可读命名与分层哈希**：默认 `hash: 'external'` 为公共 CSS、`vendor/`、全局 CSS 和图片字体加内容哈希，HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保持零哈希可读命名，方便后端或 JSP 模板维护。
-- **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效和纯 CSS 原地热更新（无 `full-reload`）；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏。
+- **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效、纯 CSS 原地热更新（无 `full-reload`）和结构化 `checkSfc()` 错误遮罩层；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏。
 
 ## Vite 8 版本策略与原生能力
 
@@ -112,6 +114,13 @@ pnpm exec vue-static check --full --typecheck
 
 # 输出结构化 JSON（便于 CI 和 AI 编程助手自动修复）
 pnpm exec vue-static check --full --format json
+
+# 监听文件变更并持续校验（Ctrl+C 退出）
+pnpm exec vue-static check --watch
+
+# 输出阶段耗时表（check --full 和 inspect 均支持，兼容 --format json）
+pnpm exec vue-static check --full --timings
+pnpm exec vue-static inspect --timings
 
 # 查看各页面估算体积与组件响应式档位归因
 pnpm exec vue-static inspect

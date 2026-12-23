@@ -316,7 +316,7 @@ function hydrateOnMediaQuery(query: string): HydrationStrategy`,
     ],
     bullets: [
       '**延迟激活推荐顺序**：1. 默认直接导入组件 → 2. 非首屏大型组件优先 `hydrateOnVisible` → 3. 非关键交互考虑 `hydrateOnIdle` → 4. 条件视口/设备使用 `hydrateOnMediaQuery` → 5. 明确理解首次交互限制后再用 `hydrateOnInteraction`。',
-      '**`hydrateOnInteraction` 使用边界**：推荐优先使用 `[\'pointerenter\', \'focusin\']` 提前预热；加载期间的触发事件会暂存并在激活后按顺序重放，但应避免直接依赖 `<input type="file">`、剪贴板、`target="_blank"` 弹窗等依赖浏览器原生 `isTrusted` / 用户激活的动作。',
+      '**`hydrateOnInteraction` 与激活可靠性**：推荐优先使用 `[\'pointerenter\', \'focusin\']` 提前预热；加载期间的触发事件和父级传入的 props 更新都会暂存并在激活后按顺序重放，可重试加载失败最多重试 3 次（多根与 `display: contents` 容器自动向下收集真实目标元素）。应避免直接依赖 `<input type="file">`、剪贴板、`target="_blank"` 弹窗等依赖原生 `isTrusted` / 用户激活的动作。',
     ],
     code: {
       lang: 'vue',

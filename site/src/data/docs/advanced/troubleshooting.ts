@@ -14,7 +14,7 @@ export const troubleshootingDoc: DocEntry = {
       heading: '如何读懂编译诊断信息',
       paragraphs: [
         '遇到不支持的语法、宏写法或资源导入时，编译器会在解析阶段立即中止，并抛出 `VueStaticCompileError`。每条报错都附带机器可读的错误码（`code`）、文件路径、精确行列号以及英文修复建议，不会静默产出错误代码。',
-        '开发服务器中触发报错后，浏览器遮罩层和终端都会直接高亮出错的文件与行列号；在 Node.js 或浏览器内核调用时，可直接捕获 `err instanceof VueStaticCompileError` 读取 `err.diagnostic`。',
+        '开发服务器中触发报错后，浏览器会弹出结构化 `checkSfc()` 错误遮罩层（含错误码、`frame`、`hint` 和精确行列号），终端同步高亮出错位置；需要持续在命令行做后台校验时，可运行 `vue-static check --watch`（或 `-w`）。在 Node.js 或浏览器内核调用时，可直接捕获 `err instanceof VueStaticCompileError` 读取 `err.diagnostic`。',
       ],
     },
     {
@@ -147,7 +147,7 @@ export const troubleshootingDoc: DocEntry = {
       heading: '构建末段体检告警和常见体积排查',
       paragraphs: [
         '不要在同一个 `.ts` 文件中同时导出依赖 `marked`、`shiki` 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入，将构建期包拖进 `assets/js/vendor/`。`vite build` 末段会自动检测并告警此类裸副作用 `vendor` 导入，将两类函数拆至独立 `.ts` 模块即可消除。',
-        '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`；批量路由漏传必填字段会发出 `[MISSING_REQUIRED_PROP]` 告警（配 `strictProps: true` 升级为报错），开启 `strictStatic` 与 `reportStatic` 可强制守护 0 B 客户端 JS 页面并追踪脚本来源组件链。',
+        '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`；批量路由漏传必填字段会发出 `[MISSING_REQUIRED_PROP]` 告警（配 `strictProps: true` 升级为报错），开启 `strictStatic` 与 `reportStatic` 可强制守护 0 B 客户端 JS 页面并追踪脚本来源组件链。图片尺寸审计规则 `MISSING_IMAGE_DIMENSIONS` 与 `OVERSIZED_IMAGE_DIMENSIONS` 默认关闭，可按需通过 `diagnostics.rules` 开启。',
       ],
     },
   ],

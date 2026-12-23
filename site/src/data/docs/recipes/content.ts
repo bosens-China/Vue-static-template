@@ -204,4 +204,139 @@ export default function buildSeoFiles(): Record<string, string> {
       },
     ],
   },
+  {
+    slug: 'recipe-images',
+    group: '实用 Recipes',
+    badgeClass: BADGE,
+    title: '图片处理、防 CLS 和按需转码',
+    summary:
+      '核心不绑定 sharp 等原生二进制依赖。常规场景用原生 <img> + loading="lazy" + 可选 imageDimensions: true 零依赖消除布局抖动，需要 WebP/AVIF 转码或响应式 srcset 时直接搭配 vite-imagetools 和 <picture>。',
+    sections: [
+      {
+        id: 'recipe-images-default',
+        heading: '默认推荐：原生 <img> + imageDimensions: true',
+        paragraphs: [
+          '绝大多数博客、官网和文档站不需要重型图片管线。开启 `vueStatic({ imageDimensions: true })` 后，插件会在构建和开发期使用零依赖纯 JS 图片头解析器（支持 PNG、含 EXIF 方向的 JPEG、GIF、WebP、AVIF 和 SVG），为省略了尺寸的 `.vue` 静态 `<img>` 和 Markdown 本地图片自动补齐整数 `width` 和 `height` 属性。',
+          '显式写了 `width` 或 `height` 的图片保持原样，首屏主图建议省略 `loading="lazy"`（可按需加 `fetchpriority="high"`），首屏外的图片加上 `loading="lazy"` 和 `decoding="async"`。',
+        ],
+        codes: [
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：开启零 CLS 尺寸自动补齐',
+            content: `import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      // 默认 false；开启后零依赖自动为本地静态 <img> 补齐整数 width/height
+      imageDimensions: true,
+    }),
+  ],
+})`,
+          },
+          {
+            lang: 'vue',
+            title: 'src/components/GalleryCard.vue：首屏外懒加载图片（0 B JS）',
+            content: `<script setup lang="ts">
+import coverImg from '@/assets/cover.png'
+</script>
+
+<template>
+  <!-- 开启 imageDimensions: true 后自动补齐 width 和 height -->
+  <img :src="coverImg" alt="产品封面" loading="lazy" decoding="async" class="w-full h-auto" />
+</template>`,
+          },
+        ],
+      },
+      {
+        id: 'recipe-images-diagnostics',
+        heading: '体积和尺寸诊断规则',
+        paragraphs: [
+          "`LARGE_IMAGE_ASSET` 默认开启告警；`MISSING_IMAGE_DIMENSIONS` 和 `OVERSIZED_IMAGE_DIMENSIONS` 默认关闭（`'off'`），按需在 `diagnostics.rules` 中打开，避免给无需强制尺寸审计的小项目增加扫描开销。",
+        ],
+        table: {
+          headers: ['规则码', '默认级别', '触发条件与说明'],
+          rows: [
+            [
+              '`LARGE_IMAGE_ASSET`',
+              '`warn`',
+              '构建产物或 `public/` 中的图片超过 `largeImageThreshold`（默认 `500 KB`）',
+            ],
+            [
+              '`MISSING_IMAGE_DIMENSIONS`',
+              '`off`',
+              '显式开启后，检查本地 `<img>` 是否缺少整数 `width` 或 `height` 属性',
+            ],
+            [
+              '`OVERSIZED_IMAGE_DIMENSIONS`',
+              '`off`',
+              '显式开启后，检查本地 `<img>` 原始像素宽或高是否超过 `4096 px`',
+            ],
+          ],
+        },
+        code: {
+          lang: 'ts',
+          title: 'vite.config.ts：按需开启图片审计门禁',
+          content: `vueStatic({
+  imageDimensions: true,
+  largeImageThreshold: 300 * 1024,
+  diagnostics: {
+    rules: {
+      LARGE_IMAGE_ASSET: 'warn',
+      MISSING_IMAGE_DIMENSIONS: 'error',
+      OVERSIZED_IMAGE_DIMENSIONS: 'warn',
+    },
+  },
+})`,
+        },
+      },
+      {
+        id: 'recipe-images-imagetools',
+        heading: '进阶：搭配 vite-imagetools 和 <picture> 按需转码',
+        paragraphs: [
+          '核心编译器刻意不绑定 `sharp`、`libvips` 等原生二进制依赖，避免拉高安装体积、拖慢 CI 或引入平台编译失败。当站点确实需要构建期 WebP/AVIF 转码、缩放或多分辨率 `srcset` 时，直接按 Vite 生态标准接入 `vite-imagetools`，再配合原生 `<picture>` 元素输出。',
+        ],
+        codes: [
+          {
+            lang: 'bash',
+            title: '按需安装 vite-imagetools',
+            content: 'pnpm add -D vite-imagetools',
+          },
+          {
+            lang: 'ts',
+            title: 'vite.config.ts：注册 imagetools 插件',
+            content: `import { defineConfig } from 'vite'
+import { imagetools } from 'vite-imagetools'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  plugins: [imagetools(), vueStatic({ imageDimensions: true })],
+})`,
+          },
+          {
+            lang: 'vue',
+            title: 'src/components/HeroPicture.vue：输出 AVIF、WebP 和回退图',
+            content: `<script setup lang="ts">
+import heroAvif from '@/assets/hero.jpg?w=640;1280&format=avif&as=srcset'
+import heroWebp from '@/assets/hero.jpg?w=640;1280&format=webp&as=srcset'
+import heroFallback from '@/assets/hero.jpg?w=1280'
+</script>
+
+<template>
+  <picture>
+    <source type="image/avif" :srcset="heroAvif" sizes="(max-width: 768px) 100vw, 1280px" />
+    <source type="image/webp" :srcset="heroWebp" sizes="(max-width: 768px) 100vw, 1280px" />
+    <img :src="heroFallback" alt="站点主图" fetchpriority="high" decoding="async" />
+  </picture>
+</template>`,
+          },
+        ],
+        tip: {
+          title: '保持纯静态 0 B JS',
+          body: '以上写法全部在构建期完成，不会引入客户端图片懒加载脚本或运行时组件。',
+        },
+      },
+    ],
+  },
 ]

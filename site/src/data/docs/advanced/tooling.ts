@@ -125,6 +125,7 @@ export default defineConfig({
         paragraphs: [
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
           '日常开发和 CI 中直接执行 `pnpm exec vue-static typecheck`（脚手架已内置为 `pnpm typecheck`）即可零 `vue` 依赖完成 `.ts`、`.paths.ts`、`.d.ts` 以及 `.vue` `<script setup>` 和 `<template>` 表达式的全量类型校验（内部自动生成 `.vue-static/routes.d.ts` 与 `.vue-static/typecheck/` 影子 `.ts` 交由项目 `tsc` / TS 7 `tsgo` 检查，并把错误行列号精准映射回原 `.vue` 文件）。',
+          '影子类型生成已对齐单根组件的标准 HTML/SVG 透传属性与原生事件、`defineSlots` 作用域插槽类型推导以及 `v-for` 迭代变量窄化，与编译器和 `vue-static check` 保持同一套校验口径。',
         ],
         codes: [
           {

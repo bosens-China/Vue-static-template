@@ -38,6 +38,7 @@ export interface MarkdownExtensionOptions {
   containers?: Record<string, MarkdownContainerMapping>
   extensions?: readonly string[]
   validateFrontmatter?: MarkdownFrontmatterValidator
+  cache?: boolean | string
 }
 
 export interface MarkdownFrontmatterContext {
@@ -103,6 +104,11 @@ export interface MarkdownFrontmatterContext {
             "readonly string[]（默认 ['.md']）",
             "指定由该扩展接管的文件扩展名列表（如 ['.md', '.mdx']）",
           ],
+          [
+            'cache?',
+            'boolean | string（默认 false）',
+            '可选跨构建持久化渲染缓存：true 写入 <root>/node_modules/.cache/vue-static/markdown，字符串按项目根目录解析为自定义目录。按正文、渲染选项和依赖版本自动失效，损坏或只读目录静默回退重新渲染',
+          ],
         ],
       },
       code: {
@@ -137,7 +143,7 @@ export default defineConfig({
       heading: 'validateFrontmatter(data, context)',
       badge: '进阶按需',
       paragraphs: [
-        '在 `markdown()` 选项里传入的可选钩子，每篇 `.md` 解析出 YAML 后先经过它，返回值就是页面渲染、`usePage().frontmatter` 和 `getPages()` 共同使用的 frontmatter。它不依赖任何校验库，`context` 提供 `filePath`、`route` 和 `slug`，可返回同步值或 `Promise`。',
+        '在 `markdown()` 选项里传入的可选钩子，每篇 `.md` 解析出 YAML 后先经过它并自动去重缓存，返回值就是页面渲染、`usePage().frontmatter` 和 `getPages()` 共同使用的 frontmatter。它不依赖任何校验库，`context` 提供 `filePath`、`route` 和 `slug`，可返回同步值或 `Promise`。',
         '校验失败直接抛错即可，框架会转换为带文件路径和路由的 `INVALID_FRONTMATTER` 诊断。完整的推荐写法见 Recipes「Frontmatter 校验」。',
       ],
       codes: [
@@ -200,14 +206,14 @@ export interface GetPagesOptions {
       paragraphs: [
         '从 `@vue-static-template/markdown/content`（或主入口）导入的构建期内容索引查询函数，适合在 `src/data/*.ts` 数据模块或 `.paths.ts` 中聚合文章列表、标签归档和目录导航。',
         '返回值仅包含元信息（`path`、`route`、`slug`、`frontmatter`、`excerpt` 和 `headings`），默认不返回全文 HTML 或 Markdown 正文，避免把整站文章体积内联进列表页脚本。',
-        "支持前导 `./` 或 `/` 的 glob 写法（如 `getPages('./blog/**/*.md')`），在 Vite 构建和开发期内通过共享上下文自动继承 `markdown()` 的自定义 `extensions`、`frontmatter`、`gfm`、`headingIds`、`html`、`cleanUrls` 和 `base` 配置。",
+        "支持前导 `./` 或 `/` 的 glob 写法（如 `getPages('./blog/**/*.md')`），在 Vite 构建和开发期内通过共享上下文自动继承 `markdown()` 的自定义 `extensions`、`frontmatter`、`gfm`、`headingIds`、`html`、`cleanUrls` 和 `base` 配置，并与 `transformPage()` 共用渲染及 `components`/`containers` 管线缓存。",
       ],
       code: {
         lang: 'ts',
         title: 'src/data/articles.ts：查询博客文章元信息',
         content: `import { getPages } from '@vue-static-template/markdown/content'
 
-interface PostMeta extends Record<string, unknown> {
+interface PostMeta {
   title?: string
   date?: string
   tags?: string[]

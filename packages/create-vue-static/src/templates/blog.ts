@@ -147,7 +147,7 @@ a:hover {
 `,
     'src/data/posts.ts': `import { getPages } from '@vue-static-template/markdown/content'
 
-export interface BlogFrontmatter extends Record<string, unknown> {
+export interface BlogFrontmatter {
   title?: string
   description?: string
   date?: string
@@ -180,7 +180,7 @@ export default function () {
 import '../styles/main.css'
 import { href, usePage } from 'vite-plugin-vue-static'
 
-interface LayoutFrontmatter extends Record<string, unknown> {
+interface LayoutFrontmatter {
   title?: string
   date?: string
   tags?: string[]
