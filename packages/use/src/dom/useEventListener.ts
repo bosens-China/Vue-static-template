@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   isRef,
   onWatcherCleanup,
   watchEffect,
@@ -83,5 +84,6 @@ export function useEventListener(...args: unknown[]): WatchStopHandle {
   })
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
   return stop
 }

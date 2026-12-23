@@ -20,10 +20,16 @@ import {
   triggerEpoch,
 } from './reactivity/dep.js'
 import { toRaw, toReactive } from './reactivity/proxy.js'
+import { recordScopeStop } from './reactivity/scope.js'
 import type { WatchStopHandle } from './reactivity/watch.js'
 
 export { nextTick } from './reactivity/scheduler.js'
 export { useModel } from './reactivity/model.js'
+export {
+  _createScope,
+  onInternalScopeDispose as _onScopeDispose,
+  type InternalEffectScope,
+} from './reactivity/scope.js'
 export {
   onWatcherCleanup,
   watch,
@@ -84,7 +90,7 @@ export function ref<T>(
 export function ref<T = undefined>(): Ref<T | undefined>
 /* @__NO_SIDE_EFFECTS__ */
 export function ref(initialValue?: unknown): Ref<unknown> {
-  if (isRef(initialValue)) return initialValue
+  if (isRefValue(initialValue)) return initialValue as Ref<unknown>
   let currentRaw = toRaw(initialValue)
   const dep = createDep()
 
@@ -95,7 +101,7 @@ export function ref(initialValue?: unknown): Ref<unknown> {
       return toReactive(currentRaw)
     },
     set value(next: unknown) {
-      const nextRaw = isRef(next) ? next : toRaw(next)
+      const nextRaw = isRefValue(next) ? next : toRaw(next)
       if (Object.is(currentRaw, nextRaw)) return
       currentRaw = nextRaw
       notifyDeps([dep])
@@ -199,11 +205,13 @@ export function effect(fn: () => void): WatchStopHandle {
     if (active) runTracked(sub, fn)
   }
 
-  run()
-
-  return () => {
+  const stop = recordScopeStop(() => {
     if (!active) return
     active = false
     stopSub(sub)
-  }
+  })
+
+  run()
+
+  return stop
 }

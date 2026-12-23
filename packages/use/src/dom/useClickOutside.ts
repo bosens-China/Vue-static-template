@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   onWatcherCleanup,
   watchEffect,
   type WatchStopHandle,
@@ -83,5 +84,6 @@ export function useClickOutside(
   })
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
   return stop
 }

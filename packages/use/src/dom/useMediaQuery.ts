@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   computed,
   onWatcherCleanup,
   shallowRef,
@@ -43,6 +44,7 @@ export function useMediaQuery(query: MaybeRefOrGetter<string>): UseMediaQueryRet
   })
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
 
   return Object.assign(
     computed(() => matches.value),

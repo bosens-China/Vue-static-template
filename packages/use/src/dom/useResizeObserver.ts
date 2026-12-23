@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   onWatcherCleanup,
   watchEffect,
   type WatchStopHandle,
@@ -42,5 +43,6 @@ export function useResizeObserver(
   })
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
   return stop
 }

@@ -133,6 +133,8 @@ export interface ReactivityHelperAliases {
   isRef: string
   batch: string
   useModel: string
+  _createScope: string
+  _onScopeDispose: string
 }
 
 export interface SfcHygienePlan {
@@ -292,6 +294,8 @@ export function buildSfcHygienePlan(
     isRef: allocReactivity('isRef'),
     batch: allocReactivity('batch'),
     useModel: allocReactivity('useModel'),
+    _createScope: allocReactivity('_createScope'),
+    _onScopeDispose: allocReactivity('_onScopeDispose'),
   }
 
   const allocHydrate = (

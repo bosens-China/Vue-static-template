@@ -44,6 +44,9 @@ export function generateDynamicIfBundle(params: {
 
   const useSignal = ctx.analyzed.useSignalRuntime
   const useAnchor = Boolean(ctx.needsAnchorHelper)
+  const scopeFnName = ctx.analyzed.hygiene?.reactivityAliases._createScope ?? '_createScope'
+  const onDisposeFnName =
+    ctx.analyzed.hygiene?.reactivityAliases._onScopeDispose ?? '_onScopeDispose'
   const blockCtx: DynamicRenderCodegenContext = block.slottedScopes?.length
     ? { ...ctx, slottedScopes: block.slottedScopes }
     : ctx
@@ -133,6 +136,7 @@ export function generateDynamicIfBundle(params: {
     if (subState.needsKeyedForHelper) needsKeyedForHelper = true
 
     const needsMountHelper = subState.createLines.some((l) => l.includes('__mountHost('))
+    const scopeVar = branchAlloc.allocate('__scope')
     const bLines: string[] = [`  if (__b === ${bIdx}) {`]
     if (needsMountHelper) {
       bLines.push(`    const __mountHost = (__f) => { ${mountHostExpr('__f')} }`)
@@ -155,20 +159,24 @@ export function generateDynamicIfBundle(params: {
           return tail
         }
         if (subState.bindings.length > 0) usesEffect = true
-        const stopLines = [...tail, `${indent}const __stops = []`]
+        const scopeLines = [
+          ...tail,
+          `${indent}const ${scopeVar} = ${scopeFnName}()`,
+          `${indent}${scopeVar}.run(() => {`,
+        ]
         for (const bd of subState.bindings) {
-          stopLines.push(`${indent}__stops.push(${effectFnName}(() => { ${bd.code} }))`)
+          scopeLines.push(`${indent}  ${effectFnName}(() => { ${bd.code} })`)
           if (bd.cleanupCode) {
-            stopLines.push(`${indent}__stops.push(() => { ${bd.cleanupCode} })`)
+            scopeLines.push(`${indent}  ${onDisposeFnName}(() => { ${bd.cleanupCode} })`)
           }
         }
         for (const { refVarName, elVarName } of refSyncs) {
-          stopLines.push(
-            `${indent}__stops.push(() => { if (${refVarName}.value === ${elVarName}) ${refVarName}.value = null })`,
+          scopeLines.push(
+            `${indent}  ${onDisposeFnName}(() => { if (${refVarName}.value === ${elVarName}) ${refVarName}.value = null })`,
           )
         }
-        stopLines.push(`${indent}return { stops: __stops }`)
-        return stopLines
+        scopeLines.push(`${indent}})`, `${indent}return ${scopeVar}`)
+        return scopeLines
       }
       if (subState.bindings.length === 0) return [`${indent}return []`]
       const patchFns = subState.bindings.map((bd) => `() => { ${bd.code} }`).join(', ')
@@ -229,7 +237,7 @@ export function generateDynamicIfBundle(params: {
     `  }`,
   )
   if (useSignal) {
-    renderLines.push(`  if (${ctxVar}?.stops) { for (const __s of ${ctxVar}.stops) __s() }`)
+    renderLines.push(`  ${ctxVar}?.stop?.()`)
   }
   renderLines.push(
     `  ${idxVar} = __next`,

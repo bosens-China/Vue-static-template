@@ -1,4 +1,4 @@
-import { MAX_FLUSH_ITERATIONS } from './dep.js'
+import { flushOverflowError, MAX_FLUSH_ITERATIONS, NO_ERR } from './dep.js'
 
 export interface SchedulerJob {
   (): void
@@ -18,7 +18,7 @@ function drainQueue(counts: Map<SchedulerJob, number>, onError: (err: unknown) =
     const seen = (counts.get(job) ?? 0) + 1
     if (seen > MAX_FLUSH_ITERATIONS) {
       jobQueue.clear()
-      onError(new Error(`Maximum reactive flush iterations (${MAX_FLUSH_ITERATIONS}) exceeded`))
+      onError(flushOverflowError())
       return false
     }
     counts.set(job, seen)
@@ -34,24 +34,20 @@ function drainQueue(counts: Map<SchedulerJob, number>, onError: (err: unknown) =
 function flushWatcherJobs(): void {
   if (isFlushing) return
   isFlushing = true
-  let hasError = false
-  let firstError: unknown
+  let firstError: unknown = NO_ERR
   const counts = new Map<SchedulerJob, number>()
   const recordError = (err: unknown): void => {
-    if (!hasError) {
-      hasError = true
-      firstError = err
-    }
+    if (firstError === NO_ERR) firstError = err
   }
   try {
-    while (jobQueue.size > 0) {
-      if (!drainQueue(counts, recordError)) break
+    while (jobQueue.size > 0 && drainQueue(counts, recordError)) {
+      // drain until empty or overflow
     }
   } finally {
     isFlushing = false
     currentFlushPromise = null
   }
-  if (hasError) throw firstError
+  if (firstError !== NO_ERR) throw firstError
 }
 
 export function queueWatcherJob(job: SchedulerJob): void {

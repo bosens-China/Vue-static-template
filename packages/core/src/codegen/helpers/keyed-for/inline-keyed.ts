@@ -52,6 +52,9 @@ export function emitInlineKeyedFor(params: {
   const useSignal = state.ctx.analyzed.useSignalRuntime
   const useRowEffects = useSignal && state.deferInitialSyncToEffect !== false
   const effectFnName = state.ctx.analyzed.hygiene?.reactivityAliases.effect ?? 'effect'
+  const scopeFnName = state.ctx.analyzed.hygiene?.reactivityAliases._createScope ?? '_createScope'
+  const onDisposeFnName =
+    state.ctx.analyzed.hygiene?.reactivityAliases._onScopeDispose ?? '_onScopeDispose'
   const rowOwnLocals = buildForLocalVars(
     EMPTY_SET,
     parsed.valuePattern,
@@ -123,6 +126,7 @@ export function emitInlineKeyedFor(params: {
   const rowCleanups = rowState.bindings
     .map((b) => b.cleanupCode)
     .filter((c): c is string => Boolean(c))
+  const scopeVar = rowAlloc.allocate('__scope')
 
   const buildRowTail = (): string[] => {
     if (useRowEffects) {
@@ -131,20 +135,32 @@ export function emitInlineKeyedFor(params: {
           `${indent}    return { ${nodesPropLine}, update(__nv, __ni, __nk) { ${assignLine} } }`,
         ]
       }
-      const stopBody = rowCleanups.length > 0 ? `__stop(); ${rowCleanups.join('; ')}` : '__stop()'
+      const cleanupBody = rowCleanups.join('; ')
+      const initRunLines = cleanupBody
+        ? [
+            `${indent}    const ${scopeVar} = ${scopeFnName}()`,
+            `${indent}    let __stop = ${scopeVar}.run(() => {`,
+            `${indent}      ${onDisposeFnName}(() => { ${cleanupBody} })`,
+            `${indent}      return ${effectFnName}(__sync)`,
+            `${indent}    })`,
+          ]
+        : [
+            `${indent}    const ${scopeVar} = ${scopeFnName}()`,
+            `${indent}    let __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
+          ]
       return [
         `${indent}    let __pv = __v, __pi = __i, __pk = __k`,
         `${indent}    const __sync = () => {\n${rowSyncLines.join('\n')}\n${indent}    }`,
-        `${indent}    let __stop = ${effectFnName}(__sync)`,
+        ...initRunLines,
         `${indent}    return {`,
         `${indent}      ${nodesPropLine},`,
         `${indent}      update(__nv, __ni, __nk) {`,
         `${indent}        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `${indent}        __pv = __nv; __pi = __ni; __pk = __nk`,
         `${indent}        ${assignLine}`,
-        `${indent}        __stop(); __stop = ${effectFnName}(__sync)`,
+        `${indent}        __stop?.(); __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
         `${indent}      },`,
-        `${indent}      stop() { ${stopBody} },`,
+        `${indent}      stop() { ${scopeVar}.stop() },`,
         `${indent}    }`,
       ]
     }

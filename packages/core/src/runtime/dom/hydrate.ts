@@ -77,6 +77,27 @@ function createHydrator<M, E>(
   return { handle, trigger }
 }
 
+function collectVisibleTargets(el: unknown): unknown[] {
+  const out: unknown[] = []
+  const pushOne = (item: unknown): void => {
+    if (!item) return
+    const elem = item as HydrateElementLike
+    if (elem.style?.display === 'contents' && elem.children && elem.children.length > 0) {
+      for (let i = 0; i < elem.children.length; i++) {
+        if (elem.children[i]) out.push(elem.children[i])
+      }
+      return
+    }
+    out.push(item)
+  }
+  if (Array.isArray(el)) {
+    for (const item of el) pushOne(item)
+  } else {
+    pushOne(el)
+  }
+  return out
+}
+
 export function hydrateOnVisible<M, E = unknown>(
   el: E,
   load: () => Promise<M>,
@@ -84,6 +105,8 @@ export function hydrateOnVisible<M, E = unknown>(
   opts?: HydrateVisibleInit,
 ): LazyHydrationHandle {
   if (!el) return NOOP_HANDLE
+  const targets = collectVisibleTargets(el)
+  if (targets.length === 0) return NOOP_HANDLE
   const { handle, trigger } = createHydrator(el, load, init)
   const IO = (globalThis as { IntersectionObserver?: IntersectionObserverCtor })
     .IntersectionObserver
@@ -100,13 +123,8 @@ export function hydrateOnVisible<M, E = unknown>(
       }
     }
   }, opts)
-  const elem = el as unknown as HydrateElementLike
-  if (elem.style?.display === 'contents' && elem.children && elem.children.length > 0) {
-    for (let i = 0; i < elem.children.length; i++) {
-      io.observe(elem.children[i])
-    }
-  } else {
-    io.observe(el)
+  for (const target of targets) {
+    io.observe(target)
   }
   return handle
 }

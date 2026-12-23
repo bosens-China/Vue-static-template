@@ -1,6 +1,9 @@
+import { swapActiveScope } from './scope.js'
+
 export const REF_BRAND = '__v_isRef'
 export const ITERATE_KEY = Symbol()
 export const MAP_KEY_ITERATE_KEY = Symbol()
+export const NO_ERR = Symbol()
 export const MAX_FLUSH_ITERATIONS = 100
 
 export interface Dep {
@@ -36,8 +39,12 @@ export function isRefValue(value: unknown): boolean {
   return isObject(value) && (value as { [REF_BRAND]?: unknown })[REF_BRAND] === true
 }
 
+export function flushOverflowError(): Error {
+  return new Error(`Maximum reactive flush iterations (${MAX_FLUSH_ITERATIONS}) exceeded`)
+}
+
 export function createDep(r?: () => void): Dep {
-  return r ? { s: new Set(), v: 0, r } : { s: new Set(), v: 0 }
+  return { s: new Set(), v: 0, r }
 }
 
 export function pauseTracking(): void {
@@ -113,15 +120,14 @@ export function trackKey(target: object, key: unknown): void {
 
 export function hasDepsChanged(sub: Subscriber): boolean {
   for (const [dep, seenVersion] of sub.d) {
-    if (dep.v !== seenVersion) return true
-    if (dep.r) {
+    if (dep.v === seenVersion && dep.r) {
       try {
         dep.r()
       } catch {
         return true
       }
-      if (dep.v !== seenVersion) return true
     }
+    if (dep.v !== seenVersion) return true
   }
   return false
 }
@@ -129,31 +135,29 @@ export function hasDepsChanged(sub: Subscriber): boolean {
 function flushPendingSubs(): void {
   if (isFlushing) return
   isFlushing = true
-  let hasError = false
-  let firstError: unknown
+  let firstError: unknown = NO_ERR
   let iterations = 0
+  const prevScope = swapActiveScope(null)
   try {
     while (pendingSubs.size > 0) {
       if (++iterations > MAX_FLUSH_ITERATIONS) {
         pendingSubs.clear()
-        throw new Error(`Maximum reactive flush iterations (${MAX_FLUSH_ITERATIONS}) exceeded`)
+        throw flushOverflowError()
       }
       for (const sub of [...pendingSubs]) {
         if (!pendingSubs.delete(sub)) continue
         try {
           sub.n()
         } catch (err) {
-          if (!hasError) {
-            hasError = true
-            firstError = err
-          }
+          if (firstError === NO_ERR) firstError = err
         }
       }
     }
   } finally {
     isFlushing = false
+    swapActiveScope(prevScope)
   }
-  if (hasError) throw firstError
+  if (firstError !== NO_ERR) throw firstError
 }
 
 export function trigger(subs: Set<Subscriber>): void {

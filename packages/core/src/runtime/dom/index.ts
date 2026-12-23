@@ -1,3 +1,11 @@
+import { disposeDomNodes, removeDomNodes, type DomBlock } from './block.js'
+
+export {
+  createDomBlock,
+  type DomBlock,
+  type DomBlockNodeLike,
+  type DomBlockParentLike,
+} from './block.js'
 export {
   hydrateOnIdle,
   hydrateOnMediaQuery,
@@ -48,6 +56,7 @@ export interface ReconcileRowRecord<V = unknown, K = unknown> {
   nodes: ReconcileNodeLike[]
   update: (value: V, index: number, key: K) => void
   stop?: () => void
+  block?: DomBlock<ReconcileNodeLike>
 }
 
 export interface ReconcileKeyedState<V = unknown, K = unknown> {
@@ -56,38 +65,29 @@ export interface ReconcileKeyedState<V = unknown, K = unknown> {
 }
 
 function resolveDocument(host: ReconcileNodeLike): ReconcileDocumentLike | null {
-  if (host.ownerDocument) return host.ownerDocument
-  return (globalThis as { document?: ReconcileDocumentLike }).document ?? null
+  return host.ownerDocument ?? (globalThis as { document?: ReconcileDocumentLike }).document ?? null
 }
 
 function readAnchorNodes(host: ReconcileNodeLike): ReconcileNodeLike[] {
   if (host.__vn) return [...host.__vn]
   const out: ReconcileNodeLike[] = []
   let rem = Number(host.getAttribute?.('data-vn') || 0)
-  let cur = host.nextSibling
-  while (rem > 0 && cur) {
-    const next = cur.nextSibling
+  for (let cur = host.nextSibling; rem > 0 && cur; cur = cur.nextSibling) {
     if (cur.nodeType === 1) {
       out.push(cur)
       rem--
     }
-    cur = next
   }
   return out
 }
 
-function resolveUniqueKey(
-  rawKey: unknown,
-  seen: Set<unknown>,
-  dupCounter: { count: number },
-): unknown {
+function resolveUniqueKey(rawKey: unknown, seen: Set<unknown>, dup: [number]): unknown {
   if (!seen.has(rawKey)) {
     seen.add(rawKey)
     return rawKey
   }
   console.warn('[vue-static] Duplicate v-for :key detected:', rawKey)
-  dupCounter.count++
-  return `__vst_dup_${dupCounter.count}_${String(rawKey)}`
+  return `__vst_dup_${++dup[0]}_${String(rawKey)}`
 }
 
 export function safeMount<T>(name: string, fn: () => T): T | undefined {
@@ -126,12 +126,11 @@ export function reconcileKeyed<V = unknown, K = unknown>(
       existing.length === entries.length * nodesPerRow
     ) {
       const seen = new Set<unknown>()
-      const dup = { count: 0 }
+      const dup: [number] = [0]
       for (let i = 0; i < entries.length; i++) {
         const [v, idx, k] = entries[i]!
-        const mapKey = resolveUniqueKey(getKey(v, idx, k), seen, dup)
         const slice = existing.slice(i * nodesPerRow, (i + 1) * nodesPerRow)
-        state.map.set(mapKey, hydrateRow(slice, v, idx, k))
+        state.map.set(resolveUniqueKey(getKey(v, idx, k), seen, dup), hydrateRow(slice, v, idx, k))
       }
       if (isAnchor) host.__vn = existing
       return
@@ -139,7 +138,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
     const toClear = isAnchor ? existing : Array.from(host.childNodes ?? host.children ?? [])
     if (skipInitialDom && entries.length === 0 && toClear.length === 0) return
     if (toClear.length > 0) {
-      for (const n of toClear) n.parentNode?.removeChild(n)
+      removeDomNodes(toClear)
       if (isAnchor) {
         host.__vn = []
       } else if (!toClear[0]?.parentNode && host.replaceChildren && doc) {
@@ -155,7 +154,7 @@ export function reconcileKeyed<V = unknown, K = unknown>(
   const nextLen = entries.length
   const nextKeys = new Array<unknown>(nextLen)
   const seenKeys = new Set<unknown>()
-  const dupSeq = { count: 0 }
+  const dupSeq: [number] = [0]
   for (let i = 0; i < nextLen; i++) {
     const [v, idx, k] = entries[i]!
     nextKeys[i] = resolveUniqueKey(getKey(v, idx, k), seenKeys, dupSeq)
@@ -163,23 +162,22 @@ export function reconcileKeyed<V = unknown, K = unknown>(
 
   const prevNodes = isAnchor ? host.__vn : undefined
   let endAnchor: ReconcileNodeLike | null = isAnchor
-    ? prevNodes && prevNodes.length > 0
+    ? prevNodes?.length
       ? prevNodes[prevNodes.length - 1]!.nextSibling
       : host.nextSibling
     : null
 
   const nextRecs = new Array<ReconcileRowRecord<V, K>>(nextLen)
-  const same = (a: unknown, b: unknown) => a === b || (a !== a && b !== b)
   let head = 0
   let oldEnd = oldKeys.length - 1
   let nextEnd = nextLen - 1
 
-  while (head <= oldEnd && head <= nextEnd && same(oldKeys[head], nextKeys[head])) {
+  while (head <= oldEnd && head <= nextEnd && Object.is(oldKeys[head], nextKeys[head])) {
     const [v, idx, k] = entries[head]!
     ;(nextRecs[head] = oldRecs[head]!).update(v, idx, k)
     head++
   }
-  while (head <= oldEnd && head <= nextEnd && same(oldKeys[oldEnd], nextKeys[nextEnd])) {
+  while (head <= oldEnd && head <= nextEnd && Object.is(oldKeys[oldEnd], nextKeys[nextEnd])) {
     const [v, idx, k] = entries[nextEnd]!
     ;(nextRecs[nextEnd] = oldRecs[oldEnd]!).update(v, idx, k)
     oldEnd--
@@ -190,8 +188,8 @@ export function reconcileKeyed<V = unknown, K = unknown>(
     if (isAnchor) host.__vn = nextRecs.flatMap((r) => r.nodes)
   }
   const removeRec = (r: ReconcileRowRecord<V, K>) => {
-    r.stop?.()
-    for (const n of r.nodes) n.parentNode?.removeChild(n)
+    if (r.block) r.block.dispose()
+    else disposeDomNodes(r.nodes, r.stop)
   }
   const parent: ReconcileParentLike | null = isAnchor
     ? host.parentNode

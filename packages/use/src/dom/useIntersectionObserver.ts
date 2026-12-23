@@ -1,4 +1,5 @@
 import {
+  _onScopeDispose,
   onWatcherCleanup,
   watchEffect,
   type WatchStopHandle,
@@ -46,5 +47,6 @@ export function useIntersectionObserver(
   })
 
   onWatcherCleanup(stop, true)
+  _onScopeDispose(stop)
   return stop
 }

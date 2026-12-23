@@ -129,6 +129,9 @@ export function generateKeyedForBundle(params: {
   } = params
 
   const useSignal = ctx.analyzed.useSignalRuntime
+  const scopeFnName = ctx.analyzed.hygiene?.reactivityAliases._createScope ?? '_createScope'
+  const onDisposeFnName =
+    ctx.analyzed.hygiene?.reactivityAliases._onScopeDispose ?? '_onScopeDispose'
   const staticSubs = buildStaticSubstitutions(
     block.staticScope,
     ctx.reactiveVarNames,
@@ -223,6 +226,7 @@ export function generateKeyedForBundle(params: {
     .filter((c): c is string => Boolean(c))
     .join('; ')
   let usesEffect = false
+  const scopeVar = rowAlloc.allocate('__scope')
 
   const buildRecordTail = (isHydrate: boolean): string[] => {
     if (useSignal) {
@@ -232,20 +236,31 @@ export function generateKeyedForBundle(params: {
         ]
       }
       usesEffect = true
-      const stopExtra = cleanupBody ? `; ${cleanupBody}` : ''
+      const initRunLines = cleanupBody
+        ? [
+            `    const ${scopeVar} = ${scopeFnName}()`,
+            `    let __stop = ${scopeVar}.run(() => {`,
+            `      ${onDisposeFnName}(() => { ${cleanupBody} })`,
+            `      return ${effectFnName}(__sync)`,
+            `    })`,
+          ]
+        : [
+            `    const ${scopeVar} = ${scopeFnName}()`,
+            `    let __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
+          ]
       return [
         `    let __pv = __v, __pi = __i, __pk = __k`,
         `    const __sync = () => {\n${syncLines.join('\n')}\n    }`,
-        `    let __stop = ${effectFnName}(__sync)`,
+        ...initRunLines,
         `    return {`,
         `      ${nodesPropLine},`,
         `      update(__nv, __ni, __nk) {`,
         `        if (Object.is(__pv, __nv) && Object.is(__pi, __ni) && Object.is(__pk, __nk)) return`,
         `        __pv = __nv; __pi = __ni; __pk = __nk`,
         `        ${assignLine}`,
-        `        __stop(); __stop = ${effectFnName}(__sync)`,
+        `        __stop?.(); __stop = ${scopeVar}.run(() => ${effectFnName}(__sync))`,
         `      },`,
-        `      stop() { __stop()${stopExtra} },`,
+        `      stop() { ${scopeVar}.stop() },`,
         `    }`,
       ]
     }

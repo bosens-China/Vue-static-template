@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  _createScope,
   nextTick,
   ref,
   shallowRef,
@@ -17,79 +18,13 @@ import {
   useMediaQuery,
   useResizeObserver,
 } from '../src/index.js'
-
-class FakeElement extends EventTarget {
-  readonly children: FakeElement[] = []
-  parent: FakeElement | null = null
-  readonly selectors: Set<string>
-
-  constructor(selectors: string[] = []) {
-    super()
-    this.selectors = new Set(selectors)
-  }
-
-  appendChild(child: FakeElement): void {
-    child.parent = this
-    this.children.push(child)
-  }
-
-  contains(node: Node | null): boolean {
-    return (
-      node !== null &&
-      ((node as unknown) === this || this.children.some((child) => child.contains(node)))
-    )
-  }
-
-  closest(selector: string): Element | null {
-    return this.selectors.has(selector) ? (this as unknown as Element) : null
-  }
-}
-
-class FakeDocument extends EventTarget {
-  private readonly selectorMap = new Map<string, Element[]>()
-
-  registerSelector(selector: string, elements: FakeElement[]): void {
-    this.selectorMap.set(selector, elements as unknown as Element[])
-  }
-
-  querySelectorAll(selector: string): Element[] {
-    return this.selectorMap.get(selector) ?? []
-  }
-
-  dispatchClickOn(el: FakeElement): void {
-    const path: EventTarget[] = []
-    for (let cur: FakeElement | null = el; cur; cur = cur.parent) path.push(cur)
-    path.push(this)
-    const event = new Event('click')
-    Object.defineProperty(event, 'target', { value: el })
-    Object.defineProperty(event, 'composedPath', { value: () => path })
-    this.dispatchEvent(event)
-  }
-}
-
-class FakeMediaQueryList extends EventTarget {
-  constructor(
-    readonly media: string,
-    public matches: boolean,
-  ) {
-    super()
-  }
-
-  setMatches(next: boolean): void {
-    this.matches = next
-    this.dispatchEvent(Object.assign(new Event('change'), { matches: next, media: this.media }))
-  }
-}
-
-function collectTsFiles(dir: string): string[] {
-  const results: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = path.join(dir, entry)
-    if (statSync(full).isDirectory()) results.push(...collectTsFiles(full))
-    else if (full.endsWith('.ts')) results.push(full)
-  }
-  return results
-}
+import {
+  FakeDocument,
+  FakeElement,
+  FakeMediaQueryList,
+  collectTsFiles,
+  createObserverMocks,
+} from './dom-helpers.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -158,23 +93,18 @@ describe('DOM composables (browser behavior & cleanup)', () => {
     })
 
     expect(events).toEqual([])
-
     target.value = el1
     await nextTick()
     expect(events).toEqual(['mount:el1'])
-
     target.value = el2
     await nextTick()
     expect(events).toEqual(['mount:el1', 'cleanup:el1', 'mount:el2'])
-
     target.value = null
     await nextTick()
     expect(events).toEqual(['mount:el1', 'cleanup:el1', 'mount:el2', 'cleanup:el2'])
-
     target.value = el1
     await nextTick()
     expect(events).toEqual(['mount:el1', 'cleanup:el1', 'mount:el2', 'cleanup:el2', 'mount:el1'])
-
     stopParent()
     expect(events).toEqual([
       'mount:el1',
@@ -226,71 +156,32 @@ describe('DOM composables (browser behavior & cleanup)', () => {
   })
 
   it('useResizeObserver observes targets and disconnects on switch and stop', async () => {
-    const observed: Array<{ target: Element; options?: ResizeObserverOptions }> = []
-    let disconnectCount = 0
-
-    class MockResizeObserver {
-      constructor(readonly callback: ResizeObserverCallback) {}
-      observe(target: Element, options?: ResizeObserverOptions): void {
-        observed.push({ target, options })
-      }
-      unobserve(): void {}
-      disconnect(): void {
-        disconnectCount++
-      }
-    }
-
+    const { MockRO, roObserved, getRoDisconnects } = createObserverMocks()
     vi.stubGlobal('window', new EventTarget())
-    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    vi.stubGlobal('ResizeObserver', MockRO)
 
     const el1 = new FakeElement() as unknown as Element
     const el2 = new FakeElement() as unknown as Element
     const target = shallowRef<Element | null>(el1)
 
     const stop = useResizeObserver(target, vi.fn(), { box: 'border-box' })
-    expect(observed).toEqual([{ target: el1, options: { box: 'border-box' } }])
-    expect(disconnectCount).toBe(0)
+    expect(roObserved).toEqual([{ target: el1, options: { box: 'border-box' } }])
+    expect(getRoDisconnects()).toBe(0)
 
     target.value = el2
     await nextTick()
-    expect(disconnectCount).toBe(1)
-    expect(observed).toHaveLength(2)
-    expect(observed[1]?.target).toBe(el2)
+    expect(getRoDisconnects()).toBe(1)
+    expect(roObserved).toHaveLength(2)
+    expect(roObserved[1]?.target).toBe(el2)
 
     stop()
-    expect(disconnectCount).toBe(2)
+    expect(getRoDisconnects()).toBe(2)
   })
 
   it('useIntersectionObserver tracks target and reactive root and disconnects cleanly', async () => {
-    const instances: Array<{
-      init?: IntersectionObserverInit
-      observed: Element[]
-      disconnected: boolean
-    }> = []
-
-    class MockIntersectionObserver {
-      readonly observed: Element[] = []
-      disconnected = false
-      constructor(
-        readonly callback: IntersectionObserverCallback,
-        readonly init?: IntersectionObserverInit,
-      ) {
-        instances.push(this)
-      }
-      observe(el: Element): void {
-        this.observed.push(el)
-      }
-      unobserve(): void {}
-      disconnect(): void {
-        this.disconnected = true
-      }
-      takeRecords(): IntersectionObserverEntry[] {
-        return []
-      }
-    }
-
+    const { MockIO, ioInstances } = createObserverMocks()
     vi.stubGlobal('window', new EventTarget())
-    vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+    vi.stubGlobal('IntersectionObserver', MockIO)
 
     const el = new FakeElement() as unknown as Element
     const root1 = new FakeElement() as unknown as Element
@@ -303,18 +194,18 @@ describe('DOM composables (browser behavior & cleanup)', () => {
       threshold: 0.5,
     })
 
-    expect(instances).toHaveLength(1)
-    expect(instances[0]?.observed).toEqual([el])
-    expect(instances[0]?.init).toEqual({ root: root1, rootMargin: '8px', threshold: 0.5 })
+    expect(ioInstances).toHaveLength(1)
+    expect(ioInstances[0]?.observed).toEqual([el])
+    expect(ioInstances[0]?.init).toEqual({ root: root1, rootMargin: '8px', threshold: 0.5 })
 
     root.value = root2
     await nextTick()
-    expect(instances[0]?.disconnected).toBe(true)
-    expect(instances).toHaveLength(2)
-    expect(instances[1]?.init?.root).toBe(root2)
+    expect(ioInstances[0]?.disconnected).toBe(true)
+    expect(ioInstances).toHaveLength(2)
+    expect(ioInstances[1]?.init?.root).toBe(root2)
 
     stop()
-    expect(instances[1]?.disconnected).toBe(true)
+    expect(ioInstances[1]?.disconnected).toBe(true)
   })
 
   it('useClickOutside detects outside clicks, respects inside/ignored elements, and cleans up', async () => {
@@ -392,5 +283,52 @@ describe('DOM composables (browser behavior & cleanup)', () => {
     matches.stop()
     mqlMap.get('(min-width: 768px)')?.setMatches(false)
     expect(matches.value).toBe(true)
+  })
+
+  it('auto-stops DOM composables when enclosing _createScope().stop() runs', () => {
+    const fakeDoc = new FakeDocument()
+    const mql = new FakeMediaQueryList('(min-width: 640px)', false)
+    const fakeWindow = Object.assign(new EventTarget(), { matchMedia: () => mql })
+    const { MockRO, MockIO, ioInstances, getRoDisconnects } = createObserverMocks()
+    vi.stubGlobal('window', fakeWindow)
+    vi.stubGlobal('document', fakeDoc)
+    vi.stubGlobal('ResizeObserver', MockRO)
+    vi.stubGlobal('IntersectionObserver', MockIO)
+
+    const panel = new FakeElement()
+    const outside = new FakeElement()
+    const onResize = vi.fn()
+    const onOutside = vi.fn()
+    let mediaRef!: ReturnType<typeof useMediaQuery>
+
+    const scope = _createScope()
+    scope.run(() => {
+      useEventListener('resize', onResize)
+      useResizeObserver(panel as unknown as Element, vi.fn())
+      useIntersectionObserver(panel as unknown as Element, vi.fn())
+      useClickOutside(panel as unknown as Element, onOutside)
+      mediaRef = useMediaQuery('(min-width: 640px)')
+    })
+
+    fakeWindow.dispatchEvent(new Event('resize'))
+    fakeDoc.dispatchClickOn(outside)
+    mql.setMatches(true)
+    expect([onResize.mock.calls.length, onOutside.mock.calls.length, mediaRef.value]).toEqual([
+      1,
+      1,
+      true,
+    ])
+    expect([getRoDisconnects(), ioInstances[0]?.disconnected]).toEqual([0, false])
+
+    scope.stop()
+    expect([getRoDisconnects(), ioInstances[0]?.disconnected]).toEqual([1, true])
+    fakeWindow.dispatchEvent(new Event('resize'))
+    fakeDoc.dispatchClickOn(outside)
+    mql.setMatches(false)
+    expect([onResize.mock.calls.length, onOutside.mock.calls.length, mediaRef.value]).toEqual([
+      1,
+      1,
+      true,
+    ])
   })
 })

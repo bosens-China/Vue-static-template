@@ -52,6 +52,12 @@ export function addSignalRuntimeImport(params: {
   const batchAlias = params.reactivityAliases?.batch ?? 'batch'
   const batchRe = new RegExp(`\\b${batchAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
   if (batchRe.test(emittedJoined)) needed.add('batch')
+  const scopeAlias = params.reactivityAliases?._createScope ?? '_createScope'
+  const scopeRe = new RegExp(`\\b${scopeAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (scopeRe.test(emittedJoined)) needed.add('_createScope')
+  const disposeAlias = params.reactivityAliases?._onScopeDispose ?? '_onScopeDispose'
+  const disposeRe = new RegExp(`\\b${disposeAlias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`)
+  if (disposeRe.test(emittedJoined)) needed.add('_onScopeDispose')
   if (needed.size === 0) return
 
   const aliases = params.reactivityAliases
