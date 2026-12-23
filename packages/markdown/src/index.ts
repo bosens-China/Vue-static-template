@@ -1,11 +1,17 @@
 import type { ContentExtension } from 'vite-plugin-vue-static'
-import { getCachedFrontmatter, getCachedRenderedBody } from './cache/index.js'
+import {
+  getCachedComponentsRender,
+  getCachedFrontmatter,
+  getCachedRenderedBody,
+  getValidatedFrontmatter,
+  resolveDiskCacheDir,
+} from './cache/index.js'
 import {
   hasComponentOrContainerMapping,
   renderMarkdownWithComponents,
 } from './components/render-sfc.js'
 import { deriveMarkdownRoute, runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
-import { isAsyncValidation, runFrontmatterValidator } from './frontmatter.js'
+import { isAsyncValidation } from './frontmatter.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type { MarkdownExtensionOptions } from './types.js'
 
@@ -48,6 +54,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
     ...(options.html !== undefined ? { html: options.html } : {}),
     ...(containerNames && containerNames.length > 0 ? { containerNames } : {}),
     ...(options.validateFrontmatter ? { validateFrontmatter: options.validateFrontmatter } : {}),
+    ...(options.cache !== undefined ? { cache: options.cache } : {}),
   }
   const validator = enableFrontmatter ? options.validateFrontmatter : undefined
 
@@ -65,7 +72,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
       if (validator) {
         // Sync validators apply here so route/meta/layout see normalized data; async validators
         // are awaited in `transformPage` (their rejection is surfaced there, not swallowed twice).
-        const validated = runFrontmatterValidator(parsed, validator, {
+        const validated = getValidatedFrontmatter(parsed, source, validator, {
           filePath,
           ...deriveMarkdownRoute(filePath, pagesRoot, extensions),
         })
@@ -90,19 +97,23 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
         async () => {
           let parsed = getCachedFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
           if (validator) {
-            parsed = await runFrontmatterValidator(parsed, validator, {
+            parsed = await getValidatedFrontmatter(parsed, ctx.source, validator, {
               filePath: ctx.filePath,
               ...deriveMarkdownRoute(ctx.filePath, ctx.pagesRoot, extensions),
             })
           }
+          const diskCacheDir = resolveDiskCacheDir(options.cache, ctx.root)
           if (useComponentsPipeline) {
-            const rendered = await renderMarkdownWithComponents({
+            const componentsParams = {
               body: parsed.body,
               options,
               frontmatter: parsed.frontmatter,
               ctx,
               handledExts: extensions,
-            })
+            }
+            const rendered = await getCachedComponentsRender(componentsParams, () =>
+              renderMarkdownWithComponents(componentsParams),
+            )
             const meta =
               parsed.meta?.title || !rendered.firstH1Title
                 ? parsed.meta
@@ -124,6 +135,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
             ...(options.headingIds !== undefined ? { headingIds: options.headingIds } : {}),
             ...(options.html !== undefined ? { html: options.html } : {}),
             ...(options.highlight !== undefined ? { highlight: options.highlight } : {}),
+            ...(diskCacheDir ? { diskCacheDir } : {}),
           })
           const rewritten = rewriteMarkdownHtmlAndExcerpt({
             html: rendered.html,

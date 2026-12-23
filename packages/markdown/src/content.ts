@@ -2,10 +2,15 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
-import { getCachedFrontmatter, getCachedRenderedBody } from './cache/index.js'
+import {
+  getCachedFrontmatter,
+  getCachedRenderedBody,
+  getValidatedFrontmatter,
+  resolveDiskCacheDir,
+} from './cache/index.js'
 import { unwrapContainersForMetadata } from './components/render-sfc.js'
-import { isAsyncValidation, runFrontmatterValidator } from './frontmatter.js'
-import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
+import { isAsyncValidation } from './frontmatter.js'
+import { extractExcerptFromHtml } from './rewrite.js'
 import type {
   GetPagesOptions,
   MarkdownFrontmatterValidator,
@@ -27,6 +32,7 @@ export interface ActiveMarkdownContext {
   html?: MarkdownHtmlPolicy
   containerNames?: readonly string[]
   validateFrontmatter?: MarkdownFrontmatterValidator
+  cache?: boolean | string
 }
 
 interface MarkdownContextStore {
@@ -151,6 +157,7 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
   const gfm = options.gfm ?? activeContext?.gfm ?? true
   const headingIds = options.headingIds ?? activeContext?.headingIds ?? true
   const validateFrontmatter = options.validateFrontmatter ?? activeContext?.validateFrontmatter
+  const diskCacheDir = resolveDiskCacheDir(activeContext?.cache, root)
   const matcher = globToRegExp(globPattern)
   const files = collectFilesRecursive(pagesRoot, lowerHandledExts)
   const indexRoutes = new Set<string>()
@@ -174,7 +181,7 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
     let parsed = getCachedFrontmatter(source, filePath, frontmatterEnabled)
     const derived = deriveMarkdownRoute(filePath, pagesRoot, handledExts)
     if (frontmatterEnabled && validateFrontmatter) {
-      const validated = runFrontmatterValidator(parsed, validateFrontmatter, {
+      const validated = getValidatedFrontmatter(parsed, source, validateFrontmatter, {
         filePath,
         route: derived.route,
         slug: derived.slug,
@@ -188,25 +195,17 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
     const metadataBody = containerNames
       ? unwrapContainersForMetadata(parsed.body, new Set(containerNames))
       : parsed.body
+    // Highlight-agnostic entry shared with `transformPage()`; code blocks are never highlighted here and
+    // the excerpt only needs text nodes, so no URL rewriting pass (and no filesystem probing) is needed.
     const rendered = await getCachedRenderedBody(metadataBody, {
       filePath,
       gfm,
       headingIds,
       ...(activeContext?.html !== undefined ? { html: activeContext.html } : {}),
       ...(containerNames ? { containerNames } : {}),
+      ...(diskCacheDir ? { diskCacheDir } : {}),
     })
-    const { excerpt } = rewriteMarkdownHtmlAndExcerpt({
-      html: rendered.html,
-      frontmatter: parsed.frontmatter,
-      handledExts,
-      ctx: {
-        root,
-        filePath,
-        pagesRoot,
-        rootPrefix: explicitBase ?? '/',
-        cleanUrls,
-      },
-    })
+    const excerpt = extractExcerptFromHtml(rendered.html, parsed.frontmatter)
 
     const logicalRoute = derived.route
     const slug = derived.slug

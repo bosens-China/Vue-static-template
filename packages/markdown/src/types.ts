@@ -106,6 +106,13 @@ export interface MarkdownExtensionOptions {
   extensions?: readonly string[]
   /** Validate / normalize frontmatter for page rendering and `getPages()`. A thrown error becomes an `INVALID_FRONTMATTER` diagnostic. */
   validateFrontmatter?: MarkdownFrontmatterValidator
+  /**
+   * Opt-in persistent render cache shared across builds. `true` stores entries in
+   * `<root>/node_modules/.cache/vue-static/markdown`; a string is a custom directory (resolved against
+   * the project root). Entries are validated by content, render options and package versions, and an
+   * unreadable, corrupted or unwritable cache silently falls back to rendering. Defaults to `false`.
+   */
+  cache?: boolean | string
 }
 
 export interface ParsedFrontmatterResult {

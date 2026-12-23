@@ -252,10 +252,13 @@ const n = 1
     expect(plainPages[0]?.frontmatter.title).toBe('Code Post')
     expect(hlSpy).not.toHaveBeenCalled()
 
-    // transformPage() with highlight MUST NOT reuse plain getPages() render entry
+    // transformPage() with highlight reuses the highlight-agnostic getPages() render entry and only
+    // runs the highlighter itself
+    const statsBefore = getMarkdownCacheStats()
     const hlRes1 = await extHighlight.transformPage(makeTransformCtx(dir, 'blog/code.md'))
     expect(hlRes1.html).toContain('<pre class="hl-ts">const n = 1</pre>')
     expect(hlSpy).toHaveBeenCalledTimes(1)
+    expect(getMarkdownCacheStats().renderMisses).toBe(statsBefore.renderMisses)
 
     // Second transformPage() with same highlight function hits render cache
     const hlRes2 = await extHighlight.transformPage(makeTransformCtx(dir, 'blog/code.md'))
@@ -302,11 +305,14 @@ const n = 1
     expect(inspected.frontmatter?.validated).toBe(true)
     expect(transformed.frontmatter?.validated).toBe(true)
     expect(pages[0]?.frontmatter.validated).toBe(true)
-    expect(validator).toHaveBeenCalledTimes(3)
+    // inspectPage -> transformPage -> getPages share one validator run (deduplicated by source)
+    expect(validator).toHaveBeenCalledTimes(1)
     // Underlying YAML parsing still only ran once
     expect(getMarkdownCacheStats()).toMatchObject({
       frontmatterHits: 2,
       frontmatterMisses: 1,
+      validationHits: 2,
+      validationMisses: 1,
     })
   })
 

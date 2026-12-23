@@ -1,5 +1,6 @@
 import { Marked, type RendererObject, type Tokens } from 'marked'
 import type { ContentHeading, ContentTransformContext } from 'vite-plugin-vue-static'
+import { memoizeHighlight } from '../cache/components.js'
 import {
   escapeHtmlAttr,
   escapeHtmlText,
@@ -101,7 +102,9 @@ export async function renderMarkdownWithComponents(params: {
   const headingIds = options.headingIds ?? true
   const htmlPolicy = normalizeHtmlPolicy(options.html)
   const highlightFn =
-    options.highlight && typeof options.highlight === 'function' ? options.highlight : null
+    options.highlight && typeof options.highlight === 'function'
+      ? memoizeHighlight(options.highlight)
+      : null
   const components = options.components ?? {}
   const containers = options.containers ?? {}
   const containerNames = new Set(Object.keys(containers))

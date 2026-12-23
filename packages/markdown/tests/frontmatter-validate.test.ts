@@ -80,7 +80,8 @@ describe('markdown({ validateFrontmatter })', () => {
     expect(pages).toHaveLength(1)
     expect(pages[0]!.frontmatter).toMatchObject({ draft: false, tags: ['a', 'b'] })
     expect(seen.every((c) => c.route === '/blog/hello' && c.slug === 'hello')).toBe(true)
-    expect(seen.length).toBeGreaterThanOrEqual(3)
+    // Validation is deduplicated: one run serves inspectPage, transformPage and getPages.
+    expect(seen).toHaveLength(1)
   })
 
   it('re-derives meta from validated frontmatter and supports async validators', async () => {
