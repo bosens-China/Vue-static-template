@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.20.0](https://github.com/bosens-China/Vue-static-template/compare/v0.19.0...v0.20.0) (2026-12-24)
+
+
+### Features
+
+* **cli,diagnostics:** enforce missing plugin check, JSON CLI errors, and diagnostic rule validation ([77ded0a](https://github.com/bosens-China/Vue-static-template/commit/77ded0a77addcabd58c1a27b9a84a17709be914c))
+* **core:** add Content Mapper span normalization and editor tolerance mode ([1bff8f3](https://github.com/bosens-China/Vue-static-template/commit/1bff8f3eb4b1a188a4462ba139b0c878abec50e3))
+* **create-vue-static:** add --format json, 0 B JS minimal template, and streamlined AGENTS.md ([7c0615e](https://github.com/bosens-China/Vue-static-template/commit/7c0615e351cf08075f510e3546ebade19351712a))
+* integrate TS 7.1 content mapper across vite-plugin, site, scaffold, and docs ([e5e86bc](https://github.com/bosens-China/Vue-static-template/commit/e5e86bcb3bdaba62b550dda43cd0fed7419c9a6b))
+* **vite-plugin:** add TypeScript 7.1 content mapper and ./tools sub-entry ([c8addcf](https://github.com/bosens-China/Vue-static-template/commit/c8addcf25b83b68a073bbac9a9eba4712279f5a8))
+
+
+### Bug Fixes
+
+* **cli,diagnostics,markdown:** harden typecheck PWD, json stdout isolation, watch tests, rule validation, and docs ([2c4392b](https://github.com/bosens-China/Vue-static-template/commit/2c4392b1acb346c26fdc124549b074061815a1bb))
+* **core:** harden tolerant virtual TS parsing, explicit span exactness, and raw import hoisting ([b39e482](https://github.com/bosens-China/Vue-static-template/commit/b39e4829c1f999a722957819b3ea95cecdaf4fc5))
+* **markdown,core:** harden HTML sanitizer, restore web-global 2-hop parity, clean content exports ([f5e9dd7](https://github.com/bosens-China/Vue-static-template/commit/f5e9dd7b7d8949ce175f481a81823249d553634b))
+* **markdown,vite-plugin:** wire markdown diagnosticCodes, pass through span.exact, and tighten watch cache assertions ([efd9380](https://github.com/bosens-China/Vue-static-template/commit/efd93800555a6d2f970052056024c0c6ab8d46d6))
+* **markdown:** harden html sanitizer stack and collision-free code placeholders ([ea74ad5](https://github.com/bosens-China/Vue-static-template/commit/ea74ad5317a302e46f9dab4cceb8dd6b6135814b))
+* **markdown:** isolate custom disk cache subdir, verify ownership on trim, and enforce UTF-8 byte limit ([400e20f](https://github.com/bosens-China/Vue-static-template/commit/400e20ffc7334a2be3411cefb3a066b71141f575))
+* resolve watch-mode route shadowing, tolerant slot/regex handling, and doc drift ([548e35a](https://github.com/bosens-China/Vue-static-template/commit/548e35af3481f6bdf3590e27d3d9cbe4c5cf4d0f))
+* **scaffold,use,ci:** add @vue/reactivity peer/devDep and pin CI line-audit release checksum ([b6d6d82](https://github.com/bosens-China/Vue-static-template/commit/b6d6d825e68263239c7d104f2d62e31aaa623028))
+* **vite-plugin,create-vue-static:** harden content mapper, diagnostics rules, JSON CLI, and full watch ([b78abe0](https://github.com/bosens-China/Vue-static-template/commit/b78abe0d5a38fb1f98f124071aa644a1f36120ae))
+* **vite-plugin:** canonicalize non-existent paths via nearest existing ancestor ([7afa5be](https://github.com/bosens-China/Vue-static-template/commit/7afa5bed7be12a62d55b94ff46e9b148d71f355c))
+* **vite-plugin:** resolve Ponytail audit items [#2](https://github.com/bosens-China/Vue-static-template/issues/2), [#6](https://github.com/bosens-China/Vue-static-template/issues/6), [#10](https://github.com/bosens-China/Vue-static-template/issues/10)b, [#11](https://github.com/bosens-China/Vue-static-template/issues/11)b, [#12](https://github.com/bosens-China/Vue-static-template/issues/12), [#13](https://github.com/bosens-China/Vue-static-template/issues/13), [#14](https://github.com/bosens-China/Vue-static-template/issues/14) ([2eb79cd](https://github.com/bosens-China/Vue-static-template/commit/2eb79cd79ad8531ca7c96c5f4e2f8db75139afa6))
+* **vite-plugin:** symlink typecheck mapping, compact inspect JSON, and missing-plugin enforcement ([e50131c](https://github.com/bosens-China/Vue-static-template/commit/e50131c0be789bfdb089c36347b1215b723376fa))
+
+
+### Performance Improvements
+
+* **core:** optimize web-global eval trap and prune dead typecheck/helper code ([53a4f38](https://github.com/bosens-China/Vue-static-template/commit/53a4f38475f253d936f85fc39f268f8e0e9439b6))
+
 ## [0.19.0](https://github.com/bosens-China/Vue-static-template/compare/v0.18.0...v0.19.0) (2026-12-23)
 
 
