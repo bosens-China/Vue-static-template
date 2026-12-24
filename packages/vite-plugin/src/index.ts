@@ -363,6 +363,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 }
 export default vueStatic
 export type { BuildTimingsSummary, PhaseTiming } from './types.js'
+/** Reactivity primitives (also exported from `vite-plugin-vue-static/reactivity`). */
 export * from './reactivity/index.js'
+/** Programmatic site inspection (prefer `vite-plugin-vue-static/tools` for tooling code). */
 export * from './dev/devtools/index.js'
+/** Core macros, option types, and programmatic tooling (prefer `vite-plugin-vue-static/tools` for `checkSite`/`inspectSite`). */
 export * from './diagnostics/public-api.js'

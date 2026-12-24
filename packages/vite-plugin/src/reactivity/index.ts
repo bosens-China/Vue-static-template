@@ -1,3 +1,8 @@
+/**
+ * Browser & composable reactivity sub-entry (`vite-plugin-vue-static/reactivity`).
+ * External `.ts`/`.js` composables and zero-VDOM component libraries should import
+ * reactivity primitives from here or `@vue-static-template/core/reactivity`.
+ */
 export {
   computed,
   effect,

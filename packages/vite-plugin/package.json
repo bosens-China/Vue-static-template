@@ -51,8 +51,23 @@
       "types": "./dist/oxlint.d.ts",
       "import": "./dist/oxlint.js"
     },
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "import": "./dist/tools.js"
+    },
     "./client": {
       "types": "./client.d.ts"
+    }
+  },
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "dist/content-mapper.js"
+      ],
+      "extensions": [
+        ".vue"
+      ]
     }
   },
   "files": [
