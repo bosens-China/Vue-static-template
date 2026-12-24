@@ -1,14 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   compilePage as compilePageBrowser,
   compileSfc as compileSfcBrowser,
 } from '../../src/browser.js'
+import { createScopedPageHref } from '../../src/compiler/routing/href.js'
 import {
   compilePage,
   createComponentIdentityRegistry,
   type StaticDataResolver,
 } from '../../src/index.js'
 import { stripTypeScriptBrowser } from '../../src/runtime/ts-strip.js'
+import {
+  WebGlobalAccessError,
+  evaluateWithWebGlobalTrap,
+} from '../../src/utils/eval/web-globals.js'
 
 function createMockResolver(
   files: Record<string, string>,
@@ -234,5 +239,95 @@ import Step2 from '../components/Step-2.vue'
     expect(out).toContain("import {} from 'keep-me'")
     expect(out).toContain("import D, {} from 'keep-me-too'")
     expect(out).toContain('export {}\n`')
+  })
+})
+
+describe('evaluateWithWebGlobalTrap fast path & selective trapping', () => {
+  it('skips globalThis trap installation for pure framework href() helper', async () => {
+    const pureHref = createScopedPageHref({ rootPrefix: './', cleanUrls: false })
+    const globalDefProps: PropertyKey[] = []
+    const origDefineProperty = Object.defineProperty
+    const defPropSpy = vi.spyOn(Object, 'defineProperty').mockImplementation((obj, prop, desc) => {
+      if (obj === globalThis) globalDefProps.push(prop)
+      return origDefineProperty(obj, prop, desc)
+    })
+    try {
+      const out = evaluateWithWebGlobalTrap(
+        `href('/posts/[slug]', { slug: 'hello' })`,
+        { href: pureHref },
+        new Set(['href']),
+      )
+      expect(out).toBe('./posts/hello.html')
+      expect(globalDefProps).toHaveLength(0)
+
+      const pageSfc = `<script setup lang="ts">
+import { href } from '@vue-static-template/core'
+const items = ['a', 'b', 'c']
+</script>
+<template>
+  <nav><a v-for="s in items" :key="s" :href="href('/docs/[slug]', { slug: s })">{{ s }}</a></nav>
+</template>`
+      const resolver = createMockResolver({ '/app/src/pages/index.vue': pageSfc })
+      const res = await compilePage({ entryFile: '/app/src/pages/index.vue', resolver })
+      expect(res.html).toContain('href="./docs/a.html"')
+      expect(res.html).toContain('href="./docs/c.html"')
+      expect(res.scripts).toHaveLength(0)
+      expect(globalDefProps).toHaveLength(0)
+    } finally {
+      defPropSpy.mockRestore()
+    }
+  })
+
+  it('traps existing globals (navigator, fetch, mocked window) and non-existent globals (document) without defining traps for absent globals on user callables', () => {
+    const pureUserFn = (x: number) => x * 2
+    const trappedNames: string[] = []
+    const origDefineProperty = Object.defineProperty
+    const spy = vi.spyOn(Object, 'defineProperty').mockImplementation((obj, prop, desc) => {
+      if (obj === globalThis && typeof prop === 'string') trappedNames.push(prop)
+      return origDefineProperty(obj, prop, desc)
+    })
+    try {
+      expect(
+        evaluateWithWebGlobalTrap('pureUserFn(21)', { pureUserFn }, new Set(['pureUserFn'])),
+      ).toBe(42)
+      // Must NOT install traps on absent globals like `document` or `ResizeObserver`
+      expect(trappedNames).not.toContain('document')
+      expect(trappedNames).not.toContain('ResizeObserver')
+      expect(trappedNames).toContain('navigator')
+      expect(trappedNames).toContain('fetch')
+    } finally {
+      spy.mockRestore()
+    }
+
+    // User-defined `href` (not framework pure helper) still traps existing globals (`navigator`, `fetch`)
+    const userHrefNav = () => navigator.userAgent
+    expect(() =>
+      evaluateWithWebGlobalTrap('href()', { href: userHrefNav }, new Set(['href'])),
+    ).toThrow(WebGlobalAccessError)
+
+    const hiddenFetch = () => fetch('https://example.test/api')
+    const opaqueFetch = () => hiddenFetch()
+    expect(() =>
+      evaluateWithWebGlobalTrap('opaqueFetch()', { opaqueFetch }, new Set(['opaqueFetch'])),
+    ).toThrow(WebGlobalAccessError)
+
+    // Non-existent global (`document` in Node) inside an opaque callable still fails via ReferenceError
+    const hiddenDoc = () => (document as { title: string }).title
+    const opaqueDoc = () => hiddenDoc()
+    expect(() =>
+      evaluateWithWebGlobalTrap('opaqueDoc()', { opaqueDoc }, new Set(['opaqueDoc'])),
+    ).toThrow(WebGlobalAccessError)
+
+    // Mocked `window` (existing global in browser mode) is also trapped
+    Object.defineProperty(globalThis, 'window', { value: { innerWidth: 1280 }, configurable: true })
+    try {
+      const hiddenWin = () => (window as { innerWidth: number }).innerWidth
+      const opaqueWin = () => hiddenWin()
+      expect(() =>
+        evaluateWithWebGlobalTrap('opaqueWin()', { opaqueWin }, new Set(['opaqueWin'])),
+      ).toThrow(WebGlobalAccessError)
+    } finally {
+      delete (globalThis as Record<string, unknown>).window
+    }
   })
 })

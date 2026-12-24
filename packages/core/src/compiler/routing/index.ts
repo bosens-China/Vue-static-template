@@ -3,6 +3,7 @@ import {
   buildBrowserHrefBindingLine,
   buildBrowserHrefHelperCode,
   buildBrowserHrefHelperWithPrefixParam,
+  createScopedPageHref,
   resolvePageHref,
   type HrefResolveOptions,
 } from './href.js'
@@ -13,7 +14,12 @@ export {
   resolveRootPrefixAndChunks,
 } from './page-narrow.js'
 
-export { buildBrowserHrefHelperCode, resolvePageHref, type HrefResolveOptions }
+export {
+  buildBrowserHrefHelperCode,
+  createScopedPageHref,
+  resolvePageHref,
+  type HrefResolveOptions,
+}
 
 export function buildDefaultPageContext(
   options: CompilePageOptions,

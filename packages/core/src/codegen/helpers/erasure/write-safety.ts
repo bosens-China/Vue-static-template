@@ -342,10 +342,3 @@ export function findTemplateNonScalarRefUsage(
 
   return hitRef
 }
-
-export function checkTemplateNonScalarRefUsage(
-  nodes: readonly TemplateChildNode[],
-  uncertainRefs: ReadonlySet<string>,
-): boolean {
-  return findTemplateNonScalarRefUsage(nodes, uncertainRefs) !== null
-}

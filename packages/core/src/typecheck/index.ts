@@ -7,9 +7,8 @@ import { emitScriptImportsAndTopTypes, emitScriptSetupBody } from './script-emit
 import { emitTemplateTypecheckBlock } from './template-emit.js'
 import { VirtualTsBuilder, type GenerateVirtualTsOptions, type VirtualTsResult } from './types.js'
 
-export { generateTypecheckHelpersContent, normalizeVirtualTsSpans }
+export { normalizeVirtualTsSpans }
 export {
-  lineColToOffset,
   mapVirtualOffsetToSfc,
   type GenerateVirtualTsOptions,
   type MappedSfcPosition,
@@ -18,16 +17,10 @@ export {
 } from './types.js'
 
 /** @internal */
-export interface GenerateVirtualTsWithHelpersOptions extends GenerateVirtualTsOptions {
-  /** Relative import specifier to shared `_helpers.ts` emitted by CLI. */
-  helpersImport?: string
-}
-
-/** @internal */
 export function generateVirtualTsForSfc(
   source: string,
   filePath: string,
-  options: GenerateVirtualTsWithHelpersOptions = {},
+  options: GenerateVirtualTsOptions = {},
 ): VirtualTsResult {
   const runtime = options.runtime ?? getCompilerRuntime()
   const tolerant = Boolean(options.tolerant)
@@ -35,35 +28,27 @@ export function generateVirtualTsForSfc(
     const sfc = parseSfcForTypecheck(source, filePath, tolerant)
     const builder = new VirtualTsBuilder()
 
-    const hp = options.helpersImport ? '__vst.' : ''
-    if (options.helpersImport) {
-      builder.appendLine(`import * as __vst from ${JSON.stringify(options.helpersImport)}`)
-      builder.appendLine('void __vst')
-    } else {
-      builder.append(generateTypecheckHelpersContent(options.frameworkTypesPackage))
-    }
+    builder.append(generateTypecheckHelpersContent(options.frameworkTypesPackage))
 
     const { hoistedIndices, componentBindings, importedNames } = emitScriptImportsAndTopTypes(
       sfc,
       builder,
       options,
     )
-    if (!options.helpersImport) {
-      builder.append(generateAmbientMacroDecls(importedNames))
-    }
+    builder.append(generateAmbientMacroDecls(importedNames))
 
     const genericClause = sfc.scriptGeneric ? `<${sfc.scriptGeneric}>` : ''
     builder.appendLine(`function __vstSetup${genericClause}() {`)
 
-    const meta = emitScriptSetupBody(sfc, builder, hoistedIndices, componentBindings, options, hp)
+    const meta = emitScriptSetupBody(sfc, builder, hoistedIndices, componentBindings, options)
     const slotsTypeExpr = options.declarationOnly
       ? meta.slotsRawType
         ? `(${meta.slotsRawType})`
         : '{}'
-      : emitTemplateTypecheckBlock(sfc, builder, meta, hp, tolerant).slotsTypeExpr
+      : emitTemplateTypecheckBlock(sfc, builder, meta, tolerant).slotsTypeExpr
 
     builder.appendLine(
-      `  type __VstComponentSig = (props: ${hp}__VstComponentProps<${meta.propsTypeExpr}, ${meta.emitsTypeExpr}>) => ${hp}__VstRendered<${slotsTypeExpr}>`,
+      `  type __VstComponentSig = (props: __VstComponentProps<${meta.propsTypeExpr}, ${meta.emitsTypeExpr}>) => __VstRendered<${slotsTypeExpr}>`,
     )
     builder.appendLine('  return null as unknown as __VstComponentSig')
     builder.appendLine('}')

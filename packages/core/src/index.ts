@@ -214,19 +214,13 @@ export function formatCode(
 
 export {
   /** @internal */
-  generateTypecheckHelpersContent,
-  /** @internal */
   generateVirtualTsForSfc,
-  /** @internal */
-  lineColToOffset,
   /** @internal */
   mapVirtualOffsetToSfc,
   /** @internal */
   normalizeVirtualTsSpans,
   /** @internal */
   type GenerateVirtualTsOptions,
-  /** @internal */
-  type GenerateVirtualTsWithHelpersOptions,
   /** @internal */
   type MappedSfcPosition,
   /** @internal */

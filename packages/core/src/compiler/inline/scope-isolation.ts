@@ -10,7 +10,7 @@ import { toEmitCallbackName } from '../../utils/html.js'
 import { collectPropDerivedNames } from '../../utils/initial-eval.js'
 import { loadImportedStyles } from '../assets/index.js'
 import type { CompilePageContext, RenderComponentOptions } from '../context.js'
-import { resolvePageHref } from '../routing/index.js'
+import { createScopedPageHref } from '../routing/index.js'
 import { normalizeIdentityPath } from '../variants/identity-registry.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from '../variants/static-data.js'
 import type { InlineAstRewriteContext } from './expr-rewrite.js'
@@ -286,8 +286,7 @@ export async function evaluateInlinedChildScope(
       const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
       if (!('href' in scope)) {
         const { rootPrefix, cleanUrls, indexRoutes } = pageCtx
-        scope.href = (target: string, params?: Record<string, string | number>) =>
-          resolvePageHref(target, params, { rootPrefix, cleanUrls, indexRoutes })
+        scope.href = createScopedPageHref({ rootPrefix, cleanUrls, indexRoutes })
       }
       const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
       const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined

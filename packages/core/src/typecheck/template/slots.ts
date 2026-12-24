@@ -21,7 +21,6 @@ export type SlotOutletMode = 'check' | 'sites' | 'none'
 
 export interface SlotEmitContext {
   builder: VirtualTsBuilder
-  hp: string
   slotMode: SlotOutletMode
   slotsRawType: string | null
   tolerant: boolean
@@ -75,7 +74,7 @@ export function emitSlotScopeDecl(
 ): void {
   const exp = dir.exp
   if (!exp) return
-  const { builder, hp, tolerant } = ctx
+  const { builder, tolerant } = ctx
   const trimmed = exp.content.trim()
   let unmappedSuffix = ''
   if (tolerant) {
@@ -99,7 +98,7 @@ export function emitSlotScopeDecl(
   )
   if (unmappedSuffix) builder.append(unmappedSuffix)
   if (ownerVar) {
-    builder.appendLine(` = ${hp}__vstSlotProps(${ownerVar}, ${slotNameExpr(dir)});`)
+    builder.appendLine(` = __vstSlotProps(${ownerVar}, ${slotNameExpr(dir)});`)
   } else {
     builder.appendLine(': Record<string, unknown> = {};')
   }
@@ -111,7 +110,7 @@ export function emitSlotOutlet(
   el: TemplateElementNode,
   indent: string,
 ): void {
-  const { builder, hp, tolerant } = ctx
+  const { builder, tolerant } = ctx
   let slotName: string | null = 'default'
   const entries: Array<() => void> = []
   for (const prop of el.props) {
@@ -171,11 +170,11 @@ export function emitSlotOutlet(
   builder.append(indent)
   const start = builder.currentOffset
   if (slotName !== null && ctx.slotMode === 'check' && ctx.slotsRawType) {
-    builder.append(`${hp}__vstCheckSlot<${ctx.slotsRawType}, ${JSON.stringify(slotName)}>({ `)
+    builder.append(`__vstCheckSlot<${ctx.slotsRawType}, ${JSON.stringify(slotName)}>({ `)
     emitEntries()
     builder.append(' })')
   } else if (slotName !== null && ctx.slotMode === 'sites') {
-    builder.append(`if (${hp}__vstSlotSite()) return { __vstSite: ${ctx.nextId()} as const, `)
+    builder.append(`if (__vstSlotSite()) return { __vstSite: ${ctx.nextId()} as const, `)
     builder.append(`${JSON.stringify(slotName)}: { `)
     emitEntries()
     builder.append(' } }')

@@ -33,13 +33,11 @@ function handleSelect(name: string) {
   </section>
 </template>
 `
-    const res = generateVirtualTsForSfc(source, '/app/src/pages/index.vue', {
-      resolveVueImport: (spec) => (spec === './ChildCard.vue' ? './ChildCard.vue.ts' : null),
-    })
+    const res = generateVirtualTsForSfc(source, '/app/src/pages/index.vue')
 
     expect(res.hasScript).toBe(true)
     expect(res.hasTemplate).toBe(true)
-    expect(res.code).toContain('import ChildCard from "./ChildCard.vue.ts"')
+    expect(res.code).toContain("import ChildCard from './ChildCard.vue'")
     expect(res.code).toContain('const count = __vstUnwrap(__vstRaw_count);')
     expect(res.code).toContain('__vstRenderComp(ChildCard)({')
     expect(res.code).toContain('for (const [u, idx] of __vstForEntries(items))')
@@ -70,15 +68,12 @@ const emit = defineEmits<{ select: [item: T] }>()
   </button>
 </template>
 `
-    const full = generateVirtualTsForSfc(source, '/app/GenericList.vue', {
-      resolveVueImport: () => './LuIcon.vue.ts',
-    })
+    const full = generateVirtualTsForSfc(source, '/app/GenericList.vue')
     expect(full.code).toContain('function __vstSetup<T extends { id: string } = { id: string }>()')
     expect(full.code).toContain('Parameters<ReturnType<typeof __vstSetup<T>>>[0]')
 
     const declOnly = generateVirtualTsForSfc(source, '/app/node_modules/pkg/GenericList.vue', {
       declarationOnly: true,
-      helpersImport: './_helpers.ts',
     })
     expect(declOnly.code).not.toContain('LuIcon.vue')
     expect(declOnly.code).not.toContain('for (const')
@@ -104,9 +99,7 @@ const count = defineModel<number>('item-count', { required: true })
   </div>
 </template>
 `
-    const res = generateVirtualTsForSfc(withSlots, '/app/Table.vue', {
-      helpersImport: './_helpers.ts',
-    })
+    const res = generateVirtualTsForSfc(withSlots, '/app/Table.vue')
     expect(res.code).not.toContain('as any')
     // Independent exported type hoists; generic-dependent type stays inside __vstSetup.
     expect(res.code.indexOf('export interface Opt')).toBeLessThan(
@@ -116,24 +109,23 @@ const count = defineModel<number>('item-count', { required: true })
       res.code.indexOf('function __vstSetup'),
     )
     // Kebab-case defineModel normalized to camelCase prop and emit.
-    expect(res.code).toContain('"itemCount": __vst.__VstUnwrap<typeof count>')
+    expect(res.code).toContain('"itemCount": __VstUnwrap<typeof count>')
     expect(res.code).toContain('"onUpdate:itemCount"?:')
     // Scoped slot outlet checked against defineSlots.
-    expect(res.code).toContain('__vst.__vstCheckSlot<{ row(props: LocalBox): unknown }, "row">')
+    expect(res.code).toContain('__vstCheckSlot<{ row(props: LocalBox): unknown }, "row">')
     // Typed destructured v-for re-declares annotated bindings inside the loop.
     expect(res.code).toContain('const { id }: T = __vstFor')
     expect(res.code).toContain('const idx: number = __vstFor')
     // Native event handler gets typed event from HTMLElementEventMap.
-    expect(res.code).toContain('($event: __vst.__VstNativeEvent<"input">)')
+    expect(res.code).toContain('($event: __VstNativeEvent<"input">)')
 
     const inferred = generateVirtualTsForSfc(
       `<script setup lang="ts">\nconst label = 'ok'\n</script>\n<template><slot :label="label" /></template>\n`,
       '/app/SlotChild.vue',
-      { helpersImport: './_helpers.ts' },
     )
     expect(inferred.code).not.toContain('as any')
-    expect(inferred.code).toContain('__vst.__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>')
-    expect(inferred.code).toContain('__vst.__vstSlotSite()')
+    expect(inferred.code).toContain('__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>')
+    expect(inferred.code).toContain('__vstSlotSite()')
 
     const standalone = generateVirtualTsForSfc(
       `<template><button type="submit">Go</button></template>\n`,

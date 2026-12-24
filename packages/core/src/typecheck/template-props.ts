@@ -72,7 +72,6 @@ function emitEventHandlerValue(
   builder: VirtualTsBuilder,
   exp: TemplateSimpleExpressionNode,
   kind: 'native' | 'component',
-  hp: string,
   eventName = '',
   tolerant = false,
 ): void {
@@ -87,7 +86,7 @@ function emitEventHandlerValue(
 
   if (isDirectRef) {
     if (kind === 'native') {
-      builder.append(`${hp}__vstOnEvent(${JSON.stringify(eventName)}, `)
+      builder.append(`__vstOnEvent(${JSON.stringify(eventName)}, `)
       appendExpr(builder, exp, { start: lead, end: lead + trimmed.length }, tolerant)
       builder.append(')')
     } else {
@@ -97,9 +96,7 @@ function emitEventHandlerValue(
   }
 
   if (kind === 'native') {
-    builder.append(
-      `($event: ${hp}__VstNativeEvent<${JSON.stringify(eventName)}>) => { void $event; `,
-    )
+    builder.append(`($event: __VstNativeEvent<${JSON.stringify(eventName)}>) => { void $event; `)
   } else if (usesDollarEvent(trimmed)) {
     builder.append('($event) => { ')
   } else {
@@ -113,14 +110,13 @@ function emitVModelCheck(
   builder: VirtualTsBuilder,
   exp: TemplateSimpleExpressionNode,
   rawBindings: ReadonlySet<string>,
-  hp: string,
   tolerant = false,
 ): void {
   const trimmed = exp.content.trim()
   const lead = exp.content.length - exp.content.trimStart().length
   const span = { start: lead, end: lead + trimmed.length }
   if (VALID_IDENT_RE.test(trimmed) && rawBindings.has(trimmed)) {
-    builder.append(`${hp}__vstVModel(`)
+    builder.append('__vstVModel(')
     builder.appendMapped(
       `__vstRaw_${trimmed}`,
       exp.loc.start.offset + lead,
@@ -141,14 +137,13 @@ export function emitComponentElement(
   compIdent: string,
   rawBindings: ReadonlySet<string>,
   indent: string,
-  hp: string,
   resultVar: string | null = null,
   tolerant = false,
 ): void {
   const assign = resultVar ? `const ${resultVar} = ` : ''
   builder.append(`${indent}${assign}`)
   const callStart = builder.currentOffset
-  builder.append(`${hp}__vstRenderComp(`)
+  builder.append('__vstRenderComp(')
   if (el.loc.source.startsWith(`<${el.tag}`)) {
     const tagStart = el.loc.start.offset + 1
     builder.appendMapped(compIdent, tagStart, tagStart + el.tag.length, 'template')
@@ -211,7 +206,7 @@ export function emitComponentElement(
       })
       extraChecks.push(() => {
         builder.append(indent)
-        emitVModelCheck(builder, exp, rawBindings, hp, tolerant)
+        emitVModelCheck(builder, exp, rawBindings, tolerant)
         builder.appendLine()
       })
       continue
@@ -282,7 +277,7 @@ export function emitComponentElement(
           'template',
         )
         builder.append(': ')
-        emitEventHandlerValue(builder, exp, 'component', hp, '', tolerant)
+        emitEventHandlerValue(builder, exp, 'component', '', tolerant)
       })
     }
   }
@@ -309,7 +304,6 @@ export function emitNativeElementProps(
   el: TemplateElementNode,
   rawBindings: ReadonlySet<string>,
   indent: string,
-  hp: string,
   tolerant = false,
 ): void {
   for (const prop of el.props) {
@@ -328,7 +322,7 @@ export function emitNativeElementProps(
     if (prop.name === 'model') {
       if (prop.exp?.content.trim()) {
         builder.append(indent)
-        emitVModelCheck(builder, prop.exp, rawBindings, hp, tolerant)
+        emitVModelCheck(builder, prop.exp, rawBindings, tolerant)
         builder.appendLine()
       }
       continue
@@ -337,7 +331,7 @@ export function emitNativeElementProps(
     if (prop.name === 'on' && prop.arg) {
       if (prop.exp?.content.trim()) {
         builder.append(indent)
-        emitEventHandlerValue(builder, prop.exp, 'native', hp, prop.arg.content, tolerant)
+        emitEventHandlerValue(builder, prop.exp, 'native', prop.arg.content, tolerant)
         builder.appendLine(';')
       }
       continue

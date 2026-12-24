@@ -9,14 +9,12 @@ import {
 } from './helpers/tolerant-parse.js'
 import {
   appendScriptSlice,
-  appendSliceWithRewrite,
   buildComponentTypeExprs,
   buildExposedProps,
   collectDeclReferencedNames,
   collectDefaultedPropKeys,
   collectHoistableTypeDecls,
   collectImportedComponents,
-  findStaticImportExpression,
   getScriptBaseOffset,
   isTopLevelTypeExport,
   readMacroTypeArg,
@@ -92,36 +90,18 @@ export function emitScriptImportsAndTopTypes(
       for (const spec of stmt.specifiers) importedNames.add(spec.local.name)
       collectImportedComponents(stmt, componentBindings)
 
-      appendSliceWithRewrite(
-        topBuilder,
-        script,
-        baseOffset,
-        stmt.start,
-        stmt.end,
-        stmt.source,
-        options,
-      )
+      appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.end)
       topBuilder.appendLine()
       return
     }
 
     if (isTopLevelTypeExport(stmt)) {
-      const exportSource =
+      const hasExportSource =
         (stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportAllDeclaration') &&
-        stmt.source
-          ? stmt.source
-          : null
-      if (!isGeneric || exportSource) {
+        Boolean(stmt.source)
+      if (!isGeneric || hasExportSource) {
         hoistedIndices.add(idx)
-        appendSliceWithRewrite(
-          topBuilder,
-          script,
-          baseOffset,
-          stmt.start,
-          stmt.end,
-          exportSource,
-          options,
-        )
+        appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.end)
         topBuilder.appendLine()
       }
     }
@@ -136,7 +116,6 @@ export function emitScriptSetupBody(
   hoistedIndices: ReadonlySet<number>,
   componentBindings: Map<string, string>,
   options: GenerateVirtualTsOptions,
-  helperPrefix = '',
 ): ScriptEmitMeta {
   const emptyMeta: ScriptEmitMeta = {
     componentBindings,
@@ -238,10 +217,8 @@ export function emitScriptSetupBody(
       initStart: number
       initEnd: number
     } | null = null
-    let asyncCompFlag = false
     if (stmt.type === 'VariableDeclaration') {
       const asyncComp = parseAsyncComponentStatement(stmt)
-      asyncCompFlag = Boolean(asyncComp)
       if (asyncComp) {
         registerComponentName(componentBindings, asyncComp.localName)
         declaredVars.add(asyncComp.localName)
@@ -337,22 +314,6 @@ export function emitScriptSetupBody(
       return
     }
 
-    if (asyncCompFlag) {
-      const impExpr = findStaticImportExpression(stmt)
-      bodyBuilder.append('  ')
-      appendSliceWithRewrite(
-        bodyBuilder,
-        script,
-        baseOffset,
-        stmt.start,
-        stmt.end,
-        impExpr,
-        options,
-      )
-      bodyBuilder.appendLine()
-      return
-    }
-
     bodyBuilder.append('  ')
     appendScriptSlice(bodyBuilder, script, baseOffset, stmt.start, stmt.end)
     bodyBuilder.appendLine()
@@ -366,7 +327,6 @@ export function emitScriptSetupBody(
     defaultedPropKeys,
     emitEvents: macroInfo.emitEvents,
     declarationOnly: options.declarationOnly,
-    helperPrefix,
   })
 
   const exposedProps = propsVarName ? buildExposedProps(macroInfo.propNames, declaredVars) : []

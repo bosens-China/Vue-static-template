@@ -1,4 +1,4 @@
-import { VueStaticCompileError } from '../../types.js'
+import type { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers } from '../ast.js'
 
 const CORE_BROWSER_TRAP_GLOBALS = [
@@ -87,6 +87,7 @@ const CORE_BROWSER_TRAP_GLOBALS = [
   'scroll',
   'scrollTo',
   'scrollBy',
+  'fetch',
 ] as const
 
 export const WEB_RUNTIME_GLOBALS = new Set<string>([
@@ -124,8 +125,14 @@ export class WebGlobalAccessError extends Error {
   }
 }
 
-const WEB_GLOBAL_COMPILE_ERRORS = new WeakSet<VueStaticCompileError>()
+const WEB_GLOBAL_COMPILE_ERRORS = new WeakSet<object>()
 const CALLABLE_FREE_IDS_CACHE = new WeakMap<(...args: unknown[]) => unknown, Set<string>>()
+const PURE_STATIC_CALLABLES = new WeakSet<object>()
+
+export function markPureStaticCallable<T extends (...args: never[]) => unknown>(fn: T): T {
+  PURE_STATIC_CALLABLES.add(fn)
+  return fn
+}
 
 export function markWebGlobalCompileError(err: VueStaticCompileError): void {
   WEB_GLOBAL_COMPILE_ERRORS.add(err)
@@ -138,7 +145,7 @@ export function isWebGlobalAccessError(err: unknown): err is WebGlobalAccessErro
 export function isWebGlobalCompileError(err: unknown): boolean {
   return (
     err instanceof WebGlobalAccessError ||
-    (err instanceof VueStaticCompileError && WEB_GLOBAL_COMPILE_ERRORS.has(err))
+    (typeof err === 'object' && err !== null && WEB_GLOBAL_COMPILE_ERRORS.has(err))
   )
 }
 
@@ -160,19 +167,23 @@ function extractCallableFreeIds(fn: (...args: unknown[]) => unknown): Set<string
 function collectTrapPlan(
   freeIds: ReadonlySet<string>,
   scope: Record<string, unknown>,
-): { trapNames: Set<string>; directOrFnHits: Set<string> } {
+): { trapNames: Set<string>; directOrFnHits: Set<string>; hasGlobalThisAccess: boolean } {
   const trapNames = new Set<string>()
   const directOrFnHits = new Set<string>()
   let hasCallableInScope = false
+  let hasGlobalThisAccess = false
   const visited = new Set<unknown>()
 
   const inspectVal = (val: unknown): void => {
     if (!val || visited.has(val)) return
     if (typeof val === 'function') {
+      if (PURE_STATIC_CALLABLES.has(val)) return
       hasCallableInScope = true
       visited.add(val)
       for (const id of extractCallableFreeIds(val as (...args: unknown[]) => unknown)) {
-        if (!(id in scope) && WEB_RUNTIME_GLOBALS.has(id)) {
+        if (id === 'globalThis' && !(id in scope)) {
+          hasGlobalThisAccess = true
+        } else if (!(id in scope) && WEB_RUNTIME_GLOBALS.has(id)) {
           trapNames.add(id)
           directOrFnHits.add(id)
         } else if (id in scope) {
@@ -190,7 +201,9 @@ function collectTrapPlan(
   }
 
   for (const id of freeIds) {
-    if (!(id in scope) && WEB_RUNTIME_GLOBALS.has(id)) {
+    if (id === 'globalThis' && !(id in scope)) {
+      hasGlobalThisAccess = true
+    } else if (!(id in scope) && WEB_RUNTIME_GLOBALS.has(id)) {
       trapNames.add(id)
       directOrFnHits.add(id)
     } else if (id in scope) {
@@ -198,12 +211,12 @@ function collectTrapPlan(
     }
   }
 
-  if (hasCallableInScope) {
+  if (hasCallableInScope || hasGlobalThisAccess) {
     for (const g of CORE_BROWSER_TRAP_GLOBALS) {
       if (!(g in scope)) trapNames.add(g)
     }
   }
-  return { trapNames, directOrFnHits }
+  return { trapNames, directOrFnHits, hasGlobalThisAccess }
 }
 
 function readDescriptorSafe(
@@ -222,7 +235,7 @@ export function evaluateWithWebGlobalTrap(
   scope: Record<string, unknown>,
   freeIds: ReadonlySet<string>,
 ): unknown {
-  const { trapNames, directOrFnHits } = collectTrapPlan(freeIds, scope)
+  const { trapNames, directOrFnHits, hasGlobalThisAccess } = collectTrapPlan(freeIds, scope)
   const keys = Object.keys(scope)
   const values = keys.map((k) => scope[k])
   const runFn = (): unknown => {
@@ -255,7 +268,7 @@ export function evaluateWithWebGlobalTrap(
     const res = readDescriptorSafe(globalObj, name)
     if (!res.ok || (res.desc && !res.desc.configurable)) {
       nonConfigurable.add(name)
-    } else {
+    } else if (res.desc !== undefined || directOrFnHits.has(name) || hasGlobalThisAccess) {
       preRead.push([name, res.desc])
     }
   }
@@ -264,6 +277,10 @@ export function evaluateWithWebGlobalTrap(
     if (nonConfigurable.has(hit)) {
       throw new WebGlobalAccessError(hit)
     }
+  }
+
+  if (preRead.length === 0) {
+    return runFn()
   }
 
   const savedDescriptors: Array<[string, PropertyDescriptor | undefined]> = []

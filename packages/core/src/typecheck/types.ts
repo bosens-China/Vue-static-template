@@ -31,10 +31,6 @@ export interface VirtualTsResult {
 
 /** @internal */
 export interface GenerateVirtualTsOptions {
-  /** Rewrites local `.vue` import specifiers (e.g. `'./Foo.vue'` -> `'./Foo.vue.ts'`). */
-  resolveVueImport?: (specifier: string) => string | null
-  /** Rebases relative non-`.vue` imports from original `.vue` location to shadow `.ts` location. */
-  rebaseImport?: (specifier: string) => string | null
   /** Package exposing `Ref`, `ShallowRef`, `ComputedRef`, `TemplateRef` types. */
   frameworkTypesPackage?: string
   /** Optional resolver for cross-file `defineProps<ImportedInterface>()` key lookup. */
@@ -115,8 +111,7 @@ export class VirtualTsBuilder {
   }
 }
 
-/** @internal */
-export function lineColToOffset(text: string, line: number, column: number): number {
+function lineColToOffset(text: string, line: number, column: number): number {
   if (line <= 1) return Math.max(0, Math.min(column - 1, text.length))
   let currentLine = 1
   let idx = 0

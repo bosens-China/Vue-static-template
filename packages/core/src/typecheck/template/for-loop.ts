@@ -99,7 +99,6 @@ export function emitForLoopOpen(
   builder: VirtualTsBuilder,
   exp: TemplateSimpleExpressionNode,
   indent: string,
-  hp: string,
   loopVar: string,
   tolerant = false,
 ): boolean {
@@ -142,7 +141,7 @@ export function emitForLoopOpen(
   } else {
     mapPattern(params[0]!)
   }
-  builder.append(` of ${hp}${isTuple ? '__vstForEntries' : '__vstForValues'}(`)
+  builder.append(` of ${isTuple ? '__vstForEntries' : '__vstForValues'}(`)
   const rhsStart = exp.loc.start.offset + parts.rhsStart
   builder.appendMapped(parts.rhs, rhsStart, rhsStart + parts.rhs.length, 'template')
   if (needsTrailingNewline) builder.append('\n')

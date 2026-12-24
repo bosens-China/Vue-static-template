@@ -103,7 +103,7 @@ function emitElementBody(
   indent: string,
   slotOwner: string | null,
 ): void {
-  const { builder, meta, rawBindings, hp, tolerant } = ctx
+  const { builder, meta, rawBindings, tolerant } = ctx
   const compIdent = resolveComponentIdentifier(el.tag, meta.componentBindings)
   if (!compIdent && el.tag === 'slot') {
     emitSlotOutlet(ctx, el, indent)
@@ -114,9 +114,9 @@ function emitElementBody(
   let ownerVar: string | null = null
   if (compIdent) {
     ownerVar = hasScopedSlotUsage(el) ? `__vstC${ctx.nextId()}` : null
-    emitComponentElement(builder, el, compIdent, rawBindings, indent, hp, ownerVar, tolerant)
+    emitComponentElement(builder, el, compIdent, rawBindings, indent, ownerVar, tolerant)
   } else {
-    emitNativeElementProps(builder, el, rawBindings, indent, hp, tolerant)
+    emitNativeElementProps(builder, el, rawBindings, indent, tolerant)
   }
 
   const slotDir = findDirective(el, 'slot')
@@ -142,10 +142,7 @@ function emitElementWithFor(
 ): void {
   const forDir = findDirective(el, 'for')
   const exp = forDir?.exp?.content.trim() ? forDir.exp : null
-  if (
-    !exp ||
-    !emitForLoopOpen(ctx.builder, exp, indent, ctx.hp, `__vstFor${ctx.nextId()}`, ctx.tolerant)
-  ) {
+  if (!exp || !emitForLoopOpen(ctx.builder, exp, indent, `__vstFor${ctx.nextId()}`, ctx.tolerant)) {
     emitElementBody(ctx, el, indent, slotOwner)
     return
   }
@@ -233,7 +230,6 @@ export function emitTemplateTypecheckBlock(
   sfc: ParsedSfc,
   builder: VirtualTsBuilder,
   meta: ScriptEmitMeta,
-  hp = '',
   tolerant = false,
 ): TemplateEmitResult {
   const declaredSlots = meta.slotsRawType ? `(${meta.slotsRawType})` : '{}'
@@ -262,7 +258,6 @@ export function emitTemplateTypecheckBlock(
   let idCounter = 0
   const ctx: TemplateEmitContext = {
     builder,
-    hp,
     meta,
     rawBindings,
     slotMode,
@@ -275,7 +270,7 @@ export function emitTemplateTypecheckBlock(
   builder.appendLine(slotMode === 'sites' ? '  const __vstTemplate = () => {' : '  {')
   for (const name of rawBindings) {
     if (usedExprIdents.has(name)) {
-      builder.appendLine(`    const ${name} = ${hp}__vstUnwrap(__vstRaw_${name});`)
+      builder.appendLine(`    const ${name} = __vstUnwrap(__vstRaw_${name});`)
     }
   }
   if (meta.propsVarName) {
@@ -305,7 +300,7 @@ export function emitTemplateTypecheckBlock(
   if (slotMode === 'sites') {
     builder.appendLine('    return undefined')
     builder.appendLine('  }')
-    return { slotsTypeExpr: `${hp}__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>` }
+    return { slotsTypeExpr: '__VstSlotsFromSites<ReturnType<typeof __vstTemplate>>' }
   }
   builder.appendLine('  }')
   return { slotsTypeExpr: declaredSlots }

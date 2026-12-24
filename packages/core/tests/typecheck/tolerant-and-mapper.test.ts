@@ -121,7 +121,7 @@ const x = user.
   })
 })
 
-describe('Content Mapper standalone mode (no helpersImport / no resolveVueImport)', () => {
+describe('Content Mapper standalone mode', () => {
   it('typechecks local and declarationOnly external components with tsc both with and without client.d.ts', () => {
     const childSfc = `<script setup lang="ts">
 export interface BadgeProps { label: string; count?: number }

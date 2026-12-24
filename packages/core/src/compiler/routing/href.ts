@@ -1,3 +1,5 @@
+import { markPureStaticCallable } from '../../utils/eval/web-globals.js'
+
 export interface HrefResolveOptions {
   rootPrefix?: string
   cleanUrls?: boolean
@@ -65,6 +67,16 @@ export function resolvePageHref(
     return `${prefix}${rel}/${suffix}`
   }
   return `${prefix}${isDirIndex ? `${rel}/index.html` : `${rel}.html`}${suffix}`
+}
+
+markPureStaticCallable(resolvePageHref)
+
+export function createScopedPageHref(
+  options: HrefResolveOptions,
+): (target: string, params?: Record<string, string | number>) => string {
+  return markPureStaticCallable((target: string, params?: Record<string, string | number>) =>
+    resolvePageHref(target, params, options),
+  )
 }
 
 /** Browser `href(target, params)` helper with the page's root prefix baked in as a literal. */

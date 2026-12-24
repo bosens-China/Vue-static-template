@@ -19,7 +19,7 @@ import {
   createRawHtmlRenderedStage,
   registerComponentAndMountScripts,
 } from './raw-page/index.js'
-import { buildDefaultPageContext, resolvePageHref } from './routing/index.js'
+import { buildDefaultPageContext, createScopedPageHref } from './routing/index.js'
 import {
   ACTIVE_STYLE_LAYERS,
   registerChildComponentCss,
@@ -209,12 +209,11 @@ async function renderComponentStage(args: InternalCompileArgs) {
         Object.assign(scope, bindDestructuredPattern(d.patternSrc, ctx.pageContext, filePath))
       }
       if (!('href' in scope)) {
-        scope.href = (target: string, params?: Record<string, string | number>) =>
-          resolvePageHref(target, params, {
-            rootPrefix: ctx.rootPrefix,
-            cleanUrls: ctx.cleanUrls,
-            indexRoutes: ctx.indexRoutes,
-          })
+        scope.href = createScopedPageHref({
+          rootPrefix: ctx.rootPrefix,
+          cleanUrls: ctx.cleanUrls,
+          indexRoutes: ctx.indexRoutes,
+        })
       }
       const demoted = evaluateStaticConstsWithDemotion(
         rawAnalyzed,

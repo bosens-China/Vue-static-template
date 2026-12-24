@@ -150,7 +150,7 @@ function hasVPreAttribute(source: string): boolean {
   return false
 }
 
-function markVPreElements(nodes: TemplateChildNode[]): void {
+export function markVPreElements(nodes: TemplateChildNode[]): void {
   for (const node of nodes) {
     if (node.type !== NODE_TYPES.ELEMENT) continue
     if (hasVPreAttribute(node.loc.source)) {

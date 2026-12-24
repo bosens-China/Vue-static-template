@@ -4,7 +4,7 @@ import { extractDefineModelDefs } from '../sfc/macro-decl/define-model.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { collectBindingNames, unwrapTsExpr, walkAst } from '../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../utils/html.js'
-import type { GenerateVirtualTsOptions, VirtualTsBuilder } from './types.js'
+import type { VirtualTsBuilder } from './types.js'
 
 export interface ExposedPropEntry {
   localName: string
@@ -33,25 +33,6 @@ export function buildExposedProps(
   return exposed
 }
 
-export function appendSliceWithRewrite(
-  builder: VirtualTsBuilder,
-  script: string,
-  baseOffset: number,
-  stmtStart: number,
-  stmtEnd: number,
-  sourceNode: { start: number; end: number; value: string } | null,
-  options: GenerateVirtualTsOptions,
-): void {
-  const rewritten = sourceNode ? rewriteImportSpecifier(sourceNode.value, options) : null
-  if (sourceNode && rewritten !== null && rewritten !== sourceNode.value) {
-    appendScriptSlice(builder, script, baseOffset, stmtStart, sourceNode.start)
-    builder.append(JSON.stringify(rewritten))
-    appendScriptSlice(builder, script, baseOffset, sourceNode.end, stmtEnd)
-  } else {
-    appendScriptSlice(builder, script, baseOffset, stmtStart, stmtEnd)
-  }
-}
-
 export function getScriptBaseOffset(sfc: ParsedSfc): number {
   if (sfc.scriptStartOffset !== undefined) return sfc.scriptStartOffset
   if (sfc.scriptLineOffset <= 0) return 0
@@ -78,16 +59,6 @@ export function appendScriptSlice(
     baseOffset + end,
     'script',
   )
-}
-
-export function rewriteImportSpecifier(
-  specifier: string,
-  options: GenerateVirtualTsOptions,
-): string | null {
-  if (specifier.endsWith('.vue')) {
-    return options.resolveVueImport?.(specifier) ?? null
-  }
-  return options.rebaseImport?.(specifier) ?? null
 }
 
 export function registerComponentName(map: Map<string, string>, localName: string): void {
@@ -241,25 +212,6 @@ export function isTopLevelTypeExport(stmt: Statement): boolean {
   )
 }
 
-export function findStaticImportExpression(
-  stmt: Statement,
-): { start: number; end: number; value: string } | null {
-  let found: { start: number; end: number; value: string } | null = null
-  walkAst(stmt, (node) => {
-    if (found) return false
-    if (
-      node.type === 'ImportExpression' &&
-      node.source.type === 'Literal' &&
-      typeof node.source.value === 'string'
-    ) {
-      found = { start: node.source.start, end: node.source.end, value: node.source.value }
-      return false
-    }
-    return undefined
-  })
-  return found
-}
-
 export function collectDeclReferencedNames(sfc: ParsedSfc): Set<string> {
   const used = new Set<string>()
   if (!sfc.scriptAst) return used
@@ -306,7 +258,6 @@ export function buildComponentTypeExprs(params: {
   defaultedPropKeys: ReadonlySet<string>
   emitEvents: readonly string[]
   declarationOnly?: boolean
-  helperPrefix: string
 }): { propsTypeExpr: string; emitsTypeExpr: string; hasModels: boolean } {
   const {
     sfc,
@@ -316,14 +267,13 @@ export function buildComponentTypeExprs(params: {
     defaultedPropKeys,
     emitEvents,
     declarationOnly,
-    helperPrefix,
   } = params
   const modelDefs = sfc.scriptAst ? extractDefineModelDefs(sfc.scriptAst, script) : []
   const modelPropParts: string[] = []
   const modelEmitParts: string[] = []
 
   for (const m of modelDefs) {
-    let valType = declarationOnly ? 'unknown' : `${helperPrefix}__VstUnwrap<typeof ${m.localName}>`
+    let valType = declarationOnly ? 'unknown' : `__VstUnwrap<typeof ${m.localName}>`
     if (declarationOnly && sfc.scriptAst) {
       for (const stmt of sfc.scriptAst.body) {
         if (stmt.type !== 'VariableDeclaration') continue
@@ -369,11 +319,11 @@ export function buildComponentTypeExprs(params: {
             .map((evt) => {
               const camelEvt = toCamelCase(evt)
               const propKey = `on${camelEvt.charAt(0).toUpperCase()}${camelEvt.slice(1)}`
-              return `${JSON.stringify(propKey)}?: ${helperPrefix}__VstEventHandler`
+              return `${JSON.stringify(propKey)}?: __VstEventHandler`
             })
             .join('; ')} }`
         : '{}'
-    emitsTypeExpr = `${helperPrefix}__VstEmitsToProps<${emitsRawType}, ${fallbackEvents}>`
+    emitsTypeExpr = `__VstEmitsToProps<${emitsRawType}, ${fallbackEvents}>`
   }
   if (modelEmitParts.length > 0) {
     const mObj = `{ ${modelEmitParts.join('; ')} }`
