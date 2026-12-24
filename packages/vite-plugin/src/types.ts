@@ -2,15 +2,20 @@ import type {
   CompileDiagnostic,
   CompilePageResult,
   ContentHeading,
+  DiagnosticCatalogCode,
   DiagnosticSeverity,
   FormatOption,
   PageMeta,
   StaticDataResolver,
 } from '@vue-static-template/core'
 
+export type KnownDiagnosticCode = DiagnosticCatalogCode | 'COMPILE_ERROR' | 'TYPECHECK_ERROR'
+
+export type DiagnosticRuleCode = KnownDiagnosticCode | (string & {})
+
 export interface VueStaticDiagnosticsOptions {
   /** Override severity (`'error' | 'warn' | 'off'`) for policy and audit diagnostic codes. */
-  rules?: Record<string, DiagnosticSeverity>
+  rules?: Partial<Record<DiagnosticRuleCode, DiagnosticSeverity>>
 }
 
 export interface VueStaticMetaDefaults {
@@ -186,6 +191,7 @@ export interface CheckSiteResult {
   timings?: BuildTimingsSummary
 }
 
+/** @deprecated Use `VueStaticPluginOptions` instead. */
 export type VueStaticOptions = VueStaticPluginOptions
 
 export interface DynamicPagePathEntry {

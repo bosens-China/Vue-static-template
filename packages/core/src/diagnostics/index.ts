@@ -1,8 +1,18 @@
 import type { CompileDiagnostic } from '../types.js'
-import { DIAGNOSTIC_CATALOG, DOCS_BASE_URL, type DiagnosticCatalogEntry } from './catalog.js'
+import {
+  DIAGNOSTIC_CATALOG,
+  DOCS_BASE_URL,
+  type DiagnosticCatalogCode,
+  type DiagnosticCatalogEntry,
+} from './catalog.js'
 import { formatOwnerStackRelated } from './owner-stack.js'
 
-export { DIAGNOSTIC_CATALOG, DOCS_BASE_URL, type DiagnosticCatalogEntry }
+export {
+  DIAGNOSTIC_CATALOG,
+  DOCS_BASE_URL,
+  type DiagnosticCatalogCode,
+  type DiagnosticCatalogEntry,
+}
 export {
   attachOwnerStackToDiagnostic,
   formatOwnerStackRelated,

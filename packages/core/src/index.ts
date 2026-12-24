@@ -55,12 +55,15 @@ export {
   parseImportSpecifier,
 } from './compiler/assets/index.js'
 import {
+  DIAGNOSTIC_CATALOG,
   checkSfc as checkSfcCore,
   enrichCompileDiagnostic,
   formatCompileDiagnostic,
   generateCodeFrame,
   type CheckSfcOptions,
   type CheckSfcResult,
+  type DiagnosticCatalogCode,
+  type DiagnosticCatalogEntry,
 } from './diagnostics/index.js'
 import {
   buildReactivityReport,
@@ -72,12 +75,15 @@ import {
   type ReactivityReport,
 } from './diagnostics/reactivity-report.js'
 export {
+  DIAGNOSTIC_CATALOG,
   buildReactivityReport,
   enrichCompileDiagnostic,
   formatCompileDiagnostic,
   generateCodeFrame,
   type CheckSfcOptions,
   type CheckSfcResult,
+  type DiagnosticCatalogCode,
+  type DiagnosticCatalogEntry,
   type ErasedReactiveBinding,
   type InspectSfcReactivityOptions,
   type ReactivityMode,

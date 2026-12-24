@@ -4,7 +4,7 @@ import {
   enrichCompileDiagnostic,
   type CompileDiagnostic,
 } from '@vue-static-template/core'
-import { resolveConfig, type ResolvedConfig } from 'vite'
+import { resolveConfig } from 'vite'
 import { createSiteCompileSession } from '../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../assets/helpers/static-assets.js'
 import {
@@ -27,7 +27,12 @@ import {
   matchesStrictStaticPattern,
 } from '../assets/report/strict-static.js'
 import { assertNoRouteStaticCollisions, loadStaticFileEntries } from '../assets/static-files.js'
-import { resolveDiagnosticSeverity } from '../diagnostics/index.js'
+import {
+  createMissingPluginDiagnostic,
+  extractVueStaticPluginApi,
+  resolveDiagnosticSeverity,
+  validateDiagnosticRules,
+} from '../diagnostics/index.js'
 import { compileViteRoute } from '../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../pages.js'
@@ -53,30 +58,6 @@ const STRUCTURE_ERROR_CODES = new Set([
   'ROUTE_CONFLICT',
 ])
 
-function extractPluginApi(config: ResolvedConfig): {
-  options: VueStaticPluginOptions
-  hasExplicitBaseGetter: boolean
-  explicitBase: string | null
-} {
-  for (const plugin of config.plugins) {
-    if (plugin.name === 'vite-plugin-vue-static') {
-      const api = plugin.api as
-        | {
-            getOptions?: () => VueStaticPluginOptions
-            getExplicitBase?: () => string | null
-          }
-        | undefined
-      const hasExplicitBaseGetter = typeof api?.getExplicitBase === 'function'
-      return {
-        options: api?.getOptions?.() ?? {},
-        hasExplicitBaseGetter,
-        explicitBase: hasExplicitBaseGetter ? api!.getExplicitBase!() : null,
-      }
-    }
-  }
-  return { options: {}, hasExplicitBaseGetter: false, explicitBase: null }
-}
-
 export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSiteResult> {
   const startedAt = Date.now()
   const timings = createTimingRecorder(options.timings === true)
@@ -86,7 +67,19 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     { root, configFile: options.configFile, logLevel: 'silent' },
     'build',
   )
-  const pluginApi = extractPluginApi(resolvedConfig)
+  const pluginApi = extractVueStaticPluginApi(resolvedConfig)
+  if (!pluginApi.found && options.pluginOptions === undefined && options.configFile !== false) {
+    return {
+      ok: false,
+      mode,
+      filesChecked: 0,
+      routesChecked: 0,
+      errorCount: 1,
+      warningCount: 0,
+      durationMs: Date.now() - startedAt,
+      diagnostics: [createMissingPluginDiagnostic(resolvedConfig)],
+    }
+  }
   const pluginOptions: VueStaticPluginOptions = {
     ...pluginApi.options,
     ...options.pluginOptions,
@@ -127,6 +120,12 @@ export async function checkSite(options: CheckSiteOptions = {}): Promise<CheckSi
     }
     const message = err instanceof Error ? err.message : String(err)
     pushDiag({ code: fallbackCode, file: fallbackFile, message }, 'error')
+  }
+
+  const ruleConfigFile =
+    resolvedConfig.configFile ?? path.join(resolvedConfig.root, 'vite.config.ts')
+  for (const diag of validateDiagnosticRules(pluginOptions, ruleConfigFile)) {
+    pushDiag(diag, 'warn')
   }
 
   const { vueFiles, scriptFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)

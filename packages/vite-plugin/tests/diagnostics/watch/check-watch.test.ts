@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { markdown } from '../../../../markdown/src/index.js'
@@ -11,6 +12,9 @@ import { createTempTracker } from '../../helpers.js'
 const execFileAsync = promisify(execFile)
 const { createTempProject, cleanup } = createTempTracker()
 const cliBin = path.resolve(import.meta.dirname, '../../../dist/cli.js')
+const pluginEntryUrl = pathToFileURL(
+  path.resolve(import.meta.dirname, '../../../dist/index.js'),
+).href
 
 afterEach(cleanup)
 
@@ -194,7 +198,7 @@ describe('watchCheckSite', () => {
 
   it('automatically ignores custom build.outDir resolved from vite.config.mjs', async () => {
     const root = createTempProject({
-      'vite.config.mjs': `export default { build: { outDir: 'site-output' } }\n`,
+      'vite.config.mjs': `import { vueStatic } from ${JSON.stringify(pluginEntryUrl)}\nexport default { build: { outDir: 'site-output' }, plugins: [vueStatic()] }\n`,
       'src/pages/index.vue': `<template><main>OK</main></template>\n`,
     })
     const events: WatchCheckRunEvent[] = []

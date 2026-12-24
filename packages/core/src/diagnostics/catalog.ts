@@ -5,7 +5,7 @@ export interface DiagnosticCatalogEntry {
   docsPath: string
 }
 
-export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>> = {
+const RAW_DIAGNOSTIC_CATALOG = {
   UNSUPPORTED_VUE_IMPORT: {
     hint: "Import reactive primitives and macros from `'vite-plugin-vue-static'` (or `'@vue-static-template/core'` / `'@vue-static-template/node'`). Import types with `import type { Ref }` or an inline modifier (`import { ref, type Ref }`); type-only imports from `'vue'` are allowed.",
     docsPath: '/docs/syntax.html',
@@ -346,4 +346,17 @@ export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>
     hint: 'Fix the template structure issue: remove duplicate attributes, pair `v-else` / `v-else-if` with a preceding `v-if`, fill empty directive expressions, and avoid nesting `<a>` in `<a>` or `<button>` in `<button>`.',
     docsPath: '/docs/syntax.html',
   },
-}
+  MISSING_VUE_STATIC_PLUGIN: {
+    hint: 'Register `vueStatic()` in your Vite config plugins, e.g. `export default defineConfig({ plugins: [vueStatic()] })`, or pass `--config <file>` pointing to it.',
+    docsPath: '/api/vite-plugin.html',
+  },
+  UNKNOWN_DIAGNOSTIC_RULE: {
+    hint: 'Check the diagnostic code spelling in `diagnostics.rules` against the documented diagnostic codes.',
+    docsPath: '/api/vite-plugin.html',
+  },
+} as const satisfies Record<string, DiagnosticCatalogEntry>
+
+export type DiagnosticCatalogCode = keyof typeof RAW_DIAGNOSTIC_CATALOG
+
+export const DIAGNOSTIC_CATALOG: Readonly<Record<string, DiagnosticCatalogEntry>> =
+  RAW_DIAGNOSTIC_CATALOG

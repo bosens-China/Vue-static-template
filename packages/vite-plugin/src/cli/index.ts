@@ -1,10 +1,100 @@
 #!/usr/bin/env node
-import { formatCompileDiagnostic } from '@vue-static-template/core'
+import path from 'node:path'
+import {
+  VueStaticCompileError,
+  enrichCompileDiagnostic,
+  formatCompileDiagnostic,
+  type CompileDiagnostic,
+} from '@vue-static-template/core'
 import { formatTimings } from '../assets/timings/index.js'
 import { inspectSite } from '../dev/devtools/site.js'
 import { checkSite } from './check.js'
 import { typecheckSite } from './typecheck.js'
 import { watchCheckSite, writeCheckOutput } from './watch/index.js'
+
+class CliUsageError extends Error {
+  readonly code = 'CLI_USAGE_ERROR'
+  readonly hint = 'Run `vue-static --help` to see supported commands and options.'
+}
+
+function detectRequestedFormat(argv: readonly string[]): 'text' | 'json' {
+  let format: 'text' | 'json' = 'text'
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--format=json') format = 'json'
+    else if (arg === '--format=text') format = 'text'
+    else if (arg === '--format') {
+      const next = argv[i + 1]
+      if (next === 'json' || next === 'text') {
+        format = next
+        i++
+      }
+    }
+  }
+  return format
+}
+
+function extractConfigHintFile(argv: readonly string[]): string | undefined {
+  let root: string | undefined
+  let config: string | undefined
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg === '--root' && argv[i + 1] && !argv[i + 1]!.startsWith('-')) {
+      root = argv[++i]
+    } else if (arg.startsWith('--root=')) {
+      root = arg.slice('--root='.length) || root
+    } else if (arg === '--config' && argv[i + 1] && !argv[i + 1]!.startsWith('-')) {
+      config = argv[++i]
+    } else if (arg.startsWith('--config=')) {
+      config = arg.slice('--config='.length) || config
+    }
+  }
+  if (!config) return undefined
+  return path.resolve(root ? path.resolve(root) : process.cwd(), config)
+}
+
+function toCliErrorDiagnostic(err: unknown, argv: readonly string[]): CompileDiagnostic {
+  if (err instanceof VueStaticCompileError) {
+    return enrichCompileDiagnostic({ ...err.diagnostic, severity: 'error' })
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  if (err instanceof CliUsageError) {
+    return {
+      code: err.code,
+      severity: 'error',
+      file: '',
+      message,
+      hint: err.hint,
+    }
+  }
+  const meta =
+    typeof err === 'object' && err !== null
+      ? (err as {
+          id?: unknown
+          loc?: { file?: unknown; line?: unknown; column?: unknown }
+        })
+      : undefined
+  const file =
+    typeof meta?.loc?.file === 'string'
+      ? meta.loc.file
+      : typeof meta?.id === 'string'
+        ? meta.id
+        : extractConfigHintFile(argv)
+  const isConfigError =
+    /vite\.config|failed to load config|transform failed|parse/i.test(message) ||
+    Boolean(file && /vite\.config/i.test(file))
+  return {
+    code: isConfigError ? 'CONFIG_LOAD_ERROR' : 'CLI_ERROR',
+    severity: 'error',
+    file: file ?? '',
+    ...(typeof meta?.loc?.line === 'number' ? { line: meta.loc.line } : {}),
+    ...(typeof meta?.loc?.column === 'number' ? { column: meta.loc.column } : {}),
+    message,
+    ...(isConfigError
+      ? { hint: 'Fix the syntax or runtime error in your Vite config file and re-run.' }
+      : {}),
+  }
+}
 
 function printHelp(): void {
   process.stdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
@@ -41,7 +131,7 @@ interface ParsedCliArgs {
 function readRequiredFlagValue(args: string[], index: number, flag: string): string {
   const value = args[index + 1]
   if (!value || value.startsWith('-')) {
-    throw new Error(`Missing value for ${flag}.`)
+    throw new CliUsageError(`Missing value for ${flag}.`)
   }
   return value
 }
@@ -75,37 +165,39 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.root = readRequiredFlagValue(args, i++, '--root')
     } else if (arg.startsWith('--root=')) {
       const val = arg.slice('--root='.length)
-      if (!val) throw new Error('Missing value for --root.')
+      if (!val) throw new CliUsageError('Missing value for --root.')
       result.root = val
     } else if (arg === '--config') {
       result.configFile = readRequiredFlagValue(args, i++, '--config')
     } else if (arg.startsWith('--config=')) {
       const val = arg.slice('--config='.length)
-      if (!val) throw new Error('Missing value for --config.')
+      if (!val) throw new CliUsageError('Missing value for --config.')
       result.configFile = val
     } else if (arg === '--format') {
       const val = readRequiredFlagValue(args, i++, '--format')
       if (val === 'json' || val === 'text') result.format = val
-      else throw new Error(`Unsupported --format value "${val}". Expected "text" or "json".`)
+      else
+        throw new CliUsageError(`Unsupported --format value "${val}". Expected "text" or "json".`)
     } else if (arg.startsWith('--format=')) {
       const val = arg.slice('--format='.length)
       if (val === 'json' || val === 'text') result.format = val
-      else throw new Error(`Unsupported --format value "${val}". Expected "text" or "json".`)
+      else
+        throw new CliUsageError(`Unsupported --format value "${val}". Expected "text" or "json".`)
     } else {
-      throw new Error(`Unknown option: ${arg}`)
+      throw new CliUsageError(`Unknown option: ${arg}`)
     }
   }
   return result
 }
 
-async function main(): Promise<void> {
-  const parsed = parseArgs(process.argv.slice(2))
+async function main(rawArgs: string[]): Promise<void> {
+  const parsed = parseArgs(rawArgs)
   if (parsed.help || !parsed.command) {
     printHelp()
     return
   }
   if (parsed.watch && parsed.command !== 'check') {
-    throw new Error('--watch is only supported with the "check" command.')
+    throw new CliUsageError('--watch is only supported with the "check" command.')
   }
   if (parsed.command === 'inspect') {
     const inspection = await inspectSite({
@@ -152,7 +244,7 @@ async function main(): Promise<void> {
     return
   }
   if (parsed.command !== 'check') {
-    throw new Error(
+    throw new CliUsageError(
       `Unknown command "${parsed.command}". Supported commands: "check", "typecheck", "inspect".`,
     )
   }
@@ -205,8 +297,20 @@ async function main(): Promise<void> {
   process.exitCode = combinedOk ? 0 : 1
 }
 
-main().catch((err) => {
-  const message = err instanceof Error ? err.message : String(err)
-  process.stderr.write(`${message}\n`)
+const rawArgs = process.argv.slice(2)
+const requestedFormat = detectRequestedFormat(rawArgs)
+
+main(rawArgs).catch((err) => {
+  if (requestedFormat === 'json') {
+    const diag = toCliErrorDiagnostic(err, rawArgs)
+    process.stdout.write(
+      `${JSON.stringify({ ok: false, errorCount: 1, warningCount: 0, diagnostics: [diag] }, null, 2)}\n`,
+    )
+  } else if (err instanceof VueStaticCompileError) {
+    process.stderr.write(`${formatCompileDiagnostic(enrichCompileDiagnostic(err.diagnostic))}\n`)
+  } else {
+    const message = err instanceof Error ? err.message : String(err)
+    process.stderr.write(`${message}\n`)
+  }
   process.exitCode = 1
 })

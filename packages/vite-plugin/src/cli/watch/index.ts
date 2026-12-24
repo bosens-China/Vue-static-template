@@ -1,5 +1,9 @@
 import path from 'node:path'
-import { formatCompileDiagnostic } from '@vue-static-template/core'
+import {
+  VueStaticCompileError,
+  enrichCompileDiagnostic,
+  formatCompileDiagnostic,
+} from '@vue-static-template/core'
 import { resolveConfig } from 'vite'
 import { formatTimings } from '../../assets/timings/index.js'
 import { normalizeFsPath } from '../../path-utils.js'
@@ -165,8 +169,26 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       if (format === 'json') {
+        const diag =
+          err instanceof VueStaticCompileError
+            ? enrichCompileDiagnostic({ ...err.diagnostic, severity: 'error' })
+            : {
+                code: 'CLI_ERROR',
+                severity: 'error' as const,
+                file: typeof options.configFile === 'string' ? options.configFile : '',
+                message,
+              }
         stdout.write(
-          `${JSON.stringify({ type: 'check', trigger, changedFiles, ok: false, error: message })}\n`,
+          `${JSON.stringify({
+            type: 'check',
+            trigger,
+            changedFiles,
+            ok: false,
+            errorCount: 1,
+            warningCount: 0,
+            diagnostics: [diag],
+            error: message,
+          })}\n`,
         )
       } else {
         stderr.write(`[vue-static watch] Check failed: ${message}\n`)

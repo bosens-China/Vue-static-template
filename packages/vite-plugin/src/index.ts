@@ -24,6 +24,7 @@ import {
 } from './assets/vendor.js'
 import { attachDevtoolsMiddleware } from './dev/devtools/middleware.js'
 import { attachDevServerMiddlewares, transformDevIndexHtml } from './dev/server.js'
+import { reportUnknownDiagnosticRules } from './diagnostics/index.js'
 import { compileViteRoute } from './extensions/compile-route.js'
 import { createExtensionContext, handleDevFileAdded } from './extensions/index.js'
 import { stripVueStaticScript } from './html.js'
@@ -172,6 +173,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       session.resetForBuild()
       timings.reset()
       if (resolvedConfig.command !== 'build') return
+      reportUnknownDiagnosticRules(options, resolvedConfig)
 
       try {
         syncRoutes()

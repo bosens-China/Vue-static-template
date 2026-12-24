@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { VueStaticCompileError } from '@vue-static-template/core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,6 +13,9 @@ import { createTempTracker } from '../../helpers.js'
 const execFileAsync = promisify(execFile)
 const { createTempProject, cleanup } = createTempTracker()
 const cliBin = path.resolve(import.meta.dirname, '../../../dist/cli.js')
+const pluginEntryUrl = pathToFileURL(
+  path.resolve(import.meta.dirname, '../../../dist/index.js'),
+).href
 
 afterEach(cleanup)
 
@@ -100,6 +104,7 @@ const { title, author } = defineProps<{ title: string; author: string }>()
 
   it('passes cleanly and outputs pure JSON via CLI binary', async () => {
     const root = createTempProject({
+      'vite.config.mjs': `import { vueStatic } from ${JSON.stringify(pluginEntryUrl)}\nexport default { plugins: [vueStatic()] }\n`,
       'public/logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
       'src/pages/index.vue': `<template>
   <main>
