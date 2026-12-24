@@ -14,6 +14,12 @@ export function formatRunScript(pm: PackageManager, script: string): string {
   return pm === 'pnpm' ? `pnpm ${script}` : `${pm} run ${script}`
 }
 
+function formatExecBin(pm: PackageManager, cmd: string): string {
+  if (pm === 'pnpm') return `pnpm exec ${cmd}`
+  if (pm === 'yarn') return `yarn ${cmd}`
+  return `npx ${cmd}`
+}
+
 /** Single-command gate: `check` (also writes `.vue-static/routes.d.ts`) runs before `typecheck`. */
 function buildVerifyScript(pm: PackageManager): string {
   return ['check', 'typecheck', 'lint', 'build'].map((s) => formatRunScript(pm, s)).join(' && ')
@@ -66,6 +72,8 @@ export function buildSharedFiles(ctx: SharedTemplateContext): Record<string, str
   const devCmd = formatRunScript(ctx.pm, 'dev')
   const verifyCmd = formatRunScript(ctx.pm, 'verify')
   const buildCmd = formatRunScript(ctx.pm, 'build')
+  const checkJsonCmd = formatExecBin(ctx.pm, 'vue-static check --full --typecheck --format json')
+  const inspectJsonCmd = formatExecBin(ctx.pm, 'vue-static inspect --format json')
 
   return {
     '.gitignore': `node_modules/
@@ -148,43 +156,49 @@ dist/
 `,
     'AGENTS.md': `# ${ctx.packageName} — Vue Static Template Guardrails
 
-This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on Vite 8).
+This project uses **Vue Static Template** (compile-time zero-VDOM Vue 3 SSG on Vite 8). Pure static pages emit **0 B** of client JavaScript; add interactivity only where needed.
 
-## Single-Way SFC Rules
+## Task → Recommended API (Daily Core)
 
-- Script block: only \`<script setup lang="ts">\` (pure static components may omit it). No bare \`<script>\`, Options API, JSX, or TSX.
-- Style block: modern native \`<style>\` and \`<style scoped>\` only. No SCSS or Less.
-- Imports: import \`ref\`, \`shallowRef\`, \`computed\`, \`watch\`, \`watchEffect\`, \`onWatcherCleanup\`, \`effect\`, \`nextTick\`, \`isRef\`, \`unref\`, \`toValue\`, \`useTemplateRef\`, \`useId\`, \`usePage\`, \`href\`, \`definePageMeta\`, \`defineAsyncComponent\`, \`hydrateOnVisible\`, \`hydrateOnIdle\`, \`hydrateOnInteraction\`, and \`hydrateOnMediaQuery\` from \`'vite-plugin-vue-static'\` (never runtime imports from \`'vue'\`; \`import type\` from \`'vue'\` is fine).
-- Events: bind named functions (\`@click="increment"\` or \`@click="select(item.id)"\`). No inline assignments or arrow functions.
-- Props / Emits / Slots: use Vue 3.5 type-based destructuring with \`defineProps<T>()\`, \`defineEmits<T>()\`, and \`defineSlots<T>()\`.
-- No \`reactive()\`, lifecycle hooks (\`onMounted\`, etc.), or Vue built-in components (\`<Transition>\`, \`<KeepAlive>\`, \`<Teleport>\`).
+| Task | Recommended API | Import From |
+| --- | --- | --- |
+| Static markup & layout | \`<template>\` + \`<slot />\` | Built-in |
+| Page \`<head>\` title & meta | \`definePageMeta({ title, description })\` | \`'vite-plugin-vue-static'\` |
+| Current route, frontmatter & \`rootPrefix\` | \`usePage()\` | \`'vite-plugin-vue-static'\` |
+| Internal links (base-safe, type-checked) | \`:href="href('/route')"\` | \`'vite-plugin-vue-static'\` |
+| Component props (type-based destructuring) | \`defineProps<Props>()\` | Global macro (no import) |
+| Component events (type-based) | \`defineEmits<Emits>()\` | Global macro (no import) |
+| Local reactive state | \`ref()\` | \`'vite-plugin-vue-static'\` |
+| Derived reactive state | \`computed()\` | \`'vite-plugin-vue-static'\` |
+| Direct DOM element reference | \`useTemplateRef()\` | \`'vite-plugin-vue-static'\` |
+| Vite plugin & site configuration | \`vueStatic()\` | \`'vite-plugin-vue-static'\` |
+| Batch dynamic routes (\`[param].paths.ts\`) | \`definePaths()\` | \`'vite-plugin-vue-static'\` |
+| Markdown pages & content listing | \`markdown()\` / \`getPages()\` | \`'@vue-static-template/markdown'\` / \`'/content'\` |
 
-## Canonical Style
+Need advanced APIs (\`watch\`, \`watchEffect\`, \`defineAsyncComponent\`, hydration strategies, etc.)? Consult the live reference:
+https://bosens-china.github.io/Vue-static-template/llms.txt
 
-- Props: \`const { title, count = 0 } = defineProps<{ title: string; count?: number }>()\` (or a named \`Props\` interface passed as \`defineProps<Props>()\`), destructured with defaults. No runtime-object \`defineProps({ ... })\`.
-- Internal links: always \`:href="href('/route')"\`; never hand-concatenate paths or base prefixes.
-- Current page: \`const page = usePage()\` for \`page.route\`, \`page.frontmatter\` and \`page.rootPrefix\`.
-- Reactive state: one declaration per \`const\` (\`const count = ref(0)\`); reach for \`shallowRef()\` only when you replace large objects as a whole.
-- Composables returning \`ref\`/\`computed\` are named \`useXxx\`.
+## Single-Way SFC & Import Rules
 
-## Routing & Metadata
+- **Script block**: only \`<script setup lang="ts">\` (pure static components may omit it). No bare \`<script>\`, Options API, JSX, or TSX.
+- **Style block**: native \`<style>\` and \`<style scoped>\` only. No SCSS, Less, or CSS \`v-bind()\`.
+- **Imports**: import framework runtime helpers and macros from \`'vite-plugin-vue-static'\` — **never** runtime imports from \`'vue'\` (\`import type\` from \`'vue'\` is allowed). Never import compile-only macros (\`usePage\`, \`href\`, \`definePageMeta\`, \`useTemplateRef\`) in external \`.ts\`/\`.js\` modules.
+- **Events**: bind named functions (\`@click="increment"\` or \`@click="select(item.id)"\`). No inline assignments or arrow functions.
+- **Props & state**: use type-based \`const { title, count = 0 } = defineProps<{ title: string; count?: number }>()\`; declare one \`ref\`/\`computed\` per \`const\`; name reactive composables \`useXxx\`.
+- **Forbidden Vue runtime APIs**: no \`reactive()\`, lifecycle hooks (\`onMounted\`, etc.), or Vue built-ins (\`<Transition>\`, \`<KeepAlive>\`, \`<Teleport>\`).
+- **Build-time data & types**: keep Node.js data helpers (such as \`getPages()\`) in dedicated \`src/data/*.ts\` modules and keep \`.vue-static/**/*.d.ts\` included in \`tsconfig.json\`.
 
-- Use \`definePaths()\` from \`'vite-plugin-vue-static'\` in \`[param].paths.ts\` files for batch dynamic routes.
-- Keep \`.vue-static/**/*.d.ts\` included in \`tsconfig.json\` so generated route types are checked by \`tsc\`.
-- Prefer \`definePageMeta({ title, description })\` with build-time static values only.
-- Static endpoints such as \`src/pages/search-index.json.ts\` run at build time and return JSON strings for on-demand \`fetch()\`.
-- Keep build-time Node.js data helpers (such as \`getPages()\`) in dedicated \`.ts\` modules under \`src/data/\` rather than importing them inside browser utility modules.
-- If you add \`llms.txt\` via \`vueStatic({ files })\`, keep it driven by the same data modules as your pages.
-
-## Workflow: dev / verify / build
+## Workflow Commands
 
 \`\`\`bash
 ${devCmd}      # develop with HMR
-${verifyCmd}   # check (routes + SFC rules + links) -> typecheck -> lint -> build
-${buildCmd}    # produce the static site in dist/
+${verifyCmd}   # final gate: check -> typecheck -> lint -> build
+${buildCmd}    # build static site into dist/
 \`\`\`
 
-Always run \`verify\` before finishing changes. \`check\` runs first for SFC template rules and links (add \`--watch\` / \`-w\` for continuous checking, \`--timings\` for phase durations); \`typecheck\` (\`vue-static typecheck\`) checks both \`.ts\` and \`.vue\` files via \`tsc\`; \`lint\` runs Oxlint on JS/TS/SFC scripts.
+- **Debug with structured JSON diagnostics**: \`${checkJsonCmd}\`
+- **Investigate unexpected client JS**: \`${inspectJsonCmd}\`
+- **Final gate before finishing**: run \`${verifyCmd}\`.
 `,
     'package.json': buildPackageJson(ctx),
   }

@@ -6,6 +6,24 @@ import type { PackageManager, TemplateName } from './templates/shared.js'
 
 export type { PackageManager, TemplateName } from './templates/shared.js'
 
+export type ScaffoldErrorCode =
+  | 'INVALID_TEMPLATE'
+  | 'INVALID_PACKAGE_MANAGER'
+  | 'TARGET_NOT_DIRECTORY'
+  | 'TARGET_NOT_EMPTY'
+
+export class ScaffoldError extends Error {
+  readonly code: ScaffoldErrorCode
+  readonly hint?: string
+
+  constructor(code: ScaffoldErrorCode, message: string, hint?: string) {
+    super(message)
+    this.name = 'ScaffoldError'
+    this.code = code
+    if (hint !== undefined) this.hint = hint
+  }
+}
+
 export interface ScaffoldOptions {
   targetDir: string
   template?: TemplateName
@@ -75,13 +93,19 @@ export function formatCdTarget(targetDir: string, cwd = process.cwd()): string |
 export function scaffoldProject(options: ScaffoldOptions): ScaffoldResult {
   const template: TemplateName = options.template ?? 'minimal'
   if (!isValidTemplate(template)) {
-    throw new Error(`Unsupported template "${String(template)}". Expected "minimal" or "blog".`)
+    throw new ScaffoldError(
+      'INVALID_TEMPLATE',
+      `Unsupported template "${String(template)}". Expected "minimal" or "blog".`,
+      'Use --template minimal or --template blog.',
+    )
   }
 
   const packageManager: PackageManager = options.packageManager ?? detectPackageManager()
   if (!isValidPackageManager(packageManager)) {
-    throw new Error(
+    throw new ScaffoldError(
+      'INVALID_PACKAGE_MANAGER',
       `Unsupported package manager "${String(packageManager)}". Expected "pnpm", "npm", or "yarn".`,
+      'Use --pm pnpm, --pm npm, or --pm yarn.',
     )
   }
 
@@ -89,12 +113,18 @@ export function scaffoldProject(options: ScaffoldOptions): ScaffoldResult {
   if (fs.existsSync(targetDir)) {
     const stat = fs.statSync(targetDir)
     if (!stat.isDirectory()) {
-      throw new Error(`Target path "${targetDir}" exists and is not a directory.`)
+      throw new ScaffoldError(
+        'TARGET_NOT_DIRECTORY',
+        `Target path "${targetDir}" exists and is not a directory.`,
+        'Choose a different target path or remove the existing file.',
+      )
     }
     const entries = fs.readdirSync(targetDir)
     if (entries.length > 0 && !options.force) {
-      throw new Error(
+      throw new ScaffoldError(
+        'TARGET_NOT_EMPTY',
         `Target directory "${targetDir}" is not empty. Choose an empty directory or pass --force to overwrite template files.`,
+        'Choose an empty directory or pass --force to overwrite template files.',
       )
     }
   } else {

@@ -18,7 +18,6 @@ export default defineConfig({
   --muted: #475569;
   --border: #e2e8f0;
   --accent: #0f766e;
-  --accent-hover: #115e59;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,7 +28,6 @@ export default defineConfig({
     --muted: #94a3b8;
     --border: #334155;
     --accent: #2dd4bf;
-    --accent-hover: #5eead4;
   }
 }
 
@@ -119,11 +117,10 @@ const page = usePage()
 `,
     'src/pages/index.vue': `<script setup lang="ts">
 import { definePageMeta, href } from 'vite-plugin-vue-static'
-import Counter from '../components/Counter.vue'
 
 definePageMeta({
   title: '${ctx.packageName}',
-  description: 'Static multi-page site compiled with zero-VDOM Vue Static Template.',
+  description: 'Static site compiled to pure HTML and CSS with 0 B client JavaScript.',
 })
 </script>
 
@@ -131,12 +128,12 @@ definePageMeta({
   <section class="hero">
     <h1>Welcome to ${ctx.packageName}</h1>
     <p>
-      Edit <code>src/pages/index.vue</code> to customize this page. Pure static markup stays
-      zero-JS while the counter below compiles to lightweight direct DOM updates.
+      This page compiles to pure static HTML and CSS with <strong>0 B</strong> of client-side
+      JavaScript. Edit <code>src/pages/index.vue</code> to build your site, and add local
+      reactivity (<code>ref</code> / <code>computed</code>) only where interactivity is needed.
     </p>
-    <Counter />
     <p class="links">
-      <a :href="href('/')">Reload home</a>
+      <a :href="href('/')">Home</a>
     </p>
   </section>
 </template>
@@ -162,41 +159,6 @@ definePageMeta({
 
 .links {
   font-size: 0.9rem;
-}
-</style>
-`,
-    'src/components/Counter.vue': `<script setup lang="ts">
-import { ref } from 'vite-plugin-vue-static'
-
-const count = ref(0)
-
-function increment() {
-  count.value++
-}
-</script>
-
-<template>
-  <button class="counter" type="button" @click="increment">
-    Count is {{ count }}
-  </button>
-</template>
-
-<style scoped>
-.counter {
-  appearance: none;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: var(--accent);
-  color: #ffffff;
-  font: inherit;
-  font-weight: 600;
-  padding: 0.55rem 1.1rem;
-  cursor: pointer;
-}
-
-.counter:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
 }
 </style>
 `,

@@ -13,13 +13,14 @@ pnpm create vue-static my-blog --template blog
 
 ## 命令行选项
 
-| 选项                             | 说明                                          |
-| -------------------------------- | --------------------------------------------- |
-| `-t, --template <minimal\|blog>` | 选择模板（默认 `minimal`）。                  |
-| `--pm <pnpm\|npm\|yarn>`         | 指定输出指引与 `AGENTS.md` 中使用的包管理器。 |
-| `-f, --force`                    | 允许在非空目录中覆盖写入模板文件。            |
-| `-v, --version`                  | 查看 CLI 版本号。                             |
-| `-h, --help`                     | 查看帮助信息。                                |
+| 选项                             | 说明                                                        |
+| -------------------------------- | ----------------------------------------------------------- |
+| `-t, --template <minimal\|blog>` | 选择模板（默认 `minimal`）。                                |
+| `--pm <pnpm\|npm\|yarn>`         | 指定输出指引与 `AGENTS.md` 中使用的包管理器。               |
+| `--format <text\|json>`          | 指定输出格式：`text`（默认）或面向脚本/AI 的结构化 `json`。 |
+| `-f, --force`                    | 允许在非空目录中覆盖写入模板文件。                          |
+| `-v, --version`                  | 查看 CLI 版本号。                                           |
+| `-h, --help`                     | 查看帮助信息。                                              |
 
 ## 编程式调用
 
@@ -45,7 +46,7 @@ const result = scaffoldProject({
 
 两个模板均附带默认 `public/favicon.svg`，按需替换为自己的站点图标即可：
 
-- `minimal`：包含 `src/pages/layout.vue`（`usePage`、`href`）、`src/pages/index.vue`（`definePageMeta`、`href`）、`src/components/Counter.vue`（0 B 擦除标量计数器）和简洁原生 CSS。
+- `minimal`：纯静态 0 B JS 起步模板，包含 `src/pages/layout.vue`（`usePage`、`href`）、`src/pages/index.vue`（`definePageMeta`、`href`）和简洁原生 CSS，按需再引入 `ref` / `computed` 实现局部交互。
 - `blog`：包含 `@vue-static-template/markdown` 配置、`src/data/posts.ts`（`getPages`）、`src/pages/blog/` 示例文章，以及 `src/pages/search-index.json.ts` 静态 JSON 搜索索引端点。
 
 ## License

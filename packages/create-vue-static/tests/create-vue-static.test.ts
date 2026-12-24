@@ -163,11 +163,55 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   }
 
   const cliBin = path.resolve(import.meta.dirname, '../../vite-plugin/dist/cli.js')
+  const checkOut = execFileSync(process.execPath, [cliBin, 'check', '--full', '--root', root], {
+    cwd: root,
+    encoding: 'utf-8',
+  })
+  expect(checkOut).toBeDefined()
+
   const tcOut = execFileSync(process.execPath, [cliBin, 'typecheck', '--root', root], {
     cwd: root,
     encoding: 'utf-8',
   })
   expect(tcOut).toContain('0 error(s)')
+}
+
+function assertStreamlinedAgentsMd(agentsMd: string): void {
+  const dailyCoreApis = [
+    '<template>',
+    'definePageMeta',
+    'usePage()',
+    "href('/route')",
+    'defineProps<',
+    'defineEmits<',
+    'ref()',
+    'computed()',
+    'useTemplateRef()',
+    'vueStatic()',
+    'definePaths()',
+    'markdown()',
+    'getPages()',
+  ]
+  for (const api of dailyCoreApis) {
+    expect(agentsMd, `AGENTS.md missing daily core API ${api}`).toContain(api)
+  }
+  expect(agentsMd).toContain('https://bosens-china.github.io/Vue-static-template/llms.txt')
+  expect(agentsMd).toContain('vue-static check --full --typecheck --format json')
+  expect(agentsMd).toContain('vue-static inspect --format json')
+
+  const removedWallSymbols = [
+    'hydrateOnVisible',
+    'hydrateOnIdle',
+    'hydrateOnInteraction',
+    'hydrateOnMediaQuery',
+    'onWatcherCleanup',
+    'isRef',
+    'unref',
+    'toValue',
+  ]
+  for (const sym of removedWallSymbols) {
+    expect(agentsMd, `AGENTS.md should not dump advanced symbol ${sym}`).not.toContain(sym)
+  }
 }
 
 afterEach(() => {
@@ -184,7 +228,7 @@ describe('create-vue-static', () => {
     expect(toValidPackageName('   ')).toBe('vue-static-app')
   })
 
-  it('scaffolds minimal template passing checkSfc and oxlint', () => {
+  it('scaffolds minimal template as true 0 B JS passing check, typecheck, lint, and build', () => {
     const targetDir = path.join(makeTempDir('cvs-minimal-'), 'demo-site')
     const result = scaffoldProject({
       targetDir,
@@ -194,9 +238,35 @@ describe('create-vue-static', () => {
 
     expect(result.template).toBe('minimal')
     expect(result.packageName).toBe('demo-site')
-    expect(fs.existsSync(path.join(targetDir, 'src/components/Counter.vue'))).toBe(true)
+    expect(fs.existsSync(path.join(targetDir, 'src/components/Counter.vue'))).toBe(false)
+
+    const indexVue = fs.readFileSync(path.join(targetDir, 'src/pages/index.vue'), 'utf-8')
+    expect(indexVue).toContain('0 B')
+    expect(indexVue).toContain('ref')
+    expect(indexVue).toContain('computed')
+    expect(indexVue).not.toContain('Counter')
+
+    const agentsMd = fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf-8')
+    assertStreamlinedAgentsMd(agentsMd)
+
     assertGeneratedProjectValid(targetDir, 'minimal')
-  })
+
+    const viteBin = path.resolve(
+      import.meta.dirname,
+      '../../vite-plugin/node_modules/vite/bin/vite.js',
+    )
+    execFileSync(process.execPath, [viteBin, 'build'], {
+      cwd: targetDir,
+      encoding: 'utf-8',
+    })
+
+    const distDir = path.join(targetDir, 'dist')
+    const distFiles = collectFiles(distDir).map((f) => path.relative(distDir, f))
+    expect(distFiles).toContain('index.html')
+    expect(distFiles.filter((f) => f.endsWith('.js'))).toEqual([])
+    const builtHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
+    expect(builtHtml).not.toContain('<script')
+  }, 30_000)
 
   it('scaffolds blog template with markdown posts and search index passing checkSfc and oxlint', () => {
     const targetDir = path.join(makeTempDir('cvs-blog-'), 'my-blog')
@@ -224,9 +294,7 @@ describe('create-vue-static', () => {
     expect(agentsMd).toContain('npm run verify')
     expect(agentsMd).toContain('npm run dev')
     expect(agentsMd).toContain('npm run build')
-    expect(agentsMd).toContain('defineProps<')
-    expect(agentsMd).toContain("href('/route')")
-    expect(agentsMd).toContain('usePage()')
+    assertStreamlinedAgentsMd(agentsMd)
 
     assertGeneratedProjectValid(targetDir, 'blog')
   })
