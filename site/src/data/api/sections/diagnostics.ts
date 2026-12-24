@@ -31,6 +31,8 @@ interface VueStaticDiagnosticsOptions {
         '`strictProps: true` 与 `strictStatic` 是便捷开关，分别把 `MISSING_REQUIRED_PROP` 和 `STRICT_STATIC_VIOLATION` 升级为错误。当 `diagnostics.rules` 里为同一错误码给出了级别，**`diagnostics.rules` 永远优先**，包括把它设为 `warn` 或 `off`。',
         '`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
         "`MISSING_IMAGE_DIMENSIONS` 与 `OVERSIZED_IMAGE_DIMENSIONS`（检测宽或高超过 `4096 px` 的本地图片）为**默认关闭（`'off'`）的可选规则**，仅在 `diagnostics.rules` 中显式设为 `'warn'` 或 `'error'` 时才会执行扫描，零默认构建开销。",
+        "`UNKNOWN_DIAGNOSTIC_RULE`（默认 `'warn'`）在 `checkSite()` 和 `vite build` 中校验 `diagnostics.rules` 的键名：拼写接近内置错误码（如 `STRICT_STATIC_VIOLATON`）时给出最接近的修正建议，可通过 `UNKNOWN_DIAGNOSTIC_RULE: 'error'` 升级为错误；若站点注册了 `extensions`（自定义 `ContentExtension`），非内置拼写错误的自定义规则码会自动放行，避免误报。",
+        "`MISSING_VUE_STATIC_PLUGIN`（默认 `'error'`）会在项目缺少 Vite 配置或未注册 `vueStatic()` 时直接中止 `vue-static check`、`typecheck` 和 `inspect`（运行 `check --typecheck` 时仅输出 1 条诊断不重复报错；编程式接口传入 `configFile: false` 或 `pluginOptions` 可按需绕过）。",
       ],
       table: {
         headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],
@@ -88,8 +90,8 @@ interface VueStaticDiagnosticsOptions {
             '类型检查与 CI 门禁',
           ],
           [
-            '`vue-static inspect [--timings] [--format json]`',
-            '页面体积、响应式档位和擦除原因；`--timings` 附带阶段耗时表',
+            '`vue-static inspect [--verbose] [--timings] [--format json]`',
+            '页面体积、响应式档位和擦除原因；JSON 默认精简输出（省略源码、编译产物、usedFiles 和每页重复 reasons），`--verbose` 输出完整字段，`--timings` 附带阶段耗时表',
             '排查页面意外产出 JS',
           ],
         ],

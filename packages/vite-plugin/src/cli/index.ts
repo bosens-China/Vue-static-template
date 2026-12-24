@@ -8,9 +8,13 @@ import {
 } from '@vue-static-template/core'
 import { formatTimings } from '../assets/timings/index.js'
 import { inspectSite } from '../dev/devtools/site.js'
-import { checkSite } from './check.js'
 import { typecheckSite } from './typecheck.js'
-import { watchCheckSite, writeCheckOutput } from './watch/index.js'
+import { runCheckWithOptionalTypecheck, watchCheckSite, writeCheckOutput } from './watch/index.js'
+
+const rawStdoutWrite = process.stdout.write.bind(process.stdout)
+const cliStdout = {
+  write: (chunk: string): boolean => rawStdoutWrite(chunk),
+}
 
 class CliUsageError extends Error {
   readonly code = 'CLI_USAGE_ERROR'
@@ -97,7 +101,7 @@ function toCliErrorDiagnostic(err: unknown, argv: readonly string[]): CompileDia
 }
 
 function printHelp(): void {
-  process.stdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
+  cliStdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
 
 Commands:
   check                Validate SFCs, routes, links and assets (add --full for in-memory build checks)
@@ -212,22 +216,22 @@ async function main(rawArgs: string[]): Promise<void> {
       includeCode: parsed.verbose,
     })
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(inspection, null, 2)}\n`)
+      cliStdout.write(`${JSON.stringify(inspection, null, 2)}\n`)
       return
     }
     const s = inspection.summary
     const unknownPart = s.unknownComponents > 0 ? ` / ${s.unknownComponents} unknown` : ''
-    process.stdout.write(
+    cliStdout.write(
       `[vue-static inspect] ${s.pages} pages (${s.staticPages} static), ${s.components} components (${s.staticComponents} static / ${s.erasedComponents} erased / ${s.runtimeComponents} runtime${unknownPart})\n`,
     )
     for (const c of inspection.components.filter((item) => item.tier === 'runtime')) {
       for (const r of c.reasons) {
         const sym = r.symbol ? `${r.symbol} ` : ''
-        process.stdout.write(`  ${c.file}:${r.line ?? '?'} [${r.code}] ${sym}${r.message}\n`)
+        cliStdout.write(`  ${c.file}:${r.line ?? '?'} [${r.code}] ${sym}${r.message}\n`)
       }
     }
     if (inspection.timings)
-      process.stdout.write(`${formatTimings(inspection.timings, 'inspect timings')}\n`)
+      cliStdout.write(`${formatTimings(inspection.timings, 'inspect timings')}\n`)
     return
   }
   if (parsed.command === 'typecheck') {
@@ -236,14 +240,14 @@ async function main(rawArgs: string[]): Promise<void> {
       configFile: parsed.configFile,
     })
     if (parsed.format === 'json') {
-      process.stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+      cliStdout.write(`${JSON.stringify(res, null, 2)}\n`)
     } else {
       for (const diag of res.diagnostics) {
-        const out = diag.severity === 'error' ? process.stderr : process.stdout
+        const out = diag.severity === 'error' ? process.stderr : cliStdout
         out.write(`${formatCompileDiagnostic(diag)}\n\n`)
       }
       const summary = `[vue-static typecheck] ${res.filesChecked} files (${res.vueFilesChecked} .vue), ${res.errorCount} error(s) in ${res.durationMs}ms\n`
-      if (res.ok) process.stdout.write(summary)
+      if (res.ok) cliStdout.write(summary)
       else process.stderr.write(summary)
     }
     process.exitCode = res.ok ? 0 : 1
@@ -268,6 +272,8 @@ async function main(rawArgs: string[]): Promise<void> {
       timings: parsed.timings,
       format: parsed.format,
       signal: controller.signal,
+      stdout: cliStdout,
+      stderr: process.stderr,
     })
     await handle.ready
     await new Promise<void>((resolve) => {
@@ -283,21 +289,19 @@ async function main(rawArgs: string[]): Promise<void> {
     return
   }
 
-  const res = await checkSite({
+  const { res, tcRes } = await runCheckWithOptionalTypecheck({
     root: parsed.root,
     configFile: parsed.configFile,
     full: parsed.full,
+    typecheck: parsed.typecheck,
     timings: parsed.timings,
   })
-  const tcRes = parsed.typecheck
-    ? await typecheckSite({ root: parsed.root, configFile: parsed.configFile })
-    : null
 
   const combinedOk = writeCheckOutput({
     res,
     tcRes,
     format: parsed.format,
-    stdout: process.stdout,
+    stdout: cliStdout,
     stderr: process.stderr,
   })
   process.exitCode = combinedOk ? 0 : 1
@@ -305,11 +309,14 @@ async function main(rawArgs: string[]): Promise<void> {
 
 const rawArgs = process.argv.slice(2)
 const requestedFormat = detectRequestedFormat(rawArgs)
+if (requestedFormat === 'json') {
+  process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write
+}
 
 main(rawArgs).catch((err) => {
   if (requestedFormat === 'json') {
     const diag = toCliErrorDiagnostic(err, rawArgs)
-    process.stdout.write(
+    cliStdout.write(
       `${JSON.stringify({ ok: false, errorCount: 1, warningCount: 0, diagnostics: [diag] }, null, 2)}\n`,
     )
   } else if (err instanceof VueStaticCompileError) {

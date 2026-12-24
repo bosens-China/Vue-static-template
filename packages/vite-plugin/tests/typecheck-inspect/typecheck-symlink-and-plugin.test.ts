@@ -1,14 +1,18 @@
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { generateVirtualTsForSfc } from '@vue-static-template/core'
+import { promisify } from 'node:util'
+import { generateVirtualTsForSfc, type CompileDiagnostic } from '@vue-static-template/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseTscOutput, type ShadowFileRecord } from '../../src/cli/typecheck-tsc.js'
 import { typecheckSite } from '../../src/cli/typecheck.js'
 import { normalizeFsPath } from '../../src/path-utils.js'
 
+const execFileAsync = promisify(execFile)
 const tempDirs: string[] = []
 const pluginRoot = path.resolve(import.meta.dirname, '../..')
+const cliBin = path.resolve(pluginRoot, 'dist/cli.js')
 
 function track(dir: string): string {
   tempDirs.push(dir)
@@ -123,6 +127,68 @@ const value: number = 42
     expect(diag.file).not.toContain('nested/nested')
     expect(fs.existsSync(diag.file)).toBe(true)
     expect(diag.frame).toContain('value.toUpperCase()')
+  }, 20_000)
+
+  it('maps .vue diagnostics cleanly via CLI `typecheck --format json` when cwd and env.PWD point to a symlinked directory', async () => {
+    expect(fs.existsSync(cliBin)).toBe(true)
+    const realDir = makeProject(
+      `import vueStatic from 'vite-plugin-vue-static'
+export default {
+  plugins: [vueStatic()],
+}
+`,
+    )
+    fs.writeFileSync(
+      path.join(realDir, 'src/pages/index.vue'),
+      `<script setup lang="ts">
+const count: number = 42
+</script>
+<template>
+  <p>{{ count.toUpperCase() }}</p>
+</template>
+`,
+    )
+
+    const linkParent = track(
+      fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vst-cli-pwd-lp-')),
+    )
+    const symRoot = path.join(linkParent, 'nested', 'workspace-link')
+    fs.mkdirSync(path.dirname(symRoot), { recursive: true })
+    fs.symlinkSync(realDir, symRoot, process.platform === 'win32' ? 'junction' : 'dir')
+
+    let exitCode = 0
+    let stdout = ''
+    try {
+      const res = await execFileAsync(process.execPath, [cliBin, 'typecheck', '--format', 'json'], {
+        cwd: symRoot,
+        env: { ...process.env, PWD: symRoot },
+      })
+      stdout = res.stdout
+    } catch (err) {
+      const failed = err as { code?: number; stdout?: string }
+      exitCode = typeof failed.code === 'number' ? failed.code : 1
+      stdout = failed.stdout ?? ''
+    }
+
+    expect(exitCode).toBe(1)
+    const payload = JSON.parse(stdout) as {
+      ok: boolean
+      errorCount: number
+      diagnostics: CompileDiagnostic[]
+    }
+    expect(payload.ok).toBe(false)
+    expect(payload.errorCount).toBe(1)
+    expect(payload.diagnostics).toHaveLength(1)
+    const diag = payload.diagnostics[0]!
+    expect(diag.code).toBe('TS2339')
+    expect(diag.line).toBe(5)
+    expect(
+      diag.file.endsWith('src/pages/index.vue') || diag.file.endsWith('src\\pages\\index.vue'),
+    ).toBe(true)
+    expect(diag.file).not.toContain('.vue-static')
+    expect(diag.file).not.toContain('nested/nested')
+    expect(diag.file).not.toContain('/private/private/')
+    expect(fs.existsSync(diag.file)).toBe(true)
   }, 20_000)
 
   it('resolves tsc diagnostics emitted relative to realpath(root) or as absolute realpaths without path doubling', () => {

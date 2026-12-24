@@ -53,6 +53,7 @@ interface ElementFrame {
  *   containing `{{` are escaped to `&#123;&#123;`.
  * - Any unpaired `</template>` or unclosed `<template>` in prose is escaped so it cannot break
  *   the outer `<template>...</template>` of the virtual SFC.
+ * @internal
  */
 export function stampVPreOnProseHtml(html: string, placeholderPrefix?: string): string {
   if (!html) return html

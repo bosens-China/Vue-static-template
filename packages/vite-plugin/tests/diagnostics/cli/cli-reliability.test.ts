@@ -9,6 +9,7 @@ import { build, createLogger } from 'vite'
 import { checkSite } from '../../../src/cli/check.js'
 import { validateDiagnosticRules } from '../../../src/diagnostics/index.js'
 import { vueStatic } from '../../../src/index.js'
+import type { ContentExtension } from '../../../src/types.js'
 import { createTempTracker } from '../../helpers.js'
 
 const execFileAsync = promisify(execFile)
@@ -306,5 +307,70 @@ export default {
         ],
       }),
     ).rejects.toThrow(/UNKNOWN_DIAGNOSTIC_RULE/)
+  })
+
+  it('allows custom ContentExtension diagnostic codes without UNKNOWN_DIAGNOSTIC_RULE while still catching built-in typos', async () => {
+    const customExt: ContentExtension = {
+      name: 'custom-post-ext',
+      extensions: ['.post'],
+      transformPage({ filePath }) {
+        return {
+          html: '<article><h1>Custom</h1></article>',
+          warnings: [
+            {
+              code: 'CUSTOM_POST_TITLE',
+              file: filePath,
+              message: 'Missing custom post title.',
+            },
+          ],
+        }
+      },
+    }
+
+    // Without extensions, unknown rule codes still warn.
+    expect(
+      validateDiagnosticRules({
+        diagnostics: { rules: { CUSTOM_POST_TITLE: 'error' } },
+      }).map((d) => d.code),
+    ).toEqual(['UNKNOWN_DIAGNOSTIC_RULE'])
+
+    const root = createTempProject({
+      'src/pages/hello.post': 'Hello world',
+    })
+
+    // With custom extension registered, CUSTOM_POST_TITLE escalates to error with zero UNKNOWN_DIAGNOSTIC_RULE.
+    const cleanExtRes = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: {
+        extensions: [customExt],
+        diagnostics: { rules: { CUSTOM_POST_TITLE: 'error' } },
+      },
+    })
+    expect(cleanExtRes.ok).toBe(false)
+    expect(cleanExtRes.diagnostics.some((d) => d.code === 'UNKNOWN_DIAGNOSTIC_RULE')).toBe(false)
+    const customDiag = cleanExtRes.diagnostics.find((d) => d.code === 'CUSTOM_POST_TITLE')
+    expect(customDiag?.severity).toBe('error')
+
+    // Built-in typos still trigger UNKNOWN_DIAGNOSTIC_RULE even when extensions are present.
+    const typoExtRes = await checkSite({
+      root,
+      configFile: false,
+      full: true,
+      pluginOptions: {
+        extensions: [customExt],
+        diagnostics: {
+          rules: {
+            CUSTOM_POST_TITLE: 'error',
+            STRICT_STATIC_VIOLATON: 'warn',
+          },
+        },
+      },
+    })
+    const unknownDiags = typoExtRes.diagnostics.filter((d) => d.code === 'UNKNOWN_DIAGNOSTIC_RULE')
+    expect(unknownDiags).toHaveLength(1)
+    expect(unknownDiags[0]!.message).toContain('STRICT_STATIC_VIOLATON')
+    expect(unknownDiags[0]!.message).toContain('STRICT_STATIC_VIOLATION')
   })
 })

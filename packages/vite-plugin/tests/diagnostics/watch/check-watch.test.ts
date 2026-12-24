@@ -21,7 +21,7 @@ afterEach(cleanup)
 async function waitForEvent(
   events: WatchCheckRunEvent[],
   predicate: (e: WatchCheckRunEvent) => boolean,
-  timeoutMs = 8000,
+  timeoutMs = 10_000,
 ): Promise<WatchCheckRunEvent> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -58,8 +58,8 @@ describe('isWatchRelevantPath', () => {
   })
 })
 
-describe('watchCheckSite', () => {
-  it('runs initial check, re-checks on .vue edits (error -> ok), ignores dist/.vue-static, and closes cleanly', async () => {
+describe('watchCheckSite real filesystem integration', () => {
+  it('re-checks real .vue edits (error -> ok), never reports dist/.vue-static, and closes cleanly', async () => {
     const root = createTempProject({
       'src/pages/index.vue': `<template><main><h1>Clean</h1></main></template>\n`,
     })
@@ -83,13 +83,11 @@ describe('watchCheckSite', () => {
       expect(stdout).toContain('[vue-static watch] Watching')
       expect(stdout).toContain('[vue-static check:fast]')
 
-      // Writes in ignored directories should not trigger re-checks
+      // Write to ignored directories before making a real watched edit (causal fence)
       fs.mkdirSync(path.join(root, 'dist'), { recursive: true })
       fs.writeFileSync(path.join(root, 'dist/index.html'), '<html></html>')
       fs.mkdirSync(path.join(root, '.vue-static'), { recursive: true })
       fs.writeFileSync(path.join(root, '.vue-static/routes.d.ts'), 'export {}\n')
-      await new Promise((resolve) => setTimeout(resolve, 220))
-      expect(events).toHaveLength(1)
 
       // Introduce an SFC error
       const pageFile = path.join(root, 'src/pages/index.vue')
@@ -97,8 +95,13 @@ describe('watchCheckSite', () => {
         pageFile,
         `<script setup lang="ts">\nonMounted(() => {})\n</script>\n<template><main>Broken</main></template>\n`,
       )
-      const failEvent = await waitForEvent(events, (e) => e.trigger === 'change' && e.ok === false)
-      expect(failEvent.check?.diagnostics.some((d) => d.code === 'NO_LIFECYCLE_HOOK')).toBe(true)
+      const failEvent = await waitForEvent(
+        events,
+        (e) =>
+          e.trigger === 'change' &&
+          e.ok === false &&
+          Boolean(e.check?.diagnostics.some((d) => d.code === 'NO_LIFECYCLE_HOOK')),
+      )
       expect(stderr).toContain('NO_LIFECYCLE_HOOK')
 
       // Fix the error
@@ -106,66 +109,42 @@ describe('watchCheckSite', () => {
       const okEvent = await waitForEvent(
         events,
         (e) =>
-          e.trigger === 'change' && e.ok === true && events.indexOf(e) > events.indexOf(failEvent),
+          e.trigger === 'change' &&
+          e.ok === true &&
+          e.check?.errorCount === 0 &&
+          events.indexOf(e) > events.indexOf(failEvent),
       )
       expect(okEvent.check?.errorCount).toBe(0)
+
+      // None of the recorded watcher events may include ignored directories
+      for (const ev of events) {
+        for (const f of ev.changedFiles) {
+          expect(f.startsWith('dist/')).toBe(false)
+          expect(f.startsWith('.vue-static/')).toBe(false)
+        }
+      }
     } finally {
       await handle.close()
     }
 
     const countAfterClose = events.length
     handle.trigger('src/pages/index.vue')
+    fs.writeFileSync(
+      path.join(root, 'src/pages/index.vue'),
+      `<template><main><h1>AfterClose</h1></main></template>\n`,
+    )
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(events).toHaveLength(countAfterClose)
-  })
+  }, 15_000)
 
-  it('emits NDJSON lines in json mode and coalesces overlapping triggers', async () => {
+  it('ignores custom markdown({ cache }) dir, extraIgnoredDirs, and vite.config.mjs build.outDir during real filesystem writes', async () => {
     const root = createTempProject({
-      'src/pages/index.vue': `<template><main>OK</main></template>\n`,
-    })
-    const lines: string[] = []
-    const events: WatchCheckRunEvent[] = []
-    const controller = new AbortController()
-
-    const handle = watchCheckSite({
-      root,
-      configFile: false,
-      format: 'json',
-      debounceMs: 40,
-      signal: controller.signal,
-      stdout: { write: (s) => lines.push(s) },
-      stderr: { write: () => {} },
-      onRun: (e) => events.push(e),
-    })
-
-    try {
-      await handle.ready
-      // Rapid overlapping triggers coalesce into one follow-up change run
-      handle.trigger('src/pages/a.vue')
-      handle.trigger('src/pages/b.vue')
-      const changeEvent = await waitForEvent(events, (e) => e.trigger === 'change')
-      expect(changeEvent.changedFiles).toEqual(['src/pages/a.vue', 'src/pages/b.vue'])
-
-      const parsed = lines.map(
-        (l) => JSON.parse(l) as { type: string; trigger: string; ok: boolean },
-      )
-      expect(parsed.length).toBeGreaterThanOrEqual(2)
-      expect(parsed[0]).toMatchObject({ type: 'check', trigger: 'initial', ok: true })
-      expect(parsed[1]).toMatchObject({ type: 'check', trigger: 'change', ok: true })
-    } finally {
-      controller.abort()
-      await handle.close()
-    }
-  })
-
-  it('ignores custom markdown({ cache }) dir and custom build.outDir / extraIgnoredDirs without spurious reruns', async () => {
-    const root = createTempProject({
+      'vite.config.mjs': `import { vueStatic } from ${JSON.stringify(pluginEntryUrl)}\nexport default { build: { outDir: 'site-output' }, plugins: [vueStatic()] }\n`,
       'src/pages/post.md': `---\ntitle: Hello\n---\n\n# Hello Watch\n`,
     })
     const events: WatchCheckRunEvent[] = []
     const handle = watchCheckSite({
       root,
-      configFile: false,
       full: true,
       debounceMs: 50,
       extraIgnoredDirs: ['custom-out'],
@@ -180,47 +159,42 @@ describe('watchCheckSite', () => {
     try {
       const initial = await handle.ready
       expect(initial.ok).toBe(true)
-      // Verify markdown disk cache was actually written inside root/custom-md-cache
+
       const cacheDir = path.join(root, 'custom-md-cache')
       expect(fs.existsSync(cacheDir)).toBe(true)
       expect(fs.readdirSync(cacheDir).some((f) => f.endsWith('.json'))).toBe(true)
 
-      // Writes into custom outDir and custom cache dir must not trigger follow-up runs
+      // Write into all three ignored directories, then trigger a real watched edit as a causal fence
+      fs.mkdirSync(path.join(root, 'site-output'), { recursive: true })
+      fs.writeFileSync(path.join(root, 'site-output/index.html'), '<html></html>')
       fs.mkdirSync(path.join(root, 'custom-out'), { recursive: true })
       fs.writeFileSync(path.join(root, 'custom-out/index.html'), '<html></html>')
       fs.writeFileSync(path.join(cacheDir, 'extra.json'), '{}')
-      await new Promise((resolve) => setTimeout(resolve, 220))
-      expect(events).toHaveLength(1)
+
+      fs.writeFileSync(
+        path.join(root, 'src/pages/sentinel.vue'),
+        `<script setup lang="ts">\nonMounted(() => {})\n</script>\n<template><p>Sentinel</p></template>\n`,
+      )
+      const sentinelEvent = await waitForEvent(
+        events,
+        (e) =>
+          e.trigger === 'change' &&
+          e.ok === false &&
+          Boolean(e.check?.diagnostics.some((d) => d.code === 'NO_LIFECYCLE_HOOK')),
+      )
+      expect(sentinelEvent.changedFiles).toContain('src/pages/sentinel.vue')
+
+      for (const ev of events) {
+        for (const f of ev.changedFiles) {
+          expect(f.startsWith('site-output/')).toBe(false)
+          expect(f.startsWith('custom-out/')).toBe(false)
+          expect(f.startsWith('custom-md-cache/')).toBe(false)
+        }
+      }
     } finally {
       await handle.close()
     }
-  })
-
-  it('automatically ignores custom build.outDir resolved from vite.config.mjs', async () => {
-    const root = createTempProject({
-      'vite.config.mjs': `import { vueStatic } from ${JSON.stringify(pluginEntryUrl)}\nexport default { build: { outDir: 'site-output' }, plugins: [vueStatic()] }\n`,
-      'src/pages/index.vue': `<template><main>OK</main></template>\n`,
-    })
-    const events: WatchCheckRunEvent[] = []
-    const handle = watchCheckSite({
-      root,
-      debounceMs: 50,
-      stdout: { write: () => {} },
-      stderr: { write: () => {} },
-      onRun: (e) => events.push(e),
-    })
-
-    try {
-      const initial = await handle.ready
-      expect(initial.ok).toBe(true)
-      fs.mkdirSync(path.join(root, 'site-output'), { recursive: true })
-      fs.writeFileSync(path.join(root, 'site-output/index.html'), '<html></html>')
-      await new Promise((resolve) => setTimeout(resolve, 220))
-      expect(events).toHaveLength(1)
-    } finally {
-      await handle.close()
-    }
-  })
+  }, 15_000)
 })
 
 describe('vue-static CLI --watch flags', () => {

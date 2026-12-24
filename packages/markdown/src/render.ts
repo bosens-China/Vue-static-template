@@ -90,6 +90,7 @@ export function stripTagsToPlainText(html: string): string {
   return decodeHtmlEntities(text).replace(/\s+/g, ' ').trim()
 }
 
+/** @internal */
 export function slugifyHeading(text: string, seen: Map<string, number>): string {
   const base = text
     .toLowerCase()
@@ -188,6 +189,7 @@ export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): 
   return s.toString()
 }
 
+/** @internal */
 export function sanitizeRawHtml(html: string): string {
   return filterHtml(html, true)
 }
@@ -200,6 +202,7 @@ export function normalizeHtmlPolicy(
   return 'sanitize'
 }
 
+/** @internal */
 export async function renderMarkdownBody(
   body: string,
   options: MarkdownExtensionOptions = {},

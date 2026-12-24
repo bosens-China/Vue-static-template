@@ -76,6 +76,8 @@ function findClosestDiagnosticCode(input: string): string | undefined {
 /**
  * Validates keys configured under `diagnostics.rules` against known core, plugin, and extension
  * diagnostic codes. Returns `[UNKNOWN_DIAGNOSTIC_RULE]` warnings with closest-match suggestions.
+ * When `extensions` are registered, non-typo custom diagnostic codes are allowed without warning
+ * so custom `ContentExtension` diagnostics can be configured via `diagnostics.rules`.
  */
 export function validateDiagnosticRules(
   pluginOptions?: VueStaticPluginOptions,
@@ -83,11 +85,13 @@ export function validateDiagnosticRules(
 ): CompileDiagnostic[] {
   const rules = pluginOptions?.diagnostics?.rules
   if (!rules) return []
+  const hasExtensions = (pluginOptions?.extensions?.length ?? 0) > 0
   const file = configFile ?? 'vite.config.ts'
   const diagnostics: CompileDiagnostic[] = []
   for (const [code, severity] of Object.entries(rules)) {
     if (severity === undefined || KNOWN_DIAGNOSTIC_CODES.has(code)) continue
     const suggestion = findClosestDiagnosticCode(code)
+    if (!suggestion && hasExtensions) continue
     const message = suggestion
       ? `Unknown diagnostic rule "${code}" in diagnostics.rules. Did you mean \`${suggestion}\`?`
       : `Unknown diagnostic rule "${code}" in diagnostics.rules.`

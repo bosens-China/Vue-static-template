@@ -10,7 +10,50 @@ import { normalizeFsPath } from '../../path-utils.js'
 import type { CheckSiteResult, VueStaticPluginOptions } from '../../types.js'
 import { checkSite } from '../check.js'
 import { typecheckSite, type TypecheckSiteResult } from '../typecheck.js'
-import { createProjectWatcher, type ProjectWatcherHandle } from './watcher.js'
+import {
+  createProjectWatcher,
+  type ProjectWatcherFactory,
+  type ProjectWatcherHandle,
+} from './watcher.js'
+
+export interface CheckWithOptionalTypecheckOptions {
+  root?: string
+  configFile?: string | false
+  full?: boolean
+  typecheck?: boolean
+  timings?: boolean
+  pluginOptions?: VueStaticPluginOptions
+}
+
+export interface CheckWithOptionalTypecheckResult {
+  res: CheckSiteResult
+  tcRes: TypecheckSiteResult | null
+}
+
+export function hasMissingPluginDiagnostic(res: CheckSiteResult): boolean {
+  return res.diagnostics.some((d) => d.code === 'MISSING_VUE_STATIC_PLUGIN')
+}
+
+export async function runCheckWithOptionalTypecheck(
+  options: CheckWithOptionalTypecheckOptions,
+): Promise<CheckWithOptionalTypecheckResult> {
+  const res = await checkSite({
+    root: options.root,
+    configFile: options.configFile,
+    full: options.full,
+    pluginOptions: options.pluginOptions,
+    timings: options.timings,
+  })
+  const tcRes =
+    options.typecheck && !hasMissingPluginDiagnostic(res)
+      ? await typecheckSite({
+          root: options.root,
+          configFile: options.configFile,
+          pluginOptions: options.pluginOptions,
+        })
+      : null
+  return { res, tcRes }
+}
 
 export interface WatchCheckRunEvent {
   trigger: 'initial' | 'change'
@@ -35,6 +78,10 @@ export interface WatchCheckSiteOptions {
   stdout?: { write: (chunk: string) => unknown }
   stderr?: { write: (chunk: string) => unknown }
   onRun?: (event: WatchCheckRunEvent) => void
+  createWatcher?: ProjectWatcherFactory
+  runCheck?: (
+    options: CheckWithOptionalTypecheckOptions,
+  ) => Promise<CheckWithOptionalTypecheckResult>
 }
 
 export interface WatchCheckSiteHandle {
@@ -97,6 +144,8 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
   const debounceMs = Math.max(0, options.debounceMs ?? 120)
   const stdout = options.stdout ?? process.stdout
   const stderr = options.stderr ?? process.stderr
+  const createWatcher = options.createWatcher ?? createProjectWatcher
+  const executeCheck = options.runCheck ?? runCheckWithOptionalTypecheck
 
   let closed = false
   let running = false
@@ -130,16 +179,14 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     }
 
     try {
-      const res = await checkSite({
+      const { res, tcRes } = await executeCheck({
         root,
         configFile: options.configFile,
         full: options.full,
-        pluginOptions: options.pluginOptions,
+        typecheck: options.typecheck,
         timings: options.timings,
+        pluginOptions: options.pluginOptions,
       })
-      const tcRes = options.typecheck
-        ? await typecheckSite({ root, configFile: options.configFile })
-        : null
       const ok =
         format === 'json'
           ? (() => {
@@ -288,7 +335,7 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     if (closed) {
       return { trigger: 'initial', changedFiles: [], ok: true }
     }
-    watcher = createProjectWatcher(root, (rel) => schedule(rel), ignoredDirs)
+    watcher = createWatcher(root, (rel) => schedule(rel), ignoredDirs)
     return flush('initial')
   })()
   activeRun = ready

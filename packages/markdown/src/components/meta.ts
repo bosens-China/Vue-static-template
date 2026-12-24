@@ -43,6 +43,7 @@ function parseAttrsAndRemainder(raw: string): {
   return { attrs, remainder, hasKeyValue }
 }
 
+/** @internal */
 export function parseFenceMeta(rawInfo: string): ParsedFenceMeta {
   const trimmed = rawInfo.trim()
   if (!trimmed) return { lang: '', meta: '', attrs: {} }
@@ -64,6 +65,7 @@ export function parseFenceMeta(rawInfo: string): ParsedFenceMeta {
   }
 }
 
+/** @internal */
 export function parseContainerHeader(rawHeader: string): ParsedContainerHeader {
   const params = rawHeader.trim()
   if (!params) return { params: '', attrs: {} }
@@ -121,6 +123,7 @@ function updateFenceState(
  * Split a Markdown document into plain Markdown slices and registered `:::name ... :::` containers.
  * Respects fenced code blocks (` ``` ` / `~~~`) and supports nesting via colon length (`::::` wrapping `:::`).
  * Unregistered container names remain plain Markdown.
+ * @internal
  */
 export function parseContainerBlocks(
   source: string,

@@ -38,6 +38,12 @@ export interface ProjectWatcherHandle {
   close: () => void
 }
 
+export type ProjectWatcherFactory = (
+  root: string,
+  onRelevantChange: (relPath: string) => void,
+  extraIgnoredDirs?: ReadonlySet<string>,
+) => ProjectWatcherHandle
+
 /**
  * Watches `root` using Node's native `fs.watch` (zero extra deps).
  * Uses recursive watching when supported, falling back to per-directory watchers on platforms

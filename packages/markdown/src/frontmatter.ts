@@ -61,6 +61,7 @@ export function extractPageMetaFromFrontmatter(frontmatter: Record<string, unkno
   }
 }
 
+/** @internal */
 export function parseMarkdownFrontmatter(
   source: string,
   filePath: string,

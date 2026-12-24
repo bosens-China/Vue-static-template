@@ -299,6 +299,7 @@ export async function typecheckSite(
   const tscConfigPath = canonicalizeFsPath(generatedTsconfigPath)
   const run = spawnSync(process.execPath, [tscBin, '-p', tscConfigPath, '--pretty', 'false'], {
     cwd: tscCwd,
+    env: { ...process.env, PWD: tscCwd },
     encoding: 'utf-8',
     maxBuffer: 64 * 1024 * 1024,
   })

@@ -45,7 +45,7 @@ export default defineConfig({
 
 ### 2. 纯静态页面（0 B JS）
 
-页面根目录固定为 `src/pages/`。不声明响应式状态时，构建产物不会输出任何 `.js` 或 `<script>`：
+页面根目录默认为 `src/pages/`（可通过 `pagesDir` 自定义）。不声明客户端交互事件或响应式状态时，构建产物不会输出任何 `.js` 或 `<script>`：
 
 ```vue
 <!-- src/pages/index.vue -->
