@@ -14,6 +14,7 @@ export function createTypecheckProject(files: Record<string, string>): string {
   link(pluginRoot, 'node_modules/vite-plugin-vue-static')
   link(path.resolve(pluginRoot, '../core'), 'node_modules/@vue-static-template/core')
   link(path.resolve(pluginRoot, '../../node_modules/typescript'), 'node_modules/typescript')
+  link(path.resolve(pluginRoot, 'node_modules/@vue/reactivity'), 'node_modules/@vue/reactivity')
   const base: Record<string, string> = {
     'package.json': JSON.stringify({ name: 'tmp-tc-parity', type: 'module' }),
     'tsconfig.json': JSON.stringify({
@@ -30,6 +31,7 @@ export function createTypecheckProject(files: Record<string, string>): string {
         noEmit: true,
         skipLibCheck: true,
       },
+      contentMappers: [{ package: 'vite-plugin-vue-static' }],
       include: ['src/**/*.ts', 'src/**/*.d.ts', 'src/**/*.vue', '.vue-static/**/*.d.ts'],
     }),
     'src/env.d.ts': `/// <reference types="vite-plugin-vue-static/client" />\n`,

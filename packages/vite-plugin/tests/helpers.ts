@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +7,22 @@ import { fileURLToPath } from 'node:url'
 import { expect } from 'vitest'
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+
+export function resolveTscScript(startDir = repoRoot): string | null {
+  let current = path.resolve(startDir)
+  while (true) {
+    const candidate = path.join(current, 'node_modules', 'typescript', 'bin', 'tsc')
+    if (fs.existsSync(candidate)) return candidate
+    const parent = path.dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  try {
+    return createRequire(import.meta.url).resolve('typescript/bin/tsc')
+  } catch {
+    return null
+  }
+}
 
 export function createTempTracker() {
   const tempDirs: string[] = []

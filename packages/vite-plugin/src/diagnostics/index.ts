@@ -26,7 +26,7 @@ export const OVERRIDABLE_POLICY_CODES: ReadonlySet<string> = new Set([
   'BARE_SIDE_EFFECT_VENDOR',
 ])
 
-const EXTRA_KNOWN_DIAGNOSTIC_CODES = ['COMPILE_ERROR', 'TYPECHECK_ERROR'] as const
+const EXTRA_KNOWN_DIAGNOSTIC_CODES = ['COMPILE_ERROR'] as const
 
 const KNOWN_DIAGNOSTIC_CODES: ReadonlySet<string> = new Set([
   ...Object.keys(DIAGNOSTIC_CATALOG),

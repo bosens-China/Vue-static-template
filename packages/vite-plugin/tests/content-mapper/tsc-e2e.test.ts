@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { resolveTscScript } from '../../src/cli/typecheck-tsc.js'
+import { resolveTscScript } from '../helpers.js'
 
 const tempDirs: string[] = []
 const pluginRoot = path.resolve(import.meta.dirname, '../..')
@@ -285,6 +285,6 @@ const item = { title: '你好 🚀' }
     const tools = await import('../../src/tools/index.js')
     expect(typeof tools.checkSite).toBe('function')
     expect(typeof tools.inspectSite).toBe('function')
-    expect(typeof tools.typecheckSite).toBe('function')
+    expect('typecheckSite' in tools).toBe(false)
   }, 30_000)
 })

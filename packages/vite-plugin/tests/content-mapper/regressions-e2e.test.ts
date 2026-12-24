@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { markdown } from '../../../markdown/src/index.js'
 import { checkSite } from '../../src/cli/check.js'
-import { resolveTscScript } from '../../src/cli/typecheck-tsc.js'
+import { resolveTscScript } from '../helpers.js'
 
 const tempDirs: string[] = []
 const pluginRoot = path.resolve(import.meta.dirname, '../..')

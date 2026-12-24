@@ -7,59 +7,18 @@ import {
 import { resolveConfig } from 'vite'
 import { formatTimings } from '../../assets/timings/index.js'
 import { normalizeFsPath } from '../../path-utils.js'
-import type { CheckSiteResult, VueStaticPluginOptions } from '../../types.js'
+import type { CheckSiteOptions, CheckSiteResult, VueStaticPluginOptions } from '../../types.js'
 import { checkSite } from '../check.js'
-import { typecheckSite, type TypecheckSiteResult } from '../typecheck.js'
 import {
   createProjectWatcher,
   type ProjectWatcherFactory,
   type ProjectWatcherHandle,
 } from './watcher.js'
 
-export interface CheckWithOptionalTypecheckOptions {
-  root?: string
-  configFile?: string | false
-  full?: boolean
-  typecheck?: boolean
-  timings?: boolean
-  pluginOptions?: VueStaticPluginOptions
-}
-
-export interface CheckWithOptionalTypecheckResult {
-  res: CheckSiteResult
-  tcRes: TypecheckSiteResult | null
-}
-
-export function hasMissingPluginDiagnostic(res: CheckSiteResult): boolean {
-  return res.diagnostics.some((d) => d.code === 'MISSING_VUE_STATIC_PLUGIN')
-}
-
-export async function runCheckWithOptionalTypecheck(
-  options: CheckWithOptionalTypecheckOptions,
-): Promise<CheckWithOptionalTypecheckResult> {
-  const res = await checkSite({
-    root: options.root,
-    configFile: options.configFile,
-    full: options.full,
-    pluginOptions: options.pluginOptions,
-    timings: options.timings,
-  })
-  const tcRes =
-    options.typecheck && !hasMissingPluginDiagnostic(res)
-      ? await typecheckSite({
-          root: options.root,
-          configFile: options.configFile,
-          pluginOptions: options.pluginOptions,
-        })
-      : null
-  return { res, tcRes }
-}
-
 export interface WatchCheckRunEvent {
   trigger: 'initial' | 'change'
   changedFiles: string[]
   check?: CheckSiteResult
-  typecheck?: TypecheckSiteResult | null
   error?: string
   ok: boolean
 }
@@ -68,7 +27,6 @@ export interface WatchCheckSiteOptions {
   root?: string
   configFile?: string | false
   full?: boolean
-  typecheck?: boolean
   timings?: boolean
   format?: 'text' | 'json'
   debounceMs?: number
@@ -79,9 +37,7 @@ export interface WatchCheckSiteOptions {
   stderr?: { write: (chunk: string) => unknown }
   onRun?: (event: WatchCheckRunEvent) => void
   createWatcher?: ProjectWatcherFactory
-  runCheck?: (
-    options: CheckWithOptionalTypecheckOptions,
-  ) => Promise<CheckWithOptionalTypecheckResult>
+  runCheck?: (options: CheckSiteOptions) => Promise<CheckSiteResult>
 }
 
 export interface WatchCheckSiteHandle {
@@ -92,46 +48,28 @@ export interface WatchCheckSiteHandle {
 
 export function writeCheckOutput(params: {
   res: CheckSiteResult
-  tcRes: TypecheckSiteResult | null
   format: 'text' | 'json'
   stdout: { write: (chunk: string) => unknown }
   stderr: { write: (chunk: string) => unknown }
 }): boolean {
-  const { res, tcRes, format, stdout, stderr } = params
-  const combinedDiagnostics = tcRes ? [...res.diagnostics, ...tcRes.diagnostics] : res.diagnostics
-  const combinedErrors = res.errorCount + (tcRes?.errorCount ?? 0)
-  const combinedOk = res.ok && (tcRes ? tcRes.ok : true)
+  const { res, format, stdout, stderr } = params
 
   if (format === 'json') {
-    const payload = tcRes
-      ? {
-          ...res,
-          ok: combinedOk,
-          errorCount: combinedErrors,
-          diagnostics: combinedDiagnostics,
-          typecheck: tcRes,
-        }
-      : res
-    stdout.write(`${JSON.stringify(payload, null, 2)}\n`)
-    return combinedOk
+    stdout.write(`${JSON.stringify(res, null, 2)}\n`)
+    return res.ok
   }
 
-  for (const diag of combinedDiagnostics) {
+  for (const diag of res.diagnostics) {
     const out = diag.severity === 'error' ? stderr : stdout
     out.write(`${formatCompileDiagnostic(diag)}\n\n`)
   }
   const summary = `[vue-static check:${res.mode}] ${res.filesChecked} files, ${res.routesChecked} routes, ${res.errorCount} error(s), ${res.warningCount} warning(s) in ${res.durationMs}ms\n`
   if (res.ok) stdout.write(summary)
   else stderr.write(summary)
-  if (tcRes) {
-    const tcSummary = `[vue-static typecheck] ${tcRes.filesChecked} files (${tcRes.vueFilesChecked} .vue), ${tcRes.errorCount} error(s) in ${tcRes.durationMs}ms\n`
-    if (tcRes.ok) stdout.write(tcSummary)
-    else stderr.write(tcSummary)
-  }
   if (res.timings) {
     stdout.write(`${formatTimings(res.timings, `check:${res.mode} timings`)}\n`)
   }
-  return combinedOk
+  return res.ok
 }
 
 /**
@@ -145,7 +83,7 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
   const stdout = options.stdout ?? process.stdout
   const stderr = options.stderr ?? process.stderr
   const createWatcher = options.createWatcher ?? createProjectWatcher
-  const executeCheck = options.runCheck ?? runCheckWithOptionalTypecheck
+  const executeCheck = options.runCheck ?? checkSite
 
   let closed = false
   let running = false
@@ -179,38 +117,28 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     }
 
     try {
-      const { res, tcRes } = await executeCheck({
+      const res = await executeCheck({
         root,
         configFile: options.configFile,
         full: options.full,
-        typecheck: options.typecheck,
         timings: options.timings,
         pluginOptions: options.pluginOptions,
       })
       const ok =
         format === 'json'
           ? (() => {
-              const combinedDiagnostics = tcRes
-                ? [...res.diagnostics, ...tcRes.diagnostics]
-                : res.diagnostics
-              const combinedErrors = res.errorCount + (tcRes?.errorCount ?? 0)
-              const combinedOk = res.ok && (tcRes ? tcRes.ok : true)
               stdout.write(
                 `${JSON.stringify({
                   type: 'check',
                   trigger,
                   changedFiles,
                   ...res,
-                  ok: combinedOk,
-                  errorCount: combinedErrors,
-                  diagnostics: combinedDiagnostics,
-                  ...(tcRes ? { typecheck: tcRes } : {}),
                 })}\n`,
               )
-              return combinedOk
+              return res.ok
             })()
-          : writeCheckOutput({ res, tcRes, format, stdout, stderr })
-      const event: WatchCheckRunEvent = { trigger, changedFiles, check: res, typecheck: tcRes, ok }
+          : writeCheckOutput({ res, format, stdout, stderr })
+      const event: WatchCheckRunEvent = { trigger, changedFiles, check: res, ok }
       options.onRun?.(event)
       return event
     } catch (err) {

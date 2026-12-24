@@ -44,7 +44,6 @@ export {
   type VueStaticRouteRegistry,
 } from '@vue-static-template/core'
 import { checkSite as checkSiteImpl } from '../cli/check.js'
-import { typecheckSite as typecheckSiteImpl } from '../cli/typecheck.js'
 
 /**
  * Programmatically runs SFC static checks across a Vue Static Template project.
@@ -52,14 +51,6 @@ import { typecheckSite as typecheckSiteImpl } from '../cli/typecheck.js'
  */
 export const checkSite: typeof checkSiteImpl = checkSiteImpl
 export type { CheckSiteOptions, CheckSiteResult } from '../cli/check.js'
-
-/**
- * Programmatically runs shadow-file typechecking for a Vue Static Template project.
- *
- * @deprecated Prefer native tsc with TypeScript 7.1 Content Mapper ("contentMappers": [{ "package": "vite-plugin-vue-static" }]).
- */
-export const typecheckSite: typeof typecheckSiteImpl = typecheckSiteImpl
-export type { TypecheckSiteOptions, TypecheckSiteResult } from '../cli/typecheck.js'
 export {
   definePaths,
   type PagePathsLoader,
@@ -79,6 +70,5 @@ export type {
   StaticFileValue,
   VueStaticDiagnosticsOptions,
   VueStaticMetaDefaults,
-  VueStaticOptions,
   VueStaticPluginOptions,
 } from '../types.js'

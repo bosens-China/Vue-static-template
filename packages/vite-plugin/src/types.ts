@@ -9,7 +9,7 @@ import type {
   StaticDataResolver,
 } from '@vue-static-template/core'
 
-export type KnownDiagnosticCode = DiagnosticCatalogCode | 'COMPILE_ERROR' | 'TYPECHECK_ERROR'
+export type KnownDiagnosticCode = DiagnosticCatalogCode | 'COMPILE_ERROR'
 
 export type DiagnosticRuleCode = KnownDiagnosticCode | (string & {})
 
@@ -192,9 +192,6 @@ export interface CheckSiteResult {
   /** Present only when `CheckSiteOptions.timings` is set. */
   timings?: BuildTimingsSummary
 }
-
-/** @deprecated Use `VueStaticPluginOptions` instead. */
-export type VueStaticOptions = VueStaticPluginOptions
 
 export interface DynamicPagePathEntry {
   params: Record<string, string>

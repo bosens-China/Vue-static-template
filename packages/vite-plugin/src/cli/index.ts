@@ -8,8 +8,8 @@ import {
 } from '@vue-static-template/core'
 import { formatTimings } from '../assets/timings/index.js'
 import { inspectSite } from '../dev/devtools/site.js'
-import { typecheckSite } from './typecheck.js'
-import { runCheckWithOptionalTypecheck, watchCheckSite, writeCheckOutput } from './watch/index.js'
+import { checkSite } from './check.js'
+import { watchCheckSite, writeCheckOutput } from './watch/index.js'
 
 const rawStdoutWrite = process.stdout.write.bind(process.stdout)
 const cliStdout = {
@@ -100,11 +100,10 @@ function toCliErrorDiagnostic(err: unknown, argv: readonly string[]): CompileDia
   }
 }
 
-const HELP_TEXT = `Usage: vue-static <check|typecheck|inspect> [options]
+const HELP_TEXT = `Usage: vue-static <check|inspect> [options]
 
 Commands:
   check                Validate SFCs, routes, links and assets (add --full for in-memory build checks)
-  typecheck            Run TypeScript checks across .ts and .vue files (syncs routes.d.ts automatically)
   inspect              Print per-page sizes plus per-component reactivity tier and reasons (use --format json)
 
 Options:
@@ -113,7 +112,6 @@ Options:
   --full               Run full in-memory route, prop, strictStatic, and link checks (no dist/ writes)
   -w, --watch          Watch project files and re-run \`check\` on changes (Ctrl+C to stop)
   --timings            Print a per-phase timing breakdown (check --full, inspect; included in --format json)
-  --typecheck          Also run TypeScript checks across .ts and .vue files after \`check\`
   --verbose            Include full source/compiled code, usedFiles, and per-page reasons in \`inspect --format json\`
   --format <type>      Output format: text (default) or json
   -h, --help           Show this help message
@@ -130,7 +128,6 @@ interface ParsedCliArgs {
   full: boolean
   watch: boolean
   timings: boolean
-  typecheck: boolean
   verbose: boolean
   format: 'text' | 'json'
   help: boolean
@@ -149,7 +146,6 @@ function parseArgs(argv: string[]): ParsedCliArgs {
     full: false,
     watch: false,
     timings: false,
-    typecheck: false,
     verbose: false,
     format: 'text',
     help: false,
@@ -168,8 +164,6 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.watch = true
     } else if (arg === '--timings') {
       result.timings = true
-    } else if (arg === '--typecheck') {
-      result.typecheck = true
     } else if (arg === '--verbose') {
       result.verbose = true
     } else if (arg === '--root') {
@@ -213,7 +207,7 @@ async function main(rawArgs: string[]): Promise<void> {
   }
   if (!parsed.command) {
     if (parsed.format === 'json') {
-      throw new CliUsageError('Missing command. Expected one of: "check", "typecheck", "inspect".')
+      throw new CliUsageError('Missing command. Expected one of: "check", "inspect".')
     }
     printHelp()
     return
@@ -247,28 +241,9 @@ async function main(rawArgs: string[]): Promise<void> {
       cliStdout.write(`${formatTimings(inspection.timings, 'inspect timings')}\n`)
     return
   }
-  if (parsed.command === 'typecheck') {
-    const res = await typecheckSite({
-      root: parsed.root,
-      configFile: parsed.configFile,
-    })
-    if (parsed.format === 'json') {
-      cliStdout.write(`${JSON.stringify(res, null, 2)}\n`)
-    } else {
-      for (const diag of res.diagnostics) {
-        const out = diag.severity === 'error' ? process.stderr : cliStdout
-        out.write(`${formatCompileDiagnostic(diag)}\n\n`)
-      }
-      const summary = `[vue-static typecheck] ${res.filesChecked} files (${res.vueFilesChecked} .vue), ${res.errorCount} error(s) in ${res.durationMs}ms\n`
-      if (res.ok) cliStdout.write(summary)
-      else process.stderr.write(summary)
-    }
-    process.exitCode = res.ok ? 0 : 1
-    return
-  }
   if (parsed.command !== 'check') {
     throw new CliUsageError(
-      `Unknown command "${parsed.command}". Supported commands: "check", "typecheck", "inspect".`,
+      `Unknown command "${parsed.command}". Supported commands: "check", "inspect".`,
     )
   }
 
@@ -281,7 +256,6 @@ async function main(rawArgs: string[]): Promise<void> {
       root: parsed.root,
       configFile: parsed.configFile,
       full: parsed.full,
-      typecheck: parsed.typecheck,
       timings: parsed.timings,
       format: parsed.format,
       signal: controller.signal,
@@ -302,22 +276,20 @@ async function main(rawArgs: string[]): Promise<void> {
     return
   }
 
-  const { res, tcRes } = await runCheckWithOptionalTypecheck({
+  const res = await checkSite({
     root: parsed.root,
     configFile: parsed.configFile,
     full: parsed.full,
-    typecheck: parsed.typecheck,
     timings: parsed.timings,
   })
 
-  const combinedOk = writeCheckOutput({
+  const ok = writeCheckOutput({
     res,
-    tcRes,
     format: parsed.format,
     stdout: cliStdout,
     stderr: process.stderr,
   })
-  process.exitCode = combinedOk ? 0 : 1
+  process.exitCode = ok ? 0 : 1
 }
 
 const rawArgs = process.argv.slice(2)

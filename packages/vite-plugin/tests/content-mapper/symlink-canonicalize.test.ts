@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canonicalizeFsPath } from '../../src/cli/typecheck-tsc.js'
+import { canonicalizeFsPath } from '../../src/path-utils.js'
 import { createContentMapperController } from '../../src/content-mapper/handler.js'
 import {
   SPAN_MAP_KIND,

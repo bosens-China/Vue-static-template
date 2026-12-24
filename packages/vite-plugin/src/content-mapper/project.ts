@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { generateVirtualTsForSfc, type StaticDataResolver } from '@vue-static-template/core'
 import type { Alias } from 'vite'
-import { canonicalizeFsPath, resolveFrameworkTypesPackage } from '../cli/typecheck-tsc.js'
+import { canonicalizeFsPath } from '../path-utils.js'
 import { createStaticDataResolver } from '../resolver.js'
 import {
   collectRouteTypePatterns,
@@ -26,6 +26,7 @@ const FRAMEWORK_PACKAGES = [
   '@vue-static-template/node',
   '@vue-static-template/core',
 ] as const
+const DEFAULT_FRAMEWORK_TYPES_PACKAGE = '@vue-static-template/core/reactivity'
 const FALLBACK_VIRTUAL_TS =
   'declare const __vstFallback: (props: Record<string, unknown>) => unknown\nexport default __vstFallback\n'
 
@@ -164,7 +165,7 @@ export class ContentMapperProjectManager {
     const canonicalRootDir = canonicalizeFsPath(rootDir)
     const frameworkTypesPackage =
       resolveFrameworkTypesPackageForDir(rootDir, this.frameworkPkgCache) ??
-      resolveFrameworkTypesPackage(rootDir)
+      DEFAULT_FRAMEWORK_TYPES_PACKAGE
     const aliases = extractTsconfigPathAliases(rootDir, params.compilerOptions)
     const resolver = createStaticDataResolver({ root: rootDir, aliases })
     const pagesDirOption = resolvePagesDirOption(params.options)
@@ -201,7 +202,7 @@ export class ContentMapperProjectManager {
     const frameworkTypesPackage =
       resolveFrameworkTypesPackageForDir(fileDir, this.frameworkPkgCache) ??
       project?.frameworkTypesPackage ??
-      resolveFrameworkTypesPackage(fileDir)
+      DEFAULT_FRAMEWORK_TYPES_PACKAGE
     const resolver = project?.resolver ?? null
     const declarationOnly =
       NODE_MODULES_RE.test(params.fileName) ||

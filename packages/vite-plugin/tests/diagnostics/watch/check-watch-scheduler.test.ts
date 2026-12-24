@@ -2,17 +2,14 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { markdown } from '../../../../markdown/src/index.js'
-import {
-  watchCheckSite,
-  type CheckWithOptionalTypecheckResult,
-  type WatchCheckRunEvent,
-} from '../../../src/cli/watch/index.js'
+import { watchCheckSite, type WatchCheckRunEvent } from '../../../src/cli/watch/index.js'
 import {
   isWatchRelevantPath,
   type ProjectWatcherFactory,
   type WatchRelevanceOptions,
 } from '../../../src/cli/watch/watcher.js'
 import { normalizeFsPath } from '../../../src/path-utils.js'
+import type { CheckSiteResult } from '../../../src/types.js'
 import { createTempTracker } from '../../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -25,19 +22,16 @@ afterEach(() => {
   cleanup()
 })
 
-function makeOkResult(): CheckWithOptionalTypecheckResult {
+function makeOkResult(): CheckSiteResult {
   return {
-    res: {
-      ok: true,
-      mode: 'fast',
-      filesChecked: 1,
-      routesChecked: 1,
-      errorCount: 0,
-      warningCount: 0,
-      durationMs: 1,
-      diagnostics: [],
-    },
-    tcRes: null,
+    ok: true,
+    mode: 'fast',
+    filesChecked: 1,
+    routesChecked: 1,
+    errorCount: 0,
+    warningCount: 0,
+    durationMs: 1,
+    diagnostics: [],
   }
 }
 

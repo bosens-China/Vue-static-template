@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build, createServer, type Logger } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { VueStaticCompileError, vueStatic, type VueStaticOptions } from '../../src/index.js'
+import { VueStaticCompileError, vueStatic, type VueStaticPluginOptions } from '../../src/index.js'
 import { createTempTracker } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -158,9 +158,9 @@ const { title, views, featured, summary, category } = defineProps<ArticleProps &
     }
   }, 30_000)
 
-  it('throws VueStaticCompileError (MISSING_REQUIRED_PROP) when strictProps: true is configured in VueStaticOptions', async () => {
+  it('throws VueStaticCompileError (MISSING_REQUIRED_PROP) when strictProps: true is configured in VueStaticPluginOptions', async () => {
     const root = createBatchFixture()
-    const opts: VueStaticOptions = { strictProps: true }
+    const opts: VueStaticPluginOptions = { strictProps: true }
 
     await expect(
       build({

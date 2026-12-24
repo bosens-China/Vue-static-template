@@ -116,6 +116,8 @@ describe('P0-2: CLI --format json emits valid JSON on all failure paths', () => 
     ['missing flag value (--root)', ['check', '--root', '--format=json']],
     ['missing flag value (--config)', ['check', '--format', 'json', '--config']],
     ['unknown command', ['bogus-cmd', '--format', 'json']],
+    ['retired typecheck command', ['typecheck', '--format', 'json']],
+    ['retired --typecheck flag', ['check', '--typecheck', '--format=json']],
     ['--watch on inspect', ['inspect', '--watch', '--format=json']],
   ])('emits parseable JSON on stdout for %s', async (_label, args) => {
     const res = await runCli(args)
@@ -132,7 +134,7 @@ describe('P0-2: CLI --format json emits valid JSON on all failure paths', () => 
     expect(payload.diagnostics[0]!.hint).toContain('--help')
   })
 
-  it.each(['check', 'typecheck', 'inspect'] as const)(
+  it.each(['check', 'inspect'] as const)(
     'emits parseable JSON on stdout when vite.config.ts has a syntax error (%s)',
     async (command) => {
       const root = createTempProject({
