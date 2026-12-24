@@ -27,7 +27,7 @@ export const apiOverviewDoc: DocEntry = {
           ],
           [
             '**第二层：进阶按需**',
-            '业务按需响应式与组件能力（`shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOnVisible` 及其余 `hydrateOn*`）、独立扩展包 `@vue-static-template/use`、`markdown({ validateFrontmatter, highlight, components, containers, cache })`、插件治理选项（`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`imageDimensions`、`timings`、`devtools`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`）、TypeScript 7.1 Content Mapper（`tsc --noEmit --runExternalCode`）及 `check [--watch] [--timings]` / `inspect [--timings]` CLI（`typecheck` 为兼容回退）',
+            '业务按需响应式与组件能力（`shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOnVisible` 及其余 `hydrateOn*`）、独立扩展包 `@vue-static-template/use`、`markdown({ validateFrontmatter, highlight, components, containers, cache })`、插件治理选项（`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`imageDimensions`、`timings`、`devtools`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`）、TypeScript 7.1 Content Mapper（`tsc --noEmit --runExternalCode`）及 `vue-static check [--full] [-w|--watch] [--timings]` 与 `inspect [--verbose] [--timings]` CLI',
             '遇到具体需求或需要治理站点质量时查阅',
           ],
           [

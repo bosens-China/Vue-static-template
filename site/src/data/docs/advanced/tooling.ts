@@ -95,7 +95,7 @@ export default defineConfig({
         heading: '推荐的 tsconfig.json 配置（TypeScript 7.1 Content Mapper）',
         paragraphs: [
           '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict` 和 `resolveJsonModule`，并在顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`。',
-          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、Props/Emits 补全、`href()` 路由校验和实时容错提示。',
+          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、泛型组件（`<script setup lang="ts" generic="T">`）与外部零 VDOM `.vue` 组件库（如 `@vue-static-template/lulu`）的 Props/Emits 补全、`href()` 路由校验和实时容错提示。',
         ],
         code: {
           lang: 'json',
@@ -125,8 +125,8 @@ export default defineConfig({
         heading: '类型检查和 definePaths() 标注',
         paragraphs: [
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式以及外部 `node_modules` `.vue` 组件库的全量类型校验；它会保留磁盘上已有的 `.vue-static/routes.d.ts`，冷启动尚无该文件时则在内存中自动注入路由类型。',
-          '旧版 `vue-static typecheck`（以及编程式 `typecheckSite()`）现作为已弃用兼容回退保留，用于尚未升级至 TypeScript 7.1 `contentMappers` 的工作流。',
+          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式、泛型组件以及外部 `node_modules` `.vue` 组件库（如 `@vue-static-template/lulu`）的全量类型校验。',
+          'Content Mapper 会保留磁盘上已有的 `.vue-static/routes.d.ts`；在冷启动尚无该文件时于内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器 LSP 中随路由文件增删实时更新，无需先跑 `vite dev` 或 `vue-static check`。',
         ],
         codes: [
           {

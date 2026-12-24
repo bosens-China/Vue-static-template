@@ -58,7 +58,8 @@ export default defineConfig({
 - **零 VDOM 组件库与延迟水合**：遵循 Vite `resolve.alias`，支持 `node_modules` 中的零 VDOM `.vue` 源码组件库和 `.css` 样式包（不引入 `vue` 运行时，不兼容依赖 `h()`、生命周期或 `<Teleport>` 的传统运行时 Vue UI 库）。首屏外重组件支持 `defineAsyncComponent` 配合 `hydrateOn*` 按时机激活。
 - **归因报告与交付门禁**：`reportStatic: true` 追踪每页客户端 JS 与共享内核的组件归因链路；`strictStatic` 强制守护全站或指定页面 0 B 编译脚本；`strictProps: true` 在批量路由漏传必填 Props 时报错中止；`imageDimensions: true` 可选自动为本地静态 `<img>` 补齐整数 `width`/`height`（配按需开启的 `MISSING_IMAGE_DIMENSIONS` / `OVERSIZED_IMAGE_DIMENSIONS` 规则）；`timings: true`（或 `VUE_STATIC_TIMINGS=1`）输出构建阶段耗时。
 - **可读命名与分层哈希**：默认 `hash: 'external'` 为公共 CSS、`vendor/`、全局 CSS 和图片字体加内容哈希，HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保持零哈希可读命名，方便后端或 JSP 模板维护。
-- **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效、纯 CSS 原地热更新（无 `full-reload`）和结构化 `checkSfc()` 错误遮罩层；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏。
+- **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效、纯 CSS 原地热更新（无 `full-reload`）和结构化 `checkSfc()` 错误遮罩层；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏与 `vite-plugin-vue-static/tools` 编程式工具入口（`checkSite` 和 `inspectSite`）。
+- **TypeScript 7.1 Content Mapper**：内置 `typescript.contentMapper`，在 `tsconfig.json` 配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可用原生 `tsc --noEmit --runExternalCode` 检查 `.vue` 模板、外部零 VDOM `.vue` 组件库与泛型组件；保留磁盘上已有的 `.vue-static/routes.d.ts`，冷启动时在内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器 LSP 中实时更新。
 
 ## Vite 8 版本策略与原生能力
 
@@ -95,9 +96,11 @@ export default defineConfig({
 })
 ```
 
-## 诊断配置与 `vue-static check`
+## 诊断配置、`vue-static` CLI 与原生 TypeScript 类型检查
 
-插件内置 `diagnostics.rules` 与 `onDiagnostic` 回调，可按规则码覆写策略告警级别（`'error' | 'warn' | 'off'`），错误与告警默认携带代码片段（`frame`）、修复建议（`hint`）与文档链接（`docsUrl`）。同时提供无需写入 `dist/` 的独立校验命令：
+插件内置 `diagnostics.rules`（含 `UNKNOWN_DIAGNOSTIC_RULE` 拼写校验并支持 `ContentExtension.diagnosticCodes`）与 `onDiagnostic` 回调，可按规则码覆写策略告警级别（`'error' | 'warn' | 'off'`），错误与告警默认携带代码片段（`frame`）、修复建议（`hint`）与文档链接（`docsUrl`）。
+
+`vue-static` CLI 仅保留 `check` 和 `inspect` 两个子命令（项目缺少 Vite 配置或未注册 `vueStatic()` 时报 `MISSING_VUE_STATIC_PLUGIN`；开启 `--format json` 时所有日志自动重定向至 `stderr`，保证 `stdout` 为纯净 JSON）：
 
 ```bash
 # 快速语法、外部宏、动态路由伴生文件与静态路由冲突检查
@@ -106,25 +109,25 @@ pnpm exec vue-static check
 # 全量内存检查（含 .paths.*、必填 Props、strictStatic 和静态链接/资源校验）
 pnpm exec vue-static check --full
 
-# 全量 TypeScript 类型检查（零 vue 依赖覆盖 .ts 与 .vue 模板，并自动同步 routes.d.ts）
-pnpm exec vue-static typecheck
-
-# 串联 SFC 检查与 TypeScript 类型检查
-pnpm exec vue-static check --full --typecheck
-
 # 输出结构化 JSON（便于 CI 和 AI 编程助手自动修复）
 pnpm exec vue-static check --full --format json
 
-# 监听文件变更并持续校验（Ctrl+C 退出）
-pnpm exec vue-static check --watch
+# 监听文件变更并持续校验（--full --watch 同步监听受支持的图片扩展名，Ctrl+C 退出）
+pnpm exec vue-static check --full --watch
+
+# 原生 TypeScript 7.1 全量类型检查（需在 tsconfig.json 配置 contentMappers，零 vue/Volar 依赖）
+pnpm exec tsc --noEmit --runExternalCode
+
+# 查看各页面估算体积与组件响应式档位归因（默认精简输出；--verbose 恢复完整源码、产物与 usedFiles）
+pnpm exec vue-static inspect
+pnpm exec vue-static inspect --verbose --format json
 
 # 输出阶段耗时表（check --full 和 inspect 均支持，兼容 --format json）
 pnpm exec vue-static check --full --timings
 pnpm exec vue-static inspect --timings
-
-# 查看各页面估算体积与组件响应式档位归因
-pnpm exec vue-static inspect
 ```
+
+编程式调用推荐从独立子入口 `vite-plugin-vue-static/tools` 导入 `checkSite()` 和 `inspectSite({ includeCode? })`。
 
 ## License
 

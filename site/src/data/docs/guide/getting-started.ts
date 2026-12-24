@@ -48,7 +48,7 @@ export const gettingStartedDocs: DocEntry[] = [
             [
               '`create-vue-static`',
               '可选 · 零交互官方脚手架',
-              '`pnpm create vue-static` 一键生成 `minimal` 或 `blog` 模板，内置 `AGENTS.md`、Oxlint 和 `verify` 工作流',
+              '`pnpm create vue-static`（支持 `--format json`）一键生成真 0 B JS 的 `minimal` 或 `blog` 模板，内置 `AGENTS.md`、Oxlint 和 `verify` 工作流',
             ],
           ],
         },
@@ -196,7 +196,7 @@ export const gettingStartedDocs: DocEntry[] = [
             title: '补齐客户端类型和路由声明',
             badge: 'env.d.ts / tsconfig.json',
             description:
-              '在 `src/env.d.ts` 添加 `/// <reference types="vite-plugin-vue-static/client" />`，并在 `tsconfig.json` 的 `include` 中加入 `.vue-static/**/*.d.ts`，为 `href()` 启用类型安全的路由和参数检查。',
+              '在 `src/env.d.ts` 添加 `/// <reference types="vite-plugin-vue-static/client" />`，并在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`，无需安装 `vue` 即可用原生 `tsc --noEmit --runExternalCode` 检查 `.vue` 模板和 `href()` 路由。',
           },
         ],
         codes: [

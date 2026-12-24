@@ -48,7 +48,7 @@ export interface MarkdownFrontmatterContext {
 }`,
       },
       paragraphs: [
-        '在 `vite.config.ts` 中传入 `vueStatic({ extensions: [markdown()] })` 即可让 `src/pages/` 下的 `.md` 文件直接参与约定式路由、嵌套 `layout.vue` 包裹和 `vue-static check --full` 检查。',
+        "在 `vite.config.ts` 中传入 `vueStatic({ extensions: [markdown()] })` 即可让 `src/pages/` 下的 `.md` 文件直接参与约定式路由、嵌套 `layout.vue` 包裹和 `vue-static check --full` 检查。主入口仅导出 `markdown`、`getPages` 及公开类型（查询文章元信息推荐从 `@vue-static-template/markdown/content` 导入 `getPages`），并默认通过 `diagnosticCodes: ['INVALID_FRONTMATTER']` 向插件声明扩展诊断码。",
         'YAML Frontmatter 中的 `title`、`description`、`lang`、`canonical`、`meta` 和 `links` 会自动映射为 `PageMeta`；设为 `layout: false` 时跳过所有祖先布局输出独立 HTML；未写 `title` 时自动回退为正文第一个 `# H1` 标题。',
         '默认启用 `' +
           "`'sanitize'`" +
@@ -107,7 +107,7 @@ export interface MarkdownFrontmatterContext {
           [
             'cache?',
             'boolean | string（默认 false）',
-            '可选跨构建持久化渲染缓存：true 写入 <root>/node_modules/.cache/vue-static/markdown，字符串按项目根目录解析为自定义目录。按正文、渲染选项和依赖版本自动失效，损坏或只读目录静默回退重新渲染',
+            '可选跨构建持久化渲染缓存：true 写入 <root>/node_modules/.cache/vue-static/markdown，自定义路径（如 "./cache"）自动隔离写入 <dir>/.vue-static-markdown/vst-md-v1-<hash>.json，getCacheDirs() 仅忽略该隔离缓存子目录；单条缓存按 UTF-8 字节限制 2 MiB 并在裁剪前校验归属，按正文、渲染选项和依赖版本自动失效，损坏或只读目录静默回退重新渲染',
           ],
         ],
       },
@@ -185,7 +185,7 @@ export interface MarkdownPageEntry<
   Frontmatter extends object = Record<string, unknown>,
 > {
   path: string
-  route: string
+  route: HrefStaticRoutePattern
   slug: string
   frontmatter: Frontmatter
   excerpt: string

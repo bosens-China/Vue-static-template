@@ -3,7 +3,7 @@ import type { DocSection } from '../../doc-types'
 export const vitePluginExtraSections: DocSection[] = [
   {
     id: 'plugin-helpers',
-    heading: 'definePaths()、checkSite()、typecheckSite()、inspectSite() 和 ContentExtension',
+    heading: 'definePaths()、checkSite()、inspectSite() 和 ContentExtension',
     badge: '类型安全路由和检查',
     signature: {
       lang: 'ts',
@@ -56,23 +56,6 @@ export interface CheckSiteResult {
 
 export function checkSite(options?: CheckSiteOptions): Promise<CheckSiteResult>
 
-export interface TypecheckSiteOptions {
-  root?: string
-  configFile?: string | false
-  pluginOptions?: VueStaticPluginOptions
-}
-
-export interface TypecheckSiteResult {
-  ok: boolean
-  filesChecked: number
-  vueFilesChecked: number
-  errorCount: number
-  durationMs: number
-  diagnostics: CompileDiagnostic[]
-}
-
-export function typecheckSite(options?: TypecheckSiteOptions): Promise<TypecheckSiteResult>
-
 export interface InspectSiteOptions {
   root?: string
   configFile?: string | false
@@ -102,9 +85,9 @@ export interface ContentExtension {
     },
     paragraphs: [
       '`definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全包装，`Props` 泛型约束为 `extends object`，可直接传入普通 TS `interface` 并与对应 `[param].vue` 共享，兼顾 `tsc`/Volar 和 `strictProps` 校验。',
-      '`checkSite()`、`inspectSite()` 与（已弃用的）`typecheckSite()` 推荐从独立子入口 `vite-plugin-vue-static/tools` 导入（主入口继续兼容重导出，避免把 Node 工具面与 `.vue` 运行时宏混在一起）。`checkSite()` 支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`），传入 `timings: true` 时在返回值中附带 `timings` 阶段耗时。CLI 额外支持 `-w` / `--watch` 防抖增量重跑和 `--timings`（同时兼容 `--format json`）。',
+      '`checkSite()` 和 `inspectSite()` 推荐从独立子入口 `vite-plugin-vue-static/tools` 导入（主入口继续兼容重导出，避免把 Node 工具面与 `.vue` 运行时宏混在一起）。`checkSite()` 支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`），传入 `timings: true` 时在返回值中附带 `timings` 阶段耗时。CLI 仅保留 `check` 和 `inspect` 两个子命令：`check` 额外支持 `-w` / `--watch` 防抖增量重跑（`--full --watch` 同步监听受支持的图片扩展名）和 `--timings`，开启 `--format json` 时所有日志自动重定向至 `stderr` 以确保 `stdout` 为纯净 JSON。',
       '`inspectSite()` 是 `vue-static inspect` CLI 的编程式接口，同样接受 `timings: true`（打印或附带 `timings` 阶段耗时）和 `includeCode?: boolean`。默认 `includeCode: false` 保持精简输出，省略 `components[].source/html/js/css`、`pages[].usedFiles` 和 `pages[].runtimeAttributions[].reasons`（保留字节数、档位、`components[].reasons` 和 `erasedBindings`）；传入 `includeCode: true` 或 CLI `--verbose` 时返回完整源码、编译产物与每页依赖明细。`vite build` 可通过 `vueStatic({ timings: true })` 或 `VUE_STATIC_TIMINGS=1` 开启阶段耗时表。',
-      '`typecheckSite()`（及 `vue-static typecheck` CLI）现已标记 `@deprecated`，保留作兼容回退；推荐在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 并运行原生 TypeScript 7.1 `tsc --noEmit --runExternalCode`（零 `vue`/Volar 依赖，同步支持编辑器实时诊断与补全）。`checkSite()`、`typecheckSite()` 和 `inspectSite()` 在未注册 `vueStatic()` 插件时均会报告 `MISSING_VUE_STATIC_PLUGIN`（编程式调用显式传入 `configFile: false` 或 `pluginOptions` 除外）。',
+      '类型检查统一采用插件内置的 TypeScript 7.1 Content Mapper：在 `tsconfig.json` 配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后直接运行 `tsc --noEmit --runExternalCode`（零 `vue`/Volar 依赖，保留磁盘上已有的 `.vue-static/routes.d.ts`，冷启动时于内存中注入 `VueStaticInferredRouteMap` 并在 `tsc --watch` 与编辑器 LSP 中实时更新，兼容外部零 VDOM `.vue` 组件库与泛型组件）。`checkSite()` 和 `inspectSite()` 在未注册 `vueStatic()` 插件时均会报告 `MISSING_VUE_STATIC_PLUGIN`（编程式调用显式传入 `configFile: false` 或 `pluginOptions` 除外）。',
       '`ContentExtension` 是扩展内容页面格式的统一契约；官方 `@vue-static-template/markdown` 即通过此接口接入。可选的 `diagnosticCodes` 用于声明扩展产出的诊断码以便 `diagnostics.rules` 校验识别，`getCacheDirs(root)` 返回扩展写入的缓存目录列表以供 `check --watch` 与开发监听自动忽略。',
     ],
     code: {

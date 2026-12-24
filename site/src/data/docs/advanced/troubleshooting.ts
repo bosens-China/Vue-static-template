@@ -131,6 +131,16 @@ export const troubleshootingDoc: DocEntry = {
             '保留唯一的页面源文件，或将其中一个移至不同路由路径',
           ],
           [
+            '项目缺少 Vite 配置或未在 `vite.config.*` 中注册 `vueStatic()`',
+            '`MISSING_VUE_STATIC_PLUGIN`',
+            '在 `vite.config.ts` 的 `plugins` 中注册 `vueStatic()` 后重新运行 `vue-static check` 或 `inspect`',
+          ],
+          [
+            '`diagnostics.rules` 中配置了未识别的规则码或拼写错误',
+            '`UNKNOWN_DIAGNOSTIC_RULE`',
+            '按提示修正为正确的内置错误码，或在自定义 `ContentExtension.diagnosticCodes` 中显式声明扩展诊断码',
+          ],
+          [
             '`<Teleport>`、`<Transition>`、`<KeepAlive>` 和 `<component :is>`',
             '`NO_BUILTIN_COMPONENT` / `NO_DYNAMIC_COMPONENT`',
             '分别改用 `<dialog>` 与 `popover`、CSS transition、`v-show` 和显式 `v-if`',

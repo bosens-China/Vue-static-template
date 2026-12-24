@@ -142,7 +142,7 @@ const result = await compileFile('emails/welcome.vue', {
 
 - **三档按需响应式**：纯静态页 0 B JS；局部无逃逸标量 `ref` / `computed` 编译期 0 B 擦除；深层对象/集合、`watch` 或 `useXxx` 自动按需共享单份惰性深层 `Proxy` 内核（[响应式指南](https://bosens-china.github.io/Vue-static-template/docs/reactivity.html)）。
 - **细粒度 DOM 保活**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，支持单根有状态子组件挂载与清理（[语法指南](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)）。
-- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，默认输出可读 HTML/JS 与压缩分层 CSS；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `tsc --noEmit --runExternalCode` 获得原生 `.vue` 类型检查与编辑器补全；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
+- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，默认输出可读 HTML/JS 与压缩分层 CSS；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `tsc --noEmit --runExternalCode` 获得原生 `.vue` 类型检查与编辑器补全；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
 
 ## License
 

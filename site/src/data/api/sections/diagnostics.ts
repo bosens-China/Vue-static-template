@@ -31,8 +31,8 @@ interface VueStaticDiagnosticsOptions {
         '`strictProps: true` 与 `strictStatic` 是便捷开关，分别把 `MISSING_REQUIRED_PROP` 和 `STRICT_STATIC_VIOLATION` 升级为错误。当 `diagnostics.rules` 里为同一错误码给出了级别，**`diagnostics.rules` 永远优先**，包括把它设为 `warn` 或 `off`。',
         '`LARGE_IMAGE_ASSET`、`LARGE_PAGE_SCRIPT`、`BROKEN_STATIC_LINK`、`MISSING_STATIC_ASSET`、`LARGE_INLINE_DATA` 和 `BARE_SIDE_EFFECT_VENDOR` 没有便捷开关，只受 `diagnostics.rules` 与默认级别控制。',
         "`MISSING_IMAGE_DIMENSIONS` 与 `OVERSIZED_IMAGE_DIMENSIONS`（检测宽或高超过 `4096 px` 的本地图片）为**默认关闭（`'off'`）的可选规则**，仅在 `diagnostics.rules` 中显式设为 `'warn'` 或 `'error'` 时才会执行扫描，零默认构建开销。",
-        "`UNKNOWN_DIAGNOSTIC_RULE`（默认 `'warn'`）在 `checkSite()` 和 `vite build` 中校验 `diagnostics.rules` 的键名：拼写接近内置错误码（如 `STRICT_STATIC_VIOLATON`）时给出最接近的修正建议，可通过 `UNKNOWN_DIAGNOSTIC_RULE: 'error'` 升级为错误；若站点注册了 `extensions`（自定义 `ContentExtension`），非内置拼写错误的自定义规则码会自动放行，避免误报。",
-        "`MISSING_VUE_STATIC_PLUGIN`（默认 `'error'`）会在项目缺少 Vite 配置或未注册 `vueStatic()` 时直接中止 `vue-static check`、`typecheck` 和 `inspect`（运行 `check --typecheck` 时仅输出 1 条诊断不重复报错；编程式接口传入 `configFile: false` 或 `pluginOptions` 可按需绕过）。",
+        "`UNKNOWN_DIAGNOSTIC_RULE`（默认 `'warn'`）在 `checkSite()` 和 `vite build` 中校验 `diagnostics.rules` 的键名：拼写接近内置错误码（如 `STRICT_STATIC_VIOLATON`）时给出最接近的修正建议，可通过 `UNKNOWN_DIAGNOSTIC_RULE: 'error'` 升级为错误；内容扩展可通过 `ContentExtension.diagnosticCodes` 声明自身诊断码以便直接识别，注册了扩展时非内置拼写错误的自定义规则码也会自动放行。",
+        "`MISSING_VUE_STATIC_PLUGIN`（默认 `'error'`）会在项目缺少 Vite 配置或未注册 `vueStatic()` 时直接中止 `vue-static check` 和 `inspect`（编程式接口传入 `configFile: false` 或 `pluginOptions` 可按需绕过）。此外，CLI 开启 `--format json` 时会将插件与 Vite 日志统一重定向至 `stderr`，保证 `stdout` 仅输出合法 JSON。",
       ],
       table: {
         headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],
@@ -80,19 +80,14 @@ interface VueStaticDiagnosticsOptions {
           ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
           ['`pnpm build`', '仅生产出包（加 `VUE_STATIC_TIMINGS=1` 打印阶段耗时）', '部署'],
           [
-            '`vue-static check [--full] [-w|--watch] [--timings] [--typecheck] [--format json]`',
-            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查；`-w` 监听文件防抖重跑，`--timings` 打印阶段耗时',
+            '`vue-static check [--full] [-w|--watch] [--timings] [--format json]`',
+            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查；`-w` 监听文件防抖重跑（`--full --watch` 同步监听受支持的图片扩展名），`--timings` 打印阶段耗时，`--format json` 自动隔离日志至 `stderr`',
             '需要单独诊断或监听校验时',
           ],
           [
             '`tsc --noEmit --runExternalCode`',
-            '通过 TypeScript 7.1 Content Mapper（`tsconfig.json` 配置 `contentMappers`）零 `vue`/Volar 原生检查 `.ts` 与 `.vue` 模板并支持编辑器 IntelliSense',
-            '推荐类型检查与 CI 门禁',
-          ],
-          [
-            '`vue-static typecheck [--format json]`',
-            '已弃用兼容回退：通过影子 `.ts` 检查 `.vue` 模板（推荐改用原生 `tsc --noEmit --runExternalCode`）',
-            '兼容旧版工作流',
+            '通过 TypeScript 7.1 Content Mapper（`tsconfig.json` 配置 `contentMappers`）零 `vue`/Volar 原生检查 `.ts`、`.vue` 模板、泛型组件与外部组件库，保留 `.vue-static/routes.d.ts` 并在冷启动时于内存中注入 `VueStaticInferredRouteMap`',
+            '原生类型检查与 CI 门禁',
           ],
           [
             '`vue-static inspect [--verbose] [--timings] [--format json]`',

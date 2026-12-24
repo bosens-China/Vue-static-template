@@ -12,7 +12,7 @@ pnpm add -D @vue-static-template/markdown
 
 ## 规范入口
 
-本包面向应用开发提供两个标准入口：
+本包面向应用开发提供两个标准入口（主入口仅导出 `markdown`、`getPages` 及公开 TypeScript 类型）：
 
 - `import { markdown } from '@vue-static-template/markdown'` — 在 `vite.config.ts` 中注册 `.md` 页面扩展
 - `import { getPages } from '@vue-static-template/markdown/content'` — 在构建期数据模块与 `.paths.ts` 中查询文章元信息
@@ -59,11 +59,11 @@ export default await getPages('/blog/**/*.md')
 
 - 在 `src/pages/` 下直接编写 `.md` 页面，自动继承嵌套 `layout.vue`，也可在 YAML Frontmatter 中设 `layout: false` 输出独立 HTML。
 - 自动将 `title`、`description`、`lang`、`canonical`、`meta` 和 `links` 映射为 `PageMeta`，自定义字段通过 `usePage().frontmatter` 读取，标题大纲通过 `usePage().headings` 直接在布局中 0 B 渲染文章目录。
-- 支持可选 `validateFrontmatter(data, { filePath, route, slug })` 钩子，页面渲染与 `getPages()` 共用同一份校验后的 Frontmatter，失败时报 `INVALID_FRONTMATTER`。
+- 支持可选 `validateFrontmatter(data, { filePath, route, slug })` 钩子，页面渲染与 `getPages()` 共用同一份校验后的 Frontmatter，失败时报 `INVALID_FRONTMATTER`（扩展已通过 `diagnosticCodes` 声明该规则码，可直接用于 `diagnostics.rules`）。
 - 正文以静态 HTML 注入布局 `<slot />`，代码块中的 `{{ count }}` 或 Vue 指令不会被二次当作模板解析。
 - 原始 HTML 默认采用 `'sanitize'` 清理策略（可选 `'escape'` 或 `'allow'`），并自动重写相对图片资源和内部 `.md` 链接（对齐 `cleanUrls` 与 `base`）。
 - 支持同步或异步 `highlight(code, lang)` 回调接入自定义代码高亮库（默认不绑定重型高亮依赖）。
-- 统一缓存正文、`components`/`containers` 管线与 `validateFrontmatter` 校验结果；可选 `cache: true | '<dir>'` 启用跨构建磁盘缓存（`true` 写入 `node_modules/.cache/vue-static/markdown`，自定义目录写入 `<dir>/.vue-static-markdown` 隔离缓存文件，按内容、选项和依赖版本自动失效，损坏或只读目录静默回退）。
+- 统一缓存正文、`components`/`containers` 管线与 `validateFrontmatter` 校验结果；可选 `cache: true | '<dir>'` 启用跨构建磁盘缓存：`true` 写入 `node_modules/.cache/vue-static/markdown`，自定义路径 `cache: './dir'` 自动隔离写入 `<dir>/.vue-static-markdown/vst-md-v1-<hash>.json`，`getCacheDirs()` 仅忽略该隔离缓存子目录，单条缓存限制 UTF-8 2 MiB 并在裁剪前校验归属，按内容、选项和依赖版本自动失效，损坏或只读目录静默回退。
 
 ## 组件与容器映射（`components` / `containers`）
 

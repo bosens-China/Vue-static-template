@@ -1,6 +1,6 @@
 # `create-vue-static`
 
-Vue Static Template 零运行时依赖脚手架 CLI。每个模板内置面向 AI 编程助手的 `AGENTS.md`、`oxlint` + `vue-static check` 校验配置，以及包含 `.vue-static/**/*.d.ts` 的路由感知 TypeScript 配置。
+Vue Static Template 零运行时依赖脚手架 CLI。每个模板内置面向 AI 编程助手的 `AGENTS.md`、`oxlint` + `vue-static check` 校验配置，以及启用 TypeScript 7.1 `contentMappers` 并包含 `.vue-static/**/*.d.ts` 的路由感知 `tsconfig.json`。
 
 ## 快速使用
 
@@ -36,10 +36,10 @@ const result = scaffoldProject({
 
 ## 生成的项目脚本
 
-模板统一提供 `dev`、`verify` 和 `build` 三条日常命令：
+模板统一提供 `dev`、`verify` 和 `build` 三条日常命令，对接标准 Vite 工具链：
 
-- `verify` 按 `check` → `typecheck` → `lint` → `build` 顺序执行，遇到首处失败即中止。
-- `check` 优先运行并同步写出 `.vue-static/routes.d.ts`，新克隆仓库无需先启动 `vite dev` 即可通过 `typecheck`。
+- `verify` 按 `check`（`vue-static check --full`）→ `typecheck`（原生 TS 7.1 `tsc --noEmit --runExternalCode`）→ `lint`（`oxlint .`）→ `build`（`vite build`）顺序执行，遇到首处失败即中止。
+- `check` 优先运行并同步写出 `.vue-static/routes.d.ts`，同时 `tsconfig.json` 已配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]`，冷启动无需先起 `vite dev` 即可通过 `typecheck`。
 - 不注入 `prepare` 或 `postinstall` 钩子，保持依赖安装快速、无副作用；`yarn` 环境下自动生成 `yarn run check`（避开内置 `yarn check`）。
 
 ## 模板说明
