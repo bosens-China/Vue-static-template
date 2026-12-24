@@ -5,6 +5,7 @@ import {
   createFallbackHtmlShell,
   injectIntoHtmlShell,
 } from '../html.js'
+import { buildPageStoreHeadScripts, type ScannedStoreModule } from '../hydrator/script.js'
 import { resolveAssetHref } from '../pages.js'
 import type { ModuleLoader } from '../resolver.js'
 import type {
@@ -200,6 +201,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     )
 
     let emittedRootIndex = false
+    const storeScanCache = new Map<string, ScannedStoreModule>()
     const renderedHtmlPages = await Promise.all(
       compiledList.map(async ({ route, result }) => {
         const sharedLogical = sharedBatchScripts.get(route.htmlFileName)
@@ -234,12 +236,18 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
         const scriptSrcs = entryScripts.map((fileName) =>
           resolveAssetHref(fileName, route.htmlFileName, explicitBase),
         )
+        const { headScripts } = buildPageStoreHeadScripts({
+          result,
+          resolveImport: params.resolveImport,
+          cache: storeScanCache,
+        })
 
         const injected = injectIntoHtmlShell(sourceHtml, {
           bodyHtml: result.html,
           styleHrefs,
           modulePreloadHrefs,
           scriptSrcs,
+          headScripts,
           speculationRules: enableTransitions,
           meta: result.meta,
           resolveHeadHref: (assetPath) =>

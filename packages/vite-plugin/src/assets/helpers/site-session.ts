@@ -10,6 +10,7 @@ import {
 } from '@vue-static-template/core'
 import { isRunnableDevEnvironment, type ResolvedConfig, type ViteDevServer } from 'vite'
 import { extractSfcBlockSnapshot, type SfcBlockSnapshot } from '../../dev/hmr.js'
+import type { ScannedStoreModule } from '../../hydrator/scan.js'
 import { normalizeFsPath } from '../../path-utils.js'
 import { createSharedModuleRunner, type SharedModuleRunner } from '../../resolver.js'
 import type {
@@ -62,6 +63,8 @@ export class SiteCompileSession {
   readonly emittedStaticAssets = new Map<string, EmittedStaticAsset>()
   readonly devCssDeps = new Set<string>()
   readonly devSfcSnapshots = new Map<string, SfcBlockSnapshot>()
+  readonly storeScanCache = new Map<string, ScannedStoreModule>()
+  readonly storeTrackedFilesByRoute = new Map<string, readonly string[]>()
   readonly compileCache: CompilePageCache = createCompilePageCache()
   readonly depGraph = new BuildDependencyGraph()
 
@@ -198,6 +201,17 @@ export class SiteCompileSession {
           ? [...(requiredPropsTypes ?? []), ...(extraTypeDeps ?? [])]
           : undefined,
     })
+    const trackedStores = this.storeTrackedFilesByRoute.get(compiled.route.htmlFileName)
+    if (trackedStores?.length)
+      this.depGraph.addPageFiles(compiled.route.htmlFileName, trackedStores)
+  }
+
+  recordRouteStoreFiles(routeHtmlFileName: string, files: readonly string[]): void {
+    if (files.length === 0) this.storeTrackedFilesByRoute.delete(routeHtmlFileName)
+    else {
+      this.storeTrackedFilesByRoute.set(routeHtmlFileName, files)
+      this.depGraph.addPageFiles(routeHtmlFileName, files)
+    }
   }
 
   recordCompiledPage(params: RecordCompiledPageParams): CachedPageCompilation {
@@ -257,6 +271,8 @@ export class SiteCompileSession {
     this.emittedStaticAssets.clear()
     this.devCssDeps.clear()
     this.devSfcSnapshots.clear()
+    this.storeScanCache.clear()
+    this.storeTrackedFilesByRoute.clear()
     this.compileCache.clear()
     this.depGraph.clear()
     this.identityRegistry?.clear()
@@ -288,6 +304,8 @@ export class SiteCompileSession {
     this.emittedStaticAssets.clear()
     this.devCssDeps.clear()
     this.devSfcSnapshots.clear()
+    this.storeScanCache.clear()
+    this.storeTrackedFilesByRoute.clear()
     this.compileCache.clear()
     this.depGraph.clear()
     this.identityRegistry?.clear()
@@ -297,6 +315,7 @@ export class SiteCompileSession {
   evictDevFile(normalizedFile: string, extraModuleFiles?: Iterable<string>): void {
     this.resetResolver()
     this.devSfcSnapshots.delete(normalizedFile)
+    this.storeScanCache.delete(normalizedFile)
     this.emittedWarnings.clear()
     this.moduleCache.delete(normalizedFile)
     this.pendingModules.delete(normalizedFile)
@@ -333,6 +352,7 @@ export class SiteCompileSession {
     }
     for (const htmlFileName of routeHtmlFileNames) {
       this.cachedPages.delete(htmlFileName)
+      this.storeTrackedFilesByRoute.delete(htmlFileName)
       this.depGraph.removePage(htmlFileName)
     }
     this.invalidateVirtualModules(server)

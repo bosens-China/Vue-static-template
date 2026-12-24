@@ -66,6 +66,26 @@ export class BuildDependencyGraph {
     }
   }
 
+  /** Append extra normalized dependency files (e.g. transitive store modules) to a tracked route. */
+  addPageFiles(routeKey: string, files: Iterable<string>): void {
+    let routeFiles = this.filesByRoute.get(routeKey)
+    for (const rawFile of files) {
+      if (!rawFile) continue
+      const file = normalizeDepPath(rawFile)
+      if (!routeFiles) {
+        routeFiles = new Set()
+        this.filesByRoute.set(routeKey, routeFiles)
+      }
+      routeFiles.add(file)
+      let routes = this.routesByFile.get(file)
+      if (!routes) {
+        routes = new Set()
+        this.routesByFile.set(file, routes)
+      }
+      routes.add(routeKey)
+    }
+  }
+
   /** Remove a route and prune any reverse file entries that no longer have dependents. */
   removePage(routeKey: string): void {
     const prevFiles = this.filesByRoute.get(routeKey)

@@ -17,6 +17,7 @@ import type { SiteCompileSession } from '../assets/helpers/site-session.js'
 import { assertNoRouteStaticCollisions, tryServeStaticFile } from '../assets/static-files.js'
 import { findUnoContext } from '../assets/unocss.js'
 import { injectIntoHtmlShell, stripVueStaticScript } from '../html.js'
+import { buildPageStoreHeadScripts } from '../hydrator/script.js'
 import { matchDevRoute, stripDevBase } from '../pages.js'
 import { decodeDevPathname, isWithinDevBase } from '../path-utils.js'
 import type {
@@ -210,6 +211,8 @@ export async function transformDevIndexHtml(params: {
   getRoutes: () => Promise<PageRoute[]>
   compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
   cachedPages?: ReadonlyMap<string, CachedPageCompilation>
+  session?: SiteCompileSession
+  getResolver?: () => StaticDataResolver
   pluginOptions?: VueStaticPluginOptions
 }): Promise<string> {
   const {
@@ -222,6 +225,8 @@ export async function transformDevIndexHtml(params: {
     getRoutes,
     compileRoute,
     cachedPages,
+    session,
+    getResolver,
     pluginOptions,
   } = params
   const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
@@ -279,10 +284,19 @@ export async function transformDevIndexHtml(params: {
   const scriptSrcs = getPageEntryScripts(compiled.result.scripts, route.pagePrefix).map(
     (fileName) => `${devPrefixHref}${fileName}`,
   )
+  const { headScripts, trackedFiles } = buildPageStoreHeadScripts({
+    result: compiled.result,
+    resolveImport: getResolver?.().resolveImport,
+    cache: session?.storeScanCache,
+  })
+  if (session) {
+    session.recordRouteStoreFiles(route.htmlFileName, trackedFiles)
+  }
   const htmlWithAssets = injectIntoHtmlShell(html, {
     bodyHtml: compiled.result.html,
     styleHrefs,
     scriptSrcs,
+    headScripts,
     meta: compiled.result.meta,
     resolveHeadHref: (assetPath) =>
       devBasePrefix && assetPath.startsWith(devBasePrefix)

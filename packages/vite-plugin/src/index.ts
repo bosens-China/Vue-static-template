@@ -321,6 +321,8 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           getRoutes,
           compileRoute: (route) => compileRoute(route),
           cachedPages: session.cachedPages,
+          session,
+          getResolver,
           pluginOptions: options,
         })
       },

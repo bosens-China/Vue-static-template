@@ -149,6 +149,7 @@ export interface InjectHtmlParams {
   styleHrefs: string[]
   modulePreloadHrefs?: string[]
   scriptSrcs: string[]
+  headScripts?: string[]
   speculationRules?: boolean
   meta?: PageMeta
   resolveHeadHref?: (assetPath: string) => string
@@ -222,6 +223,9 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
     }
   }
 
+  for (const script of uniqueNonEmpty(params.headScripts)) {
+    headAdditions.push(`  ${script}`)
+  }
   for (const href of uniqueNonEmpty(params.styleHrefs)) {
     headAdditions.push(`  <link rel="stylesheet" href="${escapeHtmlUrlAttr(href)}" />`)
   }
