@@ -1,6 +1,6 @@
 import type { TemplateSimpleExpressionNode } from '../../sfc/parse.js'
 import { parseJsExpression } from '../../utils/ast.js'
-import { analyzeTolerantExpr, type TolerantExprAnalysis } from '../helpers/tolerant-parse.js'
+import { analyzeTolerantExpr, tryParseTemplateExpr } from '../helpers/tolerant-parse.js'
 import type { VirtualTsBuilder } from '../types.js'
 
 export interface ForExpressionParts {
@@ -79,13 +79,7 @@ export function splitForExpression(raw: string, tolerant = false): ForExpression
         rhs,
         rhsStart: rhsOffset + (rhsRaw.length - rhsRaw.trimStart().length),
       }
-      let rhsOk = true
-      try {
-        parseJsExpression(rhs)
-      } catch {
-        rhsOk = false
-      }
-      if (rhsOk) return candidate
+      if (tryParseTemplateExpr(rhs)) return candidate
       if (tolerant && !tolerantFallback && analyzeTolerantExpr(rhs).status === 'ok') {
         tolerantFallback = candidate
       }
@@ -113,10 +107,15 @@ export function emitForLoopOpen(
   const params = parts ? parseForParams(parts.lhs) : null
   if (!parts || !params) return false
 
-  const tolerantRhs: TolerantExprAnalysis = tolerant
-    ? analyzeTolerantExpr(parts.rhs)
-    : { status: 'ok', closingSuffix: '' }
-  if (tolerantRhs.status === 'skip') return false
+  const parsedRhs = tryParseTemplateExpr(parts.rhs)
+  let closingSuffix = ''
+  let needsTrailingNewline = parsedRhs?.needsTrailingNewline ?? false
+  if (!parsedRhs && tolerant) {
+    const tolerantRhs = analyzeTolerantExpr(parts.rhs)
+    if (tolerantRhs.status === 'skip') return false
+    closingSuffix = tolerantRhs.closingSuffix
+    needsTrailingNewline = tolerantRhs.needsTrailingNewline
+  }
 
   const lhsBase = exp.loc.start.offset + parts.lhsStart
   const mapPattern = (p: ForParam): void => {
@@ -146,7 +145,8 @@ export function emitForLoopOpen(
   builder.append(` of ${hp}${isTuple ? '__vstForEntries' : '__vstForValues'}(`)
   const rhsStart = exp.loc.start.offset + parts.rhsStart
   builder.appendMapped(parts.rhs, rhsStart, rhsStart + parts.rhs.length, 'template')
-  if (tolerantRhs.closingSuffix) builder.append(tolerantRhs.closingSuffix)
+  if (needsTrailingNewline) builder.append('\n')
+  if (closingSuffix) builder.append(closingSuffix)
   builder.appendLine(')) {')
 
   if (annotated) {

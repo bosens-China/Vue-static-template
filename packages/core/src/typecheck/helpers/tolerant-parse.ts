@@ -1,5 +1,5 @@
 import { parse as parseSfcRaw } from '@vue/compiler-sfc'
-import type { Program } from 'oxc-parser'
+import type { Expression, Program } from 'oxc-parser'
 import {
   NODE_TYPES,
   extractScriptGeneric,
@@ -9,7 +9,7 @@ import {
   type TemplateRootNode,
 } from '../../sfc/parse.js'
 import { analyzeAstScope, parseJsExpression, parseScriptAst } from '../../utils/ast.js'
-import type { VirtualTsBuilder } from '../types.js'
+export { emitRawScriptBodyFallback, emitRawScriptImportsFallback } from './raw-script.js'
 
 const JS_KEYWORDS = new Set([
   'await',
@@ -169,18 +169,72 @@ export function parseSfcForTypecheck(
   }
 }
 
-export type TolerantExprAnalysis = { status: 'ok'; closingSuffix: string } | { status: 'skip' }
-
-const MATCHING_CLOSE: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
+export interface ParsedTemplateExpr {
+  expr: Expression
+  offsetShift: number
+  needsTrailingNewline: boolean
+}
 
 /**
- * Checks whether an incomplete expression is safe to embed verbatim inside a
- * generated TS wrapper (`void (...)`, `if (...)`, object prop). Returns any
- * missing closing delimiters to append unmapped, or `'skip'` for unclosed
- * strings/comments or excess closing delimiters that would corrupt surrounding code.
+ * Fast-path JS/TS expression validation via the active Oxc/Babel parser.
+ * Also handles valid multiline expressions ending with a `//` single-line
+ * comment by retrying with a trailing `\n` inside `(...)`.
+ */
+export function tryParseTemplateExpr(text: string): ParsedTemplateExpr | null {
+  try {
+    const parsed = parseJsExpression(text)
+    return { ...parsed, needsTrailingNewline: false }
+  } catch {
+    if (!text.includes('//')) return null
+    try {
+      const parsed = parseJsExpression(`${text}\n`)
+      return { ...parsed, needsTrailingNewline: true }
+    } catch {
+      return null
+    }
+  }
+}
+
+export type TolerantExprAnalysis =
+  | { status: 'ok'; closingSuffix: string; needsTrailingNewline: boolean }
+  | { status: 'skip' }
+
+type DelimiterEntry = ')' | ']' | '}' | 'tpl-expr'
+
+const MATCHING_CLOSE: Record<string, ')' | ']' | '}'> = { '(': ')', '[': ']', '{': '}' }
+
+function scanTemplateChunk(text: string, startIdx: number, stack: DelimiterEntry[]): number {
+  let i = startIdx
+  const len = text.length
+  while (i < len) {
+    const ch = text[i]!
+    if (ch === '\\') {
+      i += 2
+      continue
+    }
+    if (ch === '`') {
+      return i + 1
+    }
+    if (ch === '$' && text[i + 1] === '{') {
+      stack.push('tpl-expr')
+      return i + 2
+    }
+    i++
+  }
+  return -1
+}
+
+/**
+ * Checks whether an incomplete expression (one that already failed normal
+ * `tryParseTemplateExpr`) is safe to embed verbatim inside a generated TS
+ * wrapper (`void (...)`, `if (...)`, object prop). Tracks nested `${...}`
+ * template literal depth and trailing `//` comments, returning any missing
+ * closing delimiters to append unmapped, or `'skip'` for unclosed strings,
+ * unclosed block comments, or unmatched closing delimiters.
  */
 export function analyzeTolerantExpr(text: string): TolerantExprAnalysis {
-  const stack: string[] = []
+  const stack: DelimiterEntry[] = []
+  let needsTrailingNewline = false
   let i = 0
   const len = text.length
 
@@ -188,7 +242,7 @@ export function analyzeTolerantExpr(text: string): TolerantExprAnalysis {
     const ch = text[i]!
     const next = text[i + 1]
 
-    if (ch === "'" || ch === '"' || ch === '`') {
+    if (ch === "'" || ch === '"') {
       const quote = ch
       i++
       let closed = false
@@ -198,6 +252,7 @@ export function analyzeTolerantExpr(text: string): TolerantExprAnalysis {
           i += 2
           continue
         }
+        if (c === '\n' || c === '\r') return { status: 'skip' }
         if (c === quote) {
           i++
           closed = true
@@ -209,9 +264,17 @@ export function analyzeTolerantExpr(text: string): TolerantExprAnalysis {
       continue
     }
 
+    if (ch === '`') {
+      const nextIdx = scanTemplateChunk(text, i + 1, stack)
+      if (nextIdx === -1) return { status: 'skip' }
+      i = nextIdx
+      continue
+    }
+
     if (ch === '/' && next === '/') {
       i += 2
       while (i < len && text[i] !== '\n') i++
+      if (i === len) needsTrailingNewline = true
       continue
     }
 
@@ -232,20 +295,34 @@ export function analyzeTolerantExpr(text: string): TolerantExprAnalysis {
 
     if (ch === '(' || ch === '[' || ch === '{') {
       stack.push(MATCHING_CLOSE[ch]!)
-    } else if (ch === ')' || ch === ']' || ch === '}') {
+    } else if (ch === ')' || ch === ']') {
       if (stack.length === 0 || stack[stack.length - 1] !== ch) {
         return { status: 'skip' }
       }
       stack.pop()
+    } else if (ch === '}') {
+      const top = stack[stack.length - 1]
+      if (top === '}') {
+        stack.pop()
+      } else if (top === 'tpl-expr') {
+        stack.pop()
+        const nextIdx = scanTemplateChunk(text, i + 1, stack)
+        if (nextIdx === -1) return { status: 'skip' }
+        i = nextIdx
+        continue
+      } else {
+        return { status: 'skip' }
+      }
     }
     i++
   }
 
   let closingSuffix = ''
   for (let k = stack.length - 1; k >= 0; k--) {
-    closingSuffix += stack[k]!
+    const entry = stack[k]!
+    closingSuffix += entry === 'tpl-expr' ? '}`' : entry
   }
-  return { status: 'ok', closingSuffix }
+  return { status: 'ok', closingSuffix, needsTrailingNewline }
 }
 
 /**
@@ -260,16 +337,13 @@ export function extractTolerantExprGlobals(raw: string, out: Set<string>): void 
   const stripped = trimmed.replace(/(?:\?\.|\.)\s*$/, '').trim()
   if (stripped) {
     const analysis = analyzeTolerantExpr(stripped)
-    const candidate =
-      analysis.status === 'ok' && analysis.closingSuffix
-        ? `${stripped}${analysis.closingSuffix}`
-        : stripped
-    try {
-      const parsed = parseJsExpression(candidate)
+    const nl = analysis.status === 'ok' && analysis.needsTrailingNewline ? '\n' : ''
+    const suffix = analysis.status === 'ok' ? analysis.closingSuffix : ''
+    const candidate = `${stripped}${nl}${suffix}`
+    const parsed = tryParseTemplateExpr(candidate)
+    if (parsed) {
       for (const id of analyzeAstScope(parsed.expr).globals) out.add(id)
       return
-    } catch {
-      // Fall through to lightweight identifier token scan.
     }
   }
 
@@ -284,58 +358,5 @@ export function extractTolerantExprGlobals(raw: string, out: Set<string>): void 
     const ident = match[1]!
     if (!JS_KEYWORDS.has(ident)) out.add(ident)
     match = re.exec(withoutStrings)
-  }
-}
-
-/**
- * Fallback emitter used only in `tolerant: true` mode when `<script setup>`
- * itself has a transient syntax error (e.g. user is typing `const x = user.`).
- * Hoists leading single-line `import` statements to module scope and keeps the
- * rest inside `function __vstSetup()` with exact 1:1 source mappings.
- */
-export function emitRawScriptImportsFallback(
-  scriptContent: string,
-  baseOffset: number,
-  topBuilder: VirtualTsBuilder,
-): Set<number> {
-  const hoistedLines = new Set<number>()
-  let offset = 0
-  let lineIdx = 0
-  const lines = scriptContent.split('\n')
-  for (const line of lines) {
-    const lineLen = line.length
-    if (/^\s*import\b/.test(line) && /\bfrom\s*['"][^'"]+['"]/.test(line)) {
-      hoistedLines.add(lineIdx)
-      if (lineLen > 0) {
-        topBuilder.appendMapped(line, baseOffset + offset, baseOffset + offset + lineLen, 'script')
-      }
-      topBuilder.appendLine()
-    }
-    offset += lineLen + 1
-    lineIdx++
-  }
-  return hoistedLines
-}
-
-export function emitRawScriptBodyFallback(
-  scriptContent: string,
-  baseOffset: number,
-  hoistedLines: ReadonlySet<number>,
-  bodyBuilder: VirtualTsBuilder,
-): void {
-  let offset = 0
-  let lineIdx = 0
-  const lines = scriptContent.split('\n')
-  for (const line of lines) {
-    const lineLen = line.length
-    if (!hoistedLines.has(lineIdx)) {
-      bodyBuilder.append('  ')
-      if (lineLen > 0) {
-        bodyBuilder.appendMapped(line, baseOffset + offset, baseOffset + offset + lineLen, 'script')
-      }
-      bodyBuilder.appendLine()
-    }
-    offset += lineLen + 1
-    lineIdx++
   }
 }

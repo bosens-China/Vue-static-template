@@ -2,6 +2,7 @@ import type { CompilerRuntime } from '../runtime/adapter.js'
 import type { StaticDataResolver } from '../types.js'
 import { offsetToLineCol } from '../utils/ast.js'
 
+/** @internal */
 export interface VirtualTsSpan {
   /** Inclusive start offset in generated virtual `.ts` code. */
   start: number
@@ -12,8 +13,15 @@ export interface VirtualTsSpan {
   /** Exclusive end offset in the original `.vue` source. */
   origEnd: number
   kind: 'script' | 'template'
+  /**
+   * Whether virtual characters map 1:1 to original characters (`appendMapped`
+   * with matching lengths). Synthetic wrappers (`addSpan`) set `false` so an
+   * incidental length match never slices offsets 1:1 into unrelated tokens.
+   */
+  exact?: boolean
 }
 
+/** @internal */
 export interface VirtualTsResult {
   code: string
   spans: VirtualTsSpan[]
@@ -21,6 +29,7 @@ export interface VirtualTsResult {
   hasTemplate: boolean
 }
 
+/** @internal */
 export interface GenerateVirtualTsOptions {
   /** Rewrites local `.vue` import specifiers (e.g. `'./Foo.vue'` -> `'./Foo.vue.ts'`). */
   resolveVueImport?: (specifier: string) => string | null
@@ -41,6 +50,7 @@ export interface GenerateVirtualTsOptions {
   runtime?: CompilerRuntime
 }
 
+/** @internal */
 export interface MappedSfcPosition {
   line: number
   column: number
@@ -68,6 +78,7 @@ export class VirtualTsBuilder {
     origStart: number,
     origEnd: number,
     kind: 'script' | 'template',
+    exact?: boolean,
   ): void {
     if (!text) return
     const start = this.length
@@ -79,6 +90,7 @@ export class VirtualTsBuilder {
       origStart,
       origEnd,
       kind,
+      exact: exact ?? text.length === origEnd - origStart,
     })
   }
 
@@ -92,9 +104,10 @@ export class VirtualTsBuilder {
     origStart: number,
     origEnd: number,
     kind: 'script' | 'template',
+    exact = false,
   ): void {
     if (end <= start) return
-    this.spans.push({ start, end, origStart, origEnd, kind })
+    this.spans.push({ start, end, origStart, origEnd, kind, exact })
   }
 
   toString(): string {
@@ -141,8 +154,10 @@ export function mapVirtualOffsetToSfc(
   const best = bestInterior ?? bestEndpoint
   if (!best) return null
 
-  const delta = Math.max(0, virtOffset - best.start)
-  const clampedOrig = Math.min(best.origStart + delta, best.origEnd)
+  const clampedOrig =
+    best.exact === false
+      ? best.origStart
+      : Math.min(best.origStart + Math.max(0, virtOffset - best.start), best.origEnd)
   const pos = offsetToLineCol(sfcSource, clampedOrig)
   return {
     line: pos.line,

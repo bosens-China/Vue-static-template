@@ -3,9 +3,9 @@ import {
   type TemplateElementNode,
   type TemplateSimpleExpressionNode,
 } from '../sfc/parse.js'
-import { analyzeAstScope, parseJsExpression, parseScriptAst } from '../utils/ast.js'
+import { analyzeAstScope, parseScriptAst } from '../utils/ast.js'
 import { toCamelCase } from '../utils/html.js'
-import { analyzeTolerantExpr } from './helpers/tolerant-parse.js'
+import { analyzeTolerantExpr, tryParseTemplateExpr } from './helpers/tolerant-parse.js'
 import type { VirtualTsBuilder } from './types.js'
 
 export const VALID_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -22,13 +22,25 @@ export function appendExpr(
   if (e <= s) return
   const text = raw.slice(s, e)
   const origStart = exp.loc.start.offset + s
+
+  const parsed = tryParseTemplateExpr(text)
+  if (parsed) {
+    builder.appendMapped(text, origStart, origStart + text.length, 'template')
+    if (parsed.needsTrailingNewline) builder.append('\n')
+    return
+  }
+
   if (tolerant) {
     const analysis = analyzeTolerantExpr(text)
     if (analysis.status === 'skip') {
-      builder.append('undefined')
+      // Emit a balanced, isolated syntax-error expression mapped as an atom to
+      // the broken expression so `tsc` reports a real error on that `.vue` line
+      // without corrupting surrounding virtual TS declarations.
+      builder.appendMapped('(void)', origStart, origStart + text.length, 'template', false)
       return
     }
     builder.appendMapped(text, origStart, origStart + text.length, 'template')
+    if (analysis.needsTrailingNewline) builder.append('\n')
     if (analysis.closingSuffix) builder.append(analysis.closingSuffix)
     return
   }
@@ -47,12 +59,8 @@ function isFallthroughSkipProp(name: string): boolean {
 
 function usesDollarEvent(trimmedExpr: string): boolean {
   if (!trimmedExpr.includes('$event')) return false
-  try {
-    const parsed = parseJsExpression(trimmedExpr)
-    return analyzeAstScope(parsed.expr).globals.has('$event')
-  } catch {
-    return true
-  }
+  const parsed = tryParseTemplateExpr(trimmedExpr)
+  return parsed ? analyzeAstScope(parsed.expr).globals.has('$event') : true
 }
 
 /**

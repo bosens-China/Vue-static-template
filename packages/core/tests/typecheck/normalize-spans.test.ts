@@ -139,4 +139,70 @@ const items = [{ id: 'a', label: 'A' }]
     const sfcLine = source.split('\n')[mapped!.line - 1]!
     expect(sfcLine.slice(mapped!.column - 1)).toMatch(/^props\.count/)
   })
+
+  it('respects explicit exact: false even when virtual and original lengths coincide', () => {
+    const raw: VirtualTsSpan[] = [
+      { start: 0, end: 26, origStart: 100, origEnd: 126, kind: 'template', exact: false },
+      { start: 16, end: 20, origStart: 101, origEnd: 105, kind: 'template', exact: true },
+    ]
+    const out = normalizeVirtualTsSpans(raw)
+    expect(out).toEqual([
+      { start: 0, end: 16, origStart: 100, origEnd: 126, kind: 'template', exact: false },
+      { start: 16, end: 20, origStart: 101, origEnd: 105, kind: 'template', exact: true },
+      { start: 20, end: 26, origStart: 100, origEnd: 126, kind: 'template', exact: false },
+    ])
+    assertContentMapperInvariants(out)
+  })
+
+  it('maps missing-prop diagnostics on 26-char <Card> wrapper to opening <Card>, not </Card>', () => {
+    const source = `<script setup lang="ts">
+import Card from './Card.vue'
+</script>
+<template>
+  <Card>
+    <b>12</b>
+  </Card>
+</template>
+`
+    // Confirm the exact 26-char coincidence: `<Card>\n    <b>12</b>\n  </Card>` -> adjust to exact 26 chars.
+    const exact26 = `<script setup lang="ts">
+import Card from './Card.vue'
+</script>
+<template>
+<Card>
+  <b>12</b>
+</Card>
+</template>
+`
+    const cardStart = exact26.indexOf('<Card>')
+    const cardEnd = exact26.indexOf('</Card>') + '</Card>'.length
+    expect(cardEnd - cardStart).toBe(26)
+
+    const res = generateVirtualTsForSfc(exact26, '/app/Page.vue', { tolerant: true })
+    assertContentMapperInvariants(res.spans)
+
+    const lines = res.code.split('\n')
+    const callLineIdx = lines.findIndex((l) => l.includes('__vstRenderComp(Card)({ })'))
+    expect(callLineIdx).toBeGreaterThan(-1)
+    const callLine = lines[callLineIdx]!
+    const propsCol = callLine.indexOf('{ }') + 1
+
+    const mapped = mapVirtualOffsetToSfc(exact26, res.code, res.spans, callLineIdx + 1, propsCol)
+    expect(mapped).not.toBeNull()
+    expect(mapped!.line).toBe(5)
+    expect(exact26.split('\n')[mapped!.line - 1]!.trim()).toBe('<Card>')
+
+    // Also verify the trailing segment keeps the full outer atom range [cardStart, cardEnd),
+    // never slicing into `</Card>` on line 7.
+    const callStart = res.code.indexOf('__vstRenderComp(Card)({ })')
+    const trailingSeg = res.spans.find((s) => s.start === callStart + 20)
+    expect(trailingSeg).toBeDefined()
+    expect(trailingSeg!.origStart).toBe(cardStart)
+    expect(trailingSeg!.origEnd).toBe(cardEnd)
+    expect(trailingSeg!.exact).toBe(false)
+
+    // Sanity check the indented variant as well.
+    const indented = generateVirtualTsForSfc(source, '/app/Page.vue', { tolerant: true })
+    assertContentMapperInvariants(indented.spans)
+  })
 })

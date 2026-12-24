@@ -17,6 +17,7 @@ export {
   type VirtualTsSpan,
 } from './types.js'
 
+/** @internal */
 export interface GenerateVirtualTsWithHelpersOptions extends GenerateVirtualTsOptions {
   /** Relative import specifier to shared `_helpers.ts` emitted by CLI. */
   helpersImport?: string

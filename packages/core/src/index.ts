@@ -223,9 +223,14 @@ export {
   mapVirtualOffsetToSfc,
   /** @internal */
   normalizeVirtualTsSpans,
+  /** @internal */
   type GenerateVirtualTsOptions,
+  /** @internal */
   type GenerateVirtualTsWithHelpersOptions,
+  /** @internal */
   type MappedSfcPosition,
+  /** @internal */
   type VirtualTsResult,
+  /** @internal */
   type VirtualTsSpan,
 } from './typecheck/index.js'

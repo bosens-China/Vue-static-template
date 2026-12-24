@@ -98,7 +98,7 @@ const count = 42
     expect(res.code).toContain("const title = 'Hello'")
     expect(res.code).toContain('const count = 42')
     expect(res.code).toContain('void (count);')
-    expect(res.code).toContain('void (undefined);')
+    expect(res.code).toContain('void ((void));')
     expect(res.code).toContain('void (fn(title.));')
     assertDisjointMonotonic(res.spans)
 

@@ -5,9 +5,9 @@ import {
   type TemplateChildNode,
   type TemplateElementNode,
 } from '../sfc/parse.js'
-import { analyzeAstScope, parseJsExpression } from '../utils/ast.js'
+import { analyzeAstScope } from '../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../utils/html.js'
-import { extractTolerantExprGlobals } from './helpers/tolerant-parse.js'
+import { extractTolerantExprGlobals, tryParseTemplateExpr } from './helpers/tolerant-parse.js'
 import type { ScriptEmitMeta } from './script-emit.js'
 import {
   VALID_IDENT_RE,
@@ -47,11 +47,11 @@ function resolveComponentIdentifier(
 function addExprGlobals(raw: string, out: Set<string>, tolerant: boolean): void {
   const trimmed = raw.trim()
   if (!trimmed) return
-  try {
-    const parsed = parseJsExpression(trimmed)
+  const parsed = tryParseTemplateExpr(trimmed)
+  if (parsed) {
     for (const id of analyzeAstScope(parsed.expr).globals) out.add(id)
-  } catch {
-    if (tolerant) extractTolerantExprGlobals(trimmed, out)
+  } else if (tolerant) {
+    extractTolerantExprGlobals(trimmed, out)
   }
 }
 

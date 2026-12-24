@@ -105,15 +105,24 @@ export function normalizeVirtualTsSpans(spans: readonly VirtualTsSpan[]): Virtua
     if (!isValidSpan(span)) continue
     valid.push({
       span,
-      isExact: span.end - span.start === span.origEnd - span.origStart,
+      isExact:
+        span.exact === false ? false : span.end - span.start === span.origEnd - span.origStart,
       index: i,
     })
   }
   if (valid.length === 0) return []
   if (valid.length === 1) {
-    const s = valid[0]!.span
+    const entry = valid[0]!
+    const s = entry.span
     return [
-      { start: s.start, end: s.end, origStart: s.origStart, origEnd: s.origEnd, kind: s.kind },
+      {
+        start: s.start,
+        end: s.end,
+        origStart: s.origStart,
+        origEnd: s.origEnd,
+        kind: s.kind,
+        ...(s.exact !== undefined ? { exact: entry.isExact } : {}),
+      },
     ]
   }
 
@@ -187,6 +196,7 @@ export function normalizeVirtualTsSpans(spans: readonly VirtualTsSpan[]): Virtua
       origStart,
       origEnd,
       kind: owner.span.kind,
+      ...(owner.span.exact !== undefined ? { exact: owner.isExact } : {}),
     })
     lastOwner = owner
   }

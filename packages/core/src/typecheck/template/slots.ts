@@ -4,6 +4,7 @@ import {
   type TemplateDirectiveNode,
   type TemplateElementNode,
 } from '../../sfc/parse.js'
+import { parseScriptAst } from '../../utils/ast.js'
 import { toCamelCase } from '../../utils/html.js'
 import { analyzeTolerantExpr } from '../helpers/tolerant-parse.js'
 import { VALID_IDENT_RE, appendExpr } from '../template-props.js'
@@ -76,7 +77,10 @@ export function emitSlotScopeDecl(
   if (!exp) return
   const { builder, hp, tolerant } = ctx
   const trimmed = exp.content.trim()
-  if (tolerant && analyzeTolerantExpr(trimmed).status === 'skip') return
+  if (tolerant) {
+    const validParam = !parseScriptAst(`const ${trimmed} = 0`, false).error
+    if (!validParam && analyzeTolerantExpr(trimmed).status === 'skip') return
+  }
   const lead = exp.content.length - exp.content.trimStart().length
   builder.append(`${indent}const `)
   builder.appendMapped(
