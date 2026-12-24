@@ -3,13 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  getPages,
-  markdown,
   parseContainerBlocks,
   parseContainerHeader,
   parseFenceMeta,
-  stampVPreOnProseHtml,
-} from '../src/index.js'
+} from '../src/components/meta.js'
+import { stampVPreOnProseHtml } from '../src/components/prose.js'
+import { getPages, markdown } from '../src/index.js'
 
 const tempDirs: string[] = []
 
