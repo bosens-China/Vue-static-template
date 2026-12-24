@@ -10,7 +10,7 @@ on:
         type: boolean
         default: true
       ref:
-        description: 'Optional git tag or ref to checkout and publish (defaults to current ref)'
+        description: 'Optional git tag or ref to checkout and publish (defaults to current commit)'
         type: string
         required: false
         default: ''
@@ -30,8 +30,8 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      releases_created: ${{ steps.release.outputs.releases_created }}
+      paths_released: ${{ steps.release.outputs.paths_released }}
     steps:
       - name: Run release-please
         id: release
@@ -42,7 +42,7 @@ jobs:
 
   publish:
     needs: release-please
-    if: ${{ always() && (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && (needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -52,7 +52,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag_name || inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -75,37 +75,65 @@ jobs:
       - name: Build, lint, typecheck, and test
         run: pnpm build && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test
 
-      - name: Pack workspace tarballs
-        run: |
-          mkdir -p .release-tarballs
-          pnpm --filter @vue-static-template/core pack --pack-destination "$PWD/.release-tarballs"
-          pnpm --filter @vue-static-template/use pack --pack-destination "$PWD/.release-tarballs"
-          pnpm --filter @vue-static-template/node pack --pack-destination "$PWD/.release-tarballs"
-          pnpm --filter vite-plugin-vue-static pack --pack-destination "$PWD/.release-tarballs"
-          pnpm --filter @vue-static-template/markdown pack --pack-destination "$PWD/.release-tarballs"
-          pnpm --filter create-vue-static pack --pack-destination "$PWD/.release-tarballs"
-          ls -la .release-tarballs
-
-      - name: Publish packages with npm OIDC Trusted Publishing
+      - name: Pack and publish changed packages with npm OIDC Trusted Publishing
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          PATHS_RELEASED: ${{ needs.release-please.outputs.paths_released || '[]' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: |
           set -euo pipefail
-          PKG_VER=$(node -p "require('./packages/core/package.json').version")
-          publish_pkg() {
-            local name="$1" tgz="$2"
+          mkdir -p .release-tarballs
+
+          # Strict topological order: core -> node -> vite-plugin -> use -> markdown -> create-vue-static
+          ALL_PATHS=(
+            "packages/core"
+            "packages/node"
+            "packages/vite-plugin"
+            "packages/use"
+            "packages/markdown"
+            "packages/create-vue-static"
+          )
+
+          is_path_released() {
+            local target="$1"
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              return 0
+            fi
+            node -e '
+              const released = JSON.parse(process.env.PATHS_RELEASED || "[]");
+              process.exit(Array.isArray(released) && released.includes(process.argv[1]) ? 0 : 1);
+            ' "$target"
+          }
+
+          for pkg_dir in "${ALL_PATHS[@]}"; do
+            if ! is_path_released "$pkg_dir"; then
+              echo "Skipping unreleased path $pkg_dir"
+              continue
+            fi
+
+            name=$(node -p "require('./$pkg_dir/package.json').name")
+            pkg_ver=$(node -p "require('./$pkg_dir/package.json').version")
+            slug=$(printf '%s' "$name" | sed 's|^@||; s|/|-|g')
+            tgz=".release-tarballs/${slug}-${pkg_ver}.tgz"
+
+            already_published=false
+            if npm view "$name@$pkg_ver" version >/dev/null 2>&1; then
+              already_published=true
+            fi
+
             if [ "$DRY_RUN" = "true" ]; then
+              if [ "$already_published" = "true" ]; then
+                echo "[dry-run] $name@$pkg_ver already exists on npm (would be skipped in live publish); packing and verifying tarball"
+              else
+                echo "[dry-run] $name@$pkg_ver is new (would be published in live publish); packing and verifying tarball"
+              fi
+              pnpm --filter "$name" pack --pack-destination "$PWD/.release-tarballs"
               npm publish "$tgz" --access public --dry-run
-            elif npm view "$name@$PKG_VER" version >/dev/null 2>&1; then
-              echo "Skipping already-published $name@$PKG_VER"
+            elif [ "$already_published" = "true" ]; then
+              echo "Skipping already-published $name@$pkg_ver"
             else
+              echo "Packing and publishing $name@$pkg_ver"
+              pnpm --filter "$name" pack --pack-destination "$PWD/.release-tarballs"
               npm publish "$tgz" --access public
             fi
-          }
-          # Dependency order: core -> use -> node -> vite-plugin -> markdown -> create-vue-static
-          publish_pkg "@vue-static-template/core" "$(ls .release-tarballs/vue-static-template-core-*.tgz)"
-          publish_pkg "@vue-static-template/use" "$(ls .release-tarballs/vue-static-template-use-*.tgz)"
-          publish_pkg "@vue-static-template/node" "$(ls .release-tarballs/vue-static-template-node-*.tgz)"
-          publish_pkg "vite-plugin-vue-static" "$(ls .release-tarballs/vite-plugin-vue-static-*.tgz)"
-          publish_pkg "@vue-static-template/markdown" "$(ls .release-tarballs/vue-static-template-markdown-*.tgz)"
-          publish_pkg "create-vue-static" "$(ls .release-tarballs/create-vue-static-*.tgz)"
+          done

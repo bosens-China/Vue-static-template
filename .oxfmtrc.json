@@ -11,6 +11,7 @@
     ".vue-static/",
     ".agents/",
     "CHANGELOG.md",
+    "packages/*/CHANGELOG.md",
     ".release-please-manifest.json",
     "pnpm-lock.yaml",
     "coverage/"

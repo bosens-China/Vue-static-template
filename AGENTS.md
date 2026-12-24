@@ -53,6 +53,7 @@
 ## 5. 质量门禁与提交验证
 
 - **类型、Lint 与排版**：零 `any`、零跳过检查注释；仓库统一使用 TypeScript 7（`tsgo`）、Oxlint（`.oxlintrc.json`，开启 `typescript` 和 `vue` 插件、`correctness` 错误级别、`no-explicit-any` 和 `no-unused-vars`，在 `site/src/**/*.{ts,mts,js,mjs}` 通过 `jsPlugins` 狗食 `vite-plugin-vue-static/oxlint` 的 `vue-static/no-external-compile-macro` 规则，`.vue` SFC 双向规则由 `vue-static check` 校验）与 Oxfmt（`.oxfmtrc.json`）。
+- **发版与版本分层**：`release-please-config.json` 采用「核心三件套（`core`、`node` 和 `vite-plugin`）经 `linked-versions` 绑定统一版本 + 生态三包（`use`、`markdown` 和 `create-vue-static`）按目录独立发版」策略（无根 `"."` 条目；严禁启用 `node-workspace` 插件，防止扫描 `devDependencies` 中的 `workspace:*` 误触发未改动独立包升版或覆写协议）；`use` 与 `markdown` 在 0.x 阶段对核心包使用宽松 `peerDependencies`（`>=0.20.0 <1.0.0`，`devDependencies` 保留 `workspace:*`）防核心升 minor 时装出双份响应式/核心实例；`create-vue-static` 的 `--version` 读自身 `package.json`，脚手架模板依赖版本独立存放于 `src/template-versions.json`（由上游包 `extra-files` 同步）；`.github/workflows/release.yml` 仅按 `paths_released` 与各包自身版本号对比 npm 增量拓扑发布（`core -> node -> vite-plugin -> use -> markdown -> create-vue-static`）。
 - **体量硬红线**：
   - 所有源码、测试与文档文件严格 **`< 400` 物理行**（CI 由官方 `file-line-audit` + `.line-audit.json` 强制拦截）；
   - 所有非根目录直接文件数 **`<= 6` 个**。
