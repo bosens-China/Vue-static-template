@@ -188,7 +188,9 @@ type RegisteredRouteMap = globalThis.VueStaticRouteRegistry extends {
   routes: infer M extends Record<string, object>
 }
   ? M
-  : never
+  : [keyof globalThis.VueStaticInferredRouteMap] extends [never]
+    ? never
+    : globalThis.VueStaticInferredRouteMap
 
 type IsEmptyParams<P> = [keyof P] extends [never]
   ? true

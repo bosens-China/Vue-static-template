@@ -77,9 +77,17 @@ export function emitSlotScopeDecl(
   if (!exp) return
   const { builder, hp, tolerant } = ctx
   const trimmed = exp.content.trim()
+  let unmappedSuffix = ''
   if (tolerant) {
     const validParam = !parseScriptAst(`const ${trimmed} = 0`, false).error
-    if (!validParam && analyzeTolerantExpr(trimmed).status === 'skip') return
+    if (!validParam) {
+      const analysis = analyzeTolerantExpr(trimmed)
+      if (analysis.status !== 'ok') return
+      const nl = analysis.needsTrailingNewline ? '\n' : ''
+      const candidateSuffix = `${nl}${analysis.closingSuffix}`
+      if (parseScriptAst(`const ${trimmed}${candidateSuffix} = 0`, false).error) return
+      unmappedSuffix = candidateSuffix
+    }
   }
   const lead = exp.content.length - exp.content.trimStart().length
   builder.append(`${indent}const `)
@@ -89,6 +97,7 @@ export function emitSlotScopeDecl(
     exp.loc.start.offset + lead + trimmed.length,
     'template',
   )
+  if (unmappedSuffix) builder.append(unmappedSuffix)
   if (ownerVar) {
     builder.appendLine(` = ${hp}__vstSlotProps(${ownerVar}, ${slotNameExpr(dir)});`)
   } else {

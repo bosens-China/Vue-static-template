@@ -61,6 +61,7 @@ declare global {
   interface VueStaticRouteRegistry {
     readonly _brand?: 'VueStaticRouteRegistry'
   }
+  interface VueStaticInferredRouteMap {}
   function defineProps<T extends object>(): T
   function defineEmits<T extends (...args: never[]) => void>(): T
   function defineEmits<T extends { [K in keyof T]: readonly unknown[] }>(): <K extends keyof T>(

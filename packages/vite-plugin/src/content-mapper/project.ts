@@ -4,7 +4,10 @@ import { generateVirtualTsForSfc, type StaticDataResolver } from '@vue-static-te
 import type { Alias } from 'vite'
 import { canonicalizeFsPath, resolveFrameworkTypesPackage } from '../cli/typecheck-tsc.js'
 import { createStaticDataResolver } from '../resolver.js'
-import { collectRouteTypePatterns, generateRoutesDtsContent } from '../routing/routes-dts.js'
+import {
+  collectRouteTypePatterns,
+  generateInferredRoutesDtsContent,
+} from '../routing/routes-dts.js'
 import type { ContentExtension } from '../types.js'
 import type {
   CloseProjectParams,
@@ -33,7 +36,8 @@ export interface ContentMapperProjectState {
   canonicalRootDir: string
   frameworkTypesPackage: string
   resolver: StaticDataResolver
-  supplementalRoutesDts: string | null
+  pagesDirOption: string
+  inMemoryExtensions: readonly ContentExtension[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -128,22 +132,22 @@ function resolveInMemoryExtensions(options: unknown): readonly ContentExtension[
   ]
 }
 
-function buildSupplementalRoutesDts(rootDir: string, options: unknown): string | null {
-  const routesDtsPath = path.join(rootDir, '.vue-static', 'routes.d.ts')
+function resolveSupplementalRoutesDts(project: ContentMapperProjectState): string | null {
+  if (project.configFileName.length === 0) return null
+  const routesDtsPath = path.join(project.rootDir, '.vue-static', 'routes.d.ts')
   if (fs.existsSync(routesDtsPath)) return null
-  const pagesDirOption = resolvePagesDirOption(options)
-  const pagesRoot = path.isAbsolute(pagesDirOption)
-    ? pagesDirOption
-    : path.resolve(rootDir, pagesDirOption)
+  const pagesRoot = path.isAbsolute(project.pagesDirOption)
+    ? project.pagesDirOption
+    : path.resolve(project.rootDir, project.pagesDirOption)
   try {
     if (!fs.existsSync(pagesRoot) || !fs.statSync(pagesRoot).isDirectory()) return null
     const collected = collectRouteTypePatterns(
-      rootDir,
-      pagesDirOption,
-      resolveInMemoryExtensions(options),
+      project.rootDir,
+      project.pagesDirOption,
+      project.inMemoryExtensions,
     )
     if (collected.patterns.length === 0) return null
-    return generateRoutesDtsContent(collected.patterns)
+    return generateInferredRoutesDtsContent(collected.patterns)
   } catch {
     return null
   }
@@ -163,8 +167,8 @@ export class ContentMapperProjectManager {
       resolveFrameworkTypesPackage(rootDir)
     const aliases = extractTsconfigPathAliases(rootDir, params.compilerOptions)
     const resolver = createStaticDataResolver({ root: rootDir, aliases })
-    const supplementalRoutesDts =
-      configFileName.length > 0 ? buildSupplementalRoutesDts(rootDir, params.options) : null
+    const pagesDirOption = resolvePagesDirOption(params.options)
+    const inMemoryExtensions = resolveInMemoryExtensions(params.options)
 
     this.projects.set(params.projectHandle, {
       projectHandle: params.projectHandle,
@@ -173,7 +177,8 @@ export class ContentMapperProjectManager {
       canonicalRootDir,
       frameworkTypesPackage,
       resolver,
-      supplementalRoutesDts,
+      pagesDirOption,
+      inMemoryExtensions,
     })
 
     return {}
@@ -204,10 +209,11 @@ export class ContentMapperProjectManager {
       (project !== undefined &&
         project.configFileName.length > 0 &&
         !isPathInsideDir(canonicalFilePath, project.canonicalRootDir))
-    const supplemental: MappedOutput[] | undefined =
-      !declarationOnly && project?.supplementalRoutesDts
-        ? [{ text: project.supplementalRoutesDts, extension: '.ts', mappings: [] }]
-        : undefined
+    const supplementalRoutesDts =
+      !declarationOnly && project ? resolveSupplementalRoutesDts(project) : null
+    const supplemental: MappedOutput[] | undefined = supplementalRoutesDts
+      ? [{ text: supplementalRoutesDts, extension: '.ts', mappings: [] }]
+      : undefined
 
     try {
       const virtualRes = generateVirtualTsForSfc(params.content, params.fileName, {

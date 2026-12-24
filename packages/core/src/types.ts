@@ -142,6 +142,8 @@ declare global {
   interface VueStaticRouteRegistry {
     readonly _brand?: 'VueStaticRouteRegistry'
   }
+
+  interface VueStaticInferredRouteMap {}
 }
 
 export type VueStaticRouteRegistry = globalThis.VueStaticRouteRegistry

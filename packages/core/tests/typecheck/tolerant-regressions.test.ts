@@ -246,4 +246,137 @@ const x = Foo.
     expect(mapped!.kind).toBe('script')
     expect(sfc.split('\n')[mapped!.line - 1]!.trim()).toBe('Foo,')
   })
+
+  it('keeps __vstSetup() balanced on unclosed scoped-slot destructuring in tolerant mode', () => {
+    const listSfc = `<script setup lang="ts">
+defineProps<{ items: string[] }>()
+</script>
+<template><slot :item="items[0]" /></template>
+`
+    const wrapperSfc = `<script setup lang="ts">
+import List from './List.js'
+defineProps<{ requiredTitle: string }>()
+</script>
+<template>
+  <List :items="['a']" #default="{ item">
+    <span>{{ item }}</span>
+  </List>
+</template>
+`
+    const parentSfc = `<script setup lang="ts">
+import Wrapper from './Wrapper.js'
+</script>
+<template><Wrapper /></template>
+`
+    const listVirtual = generateVirtualTsForSfc(listSfc, '/app/List.vue', {
+      tolerant: true,
+      frameworkTypesPackage: './reactivity.js',
+    })
+    const wrapperVirtual = generateVirtualTsForSfc(wrapperSfc, '/app/Wrapper.vue', {
+      tolerant: true,
+      frameworkTypesPackage: './reactivity.js',
+    })
+    const parentVirtual = generateVirtualTsForSfc(parentSfc, '/app/Parent.vue', {
+      tolerant: true,
+      frameworkTypesPackage: './reactivity.js',
+    })
+
+    assertDisjointMonotonic(wrapperVirtual.spans)
+    expect(wrapperVirtual.code).toContain('const { item} = __vstSlotProps(')
+    expect(wrapperVirtual.code).toContain('export default __vstDefault')
+
+    const tsc = runTscOnVirtualFiles({
+      'List.ts': listVirtual.code,
+      'Wrapper.ts': wrapperVirtual.code,
+      'Parent.ts': parentVirtual.code,
+    })
+    expect(tsc.output).not.toContain('Wrapper.ts')
+    expect(tsc.output).toContain('Parent.ts')
+    expect(tsc.output).toContain('requiredTitle')
+
+    // Unfixable binding syntax (`{ item:`) must skip rather than unbalancing braces.
+    const invalidSlotSfc = `<script setup lang="ts">
+import List from './List.js'
+</script>
+<template><List :items="['a']" #default="{ item:"><span>ok</span></List></template>
+`
+    const invalidVirtual = generateVirtualTsForSfc(invalidSlotSfc, '/app/InvalidSlot.vue', {
+      tolerant: true,
+      frameworkTypesPackage: './reactivity.js',
+    })
+    assertDisjointMonotonic(invalidVirtual.spans)
+    expect(invalidVirtual.code).toContain('export default __vstDefault')
+    const invalidTsc = runTscOnVirtualFiles({
+      'List.ts': listVirtual.code,
+      'InvalidSlot.ts': invalidVirtual.code,
+    })
+    expect(invalidTsc.output).toBe('')
+    expect(invalidTsc.status).toBe(0)
+  }, 30_000)
+
+  it('tracks regex literals without miscounting brackets or division in analyzeTolerantExpr', () => {
+    expect(analyzeTolerantExpr('text.replace(/\\(/g, user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('text.replace(/[(/\'"]/g, user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('text.replace(/\\/(foo)/g, user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr("typeof /\\(/g === 'object' && fn(user.")).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('a / b + fn(user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('(a + b) / 2 + fn(user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('arr[0] / 2 + fn(user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('obj.return / 2 + fn(user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('`${text.replace(/\\(/g, user.')).toEqual({
+      status: 'ok',
+      closingSuffix: ')}`',
+      needsTrailingNewline: false,
+    })
+    expect(analyzeTolerantExpr('text.replace(/unclosed')).toEqual({ status: 'skip' })
+
+    const sfc = `<script setup lang="ts">
+import { ref } from './reactivity.js'
+const text = ref('a(b)')
+const user = ref({ name: 'Ada' })
+</script>
+<template><div>{{ text.replace(/\\(/g, user. }}</div></template>
+`
+    const virtual = generateVirtualTsForSfc(sfc, '/app/RegexMidEdit.vue', {
+      tolerant: true,
+      frameworkTypesPackage: './reactivity.js',
+    })
+    assertDisjointMonotonic(virtual.spans)
+    expect(virtual.code).toContain('void (text.replace(/\\(/g, user.));')
+    expect(virtual.code).not.toContain('user.)));')
+    expect(virtual.code).toContain('const text = __vstUnwrap(__vstRaw_text);')
+    expect(virtual.code).toContain('const user = __vstUnwrap(__vstRaw_user);')
+  })
 })

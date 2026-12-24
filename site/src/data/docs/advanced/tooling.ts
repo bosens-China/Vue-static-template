@@ -125,7 +125,7 @@ export default defineConfig({
         heading: '类型检查和 definePaths() 标注',
         paragraphs: [
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式以及外部 `node_modules` `.vue` 组件库的全量类型校验，并在打开项目时自动同步 `.vue-static/routes.d.ts`。',
+          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式以及外部 `node_modules` `.vue` 组件库的全量类型校验；它会保留磁盘上已有的 `.vue-static/routes.d.ts`，冷启动尚无该文件时则在内存中自动注入路由类型。',
           '旧版 `vue-static typecheck`（以及编程式 `typecheckSite()`）现作为已弃用兼容回退保留，用于尚未升级至 TypeScript 7.1 `contentMappers` 的工作流。',
         ],
         codes: [
