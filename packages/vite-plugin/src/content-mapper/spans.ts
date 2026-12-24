@@ -66,7 +66,14 @@ export function encodeContentMapperSpans(
     const origStart = Math.max(0, Math.min(span.origStart, oMax))
     const origEnd = Math.max(0, Math.min(span.origEnd, oMax))
     if (end <= start || origEnd <= origStart) continue
-    clamped.push({ start, end, origStart, origEnd, kind: span.kind })
+    clamped.push({
+      start,
+      end,
+      origStart,
+      origEnd,
+      kind: span.kind,
+      ...(span.exact !== undefined ? { exact: span.exact } : {}),
+    })
   }
 
   const normalized = normalizeVirtualTsSpans(clamped)
@@ -77,6 +84,7 @@ export function encodeContentMapperSpans(
     const vLen = seg.end - seg.start
     const oLen = seg.origEnd - seg.origStart
     const kind: SpanMapKind =
+      seg.exact !== false &&
       vLen === oLen &&
       virtualCode.slice(seg.start, seg.end) === originalSource.slice(seg.origStart, seg.origEnd)
         ? SPAN_MAP_KIND.Verbatim

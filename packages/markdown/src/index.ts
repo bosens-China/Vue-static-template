@@ -73,6 +73,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
   return {
     name: '@vue-static-template/markdown',
     extensions,
+    diagnosticCodes: ['INVALID_FRONTMATTER'],
     getCacheDirs(root) {
       const dir = resolveDiskCacheDir(options.cache, root)
       return dir ? [dir] : []

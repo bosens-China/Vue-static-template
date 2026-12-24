@@ -20,6 +20,7 @@ import {
   type SpanMapSegment,
   type TransformResult,
 } from '../../src/content-mapper/protocol.js'
+import { encodeContentMapperSpans } from '../../src/content-mapper/spans.js'
 
 const tempDirs: string[] = []
 const pluginRoot = path.resolve(import.meta.dirname, '../..')
@@ -366,5 +367,19 @@ const count = 1
           vLen === oLen,
       ),
     ).toBe(true)
+  })
+
+  it('preserves span.exact=false as Atom without splitting original range linearly', () => {
+    const virtualCode = '__vst(a, b)'
+    const originalSource = '__vst(a, b)'
+    const segments = encodeContentMapperSpans(virtualCode, originalSource, [
+      { start: 0, end: 11, origStart: 0, origEnd: 11, kind: 'template', exact: false },
+      { start: 6, end: 7, origStart: 6, origEnd: 7, kind: 'template', exact: true },
+    ])
+    expect(segments).toEqual([
+      [0, 6, 0, 11, SPAN_MAP_KIND.Atom],
+      [6, 1, 6, 1, SPAN_MAP_KIND.Verbatim],
+      [7, 4, 0, 11, SPAN_MAP_KIND.Atom],
+    ])
   })
 })

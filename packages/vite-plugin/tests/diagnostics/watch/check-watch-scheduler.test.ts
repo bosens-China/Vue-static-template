@@ -216,15 +216,14 @@ describe('watchCheckSite deterministic scheduler (debounce, coalesce, queue, ign
     try {
       await handle.ready
       const ignored = fakeWatcher.ignoredDirs
+      expect(relCacheDir).toBe('custom-md-cache/.vue-static-markdown')
       expect(ignored?.has('site-output')).toBe(true)
       expect(ignored?.has('custom-out')).toBe(true)
       expect(ignored?.has(relCacheDir)).toBe(true)
       expect(isWatchRelevantPath('site-output/index.html', ignored)).toBe(false)
       expect(isWatchRelevantPath('custom-out/index.html', ignored)).toBe(false)
       expect(isWatchRelevantPath(`${relCacheDir}/entry.json`, ignored)).toBe(false)
-      if (relCacheDir !== 'custom-md-cache') {
-        expect(isWatchRelevantPath('custom-md-cache/articles.json', ignored)).toBe(true)
-      }
+      expect(isWatchRelevantPath('custom-md-cache/articles.json', ignored)).toBe(true)
       expect(isWatchRelevantPath('src/pages/index.vue', ignored)).toBe(true)
     } finally {
       await handle.close()

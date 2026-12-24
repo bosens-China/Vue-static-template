@@ -165,7 +165,12 @@ describe('watchCheckSite real filesystem integration', () => {
       expect(initial.ok).toBe(true)
 
       const cacheDir = mdExt.getCacheDirs!(root)[0]!
-      const relCachePrefix = `${normalizeFsPath(path.relative(root, cacheDir))}/`
+      const relCacheDir = normalizeFsPath(path.relative(root, cacheDir))
+      const relCachePrefix = `${relCacheDir}/`
+      expect(relCacheDir).toBe('custom-md-cache/.vue-static-markdown')
+      expect(isWatchRelevantPath('custom-md-cache/articles.json', new Set([relCacheDir]))).toBe(
+        true,
+      )
       expect(fs.existsSync(cacheDir)).toBe(true)
       expect(fs.readdirSync(cacheDir).some((f) => f.endsWith('.json'))).toBe(true)
 
