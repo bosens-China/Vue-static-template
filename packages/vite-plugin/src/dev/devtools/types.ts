@@ -70,8 +70,8 @@ export interface PageInspection {
   isStatic: boolean
   /** `true` when any page script imports the shared reactivity runtime. */
   usesReactivityRuntime: boolean
-  /** Project-relative `.vue` files that contributed to this page. */
-  usedFiles: string[]
+  /** Project-relative `.vue` files that contributed to this page. Populated when `includeCode: true`. */
+  usedFiles?: string[]
   /** Runtime dependency chains explaining why this page ships the shared reactivity kernel. */
   runtimeAttributions: PageRuntimeAttribution[]
 }
@@ -85,10 +85,14 @@ export interface ComponentInspection {
   reasons: ReactivityReason[]
   /** Reactive bindings that were erased at compile time (only populated for `erased`). */
   erasedBindings: ErasedBinding[]
-  source: string
-  html: string
-  js: string
-  css: string
+  /** Full SFC source; populated only when `includeCode: true`. */
+  source?: string
+  /** Standalone compiled HTML; populated only when `includeCode: true`. */
+  html?: string
+  /** Standalone compiled JS; populated only when `includeCode: true`. */
+  js?: string
+  /** Standalone compiled CSS; populated only when `includeCode: true`. */
+  css?: string
   htmlBytes: number
   jsBytes: number
   cssBytes: number

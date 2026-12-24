@@ -28,10 +28,19 @@ const REACTIVITY_IMPORT_RE =
 const PREVIEW_LIMIT = 200 * 1024
 
 const bytesOf = (text: string): number => Buffer.byteLength(text, 'utf-8')
+const pageUsesRuntime = (result: CompilePageResult, scripts: readonly CompiledAsset[]): boolean =>
+  result.npmImports.some((p) => p.includes('core/reactivity')) ||
+  scripts.some((s) => REACTIVITY_IMPORT_RE.test(s.code))
 
-function rel(root: string, abs: string): string {
+function rel(root: string, abs: string, includeCode = false): string {
   const r = path.relative(root, abs)
-  return r && !r.startsWith('..') && !path.isAbsolute(r) ? normalizeFsPath(r) : normalizeFsPath(abs)
+  if (r && !r.startsWith('..') && !path.isAbsolute(r)) return normalizeFsPath(r)
+  const norm = normalizeFsPath(abs)
+  if (!includeCode) {
+    const nm = norm.lastIndexOf('/node_modules/')
+    if (nm >= 0) return norm.slice(nm + 1)
+  }
+  return norm
 }
 
 function clip(text: string): string {
@@ -98,6 +107,7 @@ function partitionPageJsScripts(
   root: string,
   pagePrefix: string,
   scripts: readonly CompiledAsset[],
+  includeCode: boolean,
 ): { initialJsBytes: number; lazyJsBytes: number; lazyComponents: string[] } {
   if (scripts.length === 0) return { initialJsBytes: 0, lazyJsBytes: 0, lazyComponents: [] }
   const scriptByName = new Map(scripts.map((s) => [s.fileName, s]))
@@ -130,11 +140,12 @@ function partitionPageJsScripts(
   const lazySet = new Set<string>()
   for (const script of scripts) {
     const size = bytesOf(script.code)
-    if (eager.has(script.fileName)) initialJsBytes += size
-    else {
-      lazyJsBytes += size
-      lazySet.add(script.sourceFile ? rel(root, script.sourceFile) : script.fileName)
+    if (eager.has(script.fileName)) {
+      initialJsBytes += size
+      continue
     }
+    lazyJsBytes += size
+    lazySet.add(script.sourceFile ? rel(root, script.sourceFile, includeCode) : script.fileName)
   }
   return { initialJsBytes, lazyJsBytes, lazyComponents: [...lazySet].sort() }
 }
@@ -143,16 +154,14 @@ function buildPageRuntimeAttributions(
   root: string,
   compiled: CachedPageCompilation,
   compByFile: ReadonlyMap<string, ComponentInspection>,
+  includeCode: boolean,
 ): PageRuntimeAttribution[] {
   const { route, result } = compiled
   const scripts = result.scripts.filter((s) => s.code.trim().length > 0)
-  const usesReactivityRuntime =
-    result.npmImports.some((p) => p.includes('core/reactivity')) ||
-    scripts.some((s) => REACTIVITY_IMPORT_RE.test(s.code))
-  if (!usesReactivityRuntime) return []
+  if (!pageUsesRuntime(result, scripts)) return []
 
-  const entryRel = rel(root, route.entryFile)
-  const layoutRelSet = new Set(route.layouts.map((f) => rel(root, f)))
+  const entryRel = rel(root, route.entryFile, includeCode)
+  const layoutRelSet = new Set(route.layouts.map((f) => rel(root, f, includeCode)))
   const scriptByName = new Map(scripts.map((s) => [s.fileName, s]))
   const importsByName = new Map<string, { children: string[]; pullsRuntime: boolean }>()
   const importedByAny = new Set<string>()
@@ -169,7 +178,7 @@ function buildPageRuntimeAttributions(
   }
 
   const stepForScript = (script: CompiledAsset): RuntimeAttributionStep => {
-    const file = script.sourceFile ? rel(root, script.sourceFile) : script.fileName
+    const file = script.sourceFile ? rel(root, script.sourceFile, includeCode) : script.fileName
     const comp = compByFile.get(file)
     const kind =
       comp?.kind ?? (file === entryRel ? 'page' : layoutRelSet.has(file) ? 'layout' : 'component')
@@ -183,56 +192,42 @@ function buildPageRuntimeAttributions(
     const key = chain.map((s) => s.file).join('->')
     if (seen.has(key)) return
     seen.add(key)
-    attributions.push({
-      chain,
-      file,
-      reasons: compByFile.get(file)?.reasons ?? [],
-    })
+    attributions.push({ chain, file, reasons: compByFile.get(file)?.reasons ?? [] })
   }
 
   const walk = (
     scriptName: string,
     prefix: RuntimeAttributionStep[],
-    pathSet: Set<string>,
+    visited: Set<string>,
   ): void => {
-    if (pathSet.has(scriptName)) return
+    if (visited.has(scriptName)) return
     const script = scriptByName.get(scriptName)
     if (!script) return
     const step = stepForScript(script)
     const chain = prefix[prefix.length - 1]?.file === step.file ? prefix : [...prefix, step]
     const info = importsByName.get(scriptName)
-    if (info?.pullsRuntime || step.tier === 'runtime') {
-      pushAttr(chain, step.file)
-    }
-    const nextPath = new Set(pathSet)
-    nextPath.add(scriptName)
-    for (const child of info?.children ?? []) {
-      walk(child, chain, nextPath)
-    }
+    if (info?.pullsRuntime || step.tier === 'runtime') pushAttr(chain, step.file)
+    const nextVisited = new Set(visited).add(scriptName)
+    for (const child of info?.children ?? []) walk(child, chain, nextVisited)
   }
 
   const pageEntryName = `assets/js/pages/${route.pagePrefix}.js`
-  const pageComp = compByFile.get(entryRel)
   const pageStep: RuntimeAttributionStep = {
     file: entryRel,
     kind: 'page',
-    tier: pageComp?.tier ?? 'static',
+    tier: compByFile.get(entryRel)?.tier ?? 'static',
   }
 
-  if (scriptByName.has(pageEntryName)) {
-    walk(pageEntryName, [pageStep], new Set())
-  }
+  if (scriptByName.has(pageEntryName)) walk(pageEntryName, [pageStep], new Set())
   const rootScripts = scripts
     .filter((s) => s.fileName !== pageEntryName && !importedByAny.has(s.fileName))
     .sort((a, b) => a.fileName.localeCompare(b.fileName))
-  for (const rootScript of rootScripts) {
-    walk(rootScript.fileName, [pageStep], new Set())
-  }
+  for (const rootScript of rootScripts) walk(rootScript.fileName, [pageStep], new Set())
 
   if (attributions.length === 0) {
     const candidates = [route.entryFile, ...route.layouts, ...result.usedFiles]
       .filter((f) => f.endsWith('.vue'))
-      .map((f) => rel(root, f))
+      .map((f) => rel(root, f, includeCode))
     for (const file of new Set(candidates)) {
       const comp = compByFile.get(file)
       if (comp?.tier !== 'runtime') continue
@@ -249,6 +244,7 @@ export function inspectPage(
   root: string,
   compiled: CachedPageCompilation,
   compByFile: ReadonlyMap<string, ComponentInspection> = new Map(),
+  includeCode = false,
 ): PageInspection {
   const { route, result } = compiled
   const scripts = result.scripts.filter((s) => s.code.trim().length > 0)
@@ -256,28 +252,27 @@ export function inspectPage(
     root,
     route.pagePrefix,
     scripts,
+    includeCode,
   )
-  const jsBytes = initialJsBytes + lazyJsBytes
-  const usesReactivityRuntime =
-    result.npmImports.some((p) => p.includes('core/reactivity')) ||
-    scripts.some((s) => REACTIVITY_IMPORT_RE.test(s.code))
-  const usedFiles = [route.entryFile, ...route.layouts, ...result.usedFiles].filter((f) =>
-    f.endsWith('.vue'),
-  )
+  const usedVue = includeCode
+    ? [route.entryFile, ...route.layouts, ...result.usedFiles]
+        .filter((f) => f.endsWith('.vue'))
+        .map((f) => rel(root, f, true))
+    : undefined
   return {
     routePath: route.routePath,
     htmlFileName: route.htmlFileName,
-    entryFile: rel(root, route.entryFile),
+    entryFile: rel(root, route.entryFile, includeCode),
     htmlBytes: bytesOf(result.html),
     cssBytes: result.styles.reduce((sum, s) => sum + bytesOf(s.code), 0),
-    jsBytes,
+    jsBytes: initialJsBytes + lazyJsBytes,
     initialJsBytes,
     lazyJsBytes,
     lazyComponents,
     isStatic: !hasCompiledPageClientJs(result),
-    usesReactivityRuntime,
-    usedFiles: [...new Set(usedFiles.map((f) => rel(root, f)))],
-    runtimeAttributions: buildPageRuntimeAttributions(root, compiled, compByFile),
+    usesReactivityRuntime: pageUsesRuntime(result, scripts),
+    ...(usedVue ? { usedFiles: [...new Set(usedVue)] } : {}),
+    runtimeAttributions: buildPageRuntimeAttributions(root, compiled, compByFile, includeCode),
   }
 }
 
@@ -297,14 +292,18 @@ export function createStandaloneCompiler(resolver: StaticDataResolver): Standalo
     })
 }
 
+const findScriptBySource = (scripts: readonly CompiledAsset[], file: string) => {
+  const norm = normalizeFsPath(file)
+  return scripts.find((s) => s.sourceFile && normalizeFsPath(s.sourceFile) === norm)
+}
+
 function ownScript(result: CompilePageResult, file: string, pagePrefix: string): string {
   const entry = `assets/js/pages/${pagePrefix}.js`
-  const own =
-    result.scripts.find((s) => s.fileName === entry) ??
-    result.scripts.find(
-      (s) => s.sourceFile && normalizeFsPath(s.sourceFile) === normalizeFsPath(file),
-    )
-  return own?.code ?? ''
+  return (
+    result.scripts.find((s) => s.fileName === entry)?.code ??
+    findScriptBySource(result.scripts, file)?.code ??
+    ''
+  )
 }
 
 export async function inspectComponent(params: {
@@ -313,13 +312,13 @@ export async function inspectComponent(params: {
   file: string
   compile: StandaloneCompiler
   pageScripts: readonly CompiledAsset[]
+  includeCode?: boolean
 }): Promise<ComponentInspection> {
-  const { root, pagesRoot, file, compile, pageScripts } = params
+  const { root, pagesRoot, file, compile, pageScripts, includeCode = false } = params
   const source = fs.readFileSync(file, 'utf-8')
   const inPages = normalizeFsPath(file).startsWith(`${normalizeFsPath(pagesRoot)}/`)
   const kind = inPages ? (path.basename(file) === 'layout.vue' ? 'layout' : 'page') : 'component'
-  const relFile = rel(root, file)
-  const base = { file: relFile, kind, source: clip(source) } as const
+  const relFile = rel(root, file, includeCode)
   const pagePrefix = `__inspect__/${relFile.replace(/\.vue$/, '').replace(/[^A-Za-z0-9_/-]/g, '-')}`
   let html = ''
   let css = ''
@@ -332,23 +331,22 @@ export async function inspectComponent(params: {
     js = ownScript(result, file, pagePrefix)
   } catch (err) {
     compileError = err instanceof Error ? err.message : String(err)
-    const fromPages = pageScripts.find(
-      (s) => s.sourceFile && normalizeFsPath(s.sourceFile) === normalizeFsPath(file),
-    )
-    if (fromPages) js = fromPages.code
+    js = findScriptBySource(pageScripts, file)?.code ?? null
   }
   const analysis = analyzeReactivityReasons(source, file)
   const tier = js !== null ? classifyTier(js, analysis.mode) : (analysis.mode ?? 'unknown')
+  const jsText = js ?? ''
   return {
-    ...base,
+    file: relFile,
+    kind,
     tier,
     reasons: tier === 'runtime' ? analysis.reasons : [],
     erasedBindings: tier === 'erased' ? analysis.erasedBindings : [],
-    html: clip(html),
-    js: clip(js ?? ''),
-    css: clip(css),
+    ...(includeCode
+      ? { source: clip(source), html: clip(html), js: clip(jsText), css: clip(css) }
+      : {}),
     htmlBytes: bytesOf(html),
-    jsBytes: bytesOf(js ?? ''),
+    jsBytes: bytesOf(jsText),
     cssBytes: bytesOf(css),
     ...(compileError !== undefined ? { compileError } : {}),
   }
@@ -361,18 +359,21 @@ export async function buildSiteInspection(params: {
   compiledPages: readonly CachedPageCompilation[]
   vueFiles: readonly string[]
   resolver: StaticDataResolver
+  includeCode?: boolean
 }): Promise<SiteInspection> {
-  const { root, base, pagesRoot, compiledPages, vueFiles, resolver } = params
+  const { root, base, pagesRoot, compiledPages, vueFiles, resolver, includeCode = false } = params
   const compile = createStandaloneCompiler(resolver)
   const pageScripts = compiledPages.flatMap((c) => c.result.scripts)
   const components: ComponentInspection[] = []
   for (const file of vueFiles) {
-    components.push(await inspectComponent({ root, pagesRoot, file, compile, pageScripts }))
+    components.push(
+      await inspectComponent({ root, pagesRoot, file, compile, pageScripts, includeCode }),
+    )
   }
   components.sort((a, b) => a.file.localeCompare(b.file))
   const compByFile = new Map(components.map((c) => [c.file, c]))
   const pages = compiledPages
-    .map((c) => inspectPage(root, c, compByFile))
+    .map((c) => inspectPage(root, c, compByFile, includeCode))
     .sort((a, b) => a.routePath.localeCompare(b.routePath))
   const count = (tier: ComponentInspection['tier']): number =>
     components.filter((c) => c.tier === tier).length

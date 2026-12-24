@@ -21,6 +21,18 @@ export interface ShadowFileRecord {
   spans: VirtualTsSpan[]
 }
 
+export function canonicalizeFsPath(filePath: string): string {
+  try {
+    return fs.realpathSync.native(filePath)
+  } catch {
+    try {
+      return fs.realpathSync(filePath)
+    } catch {
+      return path.resolve(filePath)
+    }
+  }
+}
+
 export function resolveFrameworkTypesPackage(root: string): string {
   // These packages export `types`/`import` conditions only, so `require.resolve()` never finds them.
   const pkg = [
@@ -52,6 +64,20 @@ export function resolveTscScript(root: string): string | null {
   }
 }
 
+function skipJsoncComment(raw: string, i: number): number {
+  if (raw[i] === '/' && raw[i + 1] === '/') {
+    let j = i + 2
+    while (j < raw.length && raw[j] !== '\n') j++
+    return j
+  }
+  if (raw[i] === '/' && raw[i + 1] === '*') {
+    let j = i + 2
+    while (j < raw.length && !(raw[j] === '*' && raw[j + 1] === '/')) j++
+    return j + 2
+  }
+  return i
+}
+
 function stripJsoncCommentsAndTrailingCommas(raw: string): string {
   let out = ''
   let i = 0
@@ -76,37 +102,20 @@ function stripJsoncCommentsAndTrailingCommas(raw: string): string {
       i++
       continue
     }
-    if (ch === '/' && next === '/') {
-      i += 2
-      while (i < raw.length && raw[i] !== '\n') i++
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      i += 2
-      while (i < raw.length && !(raw[i] === '*' && raw[i + 1] === '/')) i++
-      i += 2
+    const afterComment = skipJsoncComment(raw, i)
+    if (afterComment !== i) {
+      i = afterComment
       continue
     }
     if (ch === ',') {
       let j = i + 1
       while (j < raw.length) {
-        const c = raw[j]!
-        if (c === ' ' || c === '\t' || c === '\r' || c === '\n') {
-          j++
-          continue
+        if (' \t\r\n'.includes(raw[j]!)) j++
+        else {
+          const nextJ = skipJsoncComment(raw, j)
+          if (nextJ === j) break
+          j = nextJ
         }
-        if (c === '/' && raw[j + 1] === '/') {
-          j += 2
-          while (j < raw.length && raw[j] !== '\n') j++
-          continue
-        }
-        if (c === '/' && raw[j + 1] === '*') {
-          j += 2
-          while (j < raw.length && !(raw[j] === '*' && raw[j + 1] === '/')) j++
-          j += 2
-          continue
-        }
-        break
       }
       if (raw[j] === '}' || raw[j] === ']') {
         i++
@@ -200,32 +209,13 @@ export function readUserTsconfigInputs(tsconfigPath: string, depth = 0): UserTsc
       typeof parsed.compilerOptions?.rootDir === 'string'
         ? path.resolve(path.dirname(tsconfigPath), parsed.compilerOptions.rootDir)
         : null
-    if (include) {
-      return {
-        extendsPath: tsconfigPath,
-        include,
-        files: files ?? [],
-        exclude,
-        rootDir,
-        usesBroadFallback: false,
-      }
-    }
-    if (files && files.length > 0) {
-      return {
-        extendsPath: tsconfigPath,
-        include: [],
-        files,
-        exclude,
-        rootDir,
-        usesBroadFallback: false,
-      }
-    }
+    const base = { extendsPath: tsconfigPath, exclude, rootDir, usesBroadFallback: false }
+    if (include) return { ...base, include, files: files ?? [] }
+    if (files && files.length > 0) return { ...base, include: [], files }
     return {
-      extendsPath: tsconfigPath,
+      ...base,
       include: ['**/*.ts', '**/*.mts', '**/*.d.ts'],
       files: [],
-      exclude,
-      rootDir,
       usesBroadFallback: true,
     }
   } catch {
@@ -260,6 +250,8 @@ export function writeIfChanged(filePath: string, content: string): void {
   fs.writeFileSync(filePath, content, 'utf-8')
 }
 
+const STATIC_ASSET_EXTS = 'png jpg jpeg gif svg ico webp avif woff woff2 ttf otf pdf txt'.split(' ')
+
 export function generateAmbientDtsContent(frameworkTypesPackage?: string, root?: string): string {
   if (frameworkTypesPackage && root) {
     const pkg = frameworkTypesPackage.replace(/\/reactivity$/, '')
@@ -267,6 +259,9 @@ export function generateAmbientDtsContent(frameworkTypesPackage?: string, root?:
       return `/// <reference types=${JSON.stringify(`${pkg}/client`)} />\n`
     }
   }
+  const assetModules = STATIC_ASSET_EXTS.map(
+    (ext) => `declare module '*.${ext}' { const src: string; export default src }`,
+  ).join('\n')
   return `declare module '*.vue' {
   const component: Record<string, unknown>
   export default component
@@ -275,20 +270,7 @@ declare module '*.css' {}
 declare module '*?raw' { const src: string; export default src }
 declare module '*?url' { const src: string; export default src }
 declare module '*?inline' { const src: string; export default src }
-declare module '*.png' { const src: string; export default src }
-declare module '*.jpg' { const src: string; export default src }
-declare module '*.jpeg' { const src: string; export default src }
-declare module '*.gif' { const src: string; export default src }
-declare module '*.svg' { const src: string; export default src }
-declare module '*.ico' { const src: string; export default src }
-declare module '*.webp' { const src: string; export default src }
-declare module '*.avif' { const src: string; export default src }
-declare module '*.woff' { const src: string; export default src }
-declare module '*.woff2' { const src: string; export default src }
-declare module '*.ttf' { const src: string; export default src }
-declare module '*.otf' { const src: string; export default src }
-declare module '*.pdf' { const src: string; export default src }
-declare module '*.txt' { const src: string; export default src }
+${assetModules}
 `
 }
 
@@ -339,13 +321,31 @@ export function parseTscOutput(
     }
   }
 
+  const canonicalRoot = canonicalizeFsPath(root)
+  const canonicalTypecheckDir = canonicalizeFsPath(typecheckDir)
+  const shadowByCanonical = new Map<string, ShadowFileRecord>()
+  for (const record of shadowByPath.values()) {
+    shadowByCanonical.set(normalizeFsPath(canonicalizeFsPath(record.shadowPath)), record)
+  }
+
   return rawEntries.map((entry) => {
-    const absFromRoot = path.isAbsolute(entry.file) ? entry.file : path.resolve(root, entry.file)
-    const absFromTc = path.isAbsolute(entry.file)
-      ? entry.file
-      : path.resolve(typecheckDir, entry.file)
-    const shadow =
-      shadowByPath.get(normalizeFsPath(absFromRoot)) ?? shadowByPath.get(normalizeFsPath(absFromTc))
+    const candidates = path.isAbsolute(entry.file)
+      ? [entry.file]
+      : [
+          ...new Set([
+            path.resolve(root, entry.file),
+            path.resolve(canonicalRoot, entry.file),
+            path.resolve(typecheckDir, entry.file),
+            path.resolve(canonicalTypecheckDir, entry.file),
+          ]),
+        ]
+    let shadow: ShadowFileRecord | undefined
+    for (const cand of candidates) {
+      shadow =
+        shadowByPath.get(normalizeFsPath(cand)) ??
+        shadowByCanonical.get(normalizeFsPath(canonicalizeFsPath(cand)))
+      if (shadow) break
+    }
     const cleanedMessage = entry.messageLines
       .join('\n')
       .replace(SHADOW_SUFFIX_RE, (_m, relVue: string) => normalizeFsPath(relVue))
@@ -372,7 +372,7 @@ export function parseTscOutput(
       }
     }
 
-    const actualFile = fs.existsSync(absFromRoot) ? absFromRoot : absFromTc
+    const actualFile = candidates.find((cand) => fs.existsSync(cand)) ?? candidates[0]!
     let frame: string | undefined
     if (entry.line !== undefined && entry.column !== undefined) {
       try {

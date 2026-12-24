@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { VueStaticCompileError } from '@vue-static-template/core'
 import { resolveConfig } from 'vite'
 import { createSiteCompileSession } from '../../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../../assets/helpers/static-assets.js'
@@ -20,6 +21,11 @@ export interface InspectSiteOptions {
   pluginOptions?: VueStaticPluginOptions
   /** Attach per-phase timings to `SiteInspection.timings`. */
   timings?: boolean
+  /**
+   * Include full component `source`, compiled `html`/`js`/`css`, and per-page `usedFiles`.
+   * Defaults to `false` so CLI `inspect --format json` stays compact.
+   */
+  includeCode?: boolean
 }
 
 /**
@@ -34,15 +40,30 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
     { root, configFile: options.configFile, logLevel: 'silent' },
     'build',
   )
+  let pluginFound = false
   let apiOptions: VueStaticPluginOptions = {}
   let apiExplicitBase: string | null | undefined
   for (const plugin of resolvedConfig.plugins) {
     if (plugin.name !== 'vite-plugin-vue-static') continue
+    pluginFound = true
     const api = plugin.api as
       | { getOptions?: () => VueStaticPluginOptions; getExplicitBase?: () => string | null }
       | undefined
     apiOptions = api?.getOptions?.() ?? {}
     apiExplicitBase = api?.getExplicitBase?.()
+  }
+  if (!pluginFound && options.pluginOptions === undefined && options.configFile !== false) {
+    const file = resolvedConfig.configFile ?? path.join(resolvedConfig.root, 'vite.config.ts')
+    const message = resolvedConfig.configFile
+      ? `Vite config "${resolvedConfig.configFile}" does not register \`vite-plugin-vue-static\`.`
+      : `No Vite config with \`vite-plugin-vue-static\` found in "${resolvedConfig.root}".`
+    throw new VueStaticCompileError({
+      code: 'MISSING_VUE_STATIC_PLUGIN',
+      severity: 'error',
+      file,
+      message,
+      hint: 'Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].',
+    })
   }
   const pluginOptions: VueStaticPluginOptions = {
     ...apiOptions,
@@ -134,6 +155,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
       compiledPages,
       vueFiles,
       resolver,
+      includeCode: options.includeCode === true,
     })
     stopInspect({ count: inspection.components.length })
     return timings.enabled ? { ...inspection, timings: timings.summary() } : inspection

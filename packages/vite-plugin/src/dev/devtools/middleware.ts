@@ -48,6 +48,7 @@ export function attachDevtoolsMiddleware(params: {
       compiledPages,
       vueFiles: collectProjectFiles(config.root, outDir).vueFiles,
       resolver: getResolver(),
+      includeCode: true,
     })
   }
   const handler: Connect.NextHandleFunction = async (req, res, next) => {

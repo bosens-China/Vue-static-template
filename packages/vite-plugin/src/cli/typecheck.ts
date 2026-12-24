@@ -14,6 +14,7 @@ import { syncProjectRoutesDts } from '../routing/routes-dts.js'
 import type { VueStaticPluginOptions } from '../types.js'
 import { collectProjectFiles } from './scan.js'
 import {
+  canonicalizeFsPath,
   cleanStaleShadowFiles,
   generateAmbientDtsContent,
   parseTscOutput,
@@ -51,14 +52,17 @@ function isRelativeSpec(specifier: string): boolean {
   )
 }
 
-function extractPluginOptions(config: ResolvedConfig): VueStaticPluginOptions {
+function extractPluginState(config: ResolvedConfig): {
+  found: boolean
+  options: VueStaticPluginOptions
+} {
   for (const plugin of config.plugins) {
     if (plugin.name === 'vite-plugin-vue-static') {
       const api = plugin.api as { getOptions?: () => VueStaticPluginOptions } | undefined
-      return api?.getOptions?.() ?? {}
+      return { found: true, options: api?.getOptions?.() ?? {} }
     }
   }
-  return {}
+  return { found: false, options: {} }
 }
 
 export async function typecheckSite(
@@ -70,8 +74,31 @@ export async function typecheckSite(
     { root, configFile: options.configFile, logLevel: 'silent' },
     'build',
   )
+  const pluginState = extractPluginState(resolvedConfig)
+  if (!pluginState.found && options.pluginOptions === undefined && options.configFile !== false) {
+    const file = resolvedConfig.configFile ?? path.join(resolvedConfig.root, 'vite.config.ts')
+    const message = resolvedConfig.configFile
+      ? `Vite config "${resolvedConfig.configFile}" does not register \`vite-plugin-vue-static\`.`
+      : `No Vite config with \`vite-plugin-vue-static\` found in "${resolvedConfig.root}".`
+    return {
+      ok: false,
+      filesChecked: 0,
+      vueFilesChecked: 0,
+      errorCount: 1,
+      durationMs: Date.now() - startedAt,
+      diagnostics: [
+        {
+          code: 'MISSING_VUE_STATIC_PLUGIN',
+          severity: 'error',
+          file,
+          message,
+          hint: 'Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].',
+        },
+      ],
+    }
+  }
   const pluginOptions: VueStaticPluginOptions = {
-    ...extractPluginOptions(resolvedConfig),
+    ...pluginState.options,
     ...options.pluginOptions,
   }
   const pagesDirOption = pluginOptions.pagesDir ?? 'src/pages'
@@ -84,7 +111,11 @@ export async function typecheckSite(
 
   const outDirAbs = path.resolve(resolvedConfig.root, resolvedConfig.build.outDir ?? 'dist')
   const { vueFiles, scriptFiles } = collectProjectFiles(resolvedConfig.root, outDirAbs)
-  const vueFileSet = new Set(vueFiles.map((f) => normalizeFsPath(path.resolve(f))))
+  const vueFileByPath = new Map<string, string>()
+  for (const f of vueFiles) {
+    vueFileByPath.set(normalizeFsPath(path.resolve(f)), f)
+    vueFileByPath.set(normalizeFsPath(canonicalizeFsPath(f)), f)
+  }
   const resolver = createStaticDataResolver({
     root: resolvedConfig.root,
     aliases: resolvedConfig.resolve.alias,
@@ -181,9 +212,11 @@ export async function typecheckSite(
         resolveVueImport: (specifier) => {
           const resolved = resolver.resolveImport(specifier, vueFile)
           if (!resolved) return null
-          const normResolved = normalizeFsPath(path.resolve(resolved))
-          if (vueFileSet.has(normResolved)) {
-            const relTarget = path.relative(resolvedConfig.root, resolved)
+          const matchedVue =
+            vueFileByPath.get(normalizeFsPath(path.resolve(resolved))) ??
+            vueFileByPath.get(normalizeFsPath(canonicalizeFsPath(resolved)))
+          if (matchedVue) {
+            const relTarget = path.relative(resolvedConfig.root, matchedVue)
             if (relTarget.startsWith('..') || path.isAbsolute(relTarget)) return null
             return toPosixRelativeImport(shadowDir, path.join(typecheckDir, `${relTarget}.ts`))
           }
@@ -286,15 +319,13 @@ export async function typecheckSite(
     )
   }
 
-  const run = spawnSync(
-    process.execPath,
-    [tscBin, '-p', generatedTsconfigPath, '--pretty', 'false'],
-    {
-      cwd: resolvedConfig.root,
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  )
+  const tscCwd = canonicalizeFsPath(resolvedConfig.root)
+  const tscConfigPath = canonicalizeFsPath(generatedTsconfigPath)
+  const run = spawnSync(process.execPath, [tscBin, '-p', tscConfigPath, '--pretty', 'false'], {
+    cwd: tscCwd,
+    encoding: 'utf-8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
   const combinedOutput = `${run.stdout ?? ''}\n${run.stderr ?? ''}`
   const tscDiagnostics = parseTscOutput(
     combinedOutput,

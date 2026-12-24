@@ -11,6 +11,7 @@ import { createTempTracker } from '../helpers.js'
 const execFileAsync = promisify(execFile)
 const { createTempProject, createTempDir, cleanup } = createTempTracker()
 const cliBin = path.resolve(import.meta.dirname, '../../dist/cli.js')
+const pluginEntry = path.resolve(import.meta.dirname, '../../dist/index.js')
 
 const BUILD_PHASES = [
   'scanPages',
@@ -29,6 +30,7 @@ afterEach(() => {
 function createSite(): string {
   return createTempProject({
     'package.json': JSON.stringify({ name: 'timings-demo', type: 'module' }),
+    'vite.config.ts': `import { vueStatic } from ${JSON.stringify(pluginEntry)}\nexport default { plugins: [vueStatic()] }\n`,
     'src/components/Counter.vue': `<script setup lang="ts">
 import { ref } from 'vite-plugin-vue-static'
 const n = ref(0)

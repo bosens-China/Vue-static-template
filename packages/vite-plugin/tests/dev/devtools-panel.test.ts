@@ -93,7 +93,7 @@ async function startDev(root: string, base: string, devtools?: boolean) {
   return { server, origin: `http://127.0.0.1:${port}` }
 }
 
-function assertInspection(data: SiteInspection): void {
+function assertInspection(data: SiteInspection, includeCode = true): void {
   expect(data.version).toBe(1)
   expect(data.metricsKind).toBe('dev-estimate')
   const byFile = new Map(data.components.map((c) => [c.file, c]))
@@ -102,8 +102,12 @@ function assertInspection(data: SiteInspection): void {
   expect(erased.tier).toBe('erased')
   expect(erased.erasedBindings).toEqual([{ symbol: 'n', kind: 'ref', line: 4 }])
   expect(erased.jsBytes).toBeGreaterThan(0)
-  expect(erased.source).toContain('const n = ref(0)')
-  expect(erased.html).toContain('<button')
+  if (includeCode) {
+    expect(erased.source).toContain('const n = ref(0)')
+    expect(erased.html).toContain('<button')
+  } else {
+    expect('source' in erased || 'html' in erased || 'js' in erased || 'css' in erased).toBe(false)
+  }
 
   const watched = byFile.get('src/components/Watched.vue')!
   expect(watched.tier).toBe('runtime')
@@ -270,12 +274,15 @@ describe('vite dev /__vue-static/ devtools', () => {
 describe('inspectSite() and production build', () => {
   it('returns structured inspection data programmatically without writing dist/', async () => {
     const root = createFixture()
-    const data = await inspectSite({
+    const compact = await inspectSite({ root, configFile: false, pluginOptions: {} })
+    assertInspection(compact, false)
+    const full = await inspectSite({
       root,
       configFile: false,
       pluginOptions: {},
+      includeCode: true,
     })
-    assertInspection(data)
+    assertInspection(full, true)
     expect(fs.existsSync(path.join(root, 'dist'))).toBe(false)
   }, 60000)
 
