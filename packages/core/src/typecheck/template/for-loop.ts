@@ -1,5 +1,6 @@
 import type { TemplateSimpleExpressionNode } from '../../sfc/parse.js'
 import { parseJsExpression } from '../../utils/ast.js'
+import { analyzeTolerantExpr, type TolerantExprAnalysis } from '../helpers/tolerant-parse.js'
 import type { VirtualTsBuilder } from '../types.js'
 
 export interface ForExpressionParts {
@@ -61,8 +62,9 @@ function parseForParams(lhs: string): ForParam[] | null {
  * top-level ` in ` / ` of ` whose left side parses as loop parameters and whose
  * right side parses as an expression.
  */
-export function splitForExpression(raw: string): ForExpressionParts | null {
+export function splitForExpression(raw: string, tolerant = false): ForExpressionParts | null {
   const re = /\s(?:in|of)\s/g
+  let tolerantFallback: ForExpressionParts | null = null
   let match = re.exec(raw)
   while (match) {
     const lhsRaw = raw.slice(0, match.index)
@@ -71,25 +73,27 @@ export function splitForExpression(raw: string): ForExpressionParts | null {
     const lhs = lhsRaw.trim()
     const rhs = rhsRaw.trim()
     if (lhs && rhs && parseForParams(lhs)) {
+      const candidate: ForExpressionParts = {
+        lhs,
+        lhsStart: lhsRaw.length - lhsRaw.trimStart().length,
+        rhs,
+        rhsStart: rhsOffset + (rhsRaw.length - rhsRaw.trimStart().length),
+      }
       let rhsOk = true
       try {
         parseJsExpression(rhs)
       } catch {
         rhsOk = false
       }
-      if (rhsOk) {
-        return {
-          lhs,
-          lhsStart: lhsRaw.length - lhsRaw.trimStart().length,
-          rhs,
-          rhsStart: rhsOffset + (rhsRaw.length - rhsRaw.trimStart().length),
-        }
+      if (rhsOk) return candidate
+      if (tolerant && !tolerantFallback && analyzeTolerantExpr(rhs).status === 'ok') {
+        tolerantFallback = candidate
       }
     }
     re.lastIndex = match.index + 1
     match = re.exec(raw)
   }
-  return null
+  return tolerantFallback
 }
 
 /**
@@ -103,10 +107,16 @@ export function emitForLoopOpen(
   indent: string,
   hp: string,
   loopVar: string,
+  tolerant = false,
 ): boolean {
-  const parts = splitForExpression(exp.content)
+  const parts = splitForExpression(exp.content, tolerant)
   const params = parts ? parseForParams(parts.lhs) : null
   if (!parts || !params) return false
+
+  const tolerantRhs: TolerantExprAnalysis = tolerant
+    ? analyzeTolerantExpr(parts.rhs)
+    : { status: 'ok', closingSuffix: '' }
+  if (tolerantRhs.status === 'skip') return false
 
   const lhsBase = exp.loc.start.offset + parts.lhsStart
   const mapPattern = (p: ForParam): void => {
@@ -136,6 +146,7 @@ export function emitForLoopOpen(
   builder.append(` of ${hp}${isTuple ? '__vstForEntries' : '__vstForValues'}(`)
   const rhsStart = exp.loc.start.offset + parts.rhsStart
   builder.appendMapped(parts.rhs, rhsStart, rhsStart + parts.rhs.length, 'template')
+  if (tolerantRhs.closingSuffix) builder.append(tolerantRhs.closingSuffix)
   builder.appendLine(')) {')
 
   if (annotated) {

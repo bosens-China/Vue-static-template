@@ -1,12 +1,13 @@
 import { getCompilerRuntime, withCompilerRuntime } from '../runtime/adapter.js'
-import { parseSfc } from '../sfc/parse.js'
 import { parseGenericParamNames } from '../sfc/type-resolve/generics.js'
-import { generateTypecheckHelpersContent } from './helpers/index.js'
+import { generateAmbientMacroDecls, generateTypecheckHelpersContent } from './helpers/index.js'
+import { normalizeVirtualTsSpans } from './helpers/spans.js'
+import { parseSfcForTypecheck } from './helpers/tolerant-parse.js'
 import { emitScriptImportsAndTopTypes, emitScriptSetupBody } from './script-emit.js'
 import { emitTemplateTypecheckBlock } from './template-emit.js'
 import { VirtualTsBuilder, type GenerateVirtualTsOptions, type VirtualTsResult } from './types.js'
 
-export { generateTypecheckHelpersContent }
+export { generateTypecheckHelpersContent, normalizeVirtualTsSpans }
 export {
   lineColToOffset,
   mapVirtualOffsetToSfc,
@@ -21,14 +22,16 @@ export interface GenerateVirtualTsWithHelpersOptions extends GenerateVirtualTsOp
   helpersImport?: string
 }
 
+/** @internal */
 export function generateVirtualTsForSfc(
   source: string,
   filePath: string,
   options: GenerateVirtualTsWithHelpersOptions = {},
 ): VirtualTsResult {
   const runtime = options.runtime ?? getCompilerRuntime()
+  const tolerant = Boolean(options.tolerant)
   return withCompilerRuntime(runtime, () => {
-    const sfc = parseSfc(source, filePath)
+    const sfc = parseSfcForTypecheck(source, filePath, tolerant)
     const builder = new VirtualTsBuilder()
 
     const hp = options.helpersImport ? '__vst.' : ''
@@ -39,11 +42,14 @@ export function generateVirtualTsForSfc(
       builder.append(generateTypecheckHelpersContent(options.frameworkTypesPackage))
     }
 
-    const { hoistedIndices, componentBindings } = emitScriptImportsAndTopTypes(
+    const { hoistedIndices, componentBindings, importedNames } = emitScriptImportsAndTopTypes(
       sfc,
       builder,
       options,
     )
+    if (!options.helpersImport) {
+      builder.append(generateAmbientMacroDecls(importedNames))
+    }
 
     const genericClause = sfc.scriptGeneric ? `<${sfc.scriptGeneric}>` : ''
     builder.appendLine(`function __vstSetup${genericClause}() {`)
@@ -53,7 +59,7 @@ export function generateVirtualTsForSfc(
       ? meta.slotsRawType
         ? `(${meta.slotsRawType})`
         : '{}'
-      : emitTemplateTypecheckBlock(sfc, builder, meta, hp).slotsTypeExpr
+      : emitTemplateTypecheckBlock(sfc, builder, meta, hp, tolerant).slotsTypeExpr
 
     builder.appendLine(
       `  type __VstComponentSig = (props: ${hp}__VstComponentProps<${meta.propsTypeExpr}, ${meta.emitsTypeExpr}>) => ${hp}__VstRendered<${slotsTypeExpr}>`,
@@ -76,7 +82,7 @@ export function generateVirtualTsForSfc(
 
     return {
       code: builder.toString(),
-      spans: builder.spans,
+      spans: normalizeVirtualTsSpans(builder.spans),
       hasScript: sfc.scriptContent !== null,
       hasTemplate: sfc.templateAst !== null,
     }

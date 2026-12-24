@@ -5,6 +5,7 @@ import {
 } from '../sfc/parse.js'
 import { analyzeAstScope, parseJsExpression, parseScriptAst } from '../utils/ast.js'
 import { toCamelCase } from '../utils/html.js'
+import { analyzeTolerantExpr } from './helpers/tolerant-parse.js'
 import type { VirtualTsBuilder } from './types.js'
 
 export const VALID_IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -13,6 +14,7 @@ export function appendExpr(
   builder: VirtualTsBuilder,
   exp: TemplateSimpleExpressionNode,
   trimmedSlice?: { start: number; end: number },
+  tolerant = false,
 ): void {
   const raw = exp.content
   const s = trimmedSlice ? trimmedSlice.start : raw.length - raw.trimStart().length
@@ -20,6 +22,16 @@ export function appendExpr(
   if (e <= s) return
   const text = raw.slice(s, e)
   const origStart = exp.loc.start.offset + s
+  if (tolerant) {
+    const analysis = analyzeTolerantExpr(text)
+    if (analysis.status === 'skip') {
+      builder.append('undefined')
+      return
+    }
+    builder.appendMapped(text, origStart, origStart + text.length, 'template')
+    if (analysis.closingSuffix) builder.append(analysis.closingSuffix)
+    return
+  }
   builder.appendMapped(text, origStart, origStart + text.length, 'template')
 }
 
@@ -54,6 +66,7 @@ function emitEventHandlerValue(
   kind: 'native' | 'component',
   hp: string,
   eventName = '',
+  tolerant = false,
 ): void {
   const trimmed = exp.content.trim()
   const lead = exp.content.length - exp.content.trimStart().length
@@ -67,10 +80,10 @@ function emitEventHandlerValue(
   if (isDirectRef) {
     if (kind === 'native') {
       builder.append(`${hp}__vstOnEvent(${JSON.stringify(eventName)}, `)
-      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length }, tolerant)
       builder.append(')')
     } else {
-      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+      appendExpr(builder, exp, { start: lead, end: lead + trimmed.length }, tolerant)
     }
     return
   }
@@ -84,7 +97,7 @@ function emitEventHandlerValue(
   } else {
     builder.append('() => { ')
   }
-  appendExpr(builder, exp, { start: lead, end: lead + trimmed.length })
+  appendExpr(builder, exp, { start: lead, end: lead + trimmed.length }, tolerant)
   builder.append('; }')
 }
 
@@ -93,6 +106,7 @@ function emitVModelCheck(
   exp: TemplateSimpleExpressionNode,
   rawBindings: ReadonlySet<string>,
   hp: string,
+  tolerant = false,
 ): void {
   const trimmed = exp.content.trim()
   const lead = exp.content.length - exp.content.trimStart().length
@@ -109,7 +123,7 @@ function emitVModelCheck(
     return
   }
   builder.append('void (')
-  appendExpr(builder, exp, span)
+  appendExpr(builder, exp, span, tolerant)
   builder.append(');')
 }
 
@@ -121,10 +135,19 @@ export function emitComponentElement(
   indent: string,
   hp: string,
   resultVar: string | null = null,
+  tolerant = false,
 ): void {
-  const callStart = builder.currentOffset
   const assign = resultVar ? `const ${resultVar} = ` : ''
-  builder.append(`${indent}${assign}${hp}__vstRenderComp(${compIdent})({`)
+  builder.append(`${indent}${assign}`)
+  const callStart = builder.currentOffset
+  builder.append(`${hp}__vstRenderComp(`)
+  if (el.loc.source.startsWith(`<${el.tag}`)) {
+    const tagStart = el.loc.start.offset + 1
+    builder.appendMapped(compIdent, tagStart, tagStart + el.tag.length, 'template')
+  } else {
+    builder.append(compIdent)
+  }
+  builder.append(')({')
 
   const propEntries: Array<() => void> = []
   const extraChecks: Array<() => void> = []
@@ -137,8 +160,11 @@ export function emitComponentElement(
           ? prop.name
           : toCamelCase(prop.name)
       const valLiteral = prop.value ? JSON.stringify(prop.value.content) : 'true'
+      const attrStart = prop.loc.start.offset
+      const attrEnd = attrStart + prop.name.length
       propEntries.push(() => {
-        builder.append(`${JSON.stringify(key)}: ${valLiteral}`)
+        builder.appendMapped(JSON.stringify(key), attrStart, attrEnd, 'template')
+        builder.append(`: ${valLiteral}`)
       })
       continue
     }
@@ -158,7 +184,7 @@ export function emitComponentElement(
         const exp = prop.exp
         extraChecks.push(() => {
           builder.append(`${indent}void (`)
-          appendExpr(builder, exp)
+          appendExpr(builder, exp, undefined, tolerant)
           builder.appendLine(');')
         })
       }
@@ -172,12 +198,12 @@ export function emitComponentElement(
       const updateKey = `onUpdate:${propKey}`
       propEntries.push(() => {
         builder.append(`${JSON.stringify(propKey)}: `)
-        appendExpr(builder, exp)
+        appendExpr(builder, exp, undefined, tolerant)
         builder.append(`, ${JSON.stringify(updateKey)}: () => {}`)
       })
       extraChecks.push(() => {
         builder.append(indent)
-        emitVModelCheck(builder, exp, rawBindings, hp)
+        emitVModelCheck(builder, exp, rawBindings, hp, tolerant)
         builder.appendLine()
       })
       continue
@@ -189,7 +215,7 @@ export function emitComponentElement(
           const exp = prop.exp
           propEntries.push(() => {
             builder.append('...(')
-            appendExpr(builder, exp)
+            appendExpr(builder, exp, undefined, tolerant)
             builder.append(')')
           })
         }
@@ -202,7 +228,7 @@ export function emitComponentElement(
           const exp = prop.exp
           extraChecks.push(() => {
             builder.append(`${indent}void (`)
-            appendExpr(builder, exp)
+            appendExpr(builder, exp, undefined, tolerant)
             builder.appendLine(');')
           })
         }
@@ -210,17 +236,23 @@ export function emitComponentElement(
       }
       const key =
         rawName.startsWith('data-') || rawName.startsWith('aria-') ? rawName : toCamelCase(rawName)
+      const arg = prop.arg
       if (prop.exp?.content.trim()) {
         const exp = prop.exp
         propEntries.push(() => {
-          builder.append(`${JSON.stringify(key)}: (`)
-          appendExpr(builder, exp)
+          builder.appendMapped(
+            JSON.stringify(key),
+            arg.loc.start.offset,
+            arg.loc.end.offset,
+            'template',
+          )
+          builder.append(': (')
+          appendExpr(builder, exp, undefined, tolerant)
           builder.append(')')
         })
       } else {
         const camel = toCamelCase(rawName)
         if (VALID_IDENT_RE.test(camel)) {
-          const arg = prop.arg
           propEntries.push(() => {
             builder.append(`${JSON.stringify(key)}: `)
             builder.appendMapped(camel, arg.loc.start.offset, arg.loc.end.offset, 'template')
@@ -232,10 +264,17 @@ export function emitComponentElement(
 
     if (prop.name === 'on' && prop.arg?.isStatic && prop.exp?.content.trim()) {
       const eventKey = formatEventPropName(prop.arg.content)
+      const arg = prop.arg
       const exp = prop.exp
       propEntries.push(() => {
-        builder.append(`${JSON.stringify(eventKey)}: `)
-        emitEventHandlerValue(builder, exp, 'component', hp)
+        builder.appendMapped(
+          JSON.stringify(eventKey),
+          arg.loc.start.offset,
+          arg.loc.end.offset,
+          'template',
+        )
+        builder.append(': ')
+        emitEventHandlerValue(builder, exp, 'component', hp, '', tolerant)
       })
     }
   }
@@ -263,6 +302,7 @@ export function emitNativeElementProps(
   rawBindings: ReadonlySet<string>,
   indent: string,
   hp: string,
+  tolerant = false,
 ): void {
   for (const prop of el.props) {
     if (prop.type !== NODE_TYPES.DIRECTIVE) continue
@@ -280,7 +320,7 @@ export function emitNativeElementProps(
     if (prop.name === 'model') {
       if (prop.exp?.content.trim()) {
         builder.append(indent)
-        emitVModelCheck(builder, prop.exp, rawBindings, hp)
+        emitVModelCheck(builder, prop.exp, rawBindings, hp, tolerant)
         builder.appendLine()
       }
       continue
@@ -289,7 +329,7 @@ export function emitNativeElementProps(
     if (prop.name === 'on' && prop.arg) {
       if (prop.exp?.content.trim()) {
         builder.append(indent)
-        emitEventHandlerValue(builder, prop.exp, 'native', hp, prop.arg.content)
+        emitEventHandlerValue(builder, prop.exp, 'native', hp, prop.arg.content, tolerant)
         builder.appendLine(';')
       }
       continue
@@ -297,7 +337,7 @@ export function emitNativeElementProps(
 
     if (prop.exp?.content.trim()) {
       builder.append(`${indent}void (`)
-      appendExpr(builder, prop.exp)
+      appendExpr(builder, prop.exp, undefined, tolerant)
       builder.appendLine(');')
     } else if (prop.name === 'bind' && prop.arg?.isStatic) {
       const camel = toCamelCase(prop.arg.content)

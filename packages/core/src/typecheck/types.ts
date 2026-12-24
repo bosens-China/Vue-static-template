@@ -32,6 +32,12 @@ export interface GenerateVirtualTsOptions {
   resolver?: StaticDataResolver | null
   /** Emit only Props/Emits component signature (used for `node_modules/*.vue`). */
   declarationOnly?: boolean
+  /**
+   * Editor tolerance mode for language servers / Content Mappers: recovers
+   * `<script setup>` and incomplete template expressions (e.g. `{{ user. }}`)
+   * without throwing parse errors. Defaults to `false`.
+   */
+  tolerant?: boolean
   runtime?: CompilerRuntime
 }
 
@@ -96,6 +102,7 @@ export class VirtualTsBuilder {
   }
 }
 
+/** @internal */
 export function lineColToOffset(text: string, line: number, column: number): number {
   if (line <= 1) return Math.max(0, Math.min(column - 1, text.length))
   let currentLine = 1
@@ -107,6 +114,7 @@ export function lineColToOffset(text: string, line: number, column: number): num
   return Math.max(0, Math.min(idx + Math.max(0, column - 1), text.length))
 }
 
+/** @internal */
 export function mapVirtualOffsetToSfc(
   sfcSource: string,
   virtualCode: string,
@@ -117,14 +125,20 @@ export function mapVirtualOffsetToSfc(
   if (spans.length === 0) return null
   const virtOffset = lineColToOffset(virtualCode, virtualLine, virtualColumn)
 
-  let best: VirtualTsSpan | null = null
+  let bestInterior: VirtualTsSpan | null = null
+  let bestEndpoint: VirtualTsSpan | null = null
   for (const span of spans) {
-    if (virtOffset >= span.start && virtOffset <= span.end) {
-      if (!best || span.end - span.start <= best.end - best.start) {
-        best = span
+    if (virtOffset >= span.start && virtOffset < span.end) {
+      if (!bestInterior || span.end - span.start <= bestInterior.end - bestInterior.start) {
+        bestInterior = span
+      }
+    } else if (virtOffset === span.end && span.end > span.start) {
+      if (!bestEndpoint || span.end - span.start <= bestEndpoint.end - bestEndpoint.start) {
+        bestEndpoint = span
       }
     }
   }
+  const best = bestInterior ?? bestEndpoint
   if (!best) return null
 
   const delta = Math.max(0, virtOffset - best.start)

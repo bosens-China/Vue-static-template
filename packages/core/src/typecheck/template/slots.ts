@@ -5,6 +5,7 @@ import {
   type TemplateElementNode,
 } from '../../sfc/parse.js'
 import { toCamelCase } from '../../utils/html.js'
+import { analyzeTolerantExpr } from '../helpers/tolerant-parse.js'
 import { VALID_IDENT_RE, appendExpr } from '../template-props.js'
 import type { VirtualTsBuilder } from '../types.js'
 
@@ -22,6 +23,7 @@ export interface SlotEmitContext {
   hp: string
   slotMode: SlotOutletMode
   slotsRawType: string | null
+  tolerant: boolean
   nextId: () => number
 }
 
@@ -72,8 +74,9 @@ export function emitSlotScopeDecl(
 ): void {
   const exp = dir.exp
   if (!exp) return
-  const { builder, hp } = ctx
+  const { builder, hp, tolerant } = ctx
   const trimmed = exp.content.trim()
+  if (tolerant && analyzeTolerantExpr(trimmed).status === 'skip') return
   const lead = exp.content.length - exp.content.trimStart().length
   builder.append(`${indent}const `)
   builder.appendMapped(
@@ -95,7 +98,7 @@ export function emitSlotOutlet(
   el: TemplateElementNode,
   indent: string,
 ): void {
-  const { builder, hp } = ctx
+  const { builder, hp, tolerant } = ctx
   let slotName: string | null = 'default'
   const entries: Array<() => void> = []
   for (const prop of el.props) {
@@ -114,7 +117,7 @@ export function emitSlotOutlet(
       if (exp) {
         entries.push(() => {
           builder.append('...(')
-          appendExpr(builder, exp)
+          appendExpr(builder, exp, undefined, tolerant)
           builder.append(')')
         })
       }
@@ -125,7 +128,7 @@ export function emitSlotOutlet(
       slotName = null
       if (exp) {
         builder.append(`${indent}void (`)
-        appendExpr(builder, exp)
+        appendExpr(builder, exp, undefined, tolerant)
         builder.appendLine(');')
       }
       continue
@@ -135,7 +138,7 @@ export function emitSlotOutlet(
     if (exp) {
       entries.push(() => {
         builder.append(`${JSON.stringify(key)}: (`)
-        appendExpr(builder, exp)
+        appendExpr(builder, exp, undefined, tolerant)
         builder.append(')')
       })
     } else if (VALID_IDENT_RE.test(key)) {
@@ -152,22 +155,19 @@ export function emitSlotOutlet(
       emitEntry()
     })
   }
+  builder.append(indent)
   const start = builder.currentOffset
   if (slotName !== null && ctx.slotMode === 'check' && ctx.slotsRawType) {
-    builder.append(
-      `${indent}${hp}__vstCheckSlot<${ctx.slotsRawType}, ${JSON.stringify(slotName)}>({ `,
-    )
+    builder.append(`${hp}__vstCheckSlot<${ctx.slotsRawType}, ${JSON.stringify(slotName)}>({ `)
     emitEntries()
     builder.append(' })')
   } else if (slotName !== null && ctx.slotMode === 'sites') {
-    builder.append(
-      `${indent}if (${hp}__vstSlotSite()) return { __vstSite: ${ctx.nextId()} as const, `,
-    )
+    builder.append(`if (${hp}__vstSlotSite()) return { __vstSite: ${ctx.nextId()} as const, `)
     builder.append(`${JSON.stringify(slotName)}: { `)
     emitEntries()
     builder.append(' } }')
   } else {
-    builder.append(`${indent}void ({ `)
+    builder.append('void ({ ')
     emitEntries()
     builder.append(' })')
   }

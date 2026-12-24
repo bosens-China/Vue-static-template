@@ -1,29 +1,31 @@
-import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { parseAsyncComponentStatement } from '../sfc/async-component/index.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { resolveMacroTypes } from '../sfc/type-resolve/index.js'
 import { parseGenericParamNames } from '../sfc/type-resolve/generics.js'
 import { collectBindingNames, unwrapTsExpr } from '../utils/ast.js'
-import { toCamelCase } from '../utils/html.js'
+import {
+  emitRawScriptBodyFallback,
+  emitRawScriptImportsFallback,
+} from './helpers/tolerant-parse.js'
 import {
   appendScriptSlice,
+  appendSliceWithRewrite,
   buildComponentTypeExprs,
+  buildExposedProps,
   collectDeclReferencedNames,
   collectDefaultedPropKeys,
   collectHoistableTypeDecls,
+  collectImportedComponents,
   findStaticImportExpression,
   getScriptBaseOffset,
   isTopLevelTypeExport,
   readMacroTypeArg,
   registerComponentName,
-  rewriteImportSpecifier,
+  type ExposedPropEntry,
 } from './script-helpers.js'
 import type { GenerateVirtualTsOptions, VirtualTsBuilder } from './types.js'
 
-export interface ExposedPropEntry {
-  localName: string
-  propKey: string
-}
+export type { ExposedPropEntry }
 
 export interface ScriptEmitMeta {
   componentBindings: Map<string, string>
@@ -42,11 +44,25 @@ export function emitScriptImportsAndTopTypes(
   sfc: ParsedSfc,
   topBuilder: VirtualTsBuilder,
   options: GenerateVirtualTsOptions,
-): { hoistedIndices: Set<number>; componentBindings: Map<string, string> } {
+): {
+  hoistedIndices: Set<number>
+  componentBindings: Map<string, string>
+  importedNames: Set<string>
+} {
   const hoistedIndices = new Set<number>()
   const componentBindings = new Map<string, string>()
-  if (!sfc.scriptAst || sfc.scriptContent === null) {
-    return { hoistedIndices, componentBindings }
+  const importedNames = new Set<string>()
+  if (sfc.scriptContent === null) return { hoistedIndices, componentBindings, importedNames }
+  if (!sfc.scriptAst) {
+    if (options.tolerant) {
+      const lines = emitRawScriptImportsFallback(
+        sfc.scriptContent,
+        getScriptBaseOffset(sfc),
+        topBuilder,
+      )
+      for (const l of lines) hoistedIndices.add(l)
+    }
+    return { hoistedIndices, componentBindings, importedNames }
   }
 
   const script = sfc.scriptContent
@@ -68,36 +84,23 @@ export function emitScriptImportsAndTopTypes(
     if (stmt.type === 'ImportDeclaration') {
       hoistedIndices.add(idx)
       const specSrc = stmt.source.value
-      const isFramework = specSrc === 'vue' || FRAMEWORK_MACRO_SOURCES.has(specSrc)
       if (options.declarationOnly) {
         if (stmt.specifiers.length === 0 || specSrc.endsWith('.css')) return
         const anyUsed = stmt.specifiers.some((s) => declUsedNames?.has(s.local.name))
         if (!anyUsed) return
       }
-      if (stmt.importKind !== 'type') {
-        for (const spec of stmt.specifiers) {
-          if (spec.type === 'ImportSpecifier' && spec.importKind === 'type') continue
-          const localName = spec.local.name
-          if (specSrc.endsWith('.vue')) {
-            const isDefault =
-              spec.type === 'ImportDefaultSpecifier' ||
-              (spec.type === 'ImportSpecifier' &&
-                getImportedSpecifierName(spec.imported) === 'default')
-            if (isDefault) registerComponentName(componentBindings, localName)
-          } else if (!isFramework && /^[A-Z]/.test(localName)) {
-            registerComponentName(componentBindings, localName)
-          }
-        }
-      }
+      for (const spec of stmt.specifiers) importedNames.add(spec.local.name)
+      collectImportedComponents(stmt, componentBindings)
 
-      const rewritten = rewriteImportSpecifier(specSrc, options)
-      if (rewritten !== null && rewritten !== specSrc) {
-        appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.source.start)
-        topBuilder.append(JSON.stringify(rewritten))
-        appendScriptSlice(topBuilder, script, baseOffset, stmt.source.end, stmt.end)
-      } else {
-        appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.end)
-      }
+      appendSliceWithRewrite(
+        topBuilder,
+        script,
+        baseOffset,
+        stmt.start,
+        stmt.end,
+        stmt.source,
+        options,
+      )
       topBuilder.appendLine()
       return
     }
@@ -110,20 +113,21 @@ export function emitScriptImportsAndTopTypes(
           : null
       if (!isGeneric || exportSource) {
         hoistedIndices.add(idx)
-        const rewritten = exportSource ? rewriteImportSpecifier(exportSource.value, options) : null
-        if (exportSource && rewritten !== null && rewritten !== exportSource.value) {
-          appendScriptSlice(topBuilder, script, baseOffset, stmt.start, exportSource.start)
-          topBuilder.append(JSON.stringify(rewritten))
-          appendScriptSlice(topBuilder, script, baseOffset, exportSource.end, stmt.end)
-        } else {
-          appendScriptSlice(topBuilder, script, baseOffset, stmt.start, stmt.end)
-        }
+        appendSliceWithRewrite(
+          topBuilder,
+          script,
+          baseOffset,
+          stmt.start,
+          stmt.end,
+          exportSource,
+          options,
+        )
         topBuilder.appendLine()
       }
     }
   })
 
-  return { hoistedIndices, componentBindings }
+  return { hoistedIndices, componentBindings, importedNames }
 }
 
 export function emitScriptSetupBody(
@@ -145,7 +149,18 @@ export function emitScriptSetupBody(
     slotsRawType: null,
     hasPropsOrEmits: false,
   }
-  if (!sfc.scriptAst || sfc.scriptContent === null) return emptyMeta
+  if (sfc.scriptContent === null) return emptyMeta
+  if (!sfc.scriptAst) {
+    if (options.tolerant && !options.declarationOnly) {
+      emitRawScriptBodyFallback(
+        sfc.scriptContent,
+        getScriptBaseOffset(sfc),
+        hoistedIndices,
+        bodyBuilder,
+      )
+    }
+    return emptyMeta
+  }
 
   const script = sfc.scriptContent
   const baseOffset = getScriptBaseOffset(sfc)
@@ -324,15 +339,18 @@ export function emitScriptSetupBody(
 
     if (asyncCompFlag) {
       const impExpr = findStaticImportExpression(stmt)
-      const rewritten = impExpr ? rewriteImportSpecifier(impExpr.value, options) : null
-      if (impExpr && rewritten !== null && rewritten !== impExpr.value) {
-        bodyBuilder.append('  ')
-        appendScriptSlice(bodyBuilder, script, baseOffset, stmt.start, impExpr.start)
-        bodyBuilder.append(JSON.stringify(rewritten))
-        appendScriptSlice(bodyBuilder, script, baseOffset, impExpr.end, stmt.end)
-        bodyBuilder.appendLine()
-        return
-      }
+      bodyBuilder.append('  ')
+      appendSliceWithRewrite(
+        bodyBuilder,
+        script,
+        baseOffset,
+        stmt.start,
+        stmt.end,
+        impExpr,
+        options,
+      )
+      bodyBuilder.appendLine()
+      return
     }
 
     bodyBuilder.append('  ')
@@ -351,23 +369,7 @@ export function emitScriptSetupBody(
     helperPrefix,
   })
 
-  const exposedProps: ExposedPropEntry[] = []
-  if (propsVarName) {
-    for (const p of macroInfo.propNames) {
-      const camel = toCamelCase(p)
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(p) && !declaredVars.has(p)) {
-        exposedProps.push({ localName: p, propKey: p })
-      }
-      if (
-        camel &&
-        camel !== p &&
-        /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(camel) &&
-        !declaredVars.has(camel)
-      ) {
-        exposedProps.push({ localName: camel, propKey: p })
-      }
-    }
-  }
+  const exposedProps = propsVarName ? buildExposedProps(macroInfo.propNames, declaredVars) : []
 
   const unwrapBindings = [...unwrapCandidateSet].filter(
     (name) => !componentBindings.has(name) && name !== emitVarName,

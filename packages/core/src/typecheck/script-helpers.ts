@@ -1,9 +1,56 @@
-import type { Node, Statement } from 'oxc-parser'
+import type { ImportDeclaration, Node, Statement } from 'oxc-parser'
+import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../macros.js'
 import { extractDefineModelDefs } from '../sfc/macro-decl/define-model.js'
 import type { ParsedSfc } from '../sfc/parse.js'
 import { collectBindingNames, unwrapTsExpr, walkAst } from '../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../utils/html.js'
 import type { GenerateVirtualTsOptions, VirtualTsBuilder } from './types.js'
+
+export interface ExposedPropEntry {
+  localName: string
+  propKey: string
+}
+
+export function buildExposedProps(
+  propNames: readonly string[],
+  declaredVars: ReadonlySet<string>,
+): ExposedPropEntry[] {
+  const exposed: ExposedPropEntry[] = []
+  for (const p of propNames) {
+    const camel = toCamelCase(p)
+    if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(p) && !declaredVars.has(p)) {
+      exposed.push({ localName: p, propKey: p })
+    }
+    if (
+      camel &&
+      camel !== p &&
+      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(camel) &&
+      !declaredVars.has(camel)
+    ) {
+      exposed.push({ localName: camel, propKey: p })
+    }
+  }
+  return exposed
+}
+
+export function appendSliceWithRewrite(
+  builder: VirtualTsBuilder,
+  script: string,
+  baseOffset: number,
+  stmtStart: number,
+  stmtEnd: number,
+  sourceNode: { start: number; end: number; value: string } | null,
+  options: GenerateVirtualTsOptions,
+): void {
+  const rewritten = sourceNode ? rewriteImportSpecifier(sourceNode.value, options) : null
+  if (sourceNode && rewritten !== null && rewritten !== sourceNode.value) {
+    appendScriptSlice(builder, script, baseOffset, stmtStart, sourceNode.start)
+    builder.append(JSON.stringify(rewritten))
+    appendScriptSlice(builder, script, baseOffset, sourceNode.end, stmtEnd)
+  } else {
+    appendScriptSlice(builder, script, baseOffset, stmtStart, stmtEnd)
+  }
+}
 
 export function getScriptBaseOffset(sfc: ParsedSfc): number {
   if (sfc.scriptStartOffset !== undefined) return sfc.scriptStartOffset
@@ -46,6 +93,27 @@ export function rewriteImportSpecifier(
 export function registerComponentName(map: Map<string, string>, localName: string): void {
   map.set(localName, localName)
   map.set(toPascalCase(localName), localName)
+}
+
+export function collectImportedComponents(
+  stmt: ImportDeclaration,
+  componentBindings: Map<string, string>,
+): void {
+  if (stmt.importKind === 'type') return
+  const specSrc = stmt.source.value
+  const isFramework = specSrc === 'vue' || FRAMEWORK_MACRO_SOURCES.has(specSrc)
+  for (const spec of stmt.specifiers) {
+    if (spec.type === 'ImportSpecifier' && spec.importKind === 'type') continue
+    const localName = spec.local.name
+    if (specSrc.endsWith('.vue')) {
+      const isDefault =
+        spec.type === 'ImportDefaultSpecifier' ||
+        (spec.type === 'ImportSpecifier' && getImportedSpecifierName(spec.imported) === 'default')
+      if (isDefault) registerComponentName(componentBindings, localName)
+    } else if (!isFramework && /^[A-Z]/.test(localName)) {
+      registerComponentName(componentBindings, localName)
+    }
+  }
 }
 
 export function collectDefaultedPropKeys(id: Node): string[] {
@@ -278,7 +346,7 @@ export function buildComponentTypeExprs(params: {
     const opt = m.required ? '' : '?'
     const propKey = toCamelCase(m.propName)
     modelPropParts.push(`${JSON.stringify(propKey)}${opt}: ${valType}`)
-    modelEmitParts.push(`${JSON.stringify(`onUpdate:${propKey}`)}?: (value: ${valType}) => void`)
+    modelEmitParts.push(`${JSON.stringify(`onUpdate:${propKey}`)}?: (__vstVal: ${valType}) => void`)
   }
 
   let propsTypeExpr = propsRawType ?? '{}'

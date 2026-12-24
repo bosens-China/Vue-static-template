@@ -1,5 +1,6 @@
 import { generateFallthroughAttrsSource } from './dom-attrs.js'
 
+/** @internal */
 export function generateTypecheckHelpersContent(
   frameworkTypesPackage = '@vue-static-template/core/reactivity',
 ): string {
@@ -97,4 +98,41 @@ export function __vstRenderComp(comp: unknown): unknown {
   return comp
 }
 `
+}
+
+/**
+ * Module-scoped ambient declarations for Vue 3 `<script setup>` compiler macros.
+ * Emitted in standalone / Content Mapper mode so external `node_modules/*.vue`
+ * and projects without `src/env.d.ts` typecheck cleanly without colliding with
+ * `declare global` in `@vue-static-template/core/client`.
+ */
+export function generateAmbientMacroDecls(excludeNames?: ReadonlySet<string>): string {
+  const parts: string[] = []
+  if (!excludeNames?.has('defineProps')) {
+    parts.push('declare function defineProps<T extends object>(): T')
+  }
+  if (!excludeNames?.has('defineEmits')) {
+    parts.push(
+      'declare function defineEmits<T extends (...args: never[]) => void>(): T',
+      'declare function defineEmits<T extends { [K in keyof T]: readonly unknown[] }>(): <K extends keyof T>(event: K, ...args: T[K]) => void',
+    )
+  }
+  if (!excludeNames?.has('defineSlots')) {
+    parts.push(
+      'declare function defineSlots<T extends { [K in keyof T]?: ((props: never) => unknown) | undefined }>(): T',
+    )
+  }
+  if (!excludeNames?.has('defineModel')) {
+    parts.push(
+      'declare function defineModel<T = unknown>(): Ref<T | undefined>',
+      'declare function defineModel<T>(options: { required: true; default?: T }): Ref<T>',
+      'declare function defineModel<T>(options: { default: T; required?: boolean }): Ref<T>',
+      'declare function defineModel<T = unknown>(options: { default?: T; required?: boolean }): Ref<T | undefined>',
+      'declare function defineModel<T = unknown>(name: string): Ref<T | undefined>',
+      'declare function defineModel<T>(name: string, options: { required: true; default?: T }): Ref<T>',
+      'declare function defineModel<T>(name: string, options: { default: T; required?: boolean }): Ref<T>',
+      'declare function defineModel<T = unknown>(name: string, options: { default?: T; required?: boolean }): Ref<T | undefined>',
+    )
+  }
+  return parts.length > 0 ? `${parts.join('\n')}\n` : ''
 }

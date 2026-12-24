@@ -7,6 +7,7 @@ import {
 } from '../sfc/parse.js'
 import { analyzeAstScope, parseJsExpression } from '../utils/ast.js'
 import { toCamelCase, toPascalCase } from '../utils/html.js'
+import { extractTolerantExprGlobals } from './helpers/tolerant-parse.js'
 import type { ScriptEmitMeta } from './script-emit.js'
 import {
   VALID_IDENT_RE,
@@ -43,20 +44,21 @@ function resolveComponentIdentifier(
   return componentBindings.get(tag) ?? componentBindings.get(toPascalCase(tag)) ?? null
 }
 
-function addExprGlobals(raw: string, out: Set<string>): void {
+function addExprGlobals(raw: string, out: Set<string>, tolerant: boolean): void {
   const trimmed = raw.trim()
   if (!trimmed) return
   try {
     const parsed = parseJsExpression(trimmed)
     for (const id of analyzeAstScope(parsed.expr).globals) out.add(id)
   } catch {
-    // ignore malformed expression; tsc or checkSfc will report it
+    if (tolerant) extractTolerantExprGlobals(trimmed, out)
   }
 }
 
 function collectTemplateRefs(
   nodes: readonly TemplateChildNode[],
   componentBindings: ReadonlyMap<string, string>,
+  tolerant: boolean,
 ): { usedExprIdents: Set<string>; usedVModelIdents: Set<string> } {
   const usedExprIdents = new Set<string>()
   const usedVModelIdents = new Set<string>()
@@ -64,23 +66,23 @@ function collectTemplateRefs(
   const visit = (list: readonly TemplateChildNode[]): void => {
     for (const node of list) {
       if (node.type === NODE_TYPES.INTERPOLATION) {
-        addExprGlobals(node.content.content, usedExprIdents)
+        addExprGlobals(node.content.content, usedExprIdents, tolerant)
       } else if (node.type === NODE_TYPES.ELEMENT) {
         if (node.isVPre) continue
         const isComp = Boolean(resolveComponentIdentifier(node.tag, componentBindings))
         for (const prop of node.props) {
           if (prop.type !== NODE_TYPES.DIRECTIVE) continue
           if (prop.name === 'for' && prop.exp?.content) {
-            const parts = splitForExpression(prop.exp.content)
-            if (parts) addExprGlobals(parts.rhs, usedExprIdents)
+            const parts = splitForExpression(prop.exp.content, tolerant)
+            if (parts) addExprGlobals(parts.rhs, usedExprIdents, tolerant)
           } else if (prop.name === 'model' && prop.exp?.content.trim()) {
             const trimmed = prop.exp.content.trim()
             if (VALID_IDENT_RE.test(trimmed)) usedVModelIdents.add(trimmed)
-            else addExprGlobals(trimmed, usedExprIdents)
-            if (isComp) addExprGlobals(trimmed, usedExprIdents)
+            else addExprGlobals(trimmed, usedExprIdents, tolerant)
+            if (isComp) addExprGlobals(trimmed, usedExprIdents, tolerant)
           } else if (prop.name !== 'slot') {
             if (prop.exp?.content) {
-              addExprGlobals(prop.exp.content, usedExprIdents)
+              addExprGlobals(prop.exp.content, usedExprIdents, tolerant)
             } else if (prop.name === 'bind' && prop.arg?.isStatic) {
               const camel = toCamelCase(prop.arg.content)
               if (VALID_IDENT_RE.test(camel)) usedExprIdents.add(camel)
@@ -101,7 +103,7 @@ function emitElementBody(
   indent: string,
   slotOwner: string | null,
 ): void {
-  const { builder, meta, rawBindings, hp } = ctx
+  const { builder, meta, rawBindings, hp, tolerant } = ctx
   const compIdent = resolveComponentIdentifier(el.tag, meta.componentBindings)
   if (!compIdent && el.tag === 'slot') {
     emitSlotOutlet(ctx, el, indent)
@@ -112,9 +114,9 @@ function emitElementBody(
   let ownerVar: string | null = null
   if (compIdent) {
     ownerVar = hasScopedSlotUsage(el) ? `__vstC${ctx.nextId()}` : null
-    emitComponentElement(builder, el, compIdent, rawBindings, indent, hp, ownerVar)
+    emitComponentElement(builder, el, compIdent, rawBindings, indent, hp, ownerVar, tolerant)
   } else {
-    emitNativeElementProps(builder, el, rawBindings, indent, hp)
+    emitNativeElementProps(builder, el, rawBindings, indent, hp, tolerant)
   }
 
   const slotDir = findDirective(el, 'slot')
@@ -140,7 +142,10 @@ function emitElementWithFor(
 ): void {
   const forDir = findDirective(el, 'for')
   const exp = forDir?.exp?.content.trim() ? forDir.exp : null
-  if (!exp || !emitForLoopOpen(ctx.builder, exp, indent, ctx.hp, `__vstFor${ctx.nextId()}`)) {
+  if (
+    !exp ||
+    !emitForLoopOpen(ctx.builder, exp, indent, ctx.hp, `__vstFor${ctx.nextId()}`, ctx.tolerant)
+  ) {
     emitElementBody(ctx, el, indent, slotOwner)
     return
   }
@@ -154,7 +159,7 @@ function emitSiblingNodes(
   indent: string,
   slotOwner: string | null,
 ): void {
-  const { builder } = ctx
+  const { builder, tolerant } = ctx
   let i = 0
   while (i < nodes.length) {
     const node = nodes[i]!
@@ -165,7 +170,7 @@ function emitSiblingNodes(
     if (node.type === NODE_TYPES.INTERPOLATION) {
       if (node.content.content.trim()) {
         builder.append(`${indent}void (`)
-        appendExpr(builder, node.content)
+        appendExpr(builder, node.content, undefined, tolerant)
         builder.appendLine(');')
       }
       i++
@@ -179,7 +184,7 @@ function emitSiblingNodes(
     const ifDir = findDirective(node, 'if')
     if (ifDir) {
       builder.append(`${indent}if (`)
-      if (ifDir.exp?.content.trim()) appendExpr(builder, ifDir.exp)
+      if (ifDir.exp?.content.trim()) appendExpr(builder, ifDir.exp, undefined, tolerant)
       else builder.append('true')
       builder.appendLine(') {')
       emitElementWithFor(ctx, node, `${indent}  `, slotOwner)
@@ -199,7 +204,7 @@ function emitSiblingNodes(
         const elseDir = findDirective(sibling, 'else')
         if (elseIfDir) {
           builder.append(`${indent}} else if (`)
-          if (elseIfDir.exp?.content.trim()) appendExpr(builder, elseIfDir.exp)
+          if (elseIfDir.exp?.content.trim()) appendExpr(builder, elseIfDir.exp, undefined, tolerant)
           else builder.append('true')
           builder.appendLine(') {')
           emitElementWithFor(ctx, sibling, `${indent}  `, slotOwner)
@@ -229,6 +234,7 @@ export function emitTemplateTypecheckBlock(
   builder: VirtualTsBuilder,
   meta: ScriptEmitMeta,
   hp = '',
+  tolerant = false,
 ): TemplateEmitResult {
   const declaredSlots = meta.slotsRawType ? `(${meta.slotsRawType})` : '{}'
   if (!sfc.templateAst || sfc.templateAst.children.length === 0) {
@@ -238,6 +244,7 @@ export function emitTemplateTypecheckBlock(
   const { usedExprIdents, usedVModelIdents } = collectTemplateRefs(
     sfc.templateAst.children,
     meta.componentBindings,
+    tolerant,
   )
   const rawBindings = new Set<string>()
   for (const name of meta.unwrapBindings) {
@@ -260,6 +267,7 @@ export function emitTemplateTypecheckBlock(
     rawBindings,
     slotMode,
     slotsRawType: meta.slotsRawType,
+    tolerant,
     nextId: () => idCounter++,
   }
 
