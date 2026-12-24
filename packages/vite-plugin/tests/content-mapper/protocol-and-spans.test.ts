@@ -175,7 +175,7 @@ describe('Content Mapper JSON-RPC controller', () => {
     expect(r3.error.code).toBe(JSON_RPC_INVALID_PARAMS)
   })
 
-  it('tracks multiple concurrent projects, detects frameworkTypesPackage, and syncs routes.d.ts', async () => {
+  it('tracks multiple concurrent projects, detects frameworkTypesPackage, and provides in-memory supplemental routes without clobbering disk', async () => {
     const projA = makeTempDir('vst-cm-projA-')
     const projB = makeTempDir('vst-cm-projB-')
     fs.mkdirSync(path.join(projA, 'src/pages/blog'), { recursive: true })
@@ -184,6 +184,7 @@ describe('Content Mapper JSON-RPC controller', () => {
       path.join(projA, 'src/pages/blog/[slug].vue'),
       '<template><p>Post</p></template>\n',
     )
+    fs.writeFileSync(path.join(projA, 'src/pages/blog/welcome.md'), '# Welcome\n')
     fs.mkdirSync(path.join(projA, 'node_modules'), { recursive: true })
     fs.symlinkSync(
       pluginRoot,
@@ -212,15 +213,23 @@ describe('Content Mapper JSON-RPC controller', () => {
       '@vue-static-template/core/reactivity',
     )
 
-    const routesDts = path.join(projA, '.vue-static/routes.d.ts')
-    expect(fs.existsSync(routesDts)).toBe(true)
-    const dtsContent = fs.readFileSync(routesDts, 'utf-8')
-    expect(dtsContent).toContain('"/"')
-    expect(dtsContent).toContain('"/blog/[slug]"')
+    // Cold-start must NOT write .vue-static/routes.d.ts to disk; instead inject via supplemental.
+    expect(fs.existsSync(path.join(projA, '.vue-static/routes.d.ts'))).toBe(false)
     expect(fs.existsSync(path.join(projB, '.vue-static/routes.d.ts'))).toBe(false)
 
-    const closeA = await callRpc(controller, 3, 'closeProject', { projectHandle: 'proj-a' })
-    expect(closeA).toEqual({ jsonrpc: '2.0', id: 3, result: null })
+    const transformA = (await callRpc(controller, 3, 'transform', {
+      fileName: path.join(projA, 'src/pages/index.vue'),
+      content: '<template><p>Home</p></template>\n',
+      projectHandle: 'proj-a',
+    })) as { result: TransformResult }
+    expect(transformA.result.supplemental).toHaveLength(1)
+    const suppText = transformA.result.supplemental![0]!.text
+    expect(suppText).toContain('"/"')
+    expect(suppText).toContain('"/blog/[slug]"')
+    expect(suppText).toContain('"/blog/welcome"')
+
+    const closeA = await callRpc(controller, 4, 'closeProject', { projectHandle: 'proj-a' })
+    expect(closeA).toEqual({ jsonrpc: '2.0', id: 4, result: null })
     expect(controller.projectManager.getProject('proj-a')).toBeUndefined()
     expect(controller.projectManager.getProject('proj-b')).toBeDefined()
   })

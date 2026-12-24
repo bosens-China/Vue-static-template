@@ -7,7 +7,12 @@ import {
   type CheckWithOptionalTypecheckResult,
   type WatchCheckRunEvent,
 } from '../../../src/cli/watch/index.js'
-import { isWatchRelevantPath, type ProjectWatcherFactory } from '../../../src/cli/watch/watcher.js'
+import {
+  isWatchRelevantPath,
+  type ProjectWatcherFactory,
+  type WatchRelevanceOptions,
+} from '../../../src/cli/watch/watcher.js'
+import { normalizeFsPath } from '../../../src/path-utils.js'
 import { createTempTracker } from '../../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -39,11 +44,13 @@ function makeOkResult(): CheckWithOptionalTypecheckResult {
 function createFakeWatcher() {
   let emitFn: ((relPath: string) => void) | undefined
   let capturedIgnored: ReadonlySet<string> | undefined
+  let capturedOptions: WatchRelevanceOptions | undefined
   let closed = false
 
-  const factory: ProjectWatcherFactory = (_root, onRelevantChange, extraIgnoredDirs) => {
+  const factory: ProjectWatcherFactory = (_root, onRelevantChange, extraIgnoredDirs, options) => {
     emitFn = onRelevantChange
     capturedIgnored = extraIgnoredDirs
+    capturedOptions = options
     return {
       close() {
         closed = true
@@ -54,12 +61,15 @@ function createFakeWatcher() {
   return {
     factory,
     emit(relPath: string) {
-      if (!closed && isWatchRelevantPath(relPath, capturedIgnored)) {
+      if (!closed && isWatchRelevantPath(relPath, capturedIgnored, capturedOptions)) {
         emitFn?.(relPath)
       }
     },
     get ignoredDirs() {
       return capturedIgnored
+    },
+    get options() {
+      return capturedOptions
     },
     get closed() {
       return closed
@@ -188,12 +198,14 @@ describe('watchCheckSite deterministic scheduler (debounce, coalesce, queue, ign
       'src/pages/index.vue': `<template><main>OK</main></template>\n`,
     })
     const fakeWatcher = createFakeWatcher()
+    const mdExt = markdown({ cache: 'custom-md-cache' })
+    const relCacheDir = normalizeFsPath(path.relative(root, mdExt.getCacheDirs!(root)[0]!))
 
     const handle = watchCheckSite({
       root,
       extraIgnoredDirs: ['custom-out'],
       pluginOptions: {
-        extensions: [markdown({ cache: 'custom-md-cache' })],
+        extensions: [mdExt],
       },
       createWatcher: fakeWatcher.factory,
       runCheck: async () => makeOkResult(),
@@ -206,13 +218,79 @@ describe('watchCheckSite deterministic scheduler (debounce, coalesce, queue, ign
       const ignored = fakeWatcher.ignoredDirs
       expect(ignored?.has('site-output')).toBe(true)
       expect(ignored?.has('custom-out')).toBe(true)
-      expect(ignored?.has('custom-md-cache')).toBe(true)
+      expect(ignored?.has(relCacheDir)).toBe(true)
       expect(isWatchRelevantPath('site-output/index.html', ignored)).toBe(false)
       expect(isWatchRelevantPath('custom-out/index.html', ignored)).toBe(false)
-      expect(isWatchRelevantPath('custom-md-cache/entry.json', ignored)).toBe(false)
+      expect(isWatchRelevantPath(`${relCacheDir}/entry.json`, ignored)).toBe(false)
+      if (relCacheDir !== 'custom-md-cache') {
+        expect(isWatchRelevantPath('custom-md-cache/articles.json', ignored)).toBe(true)
+      }
       expect(isWatchRelevantPath('src/pages/index.vue', ignored)).toBe(true)
     } finally {
       await handle.close()
     }
+  })
+
+  it('triggers re-check on supported image extensions in full watch and ignores them in fast watch', async () => {
+    vi.useFakeTimers()
+    const imagePaths = [
+      'public/hero.png',
+      'public/photo.jpg',
+      'public/photo.jpeg',
+      'public/anim.gif',
+      'public/card.webp',
+      'public/banner.avif',
+      'public/logo.svg',
+      'public/icon.bmp',
+      'public/favicon.ico',
+    ]
+
+    const fastWatcher = createFakeWatcher()
+    let fastRuns = 0
+    const fastHandle = watchCheckSite({
+      root: process.cwd(),
+      configFile: false,
+      full: false,
+      debounceMs: 20,
+      createWatcher: fastWatcher.factory,
+      runCheck: async () => {
+        fastRuns++
+        return makeOkResult()
+      },
+      stdout: { write: () => {} },
+      stderr: { write: () => {} },
+    })
+    await fastHandle.ready
+    expect(fastWatcher.options?.includeImages).toBeFalsy()
+    for (const img of imagePaths) fastWatcher.emit(img)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(fastRuns).toBe(1)
+    await fastHandle.close()
+
+    const fullWatcher = createFakeWatcher()
+    const fullEvents: WatchCheckRunEvent[] = []
+    let fullRuns = 0
+    const fullHandle = watchCheckSite({
+      root: process.cwd(),
+      configFile: false,
+      full: true,
+      debounceMs: 20,
+      createWatcher: fullWatcher.factory,
+      runCheck: async () => {
+        fullRuns++
+        return makeOkResult()
+      },
+      stdout: { write: () => {} },
+      stderr: { write: () => {} },
+      onRun: (e) => fullEvents.push(e),
+    })
+    await fullHandle.ready
+    expect(fullWatcher.options?.includeImages).toBe(true)
+    for (const img of imagePaths) fullWatcher.emit(img)
+    fullWatcher.emit('dist/hero.png')
+    await vi.advanceTimersByTimeAsync(50)
+    expect(fullRuns).toBe(2)
+    expect(fullEvents[1]!.changedFiles).toEqual([...imagePaths].sort())
+    await fullHandle.close()
   })
 })

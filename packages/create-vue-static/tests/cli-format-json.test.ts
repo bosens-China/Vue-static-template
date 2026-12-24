@@ -52,6 +52,32 @@ describe('create-vue-static CLI --format json', () => {
     expect(res.stdout).toContain('--format <type>')
   })
 
+  it('outputs valid JSON for --help and --version under --format json', () => {
+    for (const args of [
+      ['--help', '--format', 'json'],
+      ['--help', '--format=json'],
+    ] as const) {
+      const res = runCli([...args])
+      expect(res.status).toBe(0)
+      expect(res.stderr).toBe('')
+      const payload = JSON.parse(res.stdout) as { ok: boolean; help: string }
+      expect(payload.ok).toBe(true)
+      expect(payload.help).toContain('Usage: create-vue-static')
+    }
+
+    for (const args of [
+      ['--version', '--format', 'json'],
+      ['-v', '--format=json'],
+    ] as const) {
+      const res = runCli([...args])
+      expect(res.status).toBe(0)
+      expect(res.stderr).toBe('')
+      const payload = JSON.parse(res.stdout) as { ok: boolean; version: string }
+      expect(payload.ok).toBe(true)
+      expect(payload.version).toMatch(/^\d+\.\d+\.\d+/)
+    }
+  })
+
   it('outputs structured JSON on success for both --format json and --format=json', () => {
     for (const formatArgs of [['--format', 'json'], ['--format=json']] as const) {
       const targetDir = path.join(makeTempDir('cvs-cli-json-ok-'), 'my-app')

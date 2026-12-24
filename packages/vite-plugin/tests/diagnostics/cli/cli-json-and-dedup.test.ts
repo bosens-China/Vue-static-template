@@ -110,6 +110,32 @@ export default {
     const inspectJson = JSON.parse(inspectRun.stdout) as { pages: unknown[] }
     expect(inspectJson.pages).toHaveLength(1)
   }, 30_000)
+
+  it('emits valid JSON for missing command and --help under --format json', async () => {
+    for (const args of [['--format', 'json'], ['--format=json']] as const) {
+      const missing = await runCli([...args])
+      expect(missing.exitCode).toBe(1)
+      const payload = JSON.parse(missing.stdout) as {
+        ok: boolean
+        errorCount: number
+        diagnostics: CompileDiagnostic[]
+      }
+      expect(payload.ok).toBe(false)
+      expect(payload.errorCount).toBe(1)
+      expect(payload.diagnostics[0]!.code).toBe('CLI_USAGE_ERROR')
+    }
+
+    for (const args of [
+      ['--help', '--format', 'json'],
+      ['check', '--help', '--format=json'],
+    ] as const) {
+      const help = await runCli([...args])
+      expect(help.exitCode).toBe(0)
+      const payload = JSON.parse(help.stdout) as { ok: boolean; help: string }
+      expect(payload.ok).toBe(true)
+      expect(payload.help).toContain('Usage: vue-static')
+    }
+  })
 })
 
 describe('MISSING_VUE_STATIC_PLUGIN deduplication in check --typecheck', () => {

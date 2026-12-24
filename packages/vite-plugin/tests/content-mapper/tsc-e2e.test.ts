@@ -245,7 +245,7 @@ export {}
     expect(status).toBe(0)
   }, 30_000)
 
-  it('syncs .vue-static/routes.d.ts opportunistically during openProject and rejects unknown href() routes', () => {
+  it('catches unknown href() routes on cold-start Run 1 via in-memory supplemental without writing routes.d.ts', () => {
     const dir = createMapperTestProject({
       'src/pages/index.vue': `<script setup lang="ts">
 import { href } from 'vite-plugin-vue-static'
@@ -256,16 +256,14 @@ const bad = href('/does-not-exist')
       'src/pages/about.vue': `<template><main>About</main></template>\n`,
     })
 
-    // First run triggers openProject which writes .vue-static/routes.d.ts even if absent beforehand.
-    runNativeTsc(dir)
     const routesDts = path.join(dir, '.vue-static/routes.d.ts')
-    expect(fs.existsSync(routesDts)).toBe(true)
-    expect(fs.readFileSync(routesDts, 'utf-8')).toContain('"/about"')
+    expect(fs.existsSync(routesDts)).toBe(false)
 
-    // With .vue-static/routes.d.ts in place, unknown route is rejected by native tsc.
-    const second = runNativeTsc(dir)
-    expect(second.status).not.toBe(0)
-    expect(second.output).toMatch(/src[\\/]pages[\\/]index\.vue\(3,\d+\): error TS2345:/)
+    // Run 1 cold-start immediately rejects unknown route via TransformResult.supplemental.
+    const first = runNativeTsc(dir)
+    expect(first.status).not.toBe(0)
+    expect(first.output).toMatch(/src[\\/]pages[\\/]index\.vue\(3,\d+\): error TS2345:/)
+    expect(fs.existsSync(routesDts)).toBe(false)
   }, 30_000)
 
   it('maps multi-byte Unicode lines accurately and exposes programmatic tools via ./tools', async () => {

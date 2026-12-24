@@ -73,6 +73,8 @@ export interface ContentTransformResult {
 export interface ContentExtension {
   name: string
   extensions: readonly string[]
+  /** Optional diagnostic rule codes emitted by this extension so `diagnostics.rules` recognizes them. */
+  diagnosticCodes?: readonly string[]
   configure?(ctx: ContentExtensionConfigContext): void
   runWithContext?<T>(ctx: ContentExtensionConfigContext, fn: () => T): T
   inspectPage?(ctx: {

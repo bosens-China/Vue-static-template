@@ -335,7 +335,12 @@ export function watchCheckSite(options: WatchCheckSiteOptions = {}): WatchCheckS
     if (closed) {
       return { trigger: 'initial', changedFiles: [], ok: true }
     }
-    watcher = createWatcher(root, (rel) => schedule(rel), ignoredDirs)
+    watcher = createWatcher(
+      root,
+      (rel) => schedule(rel),
+      ignoredDirs,
+      options.full ? { includeImages: true } : undefined,
+    )
     return flush('initial')
   })()
   activeRun = ready

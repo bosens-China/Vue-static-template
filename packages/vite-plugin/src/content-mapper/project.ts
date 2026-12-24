@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { generateVirtualTsForSfc, type StaticDataResolver } from '@vue-static-template/core'
 import type { Alias } from 'vite'
-import { resolveFrameworkTypesPackage } from '../cli/typecheck-tsc.js'
+import { canonicalizeFsPath, resolveFrameworkTypesPackage } from '../cli/typecheck-tsc.js'
 import { createStaticDataResolver } from '../resolver.js'
-import { syncProjectRoutesDts } from '../routing/routes-dts.js'
+import { collectRouteTypePatterns, generateRoutesDtsContent } from '../routing/routes-dts.js'
+import type { ContentExtension } from '../types.js'
 import type {
   CloseProjectParams,
+  MappedOutput,
   OpenProjectParams,
   OpenProjectResult,
   PositionEncoding,
@@ -16,6 +18,11 @@ import type {
 import { encodeContentMapperSpans } from './spans.js'
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
+const FRAMEWORK_PACKAGES = [
+  'vite-plugin-vue-static',
+  '@vue-static-template/node',
+  '@vue-static-template/core',
+] as const
 const FALLBACK_VIRTUAL_TS =
   'declare const __vstFallback: (props: Record<string, unknown>) => unknown\nexport default __vstFallback\n'
 
@@ -23,12 +30,49 @@ export interface ContentMapperProjectState {
   projectHandle: string
   configFileName: string
   rootDir: string
+  canonicalRootDir: string
   frameworkTypesPackage: string
   resolver: StaticDataResolver
+  supplementalRoutesDts: string | null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isPathInsideDir(filePath: string, dirPath: string): boolean {
+  const rel = path.relative(dirPath, filePath)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+function resolveFrameworkTypesPackageForDir(
+  startDir: string,
+  cache: Map<string, string | null>,
+): string | null {
+  const visited: string[] = []
+  let current = path.resolve(startDir)
+  while (true) {
+    if (cache.has(current)) {
+      const hit = cache.get(current) ?? null
+      for (const dir of visited) cache.set(dir, hit)
+      return hit
+    }
+    visited.push(current)
+    for (const pkgName of FRAMEWORK_PACKAGES) {
+      const candidate = path.join(current, 'node_modules', ...pkgName.split('/'), 'package.json')
+      if (fs.existsSync(candidate)) {
+        const resolved = `${pkgName}/reactivity`
+        for (const dir of visited) cache.set(dir, resolved)
+        return resolved
+      }
+    }
+    const parent = path.dirname(current)
+    if (parent === current) {
+      for (const dir of visited) cache.set(dir, null)
+      return null
+    }
+    current = parent
+  }
 }
 
 function extractTsconfigPathAliases(rootDir: string, compilerOptions: unknown): Alias[] {
@@ -44,14 +88,15 @@ function extractTsconfigPathAliases(rootDir: string, compilerOptions: unknown): 
   const aliases: Alias[] = []
   for (const [pattern, rawTargets] of Object.entries(compilerOptions.paths)) {
     if (!Array.isArray(rawTargets)) continue
-    const firstTarget = rawTargets.find((item): item is string => typeof item === 'string')
-    if (!firstTarget) continue
-    if (pattern.endsWith('/*') && firstTarget.endsWith('/*')) {
-      const findPrefix = pattern.slice(0, -1)
-      const replacementPrefix = `${path.resolve(baseUrl, firstTarget.slice(0, -2))}${path.sep}`
-      aliases.push({ find: findPrefix, replacement: replacementPrefix })
-    } else if (!pattern.includes('*') && !firstTarget.includes('*')) {
-      aliases.push({ find: pattern, replacement: path.resolve(baseUrl, firstTarget) })
+    for (const target of rawTargets) {
+      if (typeof target !== 'string') continue
+      if (pattern.endsWith('/*') && (target.endsWith('/*') || target === '*')) {
+        const findPrefix = pattern.slice(0, -1)
+        const targetDir = target === '*' ? baseUrl : path.resolve(baseUrl, target.slice(0, -2))
+        aliases.push({ find: findPrefix, replacement: `${targetDir}${path.sep}` })
+      } else if (!pattern.includes('*') && !target.includes('*')) {
+        aliases.push({ find: pattern, replacement: path.resolve(baseUrl, target) })
+      }
     }
   }
   return aliases
@@ -64,44 +109,71 @@ function resolvePagesDirOption(options: unknown): string {
   return 'src/pages'
 }
 
-function syncRoutesDtsOpportunistically(rootDir: string, pagesDirOption: string): void {
+function resolveInMemoryExtensions(options: unknown): readonly ContentExtension[] {
+  const extensions = new Set<string>(['.md'])
+  if (isRecord(options) && Array.isArray(options.extensions)) {
+    for (const item of options.extensions) {
+      if (typeof item === 'string' && item.trim().length > 0) {
+        const trimmed = item.trim()
+        extensions.add(trimmed.startsWith('.') ? trimmed : `.${trimmed}`)
+      }
+    }
+  }
+  return [
+    {
+      name: 'content-mapper-in-memory-routes',
+      extensions: [...extensions],
+      transformPage: () => ({ html: '' }),
+    },
+  ]
+}
+
+function buildSupplementalRoutesDts(rootDir: string, options: unknown): string | null {
+  const routesDtsPath = path.join(rootDir, '.vue-static', 'routes.d.ts')
+  if (fs.existsSync(routesDtsPath)) return null
+  const pagesDirOption = resolvePagesDirOption(options)
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
     : path.resolve(rootDir, pagesDirOption)
   try {
-    if (!fs.existsSync(pagesRoot) || !fs.statSync(pagesRoot).isDirectory()) return
-    syncProjectRoutesDts({
-      root: rootDir,
+    if (!fs.existsSync(pagesRoot) || !fs.statSync(pagesRoot).isDirectory()) return null
+    const collected = collectRouteTypePatterns(
+      rootDir,
       pagesDirOption,
-      write: true,
-      onWarn: () => {},
-    })
+      resolveInMemoryExtensions(options),
+    )
+    if (collected.patterns.length === 0) return null
+    return generateRoutesDtsContent(collected.patterns)
   } catch {
-    // Non-fatal: missing pages directory or read-only workspace should never break typechecking.
+    return null
   }
 }
 
 export class ContentMapperProjectManager {
   private readonly projects = new Map<string, ContentMapperProjectState>()
+  private readonly frameworkPkgCache = new Map<string, string | null>()
 
   openProject(params: OpenProjectParams): OpenProjectResult {
     const configFileName = params.configFileName
     const rootDir =
       configFileName.length > 0 ? path.dirname(path.resolve(configFileName)) : process.cwd()
-    const frameworkTypesPackage = resolveFrameworkTypesPackage(rootDir)
+    const canonicalRootDir = canonicalizeFsPath(rootDir)
+    const frameworkTypesPackage =
+      resolveFrameworkTypesPackageForDir(rootDir, this.frameworkPkgCache) ??
+      resolveFrameworkTypesPackage(rootDir)
     const aliases = extractTsconfigPathAliases(rootDir, params.compilerOptions)
     const resolver = createStaticDataResolver({ root: rootDir, aliases })
-
-    if (configFileName.length > 0) {
-      syncRoutesDtsOpportunistically(rootDir, resolvePagesDirOption(params.options))
-    }
+    const supplementalRoutesDts =
+      configFileName.length > 0 ? buildSupplementalRoutesDts(rootDir, params.options) : null
 
     this.projects.set(params.projectHandle, {
       projectHandle: params.projectHandle,
       configFileName,
       rootDir,
+      canonicalRootDir,
       frameworkTypesPackage,
       resolver,
+      supplementalRoutesDts,
     })
 
     return {}
@@ -118,11 +190,24 @@ export class ContentMapperProjectManager {
 
   transform(params: TransformParams, positionEncoding: PositionEncoding): TransformResult {
     const project = this.projects.get(params.projectHandle)
-    const fallbackRoot = project?.rootDir ?? path.dirname(path.resolve(params.fileName))
+    const resolvedFilePath = path.resolve(params.fileName)
+    const canonicalFilePath = canonicalizeFsPath(resolvedFilePath)
+    const fileDir = path.dirname(resolvedFilePath)
     const frameworkTypesPackage =
-      project?.frameworkTypesPackage ?? resolveFrameworkTypesPackage(fallbackRoot)
+      resolveFrameworkTypesPackageForDir(fileDir, this.frameworkPkgCache) ??
+      project?.frameworkTypesPackage ??
+      resolveFrameworkTypesPackage(fileDir)
     const resolver = project?.resolver ?? null
-    const declarationOnly = NODE_MODULES_RE.test(params.fileName)
+    const declarationOnly =
+      NODE_MODULES_RE.test(params.fileName) ||
+      NODE_MODULES_RE.test(canonicalFilePath) ||
+      (project !== undefined &&
+        project.configFileName.length > 0 &&
+        !isPathInsideDir(canonicalFilePath, project.canonicalRootDir))
+    const supplemental: MappedOutput[] | undefined =
+      !declarationOnly && project?.supplementalRoutesDts
+        ? [{ text: project.supplementalRoutesDts, extension: '.ts', mappings: [] }]
+        : undefined
 
     try {
       const virtualRes = generateVirtualTsForSfc(params.content, params.fileName, {
@@ -141,12 +226,14 @@ export class ContentMapperProjectManager {
         text: virtualRes.code,
         extension: '.ts',
         mappings,
+        ...(supplemental ? { supplemental } : {}),
       }
     } catch {
       return {
         text: FALLBACK_VIRTUAL_TS,
         extension: '.ts',
         mappings: [],
+        ...(supplemental ? { supplemental } : {}),
       }
     }
   }

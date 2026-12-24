@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { markdown } from '../../../../markdown/src/index.js'
 import { watchCheckSite, type WatchCheckRunEvent } from '../../../src/cli/watch/index.js'
 import { isWatchRelevantPath } from '../../../src/cli/watch/watcher.js'
+import { normalizeFsPath } from '../../../src/path-utils.js'
 import { createTempTracker } from '../../helpers.js'
 
 const execFileAsync = promisify(execFile)
@@ -55,6 +56,8 @@ describe('isWatchRelevantPath', () => {
     expect(isWatchRelevantPath('custom-out/index.html', new Set(['custom-out']))).toBe(false)
     expect(isWatchRelevantPath('tmp/md-cache/hash.json', new Set(['tmp/md-cache']))).toBe(false)
     expect(isWatchRelevantPath('public/hero.png')).toBe(false)
+    expect(isWatchRelevantPath('public/hero.png', undefined, { includeImages: true })).toBe(true)
+    expect(isWatchRelevantPath('dist/hero.png', undefined, { includeImages: true })).toBe(false)
   })
 })
 
@@ -143,13 +146,14 @@ describe('watchCheckSite real filesystem integration', () => {
       'src/pages/post.md': `---\ntitle: Hello\n---\n\n# Hello Watch\n`,
     })
     const events: WatchCheckRunEvent[] = []
+    const mdExt = markdown({ cache: 'custom-md-cache' })
     const handle = watchCheckSite({
       root,
       full: true,
       debounceMs: 50,
       extraIgnoredDirs: ['custom-out'],
       pluginOptions: {
-        extensions: [markdown({ cache: 'custom-md-cache' })],
+        extensions: [mdExt],
       },
       stdout: { write: () => {} },
       stderr: { write: () => {} },
@@ -160,7 +164,8 @@ describe('watchCheckSite real filesystem integration', () => {
       const initial = await handle.ready
       expect(initial.ok).toBe(true)
 
-      const cacheDir = path.join(root, 'custom-md-cache')
+      const cacheDir = mdExt.getCacheDirs!(root)[0]!
+      const relCachePrefix = `${normalizeFsPath(path.relative(root, cacheDir))}/`
       expect(fs.existsSync(cacheDir)).toBe(true)
       expect(fs.readdirSync(cacheDir).some((f) => f.endsWith('.json'))).toBe(true)
 
@@ -188,7 +193,7 @@ describe('watchCheckSite real filesystem integration', () => {
         for (const f of ev.changedFiles) {
           expect(f.startsWith('site-output/')).toBe(false)
           expect(f.startsWith('custom-out/')).toBe(false)
-          expect(f.startsWith('custom-md-cache/')).toBe(false)
+          expect(f.startsWith(relCachePrefix)).toBe(false)
         }
       }
     } finally {

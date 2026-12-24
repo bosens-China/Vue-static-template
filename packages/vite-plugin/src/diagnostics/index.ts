@@ -56,12 +56,25 @@ function levenshtein(a: string, b: string): number {
   return prev[n]!
 }
 
-function findClosestDiagnosticCode(input: string): string | undefined {
+function leadingToken(code: string): string {
+  const idx = code.indexOf('_')
+  return idx === -1 ? code : code.slice(0, idx)
+}
+
+function tokenCount(code: string): number {
+  return code.split('_').filter(Boolean).length
+}
+
+function findClosestDiagnosticCode(
+  input: string,
+  candidates: readonly string[],
+  strictExtensionMode: boolean,
+): string | undefined {
   const normalized = input.trim().toUpperCase()
   if (!normalized) return undefined
   let bestCode: string | undefined
   let bestDistance = Number.POSITIVE_INFINITY
-  for (const candidate of SORTED_KNOWN_CODES) {
+  for (const candidate of candidates) {
     const dist = levenshtein(normalized, candidate)
     if (dist < bestDistance) {
       bestDistance = dist
@@ -69,6 +82,14 @@ function findClosestDiagnosticCode(input: string): string | undefined {
     }
   }
   if (!bestCode) return undefined
+  if (strictExtensionMode) {
+    if (bestDistance > 2 || normalized.length < 8 || bestCode.length < 8) return undefined
+    if (bestDistance === 1) return bestCode
+    const sharesLeading =
+      leadingToken(normalized) === leadingToken(bestCode) ||
+      (normalized[0] === bestCode[0] && tokenCount(normalized) === tokenCount(bestCode))
+    return sharesLeading ? bestCode : undefined
+  }
   const maxDistance = Math.min(6, Math.max(2, Math.floor(bestCode.length * 0.35)))
   return bestDistance <= maxDistance ? bestCode : undefined
 }
@@ -76,8 +97,8 @@ function findClosestDiagnosticCode(input: string): string | undefined {
 /**
  * Validates keys configured under `diagnostics.rules` against known core, plugin, and extension
  * diagnostic codes. Returns `[UNKNOWN_DIAGNOSTIC_RULE]` warnings with closest-match suggestions.
- * When `extensions` are registered, non-typo custom diagnostic codes are allowed without warning
- * so custom `ContentExtension` diagnostics can be configured via `diagnostics.rules`.
+ * When `extensions` are registered, extension `diagnosticCodes` are treated as known and
+ * unregistered custom diagnostic codes are allowed unless they closely resemble a typo of a known code.
  */
 export function validateDiagnosticRules(
   pluginOptions?: VueStaticPluginOptions,
@@ -85,12 +106,27 @@ export function validateDiagnosticRules(
 ): CompileDiagnostic[] {
   const rules = pluginOptions?.diagnostics?.rules
   if (!rules) return []
-  const hasExtensions = (pluginOptions?.extensions?.length ?? 0) > 0
+  const extensions = pluginOptions?.extensions
+  const hasExtensions = (extensions?.length ?? 0) > 0
+  const extraExtensionCodes: string[] = []
+  if (extensions) {
+    for (const ext of extensions) {
+      for (const code of ext.diagnosticCodes ?? []) {
+        if (typeof code === 'string' && code.trim()) extraExtensionCodes.push(code.trim())
+      }
+    }
+  }
+  const knownCodes: ReadonlySet<string> =
+    extraExtensionCodes.length > 0
+      ? new Set([...KNOWN_DIAGNOSTIC_CODES, ...extraExtensionCodes])
+      : KNOWN_DIAGNOSTIC_CODES
+  const candidateCodes =
+    extraExtensionCodes.length > 0 ? [...knownCodes].sort() : SORTED_KNOWN_CODES
   const file = configFile ?? 'vite.config.ts'
   const diagnostics: CompileDiagnostic[] = []
   for (const [code, severity] of Object.entries(rules)) {
-    if (severity === undefined || KNOWN_DIAGNOSTIC_CODES.has(code)) continue
-    const suggestion = findClosestDiagnosticCode(code)
+    if (severity === undefined || knownCodes.has(code)) continue
+    const suggestion = findClosestDiagnosticCode(code, candidateCodes, hasExtensions)
     if (!suggestion && hasExtensions) continue
     const message = suggestion
       ? `Unknown diagnostic rule "${code}" in diagnostics.rules. Did you mean \`${suggestion}\`?`

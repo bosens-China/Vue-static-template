@@ -13,11 +13,17 @@ const IGNORED_SEGMENTS = new Set([
   'coverage',
 ])
 const WATCHED_EXT_RE = /\.(?:vue|[cm]?[jt]s|json|css|html|mdx?)$/i
+const WATCHED_IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i
 const VITE_TEMP_CONFIG_RE = /\.timestamp-\d+-[a-f0-9]+\.[cm]?js$/i
+
+export interface WatchRelevanceOptions {
+  includeImages?: boolean
+}
 
 export function isWatchRelevantPath(
   relPath: string,
   extraIgnoredDirs?: ReadonlySet<string>,
+  options?: WatchRelevanceOptions,
 ): boolean {
   const normalized = normalizeFsPath(relPath).replace(/^\.\//, '')
   if (!normalized) return false
@@ -31,7 +37,8 @@ export function isWatchRelevantPath(
     }
   }
   if (VITE_TEMP_CONFIG_RE.test(normalized)) return false
-  return WATCHED_EXT_RE.test(normalized)
+  if (WATCHED_EXT_RE.test(normalized)) return true
+  return Boolean(options?.includeImages) && WATCHED_IMAGE_EXT_RE.test(normalized)
 }
 
 export interface ProjectWatcherHandle {
@@ -42,6 +49,7 @@ export type ProjectWatcherFactory = (
   root: string,
   onRelevantChange: (relPath: string) => void,
   extraIgnoredDirs?: ReadonlySet<string>,
+  options?: WatchRelevanceOptions,
 ) => ProjectWatcherHandle
 
 /**
@@ -53,6 +61,7 @@ export function createProjectWatcher(
   root: string,
   onRelevantChange: (relPath: string) => void,
   extraIgnoredDirs?: ReadonlySet<string>,
+  options?: WatchRelevanceOptions,
 ): ProjectWatcherHandle {
   const resolvedRoot = path.resolve(root)
   const watchers: fs.FSWatcher[] = []
@@ -61,7 +70,7 @@ export function createProjectWatcher(
   const emit = (rawPath: string | Buffer | null | undefined): void => {
     if (closed || !rawPath) return
     const rel = normalizeFsPath(typeof rawPath === 'string' ? rawPath : rawPath.toString('utf-8'))
-    if (isWatchRelevantPath(rel, extraIgnoredDirs)) {
+    if (isWatchRelevantPath(rel, extraIgnoredDirs, options)) {
       onRelevantChange(rel)
     }
   }

@@ -47,8 +47,7 @@ interface ParsedCliArgs {
   version: boolean
 }
 
-function printHelp(): void {
-  process.stdout.write(`Usage: create-vue-static <target-dir> [options]
+const HELP_TEXT = `Usage: create-vue-static <target-dir> [options]
 
 Options:
   -t, --template <name>   Template to use: minimal (default) or blog
@@ -59,7 +58,10 @@ Options:
   -h, --help              Show this help message
 
 When <target-dir> is provided, scaffolding runs immediately with zero prompts.
-`)
+`
+
+function printHelp(): void {
+  process.stdout.write(HELP_TEXT)
 }
 
 function detectRequestedFormat(argv: string[]): OutputFormat {
@@ -224,11 +226,19 @@ function formatErrorPayload(err: unknown): {
 async function main(argv: string[]): Promise<void> {
   const parsed = parseArgs(argv)
   if (parsed.help) {
-    printHelp()
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: true, help: HELP_TEXT }, null, 2)}\n`)
+    } else {
+      printHelp()
+    }
     return
   }
   if (parsed.version) {
-    process.stdout.write(`${VERSION}\n`)
+    if (parsed.format === 'json') {
+      process.stdout.write(`${JSON.stringify({ ok: true, version: VERSION }, null, 2)}\n`)
+    } else {
+      process.stdout.write(`${VERSION}\n`)
+    }
     return
   }
 

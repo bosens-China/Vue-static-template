@@ -8,8 +8,8 @@ import {
   type CompileDiagnostic,
 } from '@vue-static-template/core'
 import { vueStatic } from '../../src/index.js'
-import { resolveDiagnosticSeverity } from '../../src/diagnostics/index.js'
-import type { VueStaticPluginOptions } from '../../src/types.js'
+import { resolveDiagnosticSeverity, validateDiagnosticRules } from '../../src/diagnostics/index.js'
+import type { ContentExtension, VueStaticPluginOptions } from '../../src/types.js'
 import { createTempTracker } from '../helpers.js'
 
 const { createTempProject, cleanup } = createTempTracker()
@@ -279,5 +279,59 @@ describe('resolveDiagnosticSeverity precedence', () => {
     expect(resolveDiagnosticSeverity('MISSING_REQUIRED_PROP', 'warn', options)).toBe('off')
     expect(resolveDiagnosticSeverity('STRICT_STATIC_VIOLATION', 'warn', options)).toBe('error')
     expect(resolveDiagnosticSeverity('LARGE_IMAGE_ASSET', 'warn', options)).toBe('warn')
+  })
+})
+
+describe('validateDiagnosticRules with ContentExtension codes and typo detection', () => {
+  const customExt: ContentExtension = {
+    name: 'custom-mdx',
+    extensions: ['.mdx'],
+    diagnosticCodes: ['CUSTOM_MDX_RULE'],
+    transformPage: () => ({ html: '' }),
+  }
+
+  it('allows realistic custom extension rule codes without UNKNOWN_DIAGNOSTIC_RULE false positives', () => {
+    const diags = validateDiagnosticRules({
+      extensions: [customExt],
+      diagnostics: {
+        rules: {
+          MDX_PARSE_ERROR: 'error',
+          DOC_COMPILE_ERROR: 'warn',
+          API_ROUTE_CONFLICT: 'error',
+          MISSING_POST_FILE: 'off',
+          CUSTOM_MDX_RULE: 'warn',
+        },
+      },
+    })
+    expect(diags).toEqual([])
+  })
+
+  it('still catches genuine typos like STRICT_STATIC_VIOLATON and typos of extension diagnosticCodes', () => {
+    const diags = validateDiagnosticRules({
+      extensions: [customExt],
+      diagnostics: {
+        rules: {
+          STRICT_STATIC_VIOLATON: 'error',
+          CUSTOM_MDX_RUL: 'warn',
+        },
+      },
+    })
+    expect(diags).toHaveLength(2)
+    expect(diags[0]!.code).toBe('UNKNOWN_DIAGNOSTIC_RULE')
+    expect(diags[0]!.message).toContain('STRICT_STATIC_VIOLATION')
+    expect(diags[1]!.code).toBe('UNKNOWN_DIAGNOSTIC_RULE')
+    expect(diags[1]!.message).toContain('CUSTOM_MDX_RULE')
+  })
+
+  it('still warns on unknown rules when no extensions are registered', () => {
+    const diags = validateDiagnosticRules({
+      diagnostics: {
+        rules: {
+          MDX_PARSE_ERROR: 'warn',
+        },
+      },
+    })
+    expect(diags).toHaveLength(1)
+    expect(diags[0]!.code).toBe('UNKNOWN_DIAGNOSTIC_RULE')
   })
 })

@@ -100,8 +100,7 @@ function toCliErrorDiagnostic(err: unknown, argv: readonly string[]): CompileDia
   }
 }
 
-function printHelp(): void {
-  cliStdout.write(`Usage: vue-static <check|typecheck|inspect> [options]
+const HELP_TEXT = `Usage: vue-static <check|typecheck|inspect> [options]
 
 Commands:
   check                Validate SFCs, routes, links and assets (add --full for in-memory build checks)
@@ -118,7 +117,10 @@ Options:
   --verbose            Include full source/compiled code, usedFiles, and per-page reasons in \`inspect --format json\`
   --format <type>      Output format: text (default) or json
   -h, --help           Show this help message
-`)
+`
+
+function printHelp(): void {
+  cliStdout.write(HELP_TEXT)
 }
 
 interface ParsedCliArgs {
@@ -201,7 +203,18 @@ function parseArgs(argv: string[]): ParsedCliArgs {
 
 async function main(rawArgs: string[]): Promise<void> {
   const parsed = parseArgs(rawArgs)
-  if (parsed.help || !parsed.command) {
+  if (parsed.help) {
+    if (parsed.format === 'json') {
+      cliStdout.write(`${JSON.stringify({ ok: true, help: HELP_TEXT }, null, 2)}\n`)
+    } else {
+      printHelp()
+    }
+    return
+  }
+  if (!parsed.command) {
+    if (parsed.format === 'json') {
+      throw new CliUsageError('Missing command. Expected one of: "check", "typecheck", "inspect".')
+    }
     printHelp()
     return
   }
