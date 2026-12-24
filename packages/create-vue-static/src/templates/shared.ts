@@ -1,4 +1,4 @@
-import { VERSION } from '../version.js'
+import templateVersions from '../template-versions.json'
 
 export type TemplateName = 'minimal' | 'blog'
 export type PackageManager = 'pnpm' | 'npm' | 'yarn'
@@ -31,11 +31,11 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
     oxlint: '^1.99.0',
     typescript: '^7.1.2',
     vite: '^8.4.4',
-    'vite-plugin-vue-static': `^${VERSION}`,
+    'vite-plugin-vue-static': `^${templateVersions.vitePlugin}`,
   }
 
   if (ctx.template === 'blog') {
-    devDependencies['@vue-static-template/markdown'] = `^${VERSION}`
+    devDependencies['@vue-static-template/markdown'] = `^${templateVersions.markdown}`
   }
 
   const sortedDevDeps = Object.fromEntries(

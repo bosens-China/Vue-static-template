@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { version as cliVersion } from '../package.json'
 
 const cliBin = path.resolve(import.meta.dirname, '../dist/cli.js')
 const tempDirs: string[] = []
@@ -74,7 +75,7 @@ describe('create-vue-static CLI --format json', () => {
       expect(res.stderr).toBe('')
       const payload = JSON.parse(res.stdout) as { ok: boolean; version: string }
       expect(payload.ok).toBe(true)
-      expect(payload.version).toMatch(/^\d+\.\d+\.\d+/)
+      expect(payload.version).toBe(cliVersion)
     }
   })
 

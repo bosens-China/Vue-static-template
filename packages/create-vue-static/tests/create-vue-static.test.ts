@@ -9,7 +9,7 @@ import {
   scanModuleMetadata,
 } from '@vue-static-template/core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { version as cliVersion } from '../package.json'
+import templateVersions from '../src/template-versions.json'
 import { scaffoldProject, toValidPackageName, type TemplateName } from '../src/index.js'
 import { formatCdTarget } from '../src/scaffold.js'
 
@@ -102,9 +102,11 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   expect(pkg.devDependencies.eslint).toBeUndefined()
   expect(pkg.devDependencies['typescript-eslint']).toBeUndefined()
   expect(pkg.devDependencies['@vue-static-template/eslint-plugin']).toBeUndefined()
-  expect(pkg.devDependencies['vite-plugin-vue-static']).toBe(`^${cliVersion}`)
+  expect(pkg.devDependencies['vite-plugin-vue-static']).toBe(`^${templateVersions.vitePlugin}`)
   if (template === 'blog') {
-    expect(pkg.devDependencies['@vue-static-template/markdown']).toBe(`^${cliVersion}`)
+    expect(pkg.devDependencies['@vue-static-template/markdown']).toBe(
+      `^${templateVersions.markdown}`,
+    )
   }
 
   const files = collectFiles(root)
