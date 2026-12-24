@@ -173,6 +173,9 @@ importers:
       '@vue-static-template/core':
         specifier: workspace:*
         version: link:../core
+      '@vue/reactivity':
+        specifier: '>=3.4.0 <4.0.0'
+        version: 3.5.47
     devDependencies:
       '@types/node':
         specifier: ^22.13.10

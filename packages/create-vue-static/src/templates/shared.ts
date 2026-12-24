@@ -27,6 +27,7 @@ function buildVerifyScript(pm: PackageManager): string {
 
 export function buildPackageJson(ctx: SharedTemplateContext): string {
   const devDependencies: Record<string, string> = {
+    '@vue/reactivity': '^3.5.13',
     oxlint: '^1.99.0',
     typescript: '^7.1.2',
     vite: '^8.4.4',

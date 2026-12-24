@@ -50,7 +50,8 @@ jobs:
       - name: Check file line limits (file-line-audit)
         run: |
           curl -fsSL -o /tmp/agentweave-dist.tar.gz \
-            https://github.com/bosens-China/my-skills/releases/latest/download/agentweave-dist.tar.gz
+            https://github.com/bosens-China/my-skills/releases/download/v0.14.2/agentweave-dist.tar.gz
+          echo "fdaeeda84bae62c5327fc8700445af28f0820a5a99284744c4dde089a2c8239a  /tmp/agentweave-dist.tar.gz" | sha256sum -c -
           tar -xzf /tmp/agentweave-dist.tar.gz -O \
             codex/yliu-skills/skills/file-line-audit/scripts/line-audit-linux-amd64 > /tmp/line-audit
           rm -f /tmp/agentweave-dist.tar.gz

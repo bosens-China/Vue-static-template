@@ -97,6 +97,7 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
     'build',
   ])
   for (const step of verifySteps) expect(pkg.scripts[step.split(' ').at(-1)!]).toBeDefined()
+  expect(pkg.devDependencies['@vue/reactivity']).toBe('^3.5.13')
   expect(pkg.devDependencies.oxlint).toBe('^1.99.0')
   expect(pkg.devDependencies.eslint).toBeUndefined()
   expect(pkg.devDependencies['typescript-eslint']).toBeUndefined()
