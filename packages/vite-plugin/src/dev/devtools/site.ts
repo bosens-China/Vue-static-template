@@ -5,6 +5,10 @@ import { createSiteCompileSession } from '../../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../../assets/helpers/static-assets.js'
 import { createImageDimensionResolverOptions } from '../../assets/report/media/image-dimension-diagnostics.js'
 import { collectProjectFiles } from '../../cli/scan.js'
+import {
+  createMissingPluginDiagnostic,
+  extractVueStaticPluginApi,
+} from '../../diagnostics/index.js'
 import { compileViteRoute } from '../../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../../pages.js'
@@ -40,44 +44,22 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
     { root, configFile: options.configFile, logLevel: 'silent' },
     'build',
   )
-  let pluginFound = false
-  let apiOptions: VueStaticPluginOptions = {}
-  let apiExplicitBase: string | null | undefined
-  for (const plugin of resolvedConfig.plugins) {
-    if (plugin.name !== 'vite-plugin-vue-static') continue
-    pluginFound = true
-    const api = plugin.api as
-      | { getOptions?: () => VueStaticPluginOptions; getExplicitBase?: () => string | null }
-      | undefined
-    apiOptions = api?.getOptions?.() ?? {}
-    apiExplicitBase = api?.getExplicitBase?.()
-  }
-  if (!pluginFound && options.pluginOptions === undefined && options.configFile !== false) {
-    const file = resolvedConfig.configFile ?? path.join(resolvedConfig.root, 'vite.config.ts')
-    const message = resolvedConfig.configFile
-      ? `Vite config "${resolvedConfig.configFile}" does not register \`vite-plugin-vue-static\`.`
-      : `No Vite config with \`vite-plugin-vue-static\` found in "${resolvedConfig.root}".`
-    throw new VueStaticCompileError({
-      code: 'MISSING_VUE_STATIC_PLUGIN',
-      severity: 'error',
-      file,
-      message,
-      hint: 'Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].',
-    })
+  const pluginApi = extractVueStaticPluginApi(resolvedConfig)
+  if (!pluginApi.found && options.pluginOptions === undefined && options.configFile !== false) {
+    throw new VueStaticCompileError(createMissingPluginDiagnostic(resolvedConfig))
   }
   const pluginOptions: VueStaticPluginOptions = {
-    ...apiOptions,
+    ...pluginApi.options,
     ...options.pluginOptions,
     onDiagnostic: undefined,
   }
   const pagesDirOption = pluginOptions.pagesDir ?? 'src/pages'
   const cleanUrls = pluginOptions.cleanUrls ?? false
-  const explicitBase =
-    apiExplicitBase !== undefined
-      ? apiExplicitBase
-      : resolvedConfig.base === '/'
-        ? null
-        : normalizeExplicitBase(resolvedConfig.base)
+  const explicitBase = pluginApi.hasExplicitBaseGetter
+    ? pluginApi.explicitBase
+    : resolvedConfig.base === '/'
+      ? null
+      : normalizeExplicitBase(resolvedConfig.base)
   const pagesRoot = path.resolve(resolvedConfig.root, pagesDirOption)
   const outDirAbs = path.resolve(resolvedConfig.root, resolvedConfig.build.outDir ?? 'dist')
   const { indexRoutes } = syncProjectRoutesDts({

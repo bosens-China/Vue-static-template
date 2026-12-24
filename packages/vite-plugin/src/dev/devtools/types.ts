@@ -42,8 +42,11 @@ export interface PageRuntimeAttribution {
   chain: RuntimeAttributionStep[]
   /** Project-relative file that pulls in the shared reactivity runtime. */
   file: string
-  /** Compiler-reported reasons explaining why `file` requires the shared reactivity runtime. */
-  reasons: ReactivityReason[]
+  /**
+   * Compiler-reported reasons explaining why `file` requires the shared reactivity runtime.
+   * Populated when `includeCode: true`; in compact mode, look up `components[].reasons` by `file`.
+   */
+  reasons?: ReactivityReason[]
 }
 
 export interface ErasedBinding {

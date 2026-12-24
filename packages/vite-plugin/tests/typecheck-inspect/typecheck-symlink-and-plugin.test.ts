@@ -209,7 +209,8 @@ describe('typecheckSite MISSING_VUE_STATIC_PLUGIN enforcement', () => {
     expect(res.diagnostics[0]).toMatchObject({
       code: 'MISSING_VUE_STATIC_PLUGIN',
       severity: 'error',
-      hint: 'Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].',
+      hint: expect.stringContaining('plugins: [vueStatic()]'),
+      docsUrl: expect.stringContaining('/api/vite-plugin.html'),
     })
     expect(res.diagnostics[0]!.file).toContain('vite.config.ts')
   })

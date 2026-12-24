@@ -155,51 +155,47 @@ function assertInspection(data: SiteInspection, includeCode = true): void {
 
   const watchedPage = data.pages.find((p) => p.routePath === '/watched')!
   expect(watchedPage.usesReactivityRuntime).toBe(true)
-  expect(watchedPage.runtimeAttributions).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        file: 'src/components/Watched.vue',
-        chain: [
-          expect.objectContaining({ file: 'src/pages/watched.vue', kind: 'page' }),
-          expect.objectContaining({
-            file: 'src/components/Watched.vue',
-            kind: 'component',
-            tier: 'runtime',
-          }),
-        ],
-        reasons: expect.arrayContaining([
-          expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 5 }),
-        ]),
-      }),
-    ]),
-  )
+  const watchedAttr = watchedPage.runtimeAttributions.find(
+    (a) => a.file === 'src/components/Watched.vue',
+  )!
+  expect(watchedAttr.chain).toEqual([
+    expect.objectContaining({ file: 'src/pages/watched.vue', kind: 'page' }),
+    expect.objectContaining({
+      file: 'src/components/Watched.vue',
+      kind: 'component',
+      tier: 'runtime',
+    }),
+  ])
+  if (includeCode) {
+    expect(watchedAttr.reasons).toContainEqual(
+      expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 5 }),
+    )
+  } else expect('reasons' in watchedAttr).toBe(false)
 
   const docsPage = data.pages.find((p) => p.routePath === '/docs/' || p.routePath === '/docs')!
   expect(docsPage.usesReactivityRuntime).toBe(true)
-  expect(docsPage.runtimeAttributions).toEqual(
+  const docsAttr = docsPage.runtimeAttributions.find((a) => a.file === 'src/components/Items.vue')!
+  expect(docsAttr.chain).toEqual(
     expect.arrayContaining([
+      expect.objectContaining({ file: 'src/pages/docs/index.vue', kind: 'page' }),
+      expect.objectContaining({ file: 'src/pages/docs/layout.vue', kind: 'layout' }),
       expect.objectContaining({
         file: 'src/components/Items.vue',
-        chain: expect.arrayContaining([
-          expect.objectContaining({ file: 'src/pages/docs/index.vue', kind: 'page' }),
-          expect.objectContaining({ file: 'src/pages/docs/layout.vue', kind: 'layout' }),
-          expect.objectContaining({
-            file: 'src/components/Items.vue',
-            kind: 'component',
-            tier: 'runtime',
-          }),
-        ]),
-        reasons: expect.arrayContaining([
-          expect.objectContaining({
-            code: 'NON_PRIMITIVE_REF',
-            symbol: 'items',
-            line: 4,
-            hint: expect.stringContaining('shallowRef()'),
-          }),
-        ]),
+        kind: 'component',
+        tier: 'runtime',
       }),
     ]),
   )
+  if (includeCode) {
+    expect(docsAttr.reasons).toEqual([
+      expect.objectContaining({
+        code: 'NON_PRIMITIVE_REF',
+        symbol: 'items',
+        line: 4,
+        hint: expect.stringContaining('shallowRef()'),
+      }),
+    ])
+  } else expect('reasons' in docsAttr).toBe(false)
   expect(data.summary.runtimeComponents).toBe(3)
   expect(data.summary.pages).toBe(3)
 }

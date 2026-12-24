@@ -66,6 +66,10 @@ describe('inspectSite() compact mode (includeCode)', () => {
     expect(compactPage.isStatic).toBe(false)
     expect(compactPage.usesReactivityRuntime).toBe(true)
     expect(compactPage.runtimeAttributions).toHaveLength(1)
+    expect('reasons' in compactPage.runtimeAttributions[0]!).toBe(false)
+    expect(full.pages[0]!.runtimeAttributions[0]!.reasons).toContainEqual(
+      expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 4 }),
+    )
     expect('usedFiles' in compactPage).toBe(false)
     expect(full.pages[0]!.usedFiles).toContain('src/pages/index.vue')
 
@@ -119,12 +123,40 @@ describe('inspectSite() compact mode (includeCode)', () => {
     }
     expect(parsed.pages).toHaveLength(1)
     expect('usedFiles' in parsed.pages[0]!).toBe(false)
+    const compactAttrs = parsed.pages[0]!.runtimeAttributions as Array<Record<string, unknown>>
+    expect(compactAttrs).toHaveLength(1)
+    expect('reasons' in compactAttrs[0]!).toBe(false)
     for (const c of parsed.components) {
       expect('source' in c).toBe(false)
       expect('html' in c).toBe(false)
       expect('js' in c).toBe(false)
       expect('css' in c).toBe(false)
     }
+
+    const { stdout: verboseStdout } = await execFileAsync(process.execPath, [
+      cliBin,
+      'inspect',
+      '--root',
+      root,
+      '--format',
+      'json',
+      '--verbose',
+    ])
+    const verboseParsed = JSON.parse(verboseStdout) as {
+      pages: Array<{ usedFiles?: string[]; runtimeAttributions: Array<{ reasons?: unknown[] }> }>
+      components: Array<{ file: string; source?: string; html?: string; js?: string; css?: string }>
+    }
+    expect(verboseParsed.pages[0]!.usedFiles).toContain('src/pages/index.vue')
+    expect(verboseParsed.pages[0]!.runtimeAttributions[0]!.reasons).toContainEqual(
+      expect.objectContaining({ code: 'REACTIVITY_API', symbol: 'watch', line: 4 }),
+    )
+    const erased = verboseParsed.components.find(
+      (c) => c.file === 'src/components/ErasedCounter.vue',
+    )!
+    expect(erased.source).toContain('const count = ref(0)')
+    expect(erased.html).toContain('<button')
+    expect(erased.js).toBeTruthy()
+    expect(erased.css).toContain('padding')
   }, 30_000)
 })
 
@@ -141,7 +173,8 @@ describe('inspectSite() MISSING_VUE_STATIC_PLUGIN enforcement', () => {
     const diag = (caught as VueStaticCompileError).diagnostic
     expect(diag.code).toBe('MISSING_VUE_STATIC_PLUGIN')
     expect(diag.file).toContain('vite.config.ts')
-    expect(diag.hint).toBe('Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].')
+    expect(diag.hint).toContain('plugins: [vueStatic()]')
+    expect(diag.docsUrl).toContain('/api/vite-plugin.html')
   })
 
   it('fails CLI `vue-static inspect` when no vite config exists, and allows configFile: false / pluginOptions bypass', async () => {

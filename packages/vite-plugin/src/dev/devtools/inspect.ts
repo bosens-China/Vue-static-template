@@ -192,7 +192,8 @@ function buildPageRuntimeAttributions(
     const key = chain.map((s) => s.file).join('->')
     if (seen.has(key)) return
     seen.add(key)
-    attributions.push({ chain, file, reasons: compByFile.get(file)?.reasons ?? [] })
+    const reasons = includeCode ? (compByFile.get(file)?.reasons ?? []) : undefined
+    attributions.push(reasons ? { chain, file, reasons } : { chain, file })
   }
 
   const walk = (

@@ -111,6 +111,7 @@ Options:
   -w, --watch          Watch project files and re-run \`check\` on changes (Ctrl+C to stop)
   --timings            Print a per-phase timing breakdown (check --full, inspect; included in --format json)
   --typecheck          Also run TypeScript checks across .ts and .vue files after \`check\`
+  --verbose            Include full source/compiled code, usedFiles, and per-page reasons in \`inspect --format json\`
   --format <type>      Output format: text (default) or json
   -h, --help           Show this help message
 `)
@@ -124,6 +125,7 @@ interface ParsedCliArgs {
   watch: boolean
   timings: boolean
   typecheck: boolean
+  verbose: boolean
   format: 'text' | 'json'
   help: boolean
 }
@@ -142,6 +144,7 @@ function parseArgs(argv: string[]): ParsedCliArgs {
     watch: false,
     timings: false,
     typecheck: false,
+    verbose: false,
     format: 'text',
     help: false,
   }
@@ -161,6 +164,8 @@ function parseArgs(argv: string[]): ParsedCliArgs {
       result.timings = true
     } else if (arg === '--typecheck') {
       result.typecheck = true
+    } else if (arg === '--verbose') {
+      result.verbose = true
     } else if (arg === '--root') {
       result.root = readRequiredFlagValue(args, i++, '--root')
     } else if (arg.startsWith('--root=')) {
@@ -204,6 +209,7 @@ async function main(rawArgs: string[]): Promise<void> {
       root: parsed.root,
       configFile: parsed.configFile,
       timings: parsed.timings,
+      includeCode: parsed.verbose,
     })
     if (parsed.format === 'json') {
       process.stdout.write(`${JSON.stringify(inspection, null, 2)}\n`)

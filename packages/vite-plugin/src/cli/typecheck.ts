@@ -7,7 +7,8 @@ import {
   generateVirtualTsForSfc,
   type CompileDiagnostic,
 } from '@vue-static-template/core'
-import { resolveConfig, type ResolvedConfig } from 'vite'
+import { resolveConfig } from 'vite'
+import { createMissingPluginDiagnostic, extractVueStaticPluginApi } from '../diagnostics/index.js'
 import { normalizeFsPath } from '../path-utils.js'
 import { createStaticDataResolver } from '../resolver.js'
 import { syncProjectRoutesDts } from '../routing/routes-dts.js'
@@ -52,19 +53,6 @@ function isRelativeSpec(specifier: string): boolean {
   )
 }
 
-function extractPluginState(config: ResolvedConfig): {
-  found: boolean
-  options: VueStaticPluginOptions
-} {
-  for (const plugin of config.plugins) {
-    if (plugin.name === 'vite-plugin-vue-static') {
-      const api = plugin.api as { getOptions?: () => VueStaticPluginOptions } | undefined
-      return { found: true, options: api?.getOptions?.() ?? {} }
-    }
-  }
-  return { found: false, options: {} }
-}
-
 export async function typecheckSite(
   options: TypecheckSiteOptions = {},
 ): Promise<TypecheckSiteResult> {
@@ -74,31 +62,19 @@ export async function typecheckSite(
     { root, configFile: options.configFile, logLevel: 'silent' },
     'build',
   )
-  const pluginState = extractPluginState(resolvedConfig)
-  if (!pluginState.found && options.pluginOptions === undefined && options.configFile !== false) {
-    const file = resolvedConfig.configFile ?? path.join(resolvedConfig.root, 'vite.config.ts')
-    const message = resolvedConfig.configFile
-      ? `Vite config "${resolvedConfig.configFile}" does not register \`vite-plugin-vue-static\`.`
-      : `No Vite config with \`vite-plugin-vue-static\` found in "${resolvedConfig.root}".`
+  const pluginApi = extractVueStaticPluginApi(resolvedConfig)
+  if (!pluginApi.found && options.pluginOptions === undefined && options.configFile !== false) {
     return {
       ok: false,
       filesChecked: 0,
       vueFilesChecked: 0,
       errorCount: 1,
       durationMs: Date.now() - startedAt,
-      diagnostics: [
-        {
-          code: 'MISSING_VUE_STATIC_PLUGIN',
-          severity: 'error',
-          file,
-          message,
-          hint: 'Register vueStatic() in Vite plugins, e.g. plugins: [vueStatic()].',
-        },
-      ],
+      diagnostics: [createMissingPluginDiagnostic(resolvedConfig)],
     }
   }
   const pluginOptions: VueStaticPluginOptions = {
-    ...pluginState.options,
+    ...pluginApi.options,
     ...options.pluginOptions,
   }
   const pagesDirOption = pluginOptions.pagesDir ?? 'src/pages'
