@@ -42,19 +42,37 @@ export function emitSoleChildUnkeyedFor(params: {
   const refSyncLines = buildDynamicTemplateRefQuerySyncLines(dynRefs, qRoot, indent + '  ')
   const refNull = dynRefs.length > 0 ? buildDynamicTemplateRefNullStmts(dynRefs).join('; ') : ''
   const cleanup = [stopClear, refNull].filter(Boolean).join('; ')
-  const defLines = [
-    ...(hasStops ? [`${indent}let ${stopsVar} = []`] : []),
-    `${indent}const ${syncForFn} = () => {`,
-    `${indent}  if (!${hostVar}) return`,
-    ...(hasStops ? [`${indent}  ${stopClear}`] : []),
-    `${indent}  const ${fragVar} = document.createDocumentFragment()`,
-    ...bodyOut,
-    `${indent}  ${hostVar}.replaceChildren(${fragVar})`,
-    ...refSyncLines,
-    `${indent}}`,
-  ]
-  state.createLines.push(...defLines, `${indent}${syncForFn}()`)
-  state.adoptLines.push(...defLines)
+  if (state.sharedBuilders && locals.size === 0) {
+    const runForFn = state.allocator.allocateNumbered('__runFor')
+    state.sharedBuilders.push(() => [
+      ...(hasStops ? [`${indent}let ${stopsVar} = []`] : []),
+      `${indent}const ${runForFn} = (__host) => {`,
+      `${indent}  if (!__host) return`,
+      ...(hasStops ? [`${indent}  ${stopClear}`] : []),
+      `${indent}  const ${fragVar} = document.createDocumentFragment()`,
+      ...bodyOut,
+      `${indent}  __host.replaceChildren(${fragVar})`,
+      ...refSyncLines,
+      `${indent}}`,
+    ])
+    const delegate = `${indent}const ${syncForFn} = () => ${runForFn}(${hostVar})`
+    state.createLines.push(delegate, `${indent}${syncForFn}()`)
+    if (state.canAdopt) state.adoptLines.push(delegate)
+  } else {
+    const defLines = [
+      ...(hasStops ? [`${indent}let ${stopsVar} = []`] : []),
+      `${indent}const ${syncForFn} = () => {`,
+      `${indent}  if (!${hostVar}) return`,
+      ...(hasStops ? [`${indent}  ${stopClear}`] : []),
+      `${indent}  const ${fragVar} = document.createDocumentFragment()`,
+      ...bodyOut,
+      `${indent}  ${hostVar}.replaceChildren(${fragVar})`,
+      ...refSyncLines,
+      `${indent}}`,
+    ]
+    state.createLines.push(...defLines, `${indent}${syncForFn}()`)
+    if (state.canAdopt) state.adoptLines.push(...defLines)
+  }
   if (hasStops) {
     if (!state.disposables) state.disposables = []
     state.disposables.push(stopClear)

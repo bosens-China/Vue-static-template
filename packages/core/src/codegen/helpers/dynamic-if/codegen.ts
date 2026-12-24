@@ -85,6 +85,7 @@ export function generateDynamicIfBundle(params: {
   const allInnerBindingsByBranch: FineGrainedBinding[][] = []
   let usesEffect = false
   let needsKeyedForHelper = false
+  let anyBranchAdopts = false
 
   const mountHostExpr = (arg: string): string =>
     useAnchor
@@ -108,6 +109,7 @@ export function generateDynamicIfBundle(params: {
     const branchAlloc = allocator.fork()
     const fragVar = branchAlloc.allocate('frag')
     const existingVar = branchAlloc.allocate('__existing')
+    const branchMayAdopt = bIdx === initialIdx
     const topRoots: string[] = []
     const subState: SubtreeEmitState = {
       ctx: blockCtx,
@@ -120,9 +122,10 @@ export function generateDynamicIfBundle(params: {
       refUpdateFnMap,
       createLines: [],
       adoptLines: [],
+      sharedBuilders: [],
       bindings: [],
       disposables: [],
-      canAdopt: true,
+      canAdopt: branchMayAdopt,
       deferInitialSyncToEffect: useSignal,
       templateRefSyncs: useSignal ? [] : undefined,
       postMountLines: useSignal ? [] : undefined,
@@ -131,7 +134,7 @@ export function generateDynamicIfBundle(params: {
     emitSubtreeNodes(
       branch.nodes,
       fragVar,
-      existingVar,
+      branchMayAdopt ? existingVar : null,
       EMPTY_SET,
       subState,
       '      ',
@@ -140,12 +143,19 @@ export function generateDynamicIfBundle(params: {
     )
     allInnerBindingsByBranch.push(subState.bindings)
     if (subState.needsKeyedForHelper) needsKeyedForHelper = true
+    const emitAdopt = branchMayAdopt && subState.canAdopt && topRoots.length > 0
+    if (emitAdopt) anyBranchAdopts = true
 
     const needsMountHelper = subState.createLines.some((l) => l.includes('__mountHost('))
     const scopeVar = branchAlloc.allocate('__scope')
     const bLines: string[] = [`  if (__b === ${bIdx}) {`]
     if (needsMountHelper) {
       bLines.push(`    const __mountHost = (__f) => { ${mountHostExpr('__f')} }`)
+    }
+    for (const buildShared of subState.sharedBuilders ?? []) {
+      for (const line of buildShared(emitAdopt)) {
+        bLines.push(line.startsWith('      ') ? line.slice(2) : line)
+      }
     }
 
     const buildReturnTail = (indent: string): string[] => {
@@ -203,7 +213,7 @@ export function generateDynamicIfBundle(params: {
       return [...stopAssign, `${indent}return [${patchFns}]`]
     }
 
-    if (subState.canAdopt && topRoots.length > 0) {
+    if (emitAdopt) {
       const readExisting = useAnchor
         ? `${hostElVar}.tagName === 'TEMPLATE' ? (() => { const __a = []; let __c = ${hostElVar}.nextSibling, __r = Number(${hostElVar}.getAttribute?.('data-vn') || 0); while (__r > 0 && __c) { if (__c.nodeType === 1) { __a.push(__c); __r-- } __c = __c.nextSibling } return __a })() : Array.from(${hostElVar}.children ?? [])`
         : `Array.from(${hostElVar}.children ?? [])`
@@ -231,31 +241,37 @@ export function generateDynamicIfBundle(params: {
 
   const hasElse = block.branches.some((b) => b.condition === null)
   const nextExpr = hasElse ? condTerms.join(' : ') : [...condTerms, '-1'].join(' : ')
-  const skipParam = useSignal && canSkipInitial ? '__skipDom = false' : ''
+  const skipParam = useSignal && canSkipInitial && initialIdx >= 0 ? '__skipDom = false' : ''
+  const mountSig = anyBranchAdopts ? '__b, __adopt' : '__b'
 
   const fnParts: string[] = [
-    `function ${mountFnName}(__b, __adopt) {\n${branchMountBlocks.join('\n')}\n  return null\n}`,
+    `function ${mountFnName}(${mountSig}) {\n${branchMountBlocks.join('\n')}\n  return null\n}`,
   ]
 
   const renderLines: string[] = [
     `function ${renderFnName}(${skipParam}) {`,
     `  if (!${hostElVar}) return`,
     `  const __next = ${nextExpr}`,
-    `  if (__next === ${idxVar}) {`,
-    `    if (!${ctxVar} && __next >= 0) {`,
   ]
-  if (skipParam) {
-    renderLines.push(`      if (__skipDom) { ${ctxVar} = ${mountFnName}(__next, true); return }`)
+  if (initialIdx < 0) {
+    renderLines.push(`  if (__next === ${idxVar}) return`)
+  } else {
+    renderLines.push(`  if (__next === ${idxVar}) {`, `    if (!${ctxVar} && __next >= 0) {`)
+    if (skipParam) {
+      renderLines.push(
+        `      if (__skipDom) { ${ctxVar} = ${mountFnName}(__next${anyBranchAdopts ? ', true' : ''}); return }`,
+      )
+    }
+    const hasKidsExpr = useAnchor
+      ? `${hostElVar}.tagName === 'TEMPLATE' ? Boolean(${hostElVar}.__vn?.length || Number(${hostElVar}.getAttribute?.('data-vn') || 0) > 0) : (${hostElVar}.children?.length ?? 0) > 0`
+      : `(${hostElVar}.children?.length ?? 0) > 0`
+    renderLines.push(
+      `      ${ctxVar} = ${mountFnName}(__next${anyBranchAdopts ? `, ${hasKidsExpr}` : ''})`,
+      `    }`,
+      `    return`,
+      `  }`,
+    )
   }
-  const hasKidsExpr = useAnchor
-    ? `${hostElVar}.tagName === 'TEMPLATE' ? Boolean(${hostElVar}.__vn?.length || Number(${hostElVar}.getAttribute?.('data-vn') || 0) > 0) : (${hostElVar}.children?.length ?? 0) > 0`
-    : `(${hostElVar}.children?.length ?? 0) > 0`
-  renderLines.push(
-    `      ${ctxVar} = ${mountFnName}(__next, ${hasKidsExpr})`,
-    `    }`,
-    `    return`,
-    `  }`,
-  )
   if (hasErasedDisposables) stateInitLines.push(`let ${stopVar} = null`)
   if (useSignal) {
     renderLines.push(`  ${ctxVar}?.stop?.()`)
@@ -269,7 +285,7 @@ export function generateDynamicIfBundle(params: {
     `    ${mountHostExpr('document.createDocumentFragment()')}`,
     `    return`,
     `  }`,
-    `  ${ctxVar} = ${mountFnName}(__next, false)`,
+    `  ${ctxVar} = ${mountFnName}(__next${anyBranchAdopts ? ', false' : ''})`,
     `}`,
   )
   fnParts.push(renderLines.join('\n'))
@@ -281,7 +297,7 @@ export function generateDynamicIfBundle(params: {
       [
         `function ${patchFnName}(__b, __i) {`,
         `  if (!${hostElVar} || ${idxVar} !== __b) return`,
-        `  if (!${ctxVar}) ${ctxVar} = ${mountFnName}(__b, true)`,
+        `  if (!${ctxVar}) ${ctxVar} = ${mountFnName}(__b${anyBranchAdopts ? ', true' : ''})`,
         `  ${ctxVar}?.[__i]?.()`,
         `}`,
       ].join('\n'),

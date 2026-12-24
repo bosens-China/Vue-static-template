@@ -1,17 +1,9 @@
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
-import {
-  NODE_TYPES,
-  getModifierName,
-  type AstLoc,
-  type TemplateChildNode,
-  type TemplateDirectiveNode,
-} from '../../sfc/parse.js'
+import { getModifierName, type AstLoc, type TemplateDirectiveNode } from '../../sfc/parse.js'
 import { VueStaticCompileError } from '../../types.js'
 import { extractFreeIdentifiers, parseJsExpression, sliceNodeSource } from '../../utils/ast.js'
-import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
-import { escapeHtml, escapeTextNode } from '../../utils/html.js'
+import { escapeHtml } from '../../utils/html.js'
 import { getInitialReactiveScope, tryEvaluateInitialExpr } from '../../utils/initial-eval.js'
-import { wrapNullishFallback } from '../../codegen/helpers/shared-transform.js'
 import { buildComputedRefDeps } from '../../codegen/ref-deps.js'
 import { rewriteTemplateExpr } from '../../codegen/signal-codegen.js'
 
@@ -151,7 +143,10 @@ export function resolveModelTarget(params: {
         column: loc?.start.column,
       })
     }
-    if (analyzed.composableBindings.has(name)) {
+    if (
+      analyzed.composableBindings.has(name) ||
+      (analyzed.useSignalRuntime && analyzed.derivedReactiveVars.has(name))
+    ) {
       return { assignLhs: `${name}.value`, modelTargetVars: [], isMemberTarget: false }
     }
     return { assignLhs: name, modelTargetVars: [], isMemberTarget: false }
@@ -166,7 +161,16 @@ export function resolveModelTarget(params: {
       start: node.property.start - parsed.offsetShift,
       end: node.property.end - parsed.offsetShift,
     })
-    const objRewritten = rewriteTemplateExpr(objRaw, analyzed, staticSubs, localVars)
+    const isExplicitValueProp =
+      !node.computed && node.property.type === 'Identifier' && node.property.name === 'value'
+    const objRewritten = rewriteTemplateExpr(
+      objRaw,
+      analyzed,
+      staticSubs,
+      localVars,
+      false,
+      isExplicitValueProp,
+    )
     const propExpr = node.computed
       ? rewriteTemplateExpr(propRaw, analyzed, staticSubs, localVars)
       : propRaw
@@ -185,7 +189,11 @@ export function resolveModelTarget(params: {
           rootRefs = [...(buildComputedRefDeps(analyzed).get(base.name) ?? [])].filter((dep) =>
             analyzed.refs.has(dep),
           )
-        } else if (analyzed.useSignalRuntime && analyzed.composableBindings.has(base.name)) {
+        } else if (
+          analyzed.useSignalRuntime &&
+          (analyzed.composableBindings.has(base.name) ||
+            analyzed.derivedReactiveVars.has(base.name))
+        ) {
           isComposableBase = true
         }
       } else if (enclosingForRootRefs?.length) {
@@ -199,7 +207,7 @@ export function resolveModelTarget(params: {
       ...(rootRefs[0] ? { modelTargetVar: rootRefs[0] } : {}),
       modelTargetVars: rootRefs,
       isMemberTarget: true,
-      ...(isComposableBase
+      ...(isComposableBase && !isExplicitValueProp
         ? { safeRefMember: { objExpr: objRewritten, propExpr, computed: node.computed } }
         : {}),
     }
@@ -241,10 +249,6 @@ export function buildModelAssignStmt(
     return `{ const __mo = ${objExpr}; const __mk = ${propExpr}; const __t = __mo[__mk]; const __val = ${valueExpr}; ${isRefFn}(__t) ? (__t.value = __val) : (__mo[__mk] = __val) }`
   }
   return `{ const __mo = ${objExpr}; const __t = __mo.${propExpr}; const __val = ${valueExpr}; ${isRefFn}(__t) ? (__t.value = __val) : (__mo.${propExpr} = __val) }`
-}
-
-export function buildSignalMemberTrigger(_rootRef: string): string {
-  return ''
 }
 
 export interface InitialNativeModelResult {
@@ -332,64 +336,4 @@ export function applyInitialOptionSelected(
       ? value.some((v) => v != null && String(v) === optionVal)
       : value != null && String(value) === optionVal
   if (isSelected) attrs.set('selected', true)
-}
-
-export function tryRenderRcdataChildren(params: {
-  children: readonly TemplateChildNode[]
-  scope: Record<string, unknown>
-  analyzed: AnalyzedScript
-  staticSubs: ReadonlyMap<string, unknown>
-  localStaticVars: ReadonlySet<string>
-  filePath: string
-}): { isDynamic: boolean; initialHtml: string; runtimeExpr: string } {
-  const { children, scope, analyzed, staticSubs, localStaticVars, filePath } = params
-  const reactiveVars = analyzed.reactiveVarNames
-  let hasDynamic = false
-  const runtimeParts: string[] = []
-  let initialText = ''
-
-  for (const child of children) {
-    if (child.type === NODE_TYPES.COMMENT) continue
-    if (child.type === NODE_TYPES.TEXT) {
-      if (child.content.length > 0) {
-        initialText += child.content
-        runtimeParts.push(JSON.stringify(child.content))
-      }
-      continue
-    }
-    if (child.type === NODE_TYPES.INTERPOLATION) {
-      const expr = child.content.content.trim()
-      if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
-        const val = evaluateStaticExpression(expr, scope, filePath, child.loc.start.line)
-        const str = val == null ? '' : String(val)
-        initialText += str
-        if (str.length > 0) runtimeParts.push(JSON.stringify(str))
-      } else {
-        hasDynamic = true
-        const rw = rewriteTemplateExpr(expr, analyzed, staticSubs)
-        runtimeParts.push(`String(${wrapNullishFallback(rw, "''")})`)
-        const initial = getInitialReactiveScope(scope, analyzed)
-        const initRes = tryEvaluateInitialExpr(expr, initial, reactiveVars, localStaticVars)
-        if (initRes.ok && initRes.value != null) {
-          initialText += String(initRes.value)
-        }
-      }
-    }
-  }
-
-  return {
-    isDynamic: hasDynamic,
-    initialHtml: escapeTextNode(initialText),
-    runtimeExpr: runtimeParts.length === 0 ? "''" : runtimeParts.join(' + '),
-  }
-}
-
-export function formatPreservingLeadingNewline(tagLower: string, innerHtml: string): string {
-  if (
-    (tagLower === 'textarea' || tagLower === 'pre') &&
-    (innerHtml.startsWith('\n') || innerHtml.startsWith('\r\n'))
-  ) {
-    return `\n${innerHtml}`
-  }
-  return innerHtml
 }

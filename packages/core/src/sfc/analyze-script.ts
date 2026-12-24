@@ -9,6 +9,7 @@ import type { ParsedSfc } from './parse.js'
 import {
   appendResolvedEmitEvents,
   appendResolvedTypeProps,
+  classifyDerivedReactiveDecl,
   collectComposableNamespaceOwners,
   createEmptyAnalyzedScript,
   extractDestructuredProps,
@@ -78,6 +79,7 @@ export interface AnalyzedScript {
   templateRefs: Map<string, TemplateRefDefInfo>
   composableBindings: Set<string>
   composableObjectVars: Set<string>
+  derivedReactiveVars: Set<string>
   staticConsts: StaticConstInfo[]
   nonStaticBindings: Map<string, NonStaticBindingOrigin>
   browserStatementIndices: Set<number>
@@ -352,14 +354,10 @@ export function analyzeScript(
 
     result.browserStatementIndices.add(index)
     result.hasTopLevelBrowserLogic = true
-    recordBrowserStatementOrigin({ stmt, sfc, result, knownStaticNames, localFunctions })
-    if (stmt.type === 'VariableDeclaration') {
-      for (const decl of stmt.declarations) {
-        if (stmt.kind !== 'const' && decl.id.type === 'Identifier') {
-          result.reactiveVarNames.add(decl.id.name)
-        }
-      }
+    if (stmt.type === 'VariableDeclaration' && classifyDerivedReactiveDecl(stmt, result)) {
+      return
     }
+    recordBrowserStatementOrigin({ stmt, sfc, result, knownStaticNames, localFunctions })
   })
 
   finalizeAnalyzedScript(sfc, result)

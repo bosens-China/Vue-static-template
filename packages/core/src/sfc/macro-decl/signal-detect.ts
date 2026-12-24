@@ -1,6 +1,13 @@
 import type { Expression, ImportDeclaration, Node, Program, Statement } from 'oxc-parser'
 import { FRAMEWORK_MACRO_SOURCES, getImportedSpecifierName } from '../../macros.js'
-import { isNonReferenceKeyPosition, unwrapTsExpr, walkRuntimeAst } from '../../utils/ast.js'
+import {
+  collectBindingNames,
+  collectFreeIdentifiersFromNode,
+  isNonReferenceKeyPosition,
+  unwrapTsExpr,
+  walkRuntimeAst,
+} from '../../utils/ast.js'
+import type { VariableDeclaration } from 'oxc-parser'
 import type { AnalyzedScript } from '../analyze-script.js'
 
 export function isComposableName(name: string): boolean {
@@ -161,4 +168,54 @@ export function detectSignalRuntimeUsage(
       },
     })
   })
+}
+
+export function classifyDerivedReactiveDecl(
+  stmt: VariableDeclaration,
+  result: AnalyzedScript,
+): boolean {
+  let allClassified = stmt.declarations.length > 0
+  for (const decl of stmt.declarations) {
+    const init = unwrapTsExpr(decl.init)
+    if (!init || init.type === 'ArrowFunctionExpression' || init.type === 'FunctionExpression') {
+      if (stmt.kind !== 'const' && decl.id.type === 'Identifier') {
+        result.reactiveVarNames.add(decl.id.name)
+      }
+      allClassified = false
+      continue
+    }
+    const freeIds = collectFreeIdentifiersFromNode(init)
+    let fromComposable = false
+    let fromReactive = false
+    for (const id of freeIds) {
+      if (result.composableBindings.has(id)) {
+        fromComposable = true
+        fromReactive = true
+        break
+      }
+      if (result.reactiveVarNames.has(id)) {
+        fromReactive = true
+      }
+    }
+    if (fromComposable || fromReactive) {
+      const boundNames = new Set<string>()
+      collectBindingNames(decl.id, boundNames)
+      const isConst = stmt.kind === 'const'
+      for (const name of boundNames) {
+        result.reactiveVarNames.add(name)
+        if (!isConst) continue
+        if (fromComposable) result.composableBindings.add(name)
+        else result.derivedReactiveVars.add(name)
+      }
+      if (isConst && fromComposable && decl.id.type === 'Identifier') {
+        result.composableObjectVars.add(decl.id.name)
+      }
+    } else {
+      if (stmt.kind !== 'const' && decl.id.type === 'Identifier') {
+        result.reactiveVarNames.add(decl.id.name)
+      }
+      allClassified = false
+    }
+  }
+  return allClassified
 }

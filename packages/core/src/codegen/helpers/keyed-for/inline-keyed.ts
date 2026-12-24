@@ -89,6 +89,7 @@ export function emitInlineKeyedFor(params: {
     allocator: rowAlloc,
     createLines: [],
     adoptLines: [],
+    sharedBuilders: undefined,
     bindings: [],
     disposables: [],
     canAdopt: allowHydrate,
@@ -186,7 +187,8 @@ export function emitInlineKeyedFor(params: {
     dynRefs.length > 0 ? `; ${buildDynamicTemplateRefNullStmts(dynRefs).join('; ')}` : ''
 
   const canHydrate = !dynamicNodes && allowHydrate && rowState.canAdopt && topRoots.length > 0
-  const buildDefLines = (withHydrate: boolean): string[] => [
+  const entriesExpr = `typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar}[Symbol.iterator] === 'function' ? Array.from(${srcVar}, (v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`
+  const buildFactoryLines = (withHydrate: boolean): string[] => [
     `${indent}const ${kStateVar} = { map: new Map(), hydrated: false }`,
     `${indent}const __getKey_${kStateVar} = (__v, __i, __k) => { ${declLine}; return ${keyCode} }`,
     `${indent}const __create_${kStateVar} = (__v, __i, __k) => {`,
@@ -204,21 +206,49 @@ export function emitInlineKeyedFor(params: {
           `${indent}}`,
         ]
       : []),
-    `${indent}const ${syncFnVar} = () => {`,
-    `${indent}  if (!${hostExpr}) return`,
-    `${indent}  const ${srcVar} = ${sourceCode}`,
-    `${indent}  const ${entriesVar} = typeof ${srcVar} === 'number' ? Array.from({ length: ${srcVar} }, (_, i) => [i + 1, i, i]) : Array.isArray(${srcVar}) ? ${srcVar}.map((v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar}[Symbol.iterator] === 'function' ? Array.from(${srcVar}, (v, i) => [v, i, i]) : ${srcVar} && typeof ${srcVar} === 'object' ? Object.entries(${srcVar}).map(([k, v], i) => [v, k, i]) : []`,
-    `${indent}  ${state.domHelpers.reconcileKeyed}(${hostExpr}, ${kStateVar}, ${entriesVar}, __getKey_${kStateVar}, __create_${kStateVar}, ${withHydrate ? `__hydrate_${kStateVar}` : 'null'}, ${withHydrate ? topRoots.length : 0}, false)`,
-    ...refSyncLines,
-    `${indent}}`,
   ]
 
-  const createDefLines = buildDefLines(false)
-  const adoptDefLines = allowHydrate ? buildDefLines(canHydrate) : null
+  if (state.sharedBuilders && locals.size === 0) {
+    const runFnVar = state.allocator.allocateNumbered('__runKeyed')
+    state.sharedBuilders.push((emitAdopt) => {
+      const withHydrate = emitAdopt && canHydrate
+      return [
+        ...buildFactoryLines(withHydrate),
+        `${indent}const ${runFnVar} = (${withHydrate ? '__host, __hyd = false' : '__host'}) => {`,
+        `${indent}  if (!__host) return`,
+        `${indent}  const ${srcVar} = ${sourceCode}`,
+        `${indent}  const ${entriesVar} = ${entriesExpr}`,
+        `${indent}  ${state.domHelpers.reconcileKeyed}(__host, ${kStateVar}, ${entriesVar}, __getKey_${kStateVar}, __create_${kStateVar}, ${withHydrate ? `__hyd ? __hydrate_${kStateVar} : null` : 'null'}, ${withHydrate ? `__hyd ? ${topRoots.length} : 0` : '0'}, false)`,
+        ...refSyncLines,
+        `${indent}}`,
+      ]
+    })
+    const createDelegate = `${indent}const ${syncFnVar} = () => ${runFnVar}(${hostExpr})`
+    const adoptDelegate = `${indent}const ${syncFnVar} = () => ${runFnVar}(${hostExpr}${canHydrate ? ', true' : ''})`
+    state.createLines.push(createDelegate, ...(useRowEffects ? [] : [`${indent}${syncFnVar}()`]))
+    if (allowHydrate) {
+      state.adoptLines.push(adoptDelegate, ...(useRowEffects ? [] : [`${indent}${syncFnVar}()`]))
+    }
+  } else {
+    const buildDefLines = (withHydrate: boolean): string[] => [
+      ...buildFactoryLines(withHydrate),
+      `${indent}const ${syncFnVar} = () => {`,
+      `${indent}  if (!${hostExpr}) return`,
+      `${indent}  const ${srcVar} = ${sourceCode}`,
+      `${indent}  const ${entriesVar} = ${entriesExpr}`,
+      `${indent}  ${state.domHelpers.reconcileKeyed}(${hostExpr}, ${kStateVar}, ${entriesVar}, __getKey_${kStateVar}, __create_${kStateVar}, ${withHydrate ? `__hydrate_${kStateVar}` : 'null'}, ${withHydrate ? topRoots.length : 0}, false)`,
+      ...refSyncLines,
+      `${indent}}`,
+    ]
+    const createDefLines = buildDefLines(false)
+    const adoptDefLines = allowHydrate ? buildDefLines(canHydrate) : null
+    state.createLines.push(...createDefLines, ...(useRowEffects ? [] : [`${indent}${syncFnVar}()`]))
+    if (adoptDefLines) {
+      state.adoptLines.push(...adoptDefLines, ...(useRowEffects ? [] : [`${indent}${syncFnVar}()`]))
+    }
+  }
 
   if (useRowEffects) {
-    state.createLines.push(...createDefLines)
-    if (adoptDefLines) state.adoptLines.push(...adoptDefLines)
     const removeDom = isCommentAnchor
       ? '; for (const __n of __r.nodes) __n.parentNode?.removeChild(__n)'
       : ''
@@ -228,8 +258,6 @@ export function emitInlineKeyedFor(params: {
       cleanupCode: `for (const __r of ${kStateVar}.map.values()) { __r.stop?.()${removeDom} }; ${kStateVar}.map.clear()${refNullSuffix}`,
     })
   } else {
-    state.createLines.push(...createDefLines, `${indent}${syncFnVar}()`)
-    if (adoptDefLines) state.adoptLines.push(...adoptDefLines, `${indent}${syncFnVar}()`)
     if (cleanupBody) {
       if (!state.disposables) state.disposables = []
       state.disposables.push(

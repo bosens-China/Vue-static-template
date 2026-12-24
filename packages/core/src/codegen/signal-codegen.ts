@@ -85,8 +85,13 @@ export function buildSignalUnwrapSets(analyzed: AnalyzedScript): SignalUnwrapSet
       ...analyzed.models.keys(),
       ...analyzed.computeds.keys(),
       ...analyzed.composableBindings,
+      ...analyzed.derivedReactiveVars,
     ]),
-    objectVars: new Set([...analyzed.composableObjectVars, ...analyzed.composableBindings]),
+    objectVars: new Set([
+      ...analyzed.composableObjectVars,
+      ...analyzed.composableBindings,
+      ...analyzed.derivedReactiveVars,
+    ]),
   }
 }
 
@@ -96,6 +101,7 @@ export function rewriteTemplateExpr(
   staticSubs: ReadonlyMap<string, unknown>,
   localVars: ReadonlySet<string> = EMPTY_SET,
   isEventHandler: boolean | 'callback' = false,
+  parentIsValueAccess = false,
 ): string {
   const expr = isEventHandler ? normalizeEventHandlerExpr(rawExpr) : rawExpr
   const meta = getCachedTemplateExprMeta(analyzed)
@@ -129,6 +135,7 @@ export function rewriteTemplateExpr(
     meta.propSignalMap,
     meta.knownSignalBoxes,
     meta.unrefFnName,
+    parentIsValueAccess,
   )
   return isEventHandler
     ? rewriteEmitCallInExpr(signalRewritten, analyzed.emitVarName, localVars, meta.emitCallbackMap)
@@ -144,6 +151,7 @@ export function rewriteSignalExpr(
   propSignalMap?: ReadonlyMap<string, string>,
   knownSignalBoxes: ReadonlySet<string> = EMPTY_SET,
   unrefFn = 'unref',
+  rootParentIsValueAccess = false,
 ): string {
   let parsed: { expr: Expression; offsetShift: number }
   try {
@@ -196,11 +204,12 @@ export function rewriteSignalExpr(
             (parent?.type === 'UpdateExpression' && key === 'argument')
           if (!isCallee && !isDirectWrite) {
             const parentIsValueAccess =
-              parent?.type === 'MemberExpression' &&
-              key === 'object' &&
-              !parent.computed &&
-              parent.property.type === 'Identifier' &&
-              parent.property.name === 'value'
+              (rootParentIsValueAccess && node === parsed.expr) ||
+              (parent?.type === 'MemberExpression' &&
+                key === 'object' &&
+                !parent.computed &&
+                parent.property.type === 'Identifier' &&
+                parent.property.name === 'value')
             const rewritten = tryRewriteComposableMemberChain({
               node,
               expr,

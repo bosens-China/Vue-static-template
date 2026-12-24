@@ -41,6 +41,7 @@ export interface SubtreeEmitState {
   refUpdateFnMap: ReadonlyMap<string, string>
   createLines: string[]
   adoptLines: string[]
+  sharedBuilders?: Array<(emitAdopt: boolean) => string[]>
   bindings: FineGrainedBinding[]
   disposables?: string[]
   canAdopt: boolean
@@ -342,7 +343,7 @@ export function emitFineGrainedElement(
         state,
         indent,
         inSvg: isSvgNode && tagLower !== 'foreignobject',
-        allowHydrate: true,
+        allowHydrate: state.canAdopt,
         isCommentAnchor: false,
       })
     } else {

@@ -119,11 +119,11 @@ function add() { items.value.push({ id: 3, name: 'c' }) }
 </script><template><div><button class="t" @click="toggle">t</button><button class="a" @click="add">a</button><ul v-if="show"><li v-for="it in items" :key="it.id">{{ it.name }}</li></ul></div></template>`
 
     const { doc, js } = await mountCompiledSfc(source, '/src/KeyedInIf.vue')
-    // Only one __hydrate___kState* definition should exist (inside the adopt branch), never duplicated in createLines
-    const hydrateDefs = js.match(/const __hydrate___kState\d+\s*=/g) ?? []
-    expect(hydrateDefs).toHaveLength(1)
-    // The else/create branch passes null, 0 to reconcileKeyed instead of a dead hydrate closure
-    expect(js).toContain(', null, 0, false)')
+    // Both __hydrate_* and __create_* are emitted once and shared across adopt/create arms
+    expect(js.match(/const __hydrate___kState\d+\s*=/g) ?? []).toHaveLength(1)
+    expect(js.match(/const __create___kState\d+\s*=/g) ?? []).toHaveLength(1)
+    // Shared runner passes hydrate closure only when __hyd is true, and null, 0 on create
+    expect(js).toContain('__hyd ? __hydrate___kState1 : null, __hyd ? 1 : 0, false)')
 
     // Initial SSR hydration + live append + toggle off/on (fresh create branch) all work cleanly
     expect(texts(doc, 'li')).toEqual(['a', 'b'])
@@ -133,5 +133,26 @@ function add() { items.value.push({ id: 3, name: 'c' }) }
     expect(texts(doc, 'li')).toEqual([])
     doc.querySelector('.t')!.click()
     expect(texts(doc, 'li')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('keeps let scalar bindings initialized from refs directly assignable in v-model', async () => {
+    const { doc, js } = await mountCompiledSfc(
+      `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+const items = ref(['a', 'b'])
+let selected = items.value[0]
+</script>
+<template>
+  <div>
+    <input class="s" v-model="selected" />
+    <span class="so">{{ selected }}</span>
+  </div>
+</template>`,
+      '/src/LetScalarModel.vue',
+    )
+    expect(js).not.toContain('selected.value =')
+    expect((doc.querySelector('.s') as { value?: string }).value).toBe('a')
+    doc.querySelector('.s')!.typeInput('b')
+    expect((doc.querySelector('.s') as { value?: string }).value).toBe('b')
   })
 })

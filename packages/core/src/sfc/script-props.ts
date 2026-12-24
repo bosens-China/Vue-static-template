@@ -21,6 +21,7 @@ import {
   tryRecordDefineModelDecl,
 } from './macro-decl/define-model.js'
 import {
+  classifyDerivedReactiveDecl,
   collectComposableNamespaceOwners,
   detectSignalRuntimeUsage,
   getComposableCallName,
@@ -30,6 +31,7 @@ import {
 } from './macro-decl/signal-detect.js'
 
 export {
+  classifyDerivedReactiveDecl,
   collectComposableNamespaceOwners,
   detectSignalRuntimeUsage,
   getComposableCallName,
@@ -251,6 +253,7 @@ export function createEmptyAnalyzedScript(): AnalyzedScript {
     templateRefs: new Map(),
     composableBindings: new Set(),
     composableObjectVars: new Set(),
+    derivedReactiveVars: new Set(),
     staticConsts: [],
     nonStaticBindings: new Map(),
     browserStatementIndices: new Set(),

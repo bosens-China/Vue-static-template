@@ -1,13 +1,17 @@
-import { NODE_TYPES, type TemplateElementNode } from '../sfc/parse.js'
+import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../sfc/parse.js'
+import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { hasSvgChildren } from '../sfc/sfc-checker/constants.js'
 import {
   VOID_HTML_TAGS,
   escapeHtml,
+  escapeTextNode,
   serializeAttributes,
   serializeVPreElementHtml,
 } from '../utils/html.js'
 import { elementMatchesScopedCss } from '../utils/css-match.js'
-import { isDynamicExpression } from '../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../utils/expr.js'
+import { getInitialReactiveScope, tryEvaluateInitialExpr } from '../utils/initial-eval.js'
+import { wrapNullishFallback } from '../codegen/helpers/shared-transform.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
 import { applyAutoImageDimensions } from './assets/image-dimensions.js'
 import { nextScopedCounter, registerElementRef } from './context.js'
@@ -28,11 +32,7 @@ import {
 } from './child-render.js'
 import { renderForEntriesHtml, type RenderComponentOptions } from './static-render.js'
 import { resolveElementAttributesAndBindings } from './fallthrough/element-attrs.js'
-import {
-  applyInitialOptionSelected,
-  formatPreservingLeadingNewline,
-  tryRenderRcdataChildren,
-} from './fallthrough/model.js'
+import { applyInitialOptionSelected } from './fallthrough/model.js'
 import { inlineDynamicForItemElement } from './inline/index.js'
 import { tryRenderSoleSlotDynamicFor } from './variants/slot-for.js'
 import { renderDynamicMountPrerender } from './dynamic-mount/prepare.js'
@@ -288,4 +288,64 @@ function renderVPreElement(
     return html.replace(/^<([^\s/>]+)/, `<$1 data-c="${instanceAttr.replace(/"/g, '&quot;')}"`)
   }
   return serializeVPreElementHtml(el, extraAttrs)
+}
+
+function tryRenderRcdataChildren(params: {
+  children: readonly TemplateChildNode[]
+  scope: Record<string, unknown>
+  analyzed: AnalyzedScript
+  staticSubs: ReadonlyMap<string, unknown>
+  localStaticVars: ReadonlySet<string>
+  filePath: string
+}): { isDynamic: boolean; initialHtml: string; runtimeExpr: string } {
+  const { children, scope, analyzed, staticSubs, localStaticVars, filePath } = params
+  const reactiveVars = analyzed.reactiveVarNames
+  let hasDynamic = false
+  const runtimeParts: string[] = []
+  let initialText = ''
+
+  for (const child of children) {
+    if (child.type === NODE_TYPES.COMMENT) continue
+    if (child.type === NODE_TYPES.TEXT) {
+      if (child.content.length > 0) {
+        initialText += child.content
+        runtimeParts.push(JSON.stringify(child.content))
+      }
+      continue
+    }
+    if (child.type === NODE_TYPES.INTERPOLATION) {
+      const expr = child.content.content.trim()
+      if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
+        const val = evaluateStaticExpression(expr, scope, filePath, child.loc.start.line)
+        const str = val == null ? '' : String(val)
+        initialText += str
+        if (str.length > 0) runtimeParts.push(JSON.stringify(str))
+      } else {
+        hasDynamic = true
+        const rw = rewriteTemplateExpr(expr, analyzed, staticSubs)
+        runtimeParts.push(`String(${wrapNullishFallback(rw, "''")})`)
+        const initial = getInitialReactiveScope(scope, analyzed)
+        const initRes = tryEvaluateInitialExpr(expr, initial, reactiveVars, localStaticVars)
+        if (initRes.ok && initRes.value != null) {
+          initialText += String(initRes.value)
+        }
+      }
+    }
+  }
+
+  return {
+    isDynamic: hasDynamic,
+    initialHtml: escapeTextNode(initialText),
+    runtimeExpr: runtimeParts.length === 0 ? "''" : runtimeParts.join(' + '),
+  }
+}
+
+function formatPreservingLeadingNewline(tagLower: string, innerHtml: string): string {
+  if (
+    (tagLower === 'textarea' || tagLower === 'pre') &&
+    (innerHtml.startsWith('\n') || innerHtml.startsWith('\r\n'))
+  ) {
+    return `\n${innerHtml}`
+  }
+  return innerHtml
 }
