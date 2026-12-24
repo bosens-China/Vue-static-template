@@ -309,4 +309,65 @@ const x = 1
     const fallbackPages = await getPages('**/*.md')
     expect(fallbackPages.map((p) => p.frontmatter.title)).toEqual(['Site A'])
   })
+
+  it('strips mismatched nested dangerous tags, <link>, and xml/js data: URIs while preserving safe siblings', () => {
+    expect(sanitizeRawHtml('<object><applet></object><p>正文</p>')).toBe('<p>正文</p>')
+    expect(sanitizeRawHtml('<div><object><applet></div><p>正文</p>')).toBe('<div></div><p>正文</p>')
+    expect(sanitizeRawHtml('<svg><animate attributeName="x"></svg><p>正文</p>')).toBe(
+      '<svg></svg><p>正文</p>',
+    )
+    expect(sanitizeRawHtml('<object><iframe src="x"></iframe></object><p>正文</p>')).toBe(
+      '<p>正文</p>',
+    )
+    // Per HTML5 RAWTEXT rules, an unclosed <iframe> consumes trailing text up to EOF
+    const unclosedIframe = sanitizeRawHtml('<object><iframe src="x"></object><p>正文</p>')
+    expect(unclosedIframe).not.toContain('<object')
+    expect(unclosedIframe).not.toContain('<iframe')
+
+    expect(
+      sanitizeRawHtml('<link rel="stylesheet" href="https://evil.test/a.css"><p>kept</p>'),
+    ).toBe('<p>kept</p>')
+    expect(
+      sanitizeRawHtml('<link rel="stylesheet" href="https://evil.test/a.css" /><p>kept</p>'),
+    ).toBe('<p>kept</p>')
+
+    const xmlAndJsDataUris = [
+      '<a href="data:text/xml,<foo/>">xml</a>',
+      '<a href="data:application/xml;base64,PHg+PC94Pg==">appxml</a>',
+      '<a href="data:text/javascript,alert(1)">tjs</a>',
+      '<a href="data:application/javascript,alert(1)">ajs</a>',
+    ]
+    for (const payload of xmlAndJsDataUris) {
+      expect(sanitizeRawHtml(payload)).not.toMatch(/href\s*=/i)
+    }
+    expect(sanitizeRawHtml('<img src="data:image/png;base64,iVBORw0KGgo=">')).toContain(
+      'src="data:image/png;base64,iVBORw0KGgo="',
+    )
+  })
+
+  it('avoids highlight placeholder collisions when prose contains literal <!--VST_MD_CODE_1-->', async () => {
+    const md = `Intro <!--VST_MD_CODE_1-->
+
+\`\`\`ts
+const answer = 42
+\`\`\`
+`
+    const highlight = async (code: string, lang: string) =>
+      `<pre class="hl" data-lang="${lang}"><code>${code}</code></pre>`
+
+    const sanitized = await renderMarkdownBody(md, { html: 'sanitize', highlight })
+    expect(sanitized.html).toContain('<!--VST_MD_CODE_1-->')
+    expect(sanitized.html).toContain(
+      '<pre class="hl" data-lang="ts"><code>const answer = 42</code></pre>',
+    )
+    expect(sanitized.html.indexOf('<!--VST_MD_CODE_1-->')).toBeLessThan(
+      sanitized.html.indexOf('<pre class="hl"'),
+    )
+
+    const allowed = await renderMarkdownBody(md, { html: 'allow', highlight })
+    expect(allowed.html).toContain('<!--VST_MD_CODE_1-->')
+    expect(allowed.html).toContain(
+      '<pre class="hl" data-lang="ts"><code>const answer = 42</code></pre>',
+    )
+  })
 })

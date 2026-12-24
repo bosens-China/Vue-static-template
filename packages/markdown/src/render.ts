@@ -13,6 +13,7 @@ const DANGEROUS_TAGS = new Set([
   'noscript',
   'base',
   'meta',
+  'link',
   'applet',
   'frame',
   'frameset',
@@ -24,7 +25,7 @@ const DANGEROUS_TAGS = new Set([
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'data', 'xlink:href'])
 const BLOCKED_ATTRS = new Set(['srcdoc'])
 const DANGEROUS_SCHEME_RE =
-  /^(?:javascript|vbscript)\s*:|^data\s*:\s*(?:text\/html|image\/svg\+xml|application\/xhtml\+xml)/i
+  /^(?:javascript|vbscript)\s*:|^data\s*:\s*(?:text\/html|image\/svg\+xml|application\/xhtml\+xml|text\/xml|application\/xml|(?:text|application)\/javascript)/i
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   colon: ':',
@@ -119,7 +120,7 @@ export function isDangerousUrlValue(value: string): boolean {
 export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): string {
   const s = new MagicString(html)
   let parserRef!: Parser
-  let skipDepth = 0
+  const skipStack: string[] = []
   let skipStart = -1
 
   let pendingAttrs: Array<{
@@ -148,12 +149,12 @@ export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): 
       onopentag(name) {
         const lower = name.toLowerCase()
         if (stripDangerousTagsAndEvents) {
-          if (skipDepth > 0) {
-            if (DANGEROUS_TAGS.has(lower)) skipDepth++
+          if (skipStack.length > 0) {
+            if (DANGEROUS_TAGS.has(lower)) skipStack.push(lower)
             return
           }
           if (DANGEROUS_TAGS.has(lower)) {
-            skipDepth = 1
+            skipStack.push(lower)
             skipStart = parserRef.startIndex
             return
           }
@@ -167,23 +168,26 @@ export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): 
           }
         }
       },
-      onclosetag(name) {
-        if (!stripDangerousTagsAndEvents) return
+      onclosetag(name, isImplied) {
+        if (!stripDangerousTagsAndEvents || skipStack.length === 0) return
         const lower = name.toLowerCase()
-        if (skipDepth > 0 && DANGEROUS_TAGS.has(lower)) {
-          skipDepth--
-          if (skipDepth === 0 && skipStart !== -1) {
-            const removeEnd = Math.min(html.length, parserRef.endIndex + 1)
-            s.remove(skipStart, removeEnd)
-            skipStart = -1
-          }
+        const idx = skipStack.lastIndexOf(lower)
+        if (idx === -1) return
+        skipStack.length = idx
+        if (skipStack.length === 0 && skipStart !== -1) {
+          const removeEnd =
+            isImplied && parserRef.startIndex > skipStart
+              ? parserRef.startIndex
+              : Math.min(html.length, parserRef.endIndex + 1)
+          s.remove(skipStart, removeEnd)
+          skipStart = -1
         }
       },
     },
     { lowerCaseTags: true, recognizeSelfClosing: true, decodeEntities: false },
   )
   parser.end(html)
-  if (stripDangerousTagsAndEvents && skipDepth > 0 && skipStart !== -1) {
+  if (stripDangerousTagsAndEvents && skipStack.length > 0 && skipStart !== -1) {
     s.remove(skipStart, html.length)
   }
   return s.toString()
@@ -220,6 +224,8 @@ export async function renderMarkdownBody(
   const marked = new Marked({ gfm, breaks: false })
 
   const codePlaceholders = new Map<string, Promise<string>>()
+  let placeholderPrefix = 'VST_MD_CODE_'
+  while (body.includes(placeholderPrefix)) placeholderPrefix += 'X_'
   let placeholderSeq = 0
 
   marked.use({
@@ -238,7 +244,7 @@ export async function renderMarkdownBody(
       code(token: Tokens.Code) {
         const lang = (token.lang ?? '').trim().split(/\s+/)[0] ?? ''
         if (highlightFn) {
-          const key = `<!--VST_MD_CODE_${++placeholderSeq}-->`
+          const key = `<!--${placeholderPrefix}${++placeholderSeq}-->`
           codePlaceholders.set(key, Promise.resolve(highlightFn(token.text, lang)))
           return `${key}\n`
         }
