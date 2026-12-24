@@ -197,6 +197,58 @@ describe('useLocalStorage & useSessionStorage', () => {
     expect(sessionStorage.getItem('step')).toBe('3')
     expect(localStorage.getItem('step')).toBeNull()
   })
+
+  it('syncs same-tab localStorage and sessionStorage refs without echo loops and cleans up on dispose', async () => {
+    const { localStorage, sessionStorage } = stubBrowserStorage()
+    const localSetSpy = vi.spyOn(localStorage, 'setItem')
+    const sessionSetSpy = vi.spyOn(sessionStorage, 'setItem')
+
+    const scopeA = _createScope()
+    const scopeB = _createScope()
+    const a = scopeA.run(() => useLocalStorage<string | undefined>('shared-theme', 'light'))!
+    const b = scopeB.run(() => useLocalStorage<string | undefined>('shared-theme', 'light'))!
+    const isolated = scopeB.run(() =>
+      useLocalStorage('shared-theme', 'light', { listenToStorageChanges: false }),
+    )!
+    const sA = scopeA.run(() => useSessionStorage('shared-theme', 'session-a'))!
+    const sB = scopeB.run(() => useSessionStorage('shared-theme', 'session-a'))!
+
+    a.value = 'dark'
+    expect(b.value).toBe('dark')
+    expect(isolated.value).toBe('light')
+    expect(sA.value).toBe('session-a')
+    expect(localSetSpy).toHaveBeenCalledTimes(1)
+
+    // Removal resets other same-tab refs back to their default without looping.
+    a.value = undefined
+    expect(b.value).toBe('light')
+    expect(localStorage.getItem('shared-theme')).toBeNull()
+    expect(localSetSpy).toHaveBeenCalledTimes(1)
+
+    // sessionStorage syncs in the same tab independently from localStorage.
+    sA.value = 'session-b'
+    expect(sB.value).toBe('session-b')
+    expect(b.value).toBe('light')
+    expect(sessionSetSpy).toHaveBeenCalledTimes(1)
+
+    // Deep mutations and post-flush sync across same-tab refs, plus subsequent writes from receiver.
+    const objA = scopeA.run(() => useLocalStorage('prefs', { n: 0 }, { flush: 'post' }))!
+    const objB = scopeB.run(() => useLocalStorage('prefs', { n: 0 }))!
+    objA.value.n = 7
+    expect(objB.value.n).toBe(0)
+    await nextTick()
+    expect(objB.value).toEqual({ n: 7 })
+    objB.value.n = 9
+    expect(objA.value).toEqual({ n: 9 })
+
+    // Disposing scopeB stops its same-tab subscription.
+    scopeB.stop()
+    a.value = 'forest'
+    expect(b.value).toBe('light')
+    sA.value = 'session-c'
+    expect(sB.value).toBe('session-b')
+    scopeA.stop()
+  })
 })
 
 describe('useDebounce', () => {

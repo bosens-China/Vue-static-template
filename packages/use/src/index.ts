@@ -45,3 +45,13 @@ export {
   type UseAsyncActionOptions,
   type UseAsyncActionReturn,
 } from './async/useAsyncAction.js'
+
+export {
+  defineStore,
+  type DefineStoreOptions,
+  type Store,
+  type StoreBuiltins,
+  type StoreDefinition,
+  type StoreKey,
+  type StorePersist,
+} from './store/defineStore.js'

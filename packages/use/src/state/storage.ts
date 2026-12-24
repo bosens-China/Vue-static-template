@@ -1,5 +1,6 @@
 import {
   _onScopeDispose,
+  batch,
   onWatcherCleanup,
   shallowRef,
   ref,
@@ -21,6 +22,64 @@ export interface UseStorageOptions<T> {
 }
 
 type StorageType = 'localStorage' | 'sessionStorage'
+type InPageListener = (raw: string | null) => void
+
+let inPageListeners: WeakMap<Storage, Map<string, Set<InPageListener>>> | undefined
+
+function getInPageBucket(storage: Storage, key: string, create: true): Set<InPageListener>
+function getInPageBucket(
+  storage: Storage,
+  key: string,
+  create: false,
+): Set<InPageListener> | undefined
+function getInPageBucket(
+  storage: Storage,
+  key: string,
+  create: boolean,
+): Set<InPageListener> | undefined {
+  if (!inPageListeners) {
+    if (!create) return undefined
+    inPageListeners = new WeakMap()
+  }
+  let byKey = inPageListeners.get(storage)
+  if (!byKey) {
+    if (!create) return undefined
+    byKey = new Map()
+    inPageListeners.set(storage, byKey)
+  }
+  let bucket = byKey.get(key)
+  if (!bucket && create) {
+    bucket = new Set()
+    byKey.set(key, bucket)
+  }
+  return bucket
+}
+
+function subscribeInPage(storage: Storage, key: string, listener: InPageListener): () => void {
+  const bucket = getInPageBucket(storage, key, true)
+  bucket.add(listener)
+  return () => {
+    bucket.delete(listener)
+    if (bucket.size === 0) {
+      inPageListeners?.get(storage)?.delete(key)
+    }
+  }
+}
+
+function notifyInPage(
+  storage: Storage,
+  key: string,
+  raw: string | null,
+  sender: InPageListener | undefined,
+): void {
+  const bucket = getInPageBucket(storage, key, false)
+  if (!bucket || bucket.size === 0) return
+  batch(() => {
+    for (const listener of [...bucket]) {
+      if (listener !== sender) listener(raw)
+    }
+  })
+}
 
 function getWebStorage(type: StorageType, onError?: (error: unknown) => void): Storage | undefined {
   if (typeof window === 'undefined') return undefined
@@ -91,22 +150,61 @@ export function createStorageRef<T>(
   const state = ref(initialValue) as Ref<T>
 
   let syncingFromEvent = false
+  let syncingHandled = false
+  let hasDeferredSync = false
+  let deferredSyncedValue: unknown
+  let pendingWrite = false
+
+  const applyRaw = (raw: string | null): void => {
+    pendingWrite = false
+    syncingFromEvent = true
+    syncingHandled = false
+    const prev = state.value
+    try {
+      state.value = raw === null ? getDefault() : serializer.read(raw)
+    } catch (error) {
+      onError?.(error)
+      state.value = getDefault()
+    } finally {
+      syncingFromEvent = false
+    }
+    const next = state.value
+    if (!syncingHandled && !Object.is(prev, next)) {
+      deferredSyncedValue = next
+      hasDeferredSync = true
+    } else if (syncingHandled) {
+      hasDeferredSync = false
+      deferredSyncedValue = undefined
+    }
+  }
+
+  const listenSameTab = options?.listenToStorageChanges !== false
+  let onInPageSync: InPageListener | undefined
+  let removeInPageListener: (() => void) | undefined
+  if (listenSameTab) {
+    onInPageSync = applyRaw
+    removeInPageListener = subscribeInPage(storage, key, onInPageSync)
+  }
 
   const write = (value: T): void => {
+    let nextRaw: string | null
     try {
       if (value === undefined || (value === null && !hasCustomSerializer)) {
         storage.removeItem(key)
+        nextRaw = null
       } else {
-        storage.setItem(key, serializer.write(value))
+        nextRaw = serializer.write(value)
+        storage.setItem(key, nextRaw)
       }
     } catch (error) {
       onError?.(error)
+      return
     }
+    notifyInPage(storage, key, nextRaw, onInPageSync)
   }
 
   // Identify local changes synchronously, then coalesce only their writes.
   const revision = shallowRef(0)
-  let pendingWrite = false
   const flushPending = (): void => {
     if (!pendingWrite) return
     pendingWrite = false
@@ -116,7 +214,16 @@ export function createStorageRef<T>(
   const stopWatch = watch(
     state,
     (next) => {
-      if (syncingFromEvent) return
+      if (syncingFromEvent) {
+        syncingHandled = true
+        return
+      }
+      if (hasDeferredSync) {
+        const expected = deferredSyncedValue
+        hasDeferredSync = false
+        deferredSyncedValue = undefined
+        if (Object.is(next, expected)) return
+      }
       if (stopPost) {
         pendingWrite = true
         revision.value++
@@ -125,28 +232,14 @@ export function createStorageRef<T>(
     { deep: true, flush: 'sync' },
   )
 
-  const listen = options?.listenToStorageChanges ?? type === 'localStorage'
+  const listenCrossTab = options?.listenToStorageChanges ?? type === 'localStorage'
   let removeStorageListener: (() => void) | undefined
 
-  if (listen && typeof window.addEventListener === 'function') {
+  if (listenCrossTab && typeof window.addEventListener === 'function') {
     const onStorage = (event: StorageEvent): void => {
       if (event.storageArea && event.storageArea !== storage) return
       if (event.key !== null && event.key !== key) return
-
-      pendingWrite = false
-      syncingFromEvent = true
-      try {
-        if (event.key === null || event.newValue === null) {
-          state.value = getDefault()
-        } else {
-          state.value = serializer.read(event.newValue)
-        }
-      } catch (error) {
-        onError?.(error)
-        state.value = getDefault()
-      } finally {
-        syncingFromEvent = false
-      }
+      applyRaw(event.key === null ? null : event.newValue)
     }
 
     window.addEventListener('storage', onStorage)
@@ -159,6 +252,7 @@ export function createStorageRef<T>(
     stopWatch()
     stopPost?.()
     flushPending()
+    removeInPageListener?.()
     removeStorageListener?.()
   }
   onWatcherCleanup(stop, true)
