@@ -7,7 +7,9 @@ import {
   type CompileDiagnostic,
   type VirtualTsSpan,
 } from '@vue-static-template/core'
-import { normalizeFsPath } from '../path-utils.js'
+import { canonicalizeFsPath, normalizeFsPath } from '../path-utils.js'
+
+export { canonicalizeFsPath }
 
 const TSC_DIAG_LINE_RE = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s*(.+)$/
 const TSC_GLOBAL_DIAG_RE = /^(?:(.+?):\s+)?(error|warning)\s+(TS\d+):\s*(.+)$/
@@ -19,18 +21,6 @@ export interface ShadowFileRecord {
   shadowPath: string
   virtualCode: string
   spans: VirtualTsSpan[]
-}
-
-export function canonicalizeFsPath(filePath: string): string {
-  try {
-    return fs.realpathSync.native(filePath)
-  } catch {
-    try {
-      return fs.realpathSync(filePath)
-    } catch {
-      return path.resolve(filePath)
-    }
-  }
 }
 
 export function resolveFrameworkTypesPackage(root: string): string {

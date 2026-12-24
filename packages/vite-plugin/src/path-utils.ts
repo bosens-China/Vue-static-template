@@ -1,4 +1,49 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
 const WINDOWS_DRIVE_RE = /^[A-Z]:\//
+
+function tryRealpath(target: string): string | null {
+  try {
+    return fs.realpathSync.native(target)
+  } catch {
+    try {
+      return fs.realpathSync(target)
+    } catch {
+      return null
+    }
+  }
+}
+
+/**
+ * Canonicalize a filesystem path by resolving symlinks.
+ * When the target path does not exist on disk yet (e.g. an unsaved editor buffer
+ * under a symlinked workspace root), walks up to the nearest existing ancestor,
+ * canonicalizes it, and re-joins the remaining tail segments.
+ */
+export function canonicalizeFsPath(filePath: string): string {
+  const direct = tryRealpath(filePath)
+  if (direct !== null) return direct
+
+  const resolved = path.resolve(filePath)
+  if (resolved !== filePath) {
+    const directResolved = tryRealpath(resolved)
+    if (directResolved !== null) return directResolved
+  }
+
+  let current = resolved
+  const tail: string[] = []
+  while (true) {
+    const parent = path.dirname(current)
+    if (parent === current) return resolved
+    tail.push(path.basename(current))
+    current = parent
+    const resolvedAncestor = tryRealpath(current)
+    if (resolvedAncestor !== null) {
+      return path.join(resolvedAncestor, ...tail.reverse())
+    }
+  }
+}
 
 /**
  * Normalize a filesystem or module path to POSIX forward slashes with a lowercased
