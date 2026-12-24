@@ -16,6 +16,7 @@ import type {
 import { getPageEntryScripts, type PreparedBuildState } from './build/prepare-state.js'
 import { emitBundledSiteCss } from './css/bundle.js'
 import {
+  buildLocalModuleSourceMap,
   collectTransitiveJsPreloads,
   minifyVendorChunk,
   registerChunkLogicalMappings,
@@ -111,6 +112,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     const emittedVendorFiles = new Set<string>()
     const businessScriptsForUno: Array<{ fileName: string; code: string }> = []
 
+    const localBySource = buildLocalModuleSourceMap(buildState.localModuleByFile)
     const stopScripts = startPhase('postProcessScripts')
     const chunkTasks: Array<Promise<void>> = []
     for (const [key, item] of Object.entries(bundle)) {
@@ -138,7 +140,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
           facadeModuleId: facade,
           moduleIds: item.moduleIds,
           virtualPrefix,
-          localModuleByFile: buildState.localModuleByFile,
+          localBySource,
           actualScriptByLogical,
         })
         chunkTasks.push(

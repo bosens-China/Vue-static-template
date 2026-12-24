@@ -99,21 +99,19 @@ export function checkPageStaticLinks(params: {
     if (!rawUrl) return
     const normalized = normalizeTargetPath(rawUrl, htmlFileName, explicitBase)
     if (normalized === null) return
-    if (normalized.startsWith('data:') || normalized.startsWith('assets/')) {
+    if (normalized.startsWith('assets/')) {
       if (knownOutputs.has(normalized)) return
-      if (normalized.startsWith('assets/')) {
-        const key = `${code}:${rawUrl}`
-        if (seen.has(key)) return
-        seen.add(key)
-        diagnostics.push({
-          code,
-          file: entryFile,
-          message:
-            code === 'BROKEN_STATIC_LINK'
-              ? `Broken static link "${rawUrl}" in "${htmlFileName}" (resolved target "${normalized}" does not match any route or static file).`
-              : `Missing static asset "${rawUrl}" referenced by <${tagName} ${attrName}> in "${htmlFileName}".`,
-        })
-      }
+      const key = `${code}:${rawUrl}`
+      if (seen.has(key)) return
+      seen.add(key)
+      diagnostics.push({
+        code,
+        file: entryFile,
+        message:
+          code === 'BROKEN_STATIC_LINK'
+            ? `Broken static link "${rawUrl}" in "${htmlFileName}" (resolved target "${normalized}" does not match any route or static file).`
+            : `Missing static asset "${rawUrl}" referenced by <${tagName} ${attrName}> in "${htmlFileName}".`,
+      })
       return
     }
     if (existsInOutputs(normalized, knownOutputs)) return

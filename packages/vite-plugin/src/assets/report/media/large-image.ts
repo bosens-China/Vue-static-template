@@ -99,7 +99,12 @@ export function scanImageDir(
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) walk(full)
       } else if (entry.isFile() && isImageFileName(entry.name)) {
-        const bytes = fs.statSync(full).size
+        let bytes: number
+        try {
+          bytes = fs.statSync(full).size
+        } catch {
+          continue
+        }
         if (bytes > thresholdBytes) {
           hits.push({
             fileName: normalizeFsPath(path.relative(labelRoot, full)),

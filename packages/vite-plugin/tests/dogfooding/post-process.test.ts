@@ -8,9 +8,12 @@ import { vueStatic } from '../../src/index.js'
 import { viteCompilerRuntime } from '../../src/assets/helpers/site-session.js'
 import {
   assertNoExternalCompileOnlyMacroImports,
+  buildLocalModuleSourceMap,
   collectTransitiveJsPreloads,
+  registerChunkLogicalMappings,
   rewriteStaticModuleSources,
 } from '../../src/assets/post-process.js'
+import { isWithinDevBase } from '../../src/path-utils.js'
 import { collectVendorBindings } from '../../src/assets/vendor.js'
 import { createSharedModuleRunner, createStaticDataResolver } from '../../src/resolver.js'
 
@@ -335,4 +338,46 @@ function inc() { count.value++ }
       await server.close()
     }
   }, 30_000)
+
+  it('reuses hoisted localBySource across chunks and validates isWithinDevBase boundaries', () => {
+    const localModuleByFile = new Map<string, string>([
+      ['assets/js/utils/fmt.js', '/proj/src/utils/fmt.ts'],
+      ['assets/js/composables/use-nav.js', '/proj/src/composables/useNav.ts'],
+    ])
+    const localBySource = buildLocalModuleSourceMap(localModuleByFile)
+    const actualScriptByLogical = new Map<string, string>()
+
+    registerChunkLogicalMappings({
+      chunkFileName: 'assets/js/pages/index.js',
+      facadeModuleId: '\0vue-static:assets/js/pages/index.js',
+      moduleIds: ['\0vue-static:assets/js/components/card.js', '/proj/src/utils/fmt.ts?import'],
+      virtualPrefix: '\0vue-static:',
+      localBySource,
+      actualScriptByLogical,
+    })
+    registerChunkLogicalMappings({
+      chunkFileName: 'assets/js/composables/use-nav.js',
+      facadeModuleId: null,
+      moduleIds: ['/proj/src/composables/useNav.ts'],
+      virtualPrefix: '\0vue-static:',
+      localBySource,
+      actualScriptByLogical,
+    })
+
+    expect(actualScriptByLogical.get('assets/js/pages/index.js')).toBe('assets/js/pages/index.js')
+    expect(actualScriptByLogical.get('assets/js/components/card.js')).toBe(
+      'assets/js/pages/index.js',
+    )
+    expect(actualScriptByLogical.get('assets/js/utils/fmt.js')).toBe('assets/js/pages/index.js')
+    expect(actualScriptByLogical.get('assets/js/composables/use-nav.js')).toBe(
+      'assets/js/composables/use-nav.js',
+    )
+
+    expect(isWithinDevBase('/any', '/')).toBe(true)
+    expect(isWithinDevBase('/any', 'https://cdn.example.com/app/')).toBe(true)
+    expect(isWithinDevBase('/sub', '/sub/')).toBe(true)
+    expect(isWithinDevBase('/sub/about', '/sub/')).toBe(true)
+    expect(isWithinDevBase('/sub2/about', '/sub/')).toBe(false)
+    expect(isWithinDevBase('/other', '/sub/')).toBe(false)
+  })
 })

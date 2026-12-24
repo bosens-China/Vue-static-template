@@ -30,6 +30,11 @@ const DEFAULT_FRAMEWORK_TYPES_PACKAGE = '@vue-static-template/core/reactivity'
 const FALLBACK_VIRTUAL_TS =
   'declare const __vstFallback: (props: Record<string, unknown>) => unknown\nexport default __vstFallback\n'
 
+interface CachedFrameworkPkg {
+  resolved: string
+  pkgJsonPath: string
+}
+
 export interface ContentMapperProjectState {
   projectHandle: string
   configFileName: string
@@ -39,6 +44,7 @@ export interface ContentMapperProjectState {
   resolver: StaticDataResolver
   pagesDirOption: string
   inMemoryExtensions: readonly ContentExtension[]
+  supplementalRoutesCache?: { snapshotKey: string; dts: string | null }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -52,28 +58,33 @@ function isPathInsideDir(filePath: string, dirPath: string): boolean {
 
 function resolveFrameworkTypesPackageForDir(
   startDir: string,
-  cache: Map<string, string | null>,
+  cache: Map<string, CachedFrameworkPkg>,
 ): string | null {
   const visited: string[] = []
   let current = path.resolve(startDir)
   while (true) {
-    if (cache.has(current)) {
-      const hit = cache.get(current) ?? null
-      for (const dir of visited) cache.set(dir, hit)
-      return hit
+    const hit = cache.get(current)
+    if (hit) {
+      if (fs.existsSync(hit.pkgJsonPath)) {
+        for (const dir of visited) cache.set(dir, hit)
+        return hit.resolved
+      }
+      cache.delete(current)
     }
     visited.push(current)
     for (const pkgName of FRAMEWORK_PACKAGES) {
       const candidate = path.join(current, 'node_modules', ...pkgName.split('/'), 'package.json')
       if (fs.existsSync(candidate)) {
-        const resolved = `${pkgName}/reactivity`
-        for (const dir of visited) cache.set(dir, resolved)
-        return resolved
+        const entry: CachedFrameworkPkg = {
+          resolved: `${pkgName}/reactivity`,
+          pkgJsonPath: candidate,
+        }
+        for (const dir of visited) cache.set(dir, entry)
+        return entry.resolved
       }
     }
     const parent = path.dirname(current)
     if (parent === current) {
-      for (const dir of visited) cache.set(dir, null)
       return null
     }
     current = parent
@@ -133,30 +144,85 @@ function resolveInMemoryExtensions(options: unknown): readonly ContentExtension[
   ]
 }
 
+function computePagesDirSnapshot(pagesRoot: string): string | null {
+  let rootStat: fs.Stats
+  try {
+    rootStat = fs.statSync(pagesRoot)
+  } catch {
+    return null
+  }
+  if (!rootStat.isDirectory()) return null
+  const parts: string[] = []
+  const walk = (dir: string, rel: string, stat: fs.Stats): void => {
+    const entries = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const names: string[] = []
+    const subdirs: Array<{ full: string; rel: string }> = []
+    for (const entry of entries) {
+      names.push(entry.name)
+      if (entry.isDirectory()) {
+        subdirs.push({
+          full: path.join(dir, entry.name),
+          rel: rel ? `${rel}/${entry.name}` : entry.name,
+        })
+      }
+    }
+    parts.push(`${rel}:${stat.mtimeMs}:${names.join(',')}`)
+    for (const sub of subdirs) {
+      try {
+        const subStat = fs.statSync(sub.full)
+        if (subStat.isDirectory()) walk(sub.full, sub.rel, subStat)
+      } catch {
+        // Directory removed concurrently during scan
+      }
+    }
+  }
+  try {
+    walk(pagesRoot, '', rootStat)
+  } catch {
+    return null
+  }
+  return parts.join('\n')
+}
+
 function resolveSupplementalRoutesDts(project: ContentMapperProjectState): string | null {
   if (project.configFileName.length === 0) return null
   const routesDtsPath = path.join(project.rootDir, '.vue-static', 'routes.d.ts')
-  if (fs.existsSync(routesDtsPath)) return null
+  if (fs.existsSync(routesDtsPath)) {
+    project.supplementalRoutesCache = undefined
+    return null
+  }
   const pagesRoot = path.isAbsolute(project.pagesDirOption)
     ? project.pagesDirOption
     : path.resolve(project.rootDir, project.pagesDirOption)
+  const snapshotKey = computePagesDirSnapshot(pagesRoot)
+  if (snapshotKey === null) {
+    project.supplementalRoutesCache = undefined
+    return null
+  }
+  if (project.supplementalRoutesCache?.snapshotKey === snapshotKey) {
+    return project.supplementalRoutesCache.dts
+  }
   try {
-    if (!fs.existsSync(pagesRoot) || !fs.statSync(pagesRoot).isDirectory()) return null
     const collected = collectRouteTypePatterns(
       project.rootDir,
       project.pagesDirOption,
       project.inMemoryExtensions,
     )
-    if (collected.patterns.length === 0) return null
-    return generateInferredRoutesDtsContent(collected.patterns)
+    const dts =
+      collected.patterns.length > 0 ? generateInferredRoutesDtsContent(collected.patterns) : null
+    project.supplementalRoutesCache = { snapshotKey, dts }
+    return dts
   } catch {
+    project.supplementalRoutesCache = undefined
     return null
   }
 }
 
 export class ContentMapperProjectManager {
   private readonly projects = new Map<string, ContentMapperProjectState>()
-  private readonly frameworkPkgCache = new Map<string, string | null>()
+  private readonly frameworkPkgCache = new Map<string, CachedFrameworkPkg>()
 
   openProject(params: OpenProjectParams): OpenProjectResult {
     const configFileName = params.configFileName
@@ -167,7 +233,12 @@ export class ContentMapperProjectManager {
       resolveFrameworkTypesPackageForDir(rootDir, this.frameworkPkgCache) ??
       DEFAULT_FRAMEWORK_TYPES_PACKAGE
     const aliases = extractTsconfigPathAliases(rootDir, params.compilerOptions)
-    const resolver = createStaticDataResolver({ root: rootDir, aliases })
+    const resolver = createStaticDataResolver({
+      root: rootDir,
+      aliases,
+      cacheMissing: false,
+      validateCachedPaths: true,
+    })
     const pagesDirOption = resolvePagesDirOption(params.options)
     const inMemoryExtensions = resolveInMemoryExtensions(params.options)
 

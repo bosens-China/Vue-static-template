@@ -68,3 +68,14 @@ export function decodeDevPathname(rawUrl: string): string | null {
     return null
   }
 }
+
+/**
+ * Check whether a decoded request pathname falls under Vite's configured `base`
+ * (when `base` is a path prefix like `/sub/`; root `/` and absolute URL bases match all paths).
+ */
+export function isWithinDevBase(decodedPath: string, base: string): boolean {
+  if (!base.startsWith('/') || base === '/') return true
+  const decodedBase = decodeDevPathname(base) ?? base
+  const trimmed = decodedBase.endsWith('/') ? decodedBase.slice(0, -1) : decodedBase
+  return decodedPath === trimmed || decodedPath.startsWith(`${trimmed}/`)
+}

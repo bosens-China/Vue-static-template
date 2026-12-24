@@ -18,7 +18,7 @@ import { assertNoRouteStaticCollisions, tryServeStaticFile } from '../assets/sta
 import { findUnoContext } from '../assets/unocss.js'
 import { injectIntoHtmlShell, stripVueStaticScript } from '../html.js'
 import { matchDevRoute, stripDevBase } from '../pages.js'
-import { decodeDevPathname } from '../path-utils.js'
+import { decodeDevPathname, isWithinDevBase } from '../path-utils.js'
 import type {
   CachedPageCompilation,
   PageRoute,
@@ -79,13 +79,6 @@ function isInternalDevUrl(url: string, devPrefix: string): boolean {
     url.startsWith('/node_modules/') ||
     url.startsWith('/src/')
   )
-}
-
-function isWithinDevBase(decodedPath: string, base: string): boolean {
-  if (!base.startsWith('/') || base === '/') return true
-  const decodedBase = decodeDevPathname(base) ?? base
-  const trimmed = decodedBase.endsWith('/') ? decodedBase.slice(0, -1) : decodedBase
-  return decodedPath === trimmed || decodedPath.startsWith(`${trimmed}/`)
 }
 
 export function attachDevServerMiddlewares(params: DevServerHelperParams): () => void {

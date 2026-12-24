@@ -204,17 +204,28 @@ export const PANEL_SCRIPT = String.raw`
     return tr
   }
 
-  function renderOverview() {
+  function ensureOverviewLayout() {
+    var body = $('overview-body')
+    if (body) return body
     var root = $('overview')
     root.textContent = ''
     var bar = el('div', 'toolbar')
     var input = el('input', 'filter')
     input.placeholder = '过滤路由或文件…'
     input.value = state.q
-    input.oninput = function () { state.q = input.value; renderOverview(); $('overview').querySelector('input').focus() }
+    input.oninput = function () { state.q = input.value; renderOverviewTable() }
     bar.appendChild(input)
     bar.appendChild(el('div', 'notice', '开发期估算：体积基于未打包内存编译，未经过生产 Rolldown 与 Lightning CSS 压缩；最终产物体积以 vite build 为准。'))
     root.appendChild(bar)
+    body = el('div')
+    body.id = 'overview-body'
+    root.appendChild(body)
+    return body
+  }
+
+  function renderOverviewTable() {
+    var body = ensureOverviewLayout()
+    body.textContent = ''
     var byFile = compMap()
     var table = el('table')
     var head = el('tr')
@@ -246,14 +257,18 @@ export const PANEL_SCRIPT = String.raw`
         : ((open ? '收起' : '详情') + '（' + (p.usedFiles || []).length + ' 文件）')
       var tgl = el('button', 'mini-btn', label)
       tgl.type = 'button'
-      tgl.onclick = function () { state.expanded[p.routePath] = !open; renderOverview() }
+      tgl.onclick = function () { state.expanded[p.routePath] = !open; renderOverviewTable() }
       action.appendChild(tgl)
       tr.appendChild(action)
       table.appendChild(tr)
       if (open) table.appendChild(renderPageDetail(p, byFile))
     })
-    root.appendChild(table)
-    if (!state.data.pages.length) root.appendChild(el('div', 'empty', '没有发现页面'))
+    body.appendChild(table)
+    if (!state.data.pages.length) body.appendChild(el('div', 'empty', '没有发现页面'))
+  }
+
+  function renderOverview() {
+    renderOverviewTable()
   }
 
   function codeBlock(text, hlLines) {

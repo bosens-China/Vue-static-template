@@ -214,6 +214,8 @@ describe('vite dev /__vue-static/ devtools', () => {
       expect(html).toContain('data-open-url="/__open-in-editor"')
       expect(html).toContain('开发期估算')
       expect(html).toContain('id="toast"')
+      expect(html).toContain('overview-body')
+      expect(html).not.toContain("querySelector('input').focus()")
       expect(html).not.toContain('innerHTML')
       expect(html).not.toMatch(/<script[^>]+src=/)
 

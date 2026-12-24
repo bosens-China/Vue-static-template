@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { CompileDiagnostic } from '@vue-static-template/core'
 import { build } from 'vite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scanImageDir } from '../../src/assets/report/media/large-image.js'
 import { checkSite } from '../../src/cli/check.js'
 import { vueStatic } from '../../src/index.js'
 import type { VueStaticPluginOptions } from '../../src/types.js'
@@ -270,4 +271,24 @@ function run() { out.value = slugify(' Hello ') }
     expect(hits[0]!.message).toContain('transitive.html')
     expect(hits[0]!.message).not.toContain('tree-shaken.html')
   }, 30000)
+
+  it('skips images deleted mid-scan without throwing ENOENT', () => {
+    const root = createImageProject()
+    const pubDir = path.join(root, 'public')
+    const realStatSync = fs.statSync
+    const spy = vi.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      if (String(p).endsWith('banner.jpg')) {
+        const err = new Error('ENOENT') as NodeJS.ErrnoException
+        err.code = 'ENOENT'
+        throw err
+      }
+      return realStatSync(p, opts)
+    })
+    try {
+      expect(() => scanImageDir(pubDir, root, 1024)).not.toThrow()
+      expect(scanImageDir(pubDir, root, 1024)).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

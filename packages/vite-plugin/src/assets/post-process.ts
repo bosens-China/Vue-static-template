@@ -332,34 +332,38 @@ export function collectDeduplicatedLocalModules(
   return { rawScripts, localModuleByFile, localModuleNameByPath }
 }
 
+export function buildLocalModuleSourceMap(
+  localModuleByFile: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const localBySource = new Map<string, string>()
+  for (const [logical, absSrc] of localModuleByFile) {
+    localBySource.set(normalizeFsPath(path.resolve(absSrc)), logical)
+  }
+  return localBySource
+}
+
 export function registerChunkLogicalMappings(params: {
   chunkFileName: string
   facadeModuleId?: string | null
   moduleIds?: readonly string[]
   virtualPrefix: string
-  localModuleByFile: ReadonlyMap<string, string>
+  localBySource: ReadonlyMap<string, string>
   actualScriptByLogical: Map<string, string>
 }): void {
-  const { chunkFileName, facadeModuleId, moduleIds, virtualPrefix, localModuleByFile } = params
+  const { chunkFileName, facadeModuleId, moduleIds, virtualPrefix, localBySource } = params
   const { actualScriptByLogical } = params
   if (facadeModuleId?.startsWith(virtualPrefix)) {
     actualScriptByLogical.set(facadeModuleId.slice(virtualPrefix.length), chunkFileName)
   }
   if (!moduleIds || moduleIds.length === 0) return
 
-  let localBySource: Map<string, string> | null = null
   for (const modId of moduleIds) {
     if (modId.startsWith(virtualPrefix)) {
       const logical = modId.slice(virtualPrefix.length)
       if (!actualScriptByLogical.has(logical)) actualScriptByLogical.set(logical, chunkFileName)
       continue
     }
-    if (!localBySource) {
-      localBySource = new Map()
-      for (const [logical, absSrc] of localModuleByFile) {
-        localBySource.set(normalizeFsPath(path.resolve(absSrc)), logical)
-      }
-    }
+    if (localBySource.size === 0) continue
     const cleanMod = normalizeFsPath(path.resolve(modId.split('?')[0] ?? modId))
     const logicalLocal = localBySource.get(cleanMod)
     if (logicalLocal && !actualScriptByLogical.has(logicalLocal)) {

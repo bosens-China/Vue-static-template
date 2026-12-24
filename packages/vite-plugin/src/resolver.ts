@@ -95,14 +95,21 @@ function hasPackageName(pkgJsonPath: string): boolean {
 function findEnclosingPackageRoot(
   startDir: string,
   cache: Map<string, string | null>,
+  cacheMissing = true,
+  validateCachedPaths = false,
 ): string | null {
   const visited: string[] = []
   let dir = startDir
   while (true) {
     if (cache.has(dir)) {
       const hit = cache.get(dir) ?? null
-      for (const v of visited) cache.set(v, hit)
-      return hit
+      if (hit === null || !validateCachedPaths || fs.existsSync(path.join(hit, 'package.json'))) {
+        if (hit !== null || cacheMissing) {
+          for (const v of visited) cache.set(v, hit)
+        }
+        return hit
+      }
+      cache.delete(dir)
     }
     visited.push(dir)
     const pkgJson = path.join(dir, 'package.json')
@@ -112,7 +119,9 @@ function findEnclosingPackageRoot(
     }
     const parent = path.dirname(dir)
     if (parent === dir) {
-      for (const v of visited) cache.set(v, null)
+      if (cacheMissing) {
+        for (const v of visited) cache.set(v, null)
+      }
       return null
     }
     dir = parent
@@ -168,45 +177,73 @@ export interface ResolverOptions {
   resolveAssetUrl?: StaticDataResolver['resolveAssetUrl']
   resolvePublicAsset?: StaticDataResolver['resolvePublicAsset']
   resolveImageDimensions?: StaticDataResolver['resolveImageDimensions']
+  cacheMissing?: boolean
+  validateCachedPaths?: boolean
 }
 
 export function createStaticDataResolver(options: ResolverOptions): StaticDataResolver {
   const rootDir = path.resolve(options.root)
+  const cacheMissing = options.cacheMissing !== false
+  const validateCachedPaths = options.validateCachedPaths === true
   const { stringAliases, regexAliases } = partitionViteAliases(rootDir, options.aliases)
-  const resolveImportCache = new Map<string, string | null>()
-  const resolveTypeImportCache = new Map<string, string | null>()
   const pkgRootCache = new Map<string, string | null>()
   const pendingStaticData = new Map<string, Promise<Record<string, unknown>>>()
+  const findPkg = (dir: string) =>
+    findEnclosingPackageRoot(dir, pkgRootCache, cacheMissing, validateCachedPaths)
   const isSamePackageAsImporter = (importerDir: string, realResolved: string): boolean => {
-    const importerPkg = findEnclosingPackageRoot(tryRealpath(importerDir), pkgRootCache)
-    if (!importerPkg) return false
-    return importerPkg === findEnclosingPackageRoot(path.dirname(realResolved), pkgRootCache)
+    const importerPkg = findPkg(tryRealpath(importerDir))
+    return importerPkg !== null && importerPkg === findPkg(path.dirname(realResolved))
   }
 
-  const oxcResolver = new ResolverFactory({
+  const sharedOxc = {
     symlinks: false,
-    extensions: RESOLVE_EXTENSIONS,
-    extensionAlias: EXTENSION_ALIAS,
-    conditionNames: WORKSPACE_CONDITIONS,
-    mainFields: ['module', 'main'],
     roots: [rootDir],
     preferAbsolute: true,
     builtinModules: true,
     alias: stringAliases,
-  })
-  const oxcTypeResolver = new ResolverFactory({
-    symlinks: false,
-    extensions: TYPE_RESOLVE_EXTENSIONS,
-    extensionAlias: TYPE_EXTENSION_ALIAS,
-    conditionNames: TYPE_RESOLVE_CONDITIONS,
-    mainFields: ['types', 'typings', 'module', 'main'],
-    roots: [rootDir],
-    preferAbsolute: true,
-    builtinModules: true,
-    alias: stringAliases,
-  })
+  }
+  const importSlot = {
+    cache: new Map<string, string | null>(),
+    factory: new ResolverFactory({
+      ...sharedOxc,
+      extensions: RESOLVE_EXTENSIONS,
+      extensionAlias: EXTENSION_ALIAS,
+      conditionNames: WORKSPACE_CONDITIONS,
+      mainFields: ['module', 'main'],
+    }),
+    dirty: false,
+  }
+  const typeSlot = {
+    cache: new Map<string, string | null>(),
+    factory: new ResolverFactory({
+      ...sharedOxc,
+      extensions: TYPE_RESOLVE_EXTENSIONS,
+      extensionAlias: TYPE_EXTENSION_ALIAS,
+      conditionNames: TYPE_RESOLVE_CONDITIONS,
+      mainFields: ['types', 'typings', 'module', 'main'],
+    }),
+    dirty: false,
+  }
 
-  const resolveImportUncached = (specifier: string, importerDir: string): string | null => {
+  const acceptImportCandidate = (matched: string, importerDir: string): string | null => {
+    if (DECL_EXT_RE.test(matched)) return null
+    if (!NODE_MODULES_RE.test(matched)) return matched
+    const ext = path.extname(matched).toLowerCase()
+    const real = tryRealpath(matched)
+    return ext === '.vue' ||
+      ext === '.css' ||
+      isStaticAssetPath(matched) ||
+      isSamePackageAsImporter(importerDir, real)
+      ? real
+      : null
+  }
+
+  const resolveUncached = (
+    specifier: string,
+    importerDir: string,
+    factory: ResolverFactory,
+    accept: (matched: string, isRelative: boolean) => string | null,
+  ): string | null => {
     for (const { find, replacement } of regexAliases) {
       find.lastIndex = 0
       if (!find.test(specifier)) continue
@@ -215,97 +252,72 @@ export function createStaticDataResolver(options: ResolverOptions): StaticDataRe
       const candidate = path.isAbsolute(replaced)
         ? path.resolve(replaced)
         : path.resolve(rootDir, replaced)
-      const matched = oxcResolver.sync(importerDir, candidate).path ?? null
-      if (matched && !DECL_EXT_RE.test(matched)) {
-        if (!NODE_MODULES_RE.test(matched)) return matched
-        const ext = path.extname(matched).toLowerCase()
-        const realMatched = tryRealpath(matched)
-        if (
-          ext === '.vue' ||
-          ext === '.css' ||
-          isStaticAssetPath(matched) ||
-          isSamePackageAsImporter(importerDir, realMatched)
-        ) {
-          return realMatched
-        }
+      const hit = factory.sync(importerDir, candidate).path ?? null
+      const accepted = hit ? accept(hit, false) : null
+      if (accepted) return accepted
+    }
+    const relative = isRelativeSpecifier(specifier)
+    const hit = relative
+      ? (factory.sync(importerDir, specifier).path ?? null)
+      : (factory.sync(importerDir, specifier).path ??
+        (importerDir !== rootDir ? (factory.sync(rootDir, specifier).path ?? null) : null))
+    return hit ? accept(hit, relative) : null
+  }
+
+  const resolveCached = (
+    slot: typeof importSlot,
+    specifier: string,
+    importer: string,
+    accept: (matched: string, importerDir: string, isRelative: boolean) => string | null,
+  ): string | null => {
+    if (!specifier) return null
+    const importerDir = path.dirname(path.resolve(importer))
+    const key = `${importerDir}\0${specifier}`
+    if (slot.cache.has(key)) {
+      const hit = slot.cache.get(key) ?? null
+      if (hit === null || !validateCachedPaths || fs.existsSync(hit)) return hit
+      slot.cache.delete(key)
+      slot.factory.clearCache()
+      slot.dirty = false
+    }
+    const wasDirty = slot.dirty
+    const run = () =>
+      resolveUncached(specifier, importerDir, slot.factory, (m, rel) => accept(m, importerDir, rel))
+    let resolved = run()
+    if (resolved === null && !cacheMissing) {
+      slot.factory.clearCache()
+      slot.dirty = false
+      if (wasDirty) {
+        resolved = run()
+        if (resolved === null) slot.factory.clearCache()
+        else slot.dirty = true
       }
+    } else {
+      slot.dirty = true
     }
-
-    if (isRelativeSpecifier(specifier)) {
-      const resolved = oxcResolver.sync(importerDir, specifier).path ?? null
-      return resolved && !DECL_EXT_RE.test(resolved) ? resolved : null
-    }
-
-    const first = oxcResolver.sync(importerDir, specifier)
-    const resolved =
-      first.path ??
-      (importerDir !== rootDir ? oxcResolver.sync(rootDir, specifier).path : undefined)
-    if (!resolved || DECL_EXT_RE.test(resolved)) return null
-    if (NODE_MODULES_RE.test(resolved)) {
-      const ext = path.extname(resolved).toLowerCase()
-      const realResolved = tryRealpath(resolved)
-      return ext === '.vue' ||
-        ext === '.css' ||
-        isStaticAssetPath(resolved) ||
-        isSamePackageAsImporter(importerDir, realResolved)
-        ? realResolved
-        : null
-    }
+    if (resolved !== null || cacheMissing) slot.cache.set(key, resolved)
     return resolved
   }
 
   return {
     resolveImport(specifier: string, importer: string): string | null {
-      if (!specifier) return null
-      const importerDir = path.dirname(path.resolve(importer))
-      const cacheKey = `${importerDir}\0${specifier}`
-      if (resolveImportCache.has(cacheKey)) {
-        return resolveImportCache.get(cacheKey) ?? null
-      }
-      const resolved = resolveImportUncached(specifier, importerDir)
-      resolveImportCache.set(cacheKey, resolved)
-      return resolved
+      return resolveCached(importSlot, specifier, importer, (hit, dir, rel) =>
+        rel ? (DECL_EXT_RE.test(hit) ? null : hit) : acceptImportCandidate(hit, dir),
+      )
     },
 
     resolveTypeImport(specifier: string, importer: string): string | null {
-      if (!specifier) return null
-      const importerDir = path.dirname(path.resolve(importer))
-      const cacheKey = `${importerDir}\0${specifier}`
-      if (resolveTypeImportCache.has(cacheKey)) {
-        return resolveTypeImportCache.get(cacheKey) ?? null
-      }
-      let resolved: string | null = null
-      for (const { find, replacement } of regexAliases) {
-        find.lastIndex = 0
-        if (!find.test(specifier)) continue
-        find.lastIndex = 0
-        const replaced = specifier.replace(find, replacement)
-        const candidate = path.isAbsolute(replaced)
-          ? path.resolve(replaced)
-          : path.resolve(rootDir, replaced)
-        const hit = oxcTypeResolver.sync(importerDir, candidate).path ?? null
-        if (hit) {
-          resolved = NODE_MODULES_RE.test(hit) ? tryRealpath(hit) : hit
-          break
-        }
-      }
-      if (!resolved) {
-        const hit = isRelativeSpecifier(specifier)
-          ? (oxcTypeResolver.sync(importerDir, specifier).path ?? null)
-          : (oxcTypeResolver.sync(importerDir, specifier).path ??
-            (importerDir !== rootDir
-              ? (oxcTypeResolver.sync(rootDir, specifier).path ?? null)
-              : null))
-        if (hit) resolved = NODE_MODULES_RE.test(hit) ? tryRealpath(hit) : hit
-      }
-      resolveTypeImportCache.set(cacheKey, resolved)
-      return resolved
+      return resolveCached(typeSlot, specifier, importer, (hit) =>
+        NODE_MODULES_RE.test(hit) ? tryRealpath(hit) : hit,
+      )
     },
 
     resolvePackageEntry(specifier: string, importer: string): string | null {
       const importerDir = path.dirname(path.resolve(importer))
       const entry =
-        oxcResolver.sync(importerDir, specifier).path ?? oxcResolver.sync(rootDir, specifier).path
+        importSlot.factory.sync(importerDir, specifier).path ??
+        importSlot.factory.sync(rootDir, specifier).path
+      importSlot.dirty = true
       return entry && !DECL_EXT_RE.test(entry) ? tryRealpath(entry) : null
     },
 

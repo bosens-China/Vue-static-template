@@ -3,7 +3,7 @@ import type { StaticDataResolver } from '@vue-static-template/core'
 import type { Connect, ResolvedConfig, ViteDevServer } from 'vite'
 import { collectProjectFiles } from '../../cli/scan.js'
 import { stripDevBase } from '../../pages.js'
-import { decodeDevPathname, normalizeFsPath } from '../../path-utils.js'
+import { decodeDevPathname, isWithinDevBase, normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
 import { buildSiteInspection } from './inspect.js'
 import { renderPanelHtml } from './panel/html.js'
@@ -11,13 +11,6 @@ import type { SiteInspection } from './types.js'
 
 export const DEVTOOLS_PATH = '/__vue-static/'
 export const DEVTOOLS_API_PATH = `${DEVTOOLS_PATH}api/inspect.json`
-
-function isWithinBase(decodedPath: string, base: string): boolean {
-  if (!base.startsWith('/') || base === '/') return true
-  const decodedBase = decodeDevPathname(base) ?? base
-  const trimmed = decodedBase.endsWith('/') ? decodedBase.slice(0, -1) : decodedBase
-  return decodedPath === trimmed || decodedPath.startsWith(`${trimmed}/`)
-}
 
 /**
  * Dev-only inspector: `GET <base>__vue-static/` (panel) and `GET <base>__vue-static/api/inspect.json`.
@@ -55,7 +48,7 @@ export function attachDevtoolsMiddleware(params: {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
     const config = getResolvedConfig()
     const decoded = decodeDevPathname(req.url ?? '/')
-    if (!decoded || !isWithinBase(decoded, config.base)) return next()
+    if (!decoded || !isWithinDevBase(decoded, config.base)) return next()
     const url = stripDevBase(req.url ?? '/', config.base).split('?')[0] ?? ''
     const isPanel = url === DEVTOOLS_PATH
     const isApi = url === DEVTOOLS_API_PATH
