@@ -98,10 +98,13 @@ function handleIncrement() {
 ### 4. 校验并构建
 
 ```bash
-pnpm verify    # 脚手架内置：依次执行 check、typecheck（原生 TS 7.1 tsc）、lint 和 build
+pnpm typecheck # 脚手架内置：封装原生 TS 7.1 tsc --noEmit --runExternalCode
+pnpm verify    # 脚手架内置：依次执行 check、typecheck、lint 和 build
 # 或直接构建静态站点
 pnpm exec vite build
 ```
+
+> 说明：`--runExternalCode` 是 TypeScript 7.1 的显式安全开关，用于在受信任仓库中授权 `tsc` 运行 `tsconfig.json` 配置的本地 `vite-plugin-vue-static` Content Mapper；日常直接执行 `pnpm typecheck` 或 `pnpm verify` 即可。
 
 构建产物按 Layout A 归口输出至 `dist/`：HTML 位于根目录和路由目录，CSS、JS、图片和字体统一归入 `assets/{css,js,images,fonts}/`。
 
@@ -142,7 +145,7 @@ const result = await compileFile('emails/welcome.vue', {
 
 - **三档按需响应式**：纯静态页 0 B JS；局部无逃逸标量 `ref` / `computed` 编译期 0 B 擦除；深层对象/集合、`watch` 或 `useXxx` 自动按需共享单份惰性深层 `Proxy` 内核（[响应式指南](https://bosens-china.github.io/Vue-static-template/docs/reactivity.html)）。
 - **细粒度 DOM 保活**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，支持单根有状态子组件挂载与清理（[语法指南](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)）。
-- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，默认输出可读 HTML/JS 与压缩分层 CSS；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `tsc --noEmit --runExternalCode` 获得原生 `.vue` 类型检查与编辑器补全；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
+- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，默认输出可读 HTML/JS 与压缩分层 CSS；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `pnpm typecheck` / `pnpm verify`（底层执行 `tsc --noEmit --runExternalCode`）获得原生 `.vue` 类型检查与编辑器补全；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
 
 ## License
 

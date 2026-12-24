@@ -9,14 +9,16 @@ import {
   generateInferredRoutesDtsContent,
 } from '../routing/routes-dts.js'
 import type { ContentExtension } from '../types.js'
-import type {
-  CloseProjectParams,
-  MappedOutput,
-  OpenProjectParams,
-  OpenProjectResult,
-  PositionEncoding,
-  TransformParams,
-  TransformResult,
+import {
+  CONTENT_MAPPER_INTERNAL_ERROR_CODE,
+  type CloseProjectParams,
+  type ContentMapperDiagnostic,
+  type MappedOutput,
+  type OpenProjectParams,
+  type OpenProjectResult,
+  type PositionEncoding,
+  type TransformParams,
+  type TransformResult,
 } from './protocol.js'
 import { encodeContentMapperSpans } from './spans.js'
 
@@ -27,12 +29,26 @@ const FRAMEWORK_PACKAGES = [
   '@vue-static-template/core',
 ] as const
 const DEFAULT_FRAMEWORK_TYPES_PACKAGE = '@vue-static-template/core/reactivity'
+const SUPPLEMENTAL_ROUTES_BATCH_TTL_MS = 250
 const FALLBACK_VIRTUAL_TS =
   'declare const __vstFallback: (props: Record<string, unknown>) => unknown\nexport default __vstFallback\n'
 
 interface CachedFrameworkPkg {
   resolved: string
   pkgJsonPath: string
+}
+
+export interface SupplementalRoutesCache {
+  snapshotKey: string
+  dts: string | null
+  checkedAt: number
+  canonicalPagesRoot: string
+  knownPages: Set<string>
+  seenInBatch: Set<string>
+}
+
+export interface ContentMapperProjectManagerDeps {
+  generateVirtualTs?: typeof generateVirtualTsForSfc
 }
 
 export interface ContentMapperProjectState {
@@ -44,7 +60,7 @@ export interface ContentMapperProjectState {
   resolver: StaticDataResolver
   pagesDirOption: string
   inMemoryExtensions: readonly ContentExtension[]
-  supplementalRoutesCache?: { snapshotKey: string; dts: string | null }
+  supplementalRoutesCache?: SupplementalRoutesCache
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,7 +160,9 @@ function resolveInMemoryExtensions(options: unknown): readonly ContentExtension[
   ]
 }
 
-function computePagesDirSnapshot(pagesRoot: string): string | null {
+function computePagesDirSnapshot(
+  pagesRoot: string,
+): { snapshotKey: string; knownPages: Set<string> } | null {
   let rootStat: fs.Stats
   try {
     rootStat = fs.statSync(pagesRoot)
@@ -153,6 +171,7 @@ function computePagesDirSnapshot(pagesRoot: string): string | null {
   }
   if (!rootStat.isDirectory()) return null
   const parts: string[] = []
+  const knownPages = new Set<string>()
   const walk = (dir: string, rel: string, stat: fs.Stats): void => {
     const entries = fs
       .readdirSync(dir, { withFileTypes: true })
@@ -161,11 +180,14 @@ function computePagesDirSnapshot(pagesRoot: string): string | null {
     const subdirs: Array<{ full: string; rel: string }> = []
     for (const entry of entries) {
       names.push(entry.name)
+      const fullPath = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         subdirs.push({
-          full: path.join(dir, entry.name),
+          full: fullPath,
           rel: rel ? `${rel}/${entry.name}` : entry.name,
         })
+      } else {
+        knownPages.add(fullPath)
       }
     }
     parts.push(`${rel}:${stat.mtimeMs}:${names.join(',')}`)
@@ -183,26 +205,45 @@ function computePagesDirSnapshot(pagesRoot: string): string | null {
   } catch {
     return null
   }
-  return parts.join('\n')
+  return { snapshotKey: parts.join('\n'), knownPages }
 }
 
-function resolveSupplementalRoutesDts(project: ContentMapperProjectState): string | null {
+function resolveSupplementalRoutesDts(
+  project: ContentMapperProjectState,
+  canonicalFilePath: string,
+): string | null {
   if (project.configFileName.length === 0) return null
   const routesDtsPath = path.join(project.rootDir, '.vue-static', 'routes.d.ts')
   if (fs.existsSync(routesDtsPath)) {
     project.supplementalRoutesCache = undefined
     return null
   }
+  const now = Date.now()
+  const cached = project.supplementalRoutesCache
+  if (cached && now - cached.checkedAt < SUPPLEMENTAL_ROUTES_BATCH_TTL_MS) {
+    const isUnseenPage =
+      isPathInsideDir(canonicalFilePath, cached.canonicalPagesRoot) &&
+      !cached.knownPages.has(canonicalFilePath)
+    if (!isUnseenPage && !cached.seenInBatch.has(canonicalFilePath)) {
+      cached.seenInBatch.add(canonicalFilePath)
+      return cached.dts
+    }
+  }
   const pagesRoot = path.isAbsolute(project.pagesDirOption)
     ? project.pagesDirOption
     : path.resolve(project.rootDir, project.pagesDirOption)
-  const snapshotKey = computePagesDirSnapshot(pagesRoot)
-  if (snapshotKey === null) {
+  const canonicalPagesRoot = canonicalizeFsPath(pagesRoot)
+  const snapshot = computePagesDirSnapshot(canonicalPagesRoot)
+  if (snapshot === null) {
     project.supplementalRoutesCache = undefined
     return null
   }
-  if (project.supplementalRoutesCache?.snapshotKey === snapshotKey) {
-    return project.supplementalRoutesCache.dts
+  if (cached && cached.snapshotKey === snapshot.snapshotKey) {
+    cached.checkedAt = now
+    cached.canonicalPagesRoot = canonicalPagesRoot
+    cached.knownPages = snapshot.knownPages
+    cached.seenInBatch = new Set([canonicalFilePath])
+    return cached.dts
   }
   try {
     const collected = collectRouteTypePatterns(
@@ -212,7 +253,14 @@ function resolveSupplementalRoutesDts(project: ContentMapperProjectState): strin
     )
     const dts =
       collected.patterns.length > 0 ? generateInferredRoutesDtsContent(collected.patterns) : null
-    project.supplementalRoutesCache = { snapshotKey, dts }
+    project.supplementalRoutesCache = {
+      snapshotKey: snapshot.snapshotKey,
+      dts,
+      checkedAt: now,
+      canonicalPagesRoot,
+      knownPages: snapshot.knownPages,
+      seenInBatch: new Set([canonicalFilePath]),
+    }
     return dts
   } catch {
     project.supplementalRoutesCache = undefined
@@ -223,6 +271,11 @@ function resolveSupplementalRoutesDts(project: ContentMapperProjectState): strin
 export class ContentMapperProjectManager {
   private readonly projects = new Map<string, ContentMapperProjectState>()
   private readonly frameworkPkgCache = new Map<string, CachedFrameworkPkg>()
+  private readonly generateVirtualTs: typeof generateVirtualTsForSfc
+
+  constructor(deps?: ContentMapperProjectManagerDeps) {
+    this.generateVirtualTs = deps?.generateVirtualTs ?? generateVirtualTsForSfc
+  }
 
   openProject(params: OpenProjectParams): OpenProjectResult {
     const configFileName = params.configFileName
@@ -282,13 +335,13 @@ export class ContentMapperProjectManager {
         project.configFileName.length > 0 &&
         !isPathInsideDir(canonicalFilePath, project.canonicalRootDir))
     const supplementalRoutesDts =
-      !declarationOnly && project ? resolveSupplementalRoutesDts(project) : null
+      !declarationOnly && project ? resolveSupplementalRoutesDts(project, canonicalFilePath) : null
     const supplemental: MappedOutput[] | undefined = supplementalRoutesDts
       ? [{ text: supplementalRoutesDts, extension: '.ts', mappings: [] }]
       : undefined
 
     try {
-      const virtualRes = generateVirtualTsForSfc(params.content, params.fileName, {
+      const virtualRes = this.generateVirtualTs(params.content, params.fileName, {
         frameworkTypesPackage,
         resolver,
         declarationOnly,
@@ -306,11 +359,21 @@ export class ContentMapperProjectManager {
         mappings,
         ...(supplemental ? { supplemental } : {}),
       }
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err)
+      const diagnostics: ContentMapperDiagnostic[] = [
+        {
+          messageText: `Vue Static Content Mapper internal error: ${detail}`,
+          start: 0,
+          length: 0,
+          code: CONTENT_MAPPER_INTERNAL_ERROR_CODE,
+        },
+      ]
       return {
         text: FALLBACK_VIRTUAL_TS,
         extension: '.ts',
         mappings: [],
+        diagnostics,
         ...(supplemental ? { supplemental } : {}),
       }
     }

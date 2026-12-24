@@ -64,6 +64,8 @@ export interface TransformParams {
   projectHandle: string
 }
 
+export const CONTENT_MAPPER_INTERNAL_ERROR_CODE = 1000
+
 export interface ContentMapperDiagnostic {
   messageText: string
   start: number

@@ -196,7 +196,7 @@ export const gettingStartedDocs: DocEntry[] = [
             title: '补齐客户端类型和路由声明',
             badge: 'env.d.ts / tsconfig.json',
             description:
-              '在 `src/env.d.ts` 添加 `/// <reference types="vite-plugin-vue-static/client" />`，并在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`，无需安装 `vue` 即可用原生 `tsc --noEmit --runExternalCode` 检查 `.vue` 模板和 `href()` 路由。',
+              '在 `src/env.d.ts` 添加 `/// <reference types="vite-plugin-vue-static/client" />`，并在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`，无需安装 `vue` 即可通过 `pnpm typecheck` 或 `pnpm verify` 检查 `.vue` 模板和 `href()` 路由（脚本内部使用 TS 7.1 的 `--runExternalCode` 安全开关授权运行受信任仓库中的本地映射器）。',
           },
         ],
         codes: [

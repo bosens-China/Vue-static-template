@@ -122,13 +122,45 @@ export default defineConfig({
       },
       {
         id: 'typecheck-and-paths',
-        heading: '类型检查和 definePaths() 标注',
+        heading: '类型检查、--runExternalCode 说明和旧项目升级',
         paragraphs: [
+          'Content Mapper 是 TypeScript 7.1 原生支持的内容映射协议：当 `tsc` 或编辑器读取 `.vue` 文件时，会将其交给项目本地安装的 `vite-plugin-vue-static` 实时映射为带源码位置映射的虚拟 TypeScript，从而在零 `vue` 和 Volar 依赖下完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式、泛型组件以及外部 `node_modules` `.vue` 组件库（如 `@vue-static-template/lulu`）的全量类型检查。',
+          '为什么命令里带 `--runExternalCode`？出于安全边界，TypeScript 7.1 默认不会自动执行 `tsconfig.json` 中声明的第三方映射器代码；`--runExternalCode` 是官方的显式安全授权开关，仅在受信任的仓库中使用，用于允许 `tsc` 运行当前项目已配置的本地 `vite-plugin-vue-static` Content Mapper。',
+          '日常开发和 CI 中无需手动记忆该参数：将 `tsc --noEmit --runExternalCode` 写入 `package.json` 的 `typecheck` 脚本后，平时直接运行 `pnpm typecheck` 或 `pnpm verify`（脚手架已默认配好）即可。Content Mapper 会保留磁盘上已有的 `.vue-static/routes.d.ts`；在冷启动尚无该文件时于内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器中随路由文件增删实时更新。',
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式、泛型组件以及外部 `node_modules` `.vue` 组件库（如 `@vue-static-template/lulu`）的全量类型校验。',
-          'Content Mapper 会保留磁盘上已有的 `.vue-static/routes.d.ts`；在冷启动尚无该文件时于内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器 LSP 中随路由文件增删实时更新，无需先跑 `vite dev` 或 `vue-static check`。',
+        ],
+        steps: [
+          {
+            title: '升级 TypeScript 与插件版本',
+            badge: '升级第 1 步',
+            description:
+              '将开发依赖中的 `typescript` 升级至 `>= 7.1`（`pnpm add -D typescript@^7.1`），并确保 `vite-plugin-vue-static` 为最新主线版本。',
+          },
+          {
+            title: '在 tsconfig.json 中启用 contentMappers',
+            badge: '升级第 2 步',
+            description:
+              '在 `tsconfig.json` 顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]`，并确认 `include` 包含 `src/**/*.vue` 和 `.vue-static/**/*.d.ts`。',
+          },
+          {
+            title: '切换脚本并清理旧依赖',
+            badge: '升级第 3 步',
+            description:
+              '将 `package.json` 中的 `typecheck` 脚本改为 `tsc --noEmit --runExternalCode`（日常执行 `pnpm typecheck` 或 `pnpm verify`），随后移除不再需要的 `vue-tsc`、`vue` 开发类型依赖及旧版 `vue-static typecheck` 调用。',
+          },
         ],
         codes: [
+          {
+            lang: 'json',
+            title:
+              'package.json：把 --runExternalCode 收口到脚本，日常只跑 pnpm typecheck / verify',
+            content: `{
+  "scripts": {
+    "typecheck": "tsc --noEmit --runExternalCode",
+    "verify": "vue-static check --full && pnpm typecheck && oxlint && vite build"
+  }
+}`,
+          },
           {
             lang: 'ts',
             title: 'src/pages/docs/[slug].paths.ts：使用 definePaths() 包装',
@@ -143,12 +175,11 @@ export default definePaths(() =>
   })),
 )`,
           },
-          {
-            lang: 'bash',
-            title: '运行原生 TypeScript 7.1 全量类型检查（含 .vue 模板）',
-            content: 'pnpm exec tsc --noEmit --runExternalCode',
-          },
         ],
+        tip: {
+          title: '安全边界提醒',
+          body: '--runExternalCode 只应在受信任的本地项目或自有 CI 中使用；切勿在未审查来源的第三方仓库中盲目开启该参数。',
+        },
       },
       {
         id: 'optional-vue-tsc',
