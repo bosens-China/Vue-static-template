@@ -1,6 +1,6 @@
 {
   "name": "@vue-static-template/core",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Pure zero-VDOM Vue 3 SFC static compiler core (Node.js and Browser) with readable HTML, CSS, and light reactive JS output.",
   "type": "module",
   "author": "yliu",
