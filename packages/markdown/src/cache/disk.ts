@@ -6,6 +6,9 @@ import type { StructuredBody } from './store.js'
 
 const DISK_SCHEMA = 1
 const DEFAULT_CACHE_SUBDIR = path.join('node_modules', '.cache', 'vue-static', 'markdown')
+const CUSTOM_CACHE_SUBDIR = '.vue-static-markdown'
+const CACHE_FILE_PREFIX = `vst-md-v${DISK_SCHEMA}-`
+const CACHE_FILE_RE = /^vst-md-v1-[a-f0-9]{64}\.json$/
 const MAX_ENTRY_BYTES = 2_097_152
 const MAX_DISK_ENTRIES = 2000
 const TRIM_TARGET_ENTRIES = 1500
@@ -22,7 +25,10 @@ export interface DiskKeyInput {
   body: string
 }
 
-/** `true` -> `<root>/node_modules/.cache/vue-static/markdown`; a string is resolved against `root`. */
+/**
+ * `true` -> `<root>/node_modules/.cache/vue-static/markdown`;
+ * a custom string -> `<resolvedDir>/.vue-static-markdown` (avoiding double-appending).
+ */
 export function resolveDiskCacheDir(
   option: boolean | string | undefined,
   root: string,
@@ -30,7 +36,27 @@ export function resolveDiskCacheDir(
   if (option === undefined || option === false) return undefined
   if (option === true) return path.resolve(root, DEFAULT_CACHE_SUBDIR)
   const trimmed = option.trim()
-  return trimmed ? path.resolve(root, trimmed) : undefined
+  if (!trimmed) return undefined
+  const baseDir = path.resolve(root, trimmed)
+  return path.basename(baseDir) === CUSTOM_CACHE_SUBDIR
+    ? baseDir
+    : path.join(baseDir, CUSTOM_CACHE_SUBDIR)
+}
+
+function cacheFileName(key: string): string {
+  return `${CACHE_FILE_PREFIX}${key}.json`
+}
+
+function isOwnedCachePayload(
+  payload: Record<string, unknown> | null,
+  expectedName: string,
+): boolean {
+  if (!payload) return false
+  return (
+    payload.schema === DISK_SCHEMA &&
+    typeof payload.key === 'string' &&
+    cacheFileName(payload.key) === expectedName
+  )
 }
 
 function readJson(file: string): Record<string, unknown> | null {
@@ -119,7 +145,7 @@ function isStructuredBody(value: unknown): value is StructuredBody {
 export function readDiskEntry(dir: string, input: DiskKeyInput): StructuredBody | null {
   try {
     const { key, bodyHash } = computeKey(input)
-    const payload = readJson(path.join(dir, `${key}.json`))
+    const payload = readJson(path.join(dir, cacheFileName(key)))
     if (!payload) return null
     if (payload.schema !== DISK_SCHEMA || payload.key !== key || payload.bodyHash !== bodyHash) {
       return null
@@ -130,15 +156,28 @@ export function readDiskEntry(dir: string, input: DiskKeyInput): StructuredBody 
   }
 }
 
-function trimDiskCache(dir: string): void {
-  const files = fs
-    .readdirSync(dir)
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => ({ name, mtime: fs.statSync(path.join(dir, name)).mtimeMs }))
-  if (files.length <= MAX_DISK_ENTRIES) return
+export function trimDiskCache(
+  dir: string,
+  maxEntries = MAX_DISK_ENTRIES,
+  targetEntries = TRIM_TARGET_ENTRIES,
+): void {
+  const files: Array<{ name: string; mtime: number }> = []
+  for (const name of fs.readdirSync(dir)) {
+    if (!CACHE_FILE_RE.test(name)) continue
+    try {
+      const stat = fs.statSync(path.join(dir, name))
+      if (stat.isFile()) files.push({ name, mtime: stat.mtimeMs })
+    } catch {
+      // File may have been removed concurrently; skip
+    }
+  }
+  if (files.length <= maxEntries) return
   files.sort((a, b) => a.mtime - b.mtime)
-  for (const file of files.slice(0, files.length - TRIM_TARGET_ENTRIES)) {
-    fs.rmSync(path.join(dir, file.name), { force: true })
+  const removeCount = Math.max(0, files.length - targetEntries)
+  for (const file of files.slice(0, removeCount)) {
+    const fullPath = path.join(dir, file.name)
+    if (!isOwnedCachePayload(readJson(fullPath), file.name)) continue
+    fs.rmSync(fullPath, { force: true })
   }
 }
 
@@ -148,9 +187,9 @@ export function writeDiskEntry(dir: string, input: DiskKeyInput, entry: Structur
   try {
     const { key, bodyHash } = computeKey(input)
     const text = JSON.stringify({ schema: DISK_SCHEMA, key, bodyHash, entry })
-    if (text.length > MAX_ENTRY_BYTES) return false
+    if (Buffer.byteLength(text, 'utf8') > MAX_ENTRY_BYTES) return false
     fs.mkdirSync(dir, { recursive: true })
-    const file = path.join(dir, `${key}.json`)
+    const file = path.join(dir, cacheFileName(key))
     tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
     fs.writeFileSync(tmp, text, 'utf-8')
     fs.renameSync(tmp, file)

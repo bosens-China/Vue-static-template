@@ -3,7 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearMarkdownCache, getMarkdownCacheStats } from '../../src/cache/index.js'
-import { resolveDiskCacheDir } from '../../src/cache/disk.js'
+import {
+  readDiskEntry,
+  resolveDiskCacheDir,
+  trimDiskCache,
+  writeDiskEntry,
+} from '../../src/cache/disk.js'
 import { getPages } from '../../src/content.js'
 import { markdown } from '../../src/index.js'
 
@@ -39,6 +44,7 @@ function cacheFiles(dir: string): string[] {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : []
 }
 
+const CACHE_FILE_RE = /^vst-md-v1-[a-f0-9]{64}\.json$/
 const POST = '# Disk\n\nIntro.\n\n## Part\n\n```ts\nconst a = 1\n```\n'
 
 beforeEach(() => clearMarkdownCache())
@@ -55,7 +61,21 @@ describe('persistent markdown disk cache', () => {
     expect(resolveDiskCacheDir(true, '/p')).toBe(
       path.resolve('/p', 'node_modules/.cache/vue-static/markdown'),
     )
-    expect(resolveDiskCacheDir('.cache/md', '/p')).toBe(path.resolve('/p', '.cache/md'))
+    expect(resolveDiskCacheDir('.cache/md', '/p')).toBe(
+      path.resolve('/p', '.cache/md', '.vue-static-markdown'),
+    )
+    expect(resolveDiskCacheDir('./data', '/p')).toBe(
+      path.resolve('/p', 'data', '.vue-static-markdown'),
+    )
+    expect(resolveDiskCacheDir('./data/.vue-static-markdown', '/p')).toBe(
+      path.resolve('/p', 'data', '.vue-static-markdown'),
+    )
+    expect(resolveDiskCacheDir('./data/.vue-static-markdown/', '/p')).toBe(
+      path.resolve('/p', 'data', '.vue-static-markdown'),
+    )
+    expect(markdown({ cache: './data' }).getCacheDirs!('/p')).toEqual([
+      path.resolve('/p', 'data', '.vue-static-markdown'),
+    ])
 
     const dir = makeTempDir({ 'src/pages/post.md': POST })
     await markdown().transformPage(makeCtx(dir, 'post.md'))
@@ -96,12 +116,15 @@ describe('persistent markdown disk cache', () => {
     const dir = makeTempDir({ 'src/pages/post.md': POST })
     const highlight = vi.fn((code: string) => `<pre class="SHIKI">${code}</pre>`)
     const ext = markdown({ cache: 'custom-cache', highlight })
-    const cacheDir = path.join(dir, 'custom-cache')
+    const customParent = path.join(dir, 'custom-cache')
+    const cacheDir = path.join(customParent, '.vue-static-markdown')
 
     const first = await ext.transformPage(makeCtx(dir, 'post.md'))
     expect(first.html).toContain('class="SHIKI"')
+    expect(cacheFiles(customParent)).toEqual([])
     const files = cacheFiles(cacheDir)
     expect(files).toHaveLength(1)
+    expect(files[0]).toMatch(CACHE_FILE_RE)
     expect(fs.readFileSync(path.join(cacheDir, files[0]!), 'utf-8')).not.toContain('SHIKI')
 
     clearMarkdownCache()
@@ -173,5 +196,80 @@ describe('persistent markdown disk cache', () => {
     expect(res).toEqual(expected)
     expect(getMarkdownCacheStats()).toMatchObject({ renderMisses: 1, diskWrites: 0 })
     expect(fs.readFileSync(blocked, 'utf-8')).toBe('not a directory')
+  })
+
+  it('uses framework-prefixed filenames and never trims unrelated or non-owned JSON files', () => {
+    const dir = makeTempDir({})
+    const cacheDir = path.join(dir, 'cache')
+
+    // Seed 6 owned entries with deterministic ascending mtimes.
+    const ownedNames: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const before = new Set(cacheFiles(cacheDir))
+      const written = writeDiskEntry(
+        cacheDir,
+        { gfm: true, headingIds: true, html: 'sanitize', body: `entry-${i}` },
+        { marker: '', html: `<p>entry-${i}</p>`, blocks: [], headings: [] },
+      )
+      expect(written).toBe(true)
+      const created = cacheFiles(cacheDir).find((f) => !before.has(f))!
+      expect(created).toMatch(CACHE_FILE_RE)
+      ownedNames.push(created)
+      const ts = 1_700_000_000 + i * 10
+      fs.utimesSync(path.join(cacheDir, created), ts, ts)
+    }
+
+    // Seed unrelated JSON files (including raw 64-hex and colliding-prefix foreign/corrupt files)
+    // with older mtimes so any unsafe trim would pick them first.
+    const unrelated: Record<string, string> = {
+      'articles.json': '[{"id":1}]',
+      'authors.json': '[{"name":"Ada"}]',
+      [`${'a'.repeat(64)}.json`]: '{"legacy":true}',
+      [`vst-md-v1-${'b'.repeat(64)}.json`]: '{"userOwned":true}',
+      [`vst-md-v1-${'c'.repeat(64)}.json`]: '{not-valid-json',
+    }
+    for (const [name, content] of Object.entries(unrelated)) {
+      const fullPath = path.join(cacheDir, name)
+      fs.writeFileSync(fullPath, content, 'utf-8')
+      fs.utimesSync(fullPath, 1_600_000_000, 1_600_000_000)
+    }
+
+    trimDiskCache(cacheDir, 4, 2)
+
+    // Every unrelated / foreign file must remain intact.
+    for (const [name, content] of Object.entries(unrelated)) {
+      expect(fs.readFileSync(path.join(cacheDir, name), 'utf-8')).toBe(content)
+    }
+
+    // Only the oldest framework-owned entries are trimmed; the newest remain readable.
+    expect(fs.existsSync(path.join(cacheDir, ownedNames[0]!))).toBe(false)
+    expect(fs.existsSync(path.join(cacheDir, ownedNames[1]!))).toBe(false)
+    expect(fs.existsSync(path.join(cacheDir, ownedNames[4]!))).toBe(true)
+    expect(fs.existsSync(path.join(cacheDir, ownedNames[5]!))).toBe(true)
+    expect(
+      readDiskEntry(cacheDir, { gfm: true, headingIds: true, html: 'sanitize', body: 'entry-5' }),
+    ).toEqual({ marker: '', html: '<p>entry-5</p>', blocks: [], headings: [] })
+  })
+
+  it('enforces MAX_ENTRY_BYTES using UTF-8 byte length rather than UTF-16 code units', () => {
+    const dir = makeTempDir({})
+    const cacheDir = path.join(dir, 'utf8-cache')
+
+    // 800,000 CJK chars: ~800k UTF-16 code units (< 2 MiB), but ~2.4 MB in UTF-8 (> 2 MiB).
+    const cjkHtml = `<p>${'中'.repeat(800_000)}</p>`
+    expect(cjkHtml.length).toBeLessThan(2_097_152)
+    expect(Buffer.byteLength(cjkHtml, 'utf8')).toBeGreaterThan(2_097_152)
+
+    const largeInput = { gfm: true, headingIds: true, html: 'sanitize', body: 'large-cjk' }
+    const largeEntry = { marker: '', html: cjkHtml, blocks: [], headings: [] }
+    expect(writeDiskEntry(cacheDir, largeInput, largeEntry)).toBe(false)
+    expect(cacheFiles(cacheDir)).toEqual([])
+
+    // Smaller CJK entry well under 2 MiB UTF-8 succeeds and round-trips cleanly.
+    const smallInput = { gfm: true, headingIds: true, html: 'sanitize', body: 'small-cjk' }
+    const smallEntry = { marker: '', html: '<p>你好世界</p>', blocks: [], headings: [] }
+    expect(writeDiskEntry(cacheDir, smallInput, smallEntry)).toBe(true)
+    expect(cacheFiles(cacheDir)).toHaveLength(1)
+    expect(readDiskEntry(cacheDir, smallInput)).toEqual(smallEntry)
   })
 })
