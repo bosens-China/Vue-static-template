@@ -344,7 +344,7 @@ function openDrawer() {
         heading: '组合式函数（Composable）和 watch / watchEffect',
         paragraphs: [
           '多个组件需要复用带状态的交互逻辑（如 `useClipboard`、`useDark` 和 `useDialog`）时，可抽成外部 `.ts` 组合式函数并导入。返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则编译器会将其按构建期静态数据求值并在序列化失败时报错提示。',
-          '常见浏览器、状态和异步场景无需手写样板代码，可按需安装 `@vue-static-template/use`（提供 `useEventListener`、`useClickOutside`、`useLocalStorage`、`useDebounce` 和 `useAsyncAction` 等组合式函数，零 `vue` 依赖并在作用域销毁时自动清理副作用），完整签名与选项见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
+          '常见浏览器、状态和异步场景无需手写样板代码，可按需安装 `@vue-static-template/use`（提供 `defineStore`、`useEventListener`、`useClickOutside`、`useLocalStorage`、`useDebounce` 和 `useAsyncAction` 等组合式函数，零 `vue` 依赖并在作用域销毁时自动清理副作用），完整签名与选项见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
           '编译器采用**三档按需切换**策略：纯静态页 0 B JS；局部无逃逸的标量 `ref`、`computed` 组件保持 0 B 运行时；当 `ref` 持有 Object、Array、`Map`、`Set` 深层状态、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch()` 与 `watchEffect()` 时，自动接入单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB），模板绑定编译为精准 DOM `effect(() => ...)`，依然不含 VDOM。',
           "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
         ],

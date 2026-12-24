@@ -28,7 +28,7 @@ export function useLocalStorage<T>(
     },
     paragraphs: [
       '返回与 `localStorage` 双向同步的深层响应式 `Ref<T>`。默认对字符串使用直通序列化，对其他类型使用 `JSON.parse` 和 `JSON.stringify`；写入 `undefined`（或在未提供自定义 `serializer` 时写入 `null`）会调用 `removeItem(key)`。',
-      "普通对象或数组形式的 `defaultValue` 会先经 `structuredClone` 克隆，确保深层修改不会污染清空存储后恢复的默认值。默认启用跨标签页 `storage` 事件同步；`flush` 未指定时本地变更同步写盘，设为 `'post'` 时仅合并微任务内的磁盘写入。",
+      "普通对象或数组形式的 `defaultValue` 会先经 `structuredClone` 克隆，确保深层修改不会污染清空存储后恢复的默认值。同一页面内的多个组件监听相同 `key` 时会通过页内订阅实时同步；默认同时启用跨标签页 `storage` 事件同步；`flush` 未指定时本地变更同步写盘，设为 `'post'` 时仅合并微任务内的磁盘写入。",
       '缺少 `window` 或访问 `localStorage` 抛错（如隐私模式受限）时安全回退为内存 `ref(defaultValue)`，并通过 `onError` 上报异常。作用域销毁或侦听器清理时会停止侦听、刷出待写队列并移除事件监听。',
     ],
     table: {
@@ -42,7 +42,7 @@ export function useLocalStorage<T>(
         [
           'listenToStorageChanges?',
           'boolean（localStorage 默认 true）',
-          '监听 window storage 事件以同步其他标签页变更',
+          '监听存储变更同步（显式设为 false 会同时关闭跨标签页与同页多组件同步）',
         ],
         ['onError?', '(error: unknown) => void', '捕获访问、读取、解析或写入存储时的异常'],
         [
@@ -88,8 +88,8 @@ prefs.value.fontSize = 16`,
 ): Ref<T>`,
     },
     paragraphs: [
-      '与 `useLocalStorage()` 共用同一套读写、序列化、异常兜底和深层侦听实现，底层改为 `window.sessionStorage`。',
-      '唯一默认差异是 `listenToStorageChanges` 默认为 `false`（会话存储仅在当前标签页内有效）；其余参数、`StorageSerializer<T>` 和 SSR / SSG 降级语义完全一致。',
+      '与 `useLocalStorage()` 共用同一套读写、序列化、同页多组件实时同步、异常兜底和深层侦听实现，底层改为 `window.sessionStorage`。',
+      '省略 `listenToStorageChanges` 时默认保持同页多组件实时同步，并跳过跨标签页 `storage` 事件监听（会话存储仅在当前标签页内有效）；若显式设为 `false`，则会同时关闭同页多组件同步。其余参数、`StorageSerializer<T>` 和 SSR / SSG 降级语义完全一致。',
     ],
     code: {
       lang: 'ts',

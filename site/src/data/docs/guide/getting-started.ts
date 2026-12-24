@@ -43,7 +43,7 @@ export const gettingStartedDocs: DocEntry[] = [
             [
               '`@vue-static-template/use`',
               '可选 · 官方浏览器与响应式组合式函数',
-              '零 `vue` 依赖、`sideEffects: false`；提供事件监听、元素观察、本地存储、防抖节流与可取消请求 `useAsyncAction`',
+              '零 `vue` 依赖、`sideEffects: false`；提供 `defineStore` 共享状态、事件监听、元素观察、本地存储、防抖节流和可取消请求 `useAsyncAction`',
             ],
             [
               '`create-vue-static`',

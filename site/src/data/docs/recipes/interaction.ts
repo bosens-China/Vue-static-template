@@ -8,9 +8,9 @@ export const interactionRecipeDocs: DocEntry[] = [
     slug: 'recipe-interaction',
     group: '实用 Recipes',
     badgeClass: BADGE,
-    title: '主题切换、点击外部关闭和表单提交',
+    title: '主题切换、共享 Store、点击外部关闭和表单提交',
     summary:
-      '主题切换用 useDark() 加 index.html 内联防闪烁脚本，进阶可直接复用 @vue-static-template/use 的 useLocalStorage、useMediaQuery 和 useClickOutside；表单优先用原生 action 提交，需要内联反馈时再用 @submit.prevent 搭配 fetch。',
+      '主题与跨页共享状态可直接用 @vue-static-template/use 的 defineStore() 搭配 htmlAttrs 自动防闪烁，或用 useLocalStorage / useMediaQuery 加手写防闪烁脚本；弹层用 useClickOutside，表单优先用原生 action，需要内联反馈时再用 @submit.prevent 搭配 fetch。',
     sections: [
       {
         id: 'recipe-theme',
@@ -19,7 +19,7 @@ export const interactionRecipeDocs: DocEntry[] = [
         paragraphs: [
           '主题状态依赖 `document` 和 `localStorage`，只能在浏览器里读写，所以放进以 `use` 开头的组合式函数。因为它返回 `ref`，函数名必须符合 `useXxx` 规范，编译器才能跨模块追踪依赖。',
           '组合式函数在页面加载时才运行，首屏已经渲染完毕，深色用户可能看到一次白屏闪烁。把「读取偏好并写 class」这件事前移到 `index.html` 的内联脚本里，脚本在首帧绘制前执行。',
-          '下面的 `useDark` 展示最精简的手写版本；生产项目推荐直接组合 `@vue-static-template/use` 的 `useLocalStorage` 和 `useMediaQuery`，自带跨标签页同步、字符串无引号默认序列化（兼容上方 `index.html` 脚本）、SSR/SSG 安全降级和作用域自动清理，完整参数见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
+          '下面的 `useDark` 展示最精简的手写版本；生产项目可直接组合 `@vue-static-template/use` 的 `useLocalStorage` 和 `useMediaQuery`，自带同页多组件实时同步、跨标签页同步、字符串无引号默认序列化（兼容上方 `index.html` 脚本）、SSR/SSG 安全降级和作用域自动清理；若希望省去手写 `index.html` 防闪烁脚本并在多组件间共享 Store，请直接看下一节 `defineStore()`。完整参数见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
         ],
         codes: [
           {
@@ -98,6 +98,73 @@ const { isDark, toggle } = useDark()
         tip: {
           title: '想要完全 0 B 的切换？',
           body: '把主题交给 CSS：prefers-color-scheme 媒体查询覆盖多数需求，不需要任何脚本。只有「用户可手动覆盖系统偏好」时才需要上面的组合式函数。',
+        },
+      },
+      {
+        id: 'recipe-shared-store',
+        heading: '跨页共享状态与自动防闪烁：defineStore()',
+        badge: '@vue-static-template/use',
+        paragraphs: [
+          '当顶栏、侧边栏和设置页等多个组件都需要读写同一份持久化状态（如主题模式、字号偏好或购物车），可以直接使用 `@vue-static-template/use` 的 `defineStore(id, setup, options?)`。',
+          "它默认启用 `persist: 'local'`（存储键 `'vst:store:' + id`），自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef` 并跳过 `computed` 和函数，同时提供同页单例实时同步与跨标签页同步。由于属性本身是 `Ref` / `ComputedRef`，解构 `const { isDark, toggle } = useThemeStore()` 也不会丢失响应性。",
+          '配置 `htmlAttrs` 后，`vite-plugin-vue-static` 会在开发与构建期自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本，无需手动维护 `index.html` 内联脚本；未使用该 Store 的页面保持 0 B 注入。',
+        ],
+        codes: [
+          {
+            lang: 'ts',
+            title: 'src/stores/theme.ts',
+            content: `import { computed, ref } from 'vite-plugin-vue-static'
+import { defineStore } from '@vue-static-template/use'
+
+export const useThemeStore = defineStore(
+  'theme',
+  () => {
+    const mode = ref<'light' | 'dark'>('light')
+    const isDark = computed(() => mode.value === 'dark')
+
+    function toggle() {
+      mode.value = mode.value === 'dark' ? 'light' : 'dark'
+    }
+
+    return { mode, isDark, toggle }
+  },
+  {
+    htmlAttrs: { mode: 'data-theme' },
+  },
+)`,
+          },
+          {
+            lang: 'vue',
+            title: 'src/components/ThemeSwitch.vue',
+            content: `<script setup lang="ts">
+import { useThemeStore } from '@/stores/theme'
+
+const { isDark, toggle } = useThemeStore()
+</script>
+
+<template>
+  <button type="button" :aria-pressed="isDark" @click="toggle">
+    {{ isDark ? '切换为浅色' : '切换为深色' }}
+  </button>
+</template>`,
+          },
+          {
+            lang: 'css',
+            title: 'src/styles/theme.css（配合 html[data-theme] 零闪烁生效）',
+            content: `:root {
+  --bg: #ffffff;
+  --fg: #111827;
+}
+
+html[data-theme='dark'] {
+  --bg: #0f172a;
+  --fg: #f8fafc;
+}`,
+          },
+        ],
+        tip: {
+          title: '仅用到该 Store 的页面才会注入',
+          body: '未导入 useThemeStore 的纯静态页面不会获得任何 <head> 脚本或 JS 产物，继续保持 0 B。',
         },
       },
       {

@@ -66,6 +66,11 @@ export const apiOverviewDoc: DocEntry = {
           ],
           ['自定义表单组件双向绑定', '`defineModel`', '封装可复用表单控件时引入，接入共享信号内核'],
           [
+            '跨组件 / 跨页持久化共享状态',
+            '`defineStore` / `useLocalStorage`',
+            '来自 `@vue-static-template/use`；支持同页实时同步、默认持久化与 `htmlAttrs` 首屏防闪烁',
+          ],
+          [
             '普通业务代码',
             '避免直接使用 `effect`',
             '同步执行、无微任务批处理和清理回调，仅供编译器与底层库使用',
@@ -139,9 +144,9 @@ export const apiOverviewDoc: DocEntry = {
             '`ref()` 持有对象，直接 `.value.xxx`',
           ],
           [
-            '`defineStore`（状态管理）',
-            '多页站点页面间不共享内存状态',
-            '`localStorage` 或 URL 参数，或封装 `useXxx()` 组合式函数',
+            '内置 SPA 全局内存状态库（如 Pinia / Vuex）',
+            '多页站点页面间不共享内存状态，核心编译器不绑定状态管理运行时',
+            '按需使用 `@vue-static-template/use` 的 `defineStore()`（默认 `localStorage` 持久化）或 `useLocalStorage()` / URL 参数',
           ],
           [
             '`useRouter`、`RouterLink`',

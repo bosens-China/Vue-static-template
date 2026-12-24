@@ -199,7 +199,7 @@ export default defineConfig({
       },
       tip: {
         title: '注意事项',
-        body: '未显式设置 Vite base 时，插件按页面目录深度自动生成相对路径（./ 和 ../）；显式配置 base 后统一切换为基于 base 的路径。index.html 中的 <link rel="icon">、全局 <link rel="stylesheet"> 以及 CSS 内的相对 url(...) 都会自动修正。',
+        body: '未显式设置 Vite base 时，插件按页面目录深度自动生成相对路径（./ 和 ../）；显式配置 base 后统一切换为基于 base 的路径。index.html 中的 <link rel="icon">、全局 <link rel="stylesheet"> 以及 CSS 内的相对 url(...) 都会自动修正。当页面使用 @vue-static-template/use 的 defineStore(..., { htmlAttrs }) 时，插件还会在开发与构建期自动向对应页面 <head> 注入防闪烁同步脚本（未使用的页面保持 0 B）。',
       },
     },
     {
