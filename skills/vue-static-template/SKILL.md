@@ -5,11 +5,11 @@ description: 'Build static sites, docs, and HTML emails with Vue Static Template
 
 # Vue Static Template
 
-面向静态出包（SSG）的零 VDOM Vue 3 SFC 编译器。本 Skill 仅作薄入口，详细语法、配置、进阶方案与排错以线上 `llms.txt` 为准。
+面向静态出包（SSG）的零 VDOM Vue 3 SFC 编译器。本 Skill 仅作薄入口，详细配置、进阶方案和排错以线上 `llms.txt` 为准。
 
 ## 查阅最新文档（权威入口）
 
-编写配置、路由、API、Markdown、延迟水合、静态搜索、组件库或排查报错前，先读 `llms.txt` 目录，再只拉取需要的单篇 `.md`，不要凭记忆猜测：
+编写配置、路由、API、Markdown、延迟水合、组件库或排查报错前，先读目录再拉取所需单篇 `.md`，不要凭记忆猜测：
 
 - 目录索引（首选）：`https://bosens-china.github.io/Vue-static-template/llms.txt`
 - 全量合集（仅需通览时使用）：`https://bosens-china.github.io/Vue-static-template/llms-full.txt`
@@ -19,31 +19,34 @@ description: 'Build static sites, docs, and HTML emails with Vue Static Template
 - **静态站点（Vite 8，`vite >= 8.4.0`）**：`vite-plugin-vue-static`
 - **Node.js 编程式编译（邮件、报表，零 Vite）**：`@vue-static-template/node`
 - **纯编译内核 / 浏览器入口（`./browser`）**：`@vue-static-template/core`
-- **官方扩展**：`@vue-static-template/markdown`（`.md` 页面）、`@vue-static-template/use`（浏览器组合式函数）
+- **官方扩展**：`@vue-static-template/markdown`（`.md` 页面与 `getPages()`）、`@vue-static-template/use`（浏览器组合式函数）
 
-新建站点优先执行零交互脚手架：
+新建站点优先执行零交互脚手架（`minimal` 默认产出纯静态 0 B JS）：
 
 ```bash
 pnpm create vue-static my-site --template minimal
-# 或博客模板（含 Markdown 与静态搜索）
 pnpm create vue-static my-blog --template blog
 ```
 
 ## 离线核心红线（防踩坑速查）
 
 1. **脚本块**：有脚本只用 `<script setup lang="ts">`（纯静态可省）；禁裸 `<script>`、Options API、JSX/TSX 和顶层 `await`。
-2. **样式块**：只用原生 `<style>` 和 `<style scoped>`（可配 UnoCSS）；共享外部 CSS 在 `<script setup lang="ts">` 写副作用导入 `import '@/styles/foo.css'`；禁 SCSS/Less 和 `<style module>`。
+2. **样式块**：只用原生 `<style>` 和 `<style scoped>`（可配 UnoCSS）；共享外部 CSS 在 `<script setup lang="ts">` 写副作用导入 `import '@/styles/foo.css'`；禁 SCSS/Less、`<style module>` 和 CSS `v-bind()`。
 3. **指令唯一写法**：事件只用 `@event="fn"` 或 `@event="fn(arg)"`，**禁内联赋值与匿名箭头函数**（如 `@click="count++"`、`@click="() => ..."`）；属性和插槽只用 `:attr`、`v-bind="obj"`、`#name`、`{{ expr }}`，禁 `v-bind:`、`v-slot:`、`v-text` 和动态参数。
-4. **宏与导入**：`defineProps`、`defineEmits`、`defineSlots`、`defineModel` 免导入（Vue 3.5 解构默认值，禁 `withDefaults`）；其余响应式原语和编译期宏须从当前框架包显式导入，**`.vue` 内严禁从 `'vue'` 导入运行时符号**（`import type` 允许）；原语和宏须单变量独立声明。
-5. **禁 Vue 运行时特性**：禁 `reactive`、`toRefs`、生命周期钩子（`onMounted` 等）、自定义指令，以及 `<Teleport>`、`<Transition>`、`<KeepAlive>`、`<component :is>`。
+4. **宏与三个导入来源**：`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel` 免导入（Vue 3.5 解构默认值，禁 `withDefaults`）；其余原语和编译期宏按场景显式导入，**`.vue` 内严禁从 `'vue'` 导入运行时符号**（允许 `import type`），且须单变量独立声明：
+   - 站点 `.vue` 文件 → `'vite-plugin-vue-static'`
+   - 独立组件库 `.ts` 组合式函数 → `'@vue-static-template/core/reactivity'`
+   - Node.js 编程式编译 → `'@vue-static-template/node'`
+5. **禁 Vue 运行时特性**：禁 `reactive`、`toRefs`、生命周期钩子（`onMounted` 等）、`provide`/`inject`、自定义指令，以及 `<Teleport>`、`<Transition>`、`<KeepAlive>`、`<component :is>`。
 6. **页面与路由**：页面根目录固定为 `src/pages/`（不支持 `App.vue`），布局用 `layout.vue`，批量页 `[param].vue` 配 `[param].paths.ts`（`definePaths()`）；站内链接用 `href()`，`usePage()` 不可解构；`tsconfig.json` 须包含 `.vue-static/**/*.d.ts`。
-7. **动态块与模块**：可编辑或会重排的动态 `v-for` 写稳定 `:key`；返回 `ref`/`computed` 的浏览器函数命名为 `useXxx`；构建期依赖（如 `marked`、`shiki`）与浏览器工具分 `.ts` 文件存放。
-8. **扩展能力查文档**：事件监听、本地存储、可取消请求优先用 `@vue-static-template/use`；延迟水合、Frontmatter 校验、静态搜索与构建门禁请查 `llms.txt`。
+7. **日常核心与模块边界**：日常聚焦 12 个核心 API（`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`vueStatic()`、`definePaths`、`markdown()`、`getPages`）；返回 `ref`/`computed` 的浏览器函数命名为 `useXxx`；构建期依赖（如 `marked`、`shiki`）与浏览器工具分 `.ts` 文件存放。
 
-## 改后校验
+## 改后校验与诊断
 
-运行项目 `verify` 脚本，或执行：
+优先使用 JSON 结构化输出完成 AI 自愈闭环，或直接运行项目 `pnpm verify`：
 
 ```bash
-pnpm exec vue-static check --full --typecheck && pnpm lint && pnpm build
+pnpm exec vue-static check --full --typecheck --format json
+pnpm exec vue-static inspect --format json
+pnpm lint && pnpm build
 ```

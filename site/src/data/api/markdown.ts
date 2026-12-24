@@ -204,7 +204,7 @@ export interface GetPagesOptions {
 }`,
       },
       paragraphs: [
-        '从 `@vue-static-template/markdown/content`（或主入口）导入的构建期内容索引查询函数，适合在 `src/data/*.ts` 数据模块或 `.paths.ts` 中聚合文章列表、标签归档和目录导航。',
+        '从 `@vue-static-template/markdown/content` 导入的构建期内容索引查询函数，适合在 `src/data/*.ts` 数据模块或 `.paths.ts` 中聚合文章列表、标签归档和目录导航。',
         '返回值仅包含元信息（`path`、`route`、`slug`、`frontmatter`、`excerpt` 和 `headings`），默认不返回全文 HTML 或 Markdown 正文，避免把整站文章体积内联进列表页脚本。',
         "支持前导 `./` 或 `/` 的 glob 写法（如 `getPages('./blog/**/*.md')`），在 Vite 构建和开发期内通过共享上下文自动继承 `markdown()` 的自定义 `extensions`、`frontmatter`、`gfm`、`headingIds`、`html`、`cleanUrls` 和 `base` 配置，并与 `transformPage()` 共用渲染及 `components`/`containers` 管线缓存。",
       ],

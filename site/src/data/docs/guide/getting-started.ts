@@ -184,12 +184,13 @@ export const gettingStartedDocs: DocEntry[] = [
             title: '使用脚手架或安装开发依赖',
             badge: 'pnpm create',
             description:
-              '执行 `pnpm create vue-static my-site --template minimal`（纯静态最小模板）或 `--template blog`（含 Markdown 和批量路由）；手动接入则安装 `vite`、`vite-plugin-vue-static` 和 `unocss`。',
+              '执行 `pnpm create vue-static my-site --template minimal`（开箱即纯静态 0 B JS，无默认计数器脚本）或 `--template blog`（含 Markdown 和批量路由）；手动接入只需安装 `vite` 和 `vite-plugin-vue-static`。',
           },
           {
             title: '在 vite.config.ts 中启用插件',
             badge: 'Vite 8',
-            description: '将 `UnoCSS()` 与 `vueStatic()` 注册进 `plugins` 数组。',
+            description:
+              '将 `vueStatic()` 注册进 `plugins` 数组即可；UnoCSS 等样式插件按需后续叠加。',
           },
           {
             title: '补齐客户端类型和路由声明',
@@ -202,7 +203,7 @@ export const gettingStartedDocs: DocEntry[] = [
           {
             lang: 'bash',
             title: '推荐：一行命令创建新项目',
-            content: `# 最小静态站点模板
+            content: `# 纯静态 0 B JS 最小模板
 pnpm create vue-static my-site --template minimal
 
 # 博客模板（含 Markdown 页面和批量路由）
@@ -211,17 +212,16 @@ pnpm create vue-static my-blog --template blog`,
           {
             lang: 'bash',
             title: '手动接入现有项目：安装开发依赖',
-            content: 'pnpm add -D vite vite-plugin-vue-static unocss',
+            content: 'pnpm add -D vite vite-plugin-vue-static',
           },
           {
             lang: 'ts',
             title: 'vite.config.ts',
-            content: `import UnoCSS from 'unocss/vite'
-import { defineConfig } from 'vite'
+            content: `import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
-  plugins: [UnoCSS(), vueStatic()],
+  plugins: [vueStatic()],
 })`,
           },
           {
@@ -233,9 +233,9 @@ export default defineConfig({
       },
       {
         id: 'first-page',
-        heading: '2. 写第一个零 JS 静态页面',
+        heading: '2. 从零 JS 静态页面开始，再按需加入局部交互',
         paragraphs: [
-          '`src/pages/` 是固定的页面根目录，不再使用 `src/App.vue`。单页项目只需新建 `src/pages/index.vue`，用 `definePageMeta()` 填好标题和描述，构建时自动写入 `<head>`。',
+          '`src/pages/` 是固定的页面根目录，不再使用 `src/App.vue`。`minimal` 模板生成的首页不含任何响应式状态和默认计数器脚本，构建后保持真正的 0 B JS。',
         ],
         code: {
           lang: 'vue',
@@ -253,9 +253,9 @@ const highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-6 py-12">
-    <h1 class="text-3xl font-bold">你好，Vue Static Template</h1>
-    <ul class="mt-4 space-y-2">
+  <main>
+    <h1>你好，Vue Static Template</h1>
+    <ul>
       <li v-for="item in highlights">{{ item }}</li>
     </ul>
   </main>
@@ -268,9 +268,9 @@ const highlights = ['零水合注释', '现代原生 CSS', '可读静态产物']
       },
       {
         id: 'interactive-starter',
-        heading: '3. 试试轻响应式和编译产物',
+        heading: '3. 第二步：加一个局部交互计数器',
         paragraphs: [
-          '页面需要局部交互时，从 `vite-plugin-vue-static` 显式导入 `ref` 和 `computed`，按常规 Vue 3 写法编写具名事件函数即可。先点击下方卡片体验交互，再点右上角“查看源码”对照生成的 HTML、CSS 和 JS。',
+          '当页面需要局部交互时，从 `vite-plugin-vue-static` 显式导入 `ref` 和 `computed`，按常规 Vue 3 写法编写具名事件函数即可。点击下方卡片体验交互，再点右上角「查看源码」对照实时编译出的 HTML、CSS 和 JS（无逃逸标量保持 0 B 共享运行时擦除）。',
         ],
         demo: {
           id: 'quick-start-counter',

@@ -16,10 +16,22 @@ import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
 import type { MarkdownExtensionOptions } from './types.js'
 
 export { getPages } from './content.js'
-export { parseContainerBlocks, parseContainerHeader, parseFenceMeta } from './components/meta.js'
+/** @internal */
+export { parseContainerBlocks } from './components/meta.js'
+/** @internal */
+export { parseContainerHeader } from './components/meta.js'
+/** @internal */
+export { parseFenceMeta } from './components/meta.js'
+/** @internal */
 export { stampVPreOnProseHtml } from './components/prose.js'
+/** @internal */
 export { parseMarkdownFrontmatter } from './frontmatter.js'
-export { renderMarkdownBody, sanitizeRawHtml, slugifyHeading } from './render.js'
+/** @internal */
+export { renderMarkdownBody } from './render.js'
+/** @internal */
+export { sanitizeRawHtml } from './render.js'
+/** @internal */
+export { slugifyHeading } from './render.js'
 export type {
   GetPagesOptions,
   MarkdownBlockquoteComponentContext,

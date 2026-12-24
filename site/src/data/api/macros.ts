@@ -27,7 +27,10 @@ import {
   definePageMeta,
 } from 'vite-plugin-vue-static'
 // 进阶按需时再引入 watch、watchEffect、shallowRef、nextTick、useId、defineAsyncComponent 和 hydrateOn*
-// 也可改为 '@vue-static-template/node'、'@vue-static-template/core' 或 '@vue-static-template/core/reactivity'
+// 三个规范导入来源：
+// - 站点 .vue 文件：'vite-plugin-vue-static'
+// - 独立组件库 .ts 组合式函数：'@vue-static-template/core/reactivity'
+// - Node.js 编程式编译：'@vue-static-template/node'
 // 注意：.vue 内禁止从 'vue' 导入运行时符号（仅允许纯 import type）
 
 // 2. 在 src/env.d.ts 中补齐 4 个全局宏、*.vue、*.css、?raw/?url/?inline 和静态资源类型
@@ -39,7 +42,7 @@ import {
       paragraphs: [
         '框架模板能力按使用频率分为三层，同时按来源分为**4 个 Vue 3 原生全局宏**（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`，免导入，由 Volar、Oxlint 和 `client.d.ts` 原生识别）、**轻响应式原语**和**编译期专用宏**。`client.d.ts` 同步补齐了 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 以及图片、字体等静态资源的模块类型。',
         '**第一层日常核心**覆盖常规 SFC 编写（`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href` 和 `definePageMeta`）；**第二层进阶按需**补充 `shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent` 和 `hydrateOn*`；**第三层底层与组件库作者原语**包含 `effect`、`onWatcherCleanup`、`isRef`、`unref` 和 `toValue`。其中 `effect` 同步执行、无微任务批处理和清理回调，仅供编译器与底层库使用，不推荐在普通业务代码中直接调用。',
-        "上述显式导入符号均由三层主包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core`）及 `@vue-static-template/core/browser` 导出；三个主包在 `exports['.']` 中均提供 `browser` 条件指向轻响应式入口，并暴露纯轻量的 `./reactivity` 子路径（含 `Ref`、`ShallowRef`、`ComputedRef`、`TemplateRef` 等类型）。本项目不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
+        "导入来源按场景分工明确：站点 `.vue` 文件统一从 `'vite-plugin-vue-static'` 导入；独立零 VDOM 组件库的 `.ts` 组合式函数统一从 `'@vue-static-template/core/reactivity'` 导入（确保 Dev 与 Build 共用单份响应式实例）；脱离 Vite 的 Node.js 编程式编译从 `'@vue-static-template/node'` 导入。本项目不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号会在编译期触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 仍允许），`.vue` 外交由 Vite 原生处理。",
         '可证明安全的局部标量基本值 `ref` 和 `computed`（无引用逃逸）会在构建期擦除导入语句（0 B 运行时，不进入 `vendor/`）；当 `ref` 持有普通 Object、Array、`Map` 或 `Set`、存在引用逃逸，或使用 `shallowRef`、`nextTick`、外部 `use*` 组合式函数、`watch` 与 `watchEffect` 时，会自动按需共享单份惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB）。编译期专用宏仅限 `.vue` `<script setup>` 内使用，在外部 `.ts`/`.js` 中做运行时导入会在编译与构建期直接报错。偏好省略导入的团队可按需配合 `unplugin-auto-import` 使用。',
       ],
       table: {

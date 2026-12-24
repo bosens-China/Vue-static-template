@@ -10,9 +10,14 @@ Vue Static Template（`vite-plugin-vue-static`）官方 Markdown 内容扩展包
 pnpm add -D @vue-static-template/markdown
 ```
 
-## 快速上手
+## 规范入口
 
-### 1. 注册插件扩展
+本包面向应用开发提供两个标准入口：
+
+- `import { markdown } from '@vue-static-template/markdown'` — 在 `vite.config.ts` 中注册 `.md` 页面扩展
+- `import { getPages } from '@vue-static-template/markdown/content'` — 在构建期数据模块与 `.paths.ts` 中查询文章元信息
+
+### 1. 注册插件扩展（`markdown`）
 
 ```ts
 // vite.config.ts
