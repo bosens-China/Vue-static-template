@@ -1,6 +1,6 @@
 {
   "name": "@vue-static-template/use",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Tree-shakable, zero-VDOM browser and reactivity composables for Vue Static Template built directly on @vue-static-template/core/reactivity.",
   "type": "module",
   "sideEffects": false,
