@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/bosens-China/Vue-static-template/compare/v0.20.0...v0.20.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **vite-plugin:** batch Content Mapper route snapshots, surface internal diagnostics, and document --runExternalCode ([cd40928](https://github.com/bosens-China/Vue-static-template/commit/cd409282cf7cd0e86dd95025ef3704c1a2d03494))
+
 ## [0.20.0](https://github.com/bosens-China/Vue-static-template/compare/v0.19.0...v0.20.0) (2026-12-24)
 
 
