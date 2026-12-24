@@ -15,6 +15,7 @@ import { formatCdTarget } from '../src/scaffold.js'
 
 const require = createRequire(import.meta.url)
 const oxlintBin = path.join(path.dirname(require.resolve('oxlint/package.json')), 'bin/oxlint')
+const tscBin = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc')
 
 const tempDirs: string[] = []
 
@@ -72,8 +73,10 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   expect(oxlintConfig.overrides?.[0]?.rules?.['vue-static/no-external-compile-macro']).toBe('error')
 
   const tsconfig = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf-8')) as {
+    contentMappers?: Array<{ package: string }>
     include: string[]
   }
+  expect(tsconfig.contentMappers).toEqual([{ package: 'vite-plugin-vue-static' }])
   expect(tsconfig.include).toContain('.vue-static/**/*.d.ts')
 
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf-8')) as {
@@ -82,7 +85,7 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   }
   expect(pkg.scripts.check).toBe('vue-static check --full')
   expect(pkg.scripts.lint).toBe('oxlint .')
-  expect(pkg.scripts.typecheck).toBe('vue-static typecheck')
+  expect(pkg.scripts.typecheck).toBe('tsc --noEmit --runExternalCode')
   expect(pkg.scripts.prepare).toBeUndefined()
   expect(pkg.scripts.postinstall).toBeUndefined()
   const verifySteps = pkg.scripts.verify!.split(' && ')
@@ -169,11 +172,11 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   })
   expect(checkOut).toBeDefined()
 
-  const tcOut = execFileSync(process.execPath, [cliBin, 'typecheck', '--root', root], {
+  const tcOut = execFileSync(process.execPath, [tscBin, '--noEmit', '--runExternalCode'], {
     cwd: root,
     encoding: 'utf-8',
   })
-  expect(tcOut).toContain('0 error(s)')
+  expect(tcOut.trim()).toBe('')
 }
 
 function assertStreamlinedAgentsMd(agentsMd: string): void {
@@ -196,7 +199,11 @@ function assertStreamlinedAgentsMd(agentsMd: string): void {
     expect(agentsMd, `AGENTS.md missing daily core API ${api}`).toContain(api)
   }
   expect(agentsMd).toContain('https://bosens-china.github.io/Vue-static-template/llms.txt')
-  expect(agentsMd).toContain('vue-static check --full --typecheck --format json')
+  expect(agentsMd).toContain('tsc --noEmit --runExternalCode')
+  expect(agentsMd).toContain('oxlint .')
+  expect(agentsMd).toContain('vue-static check --full')
+  expect(agentsMd).toContain('vite build')
+  expect(agentsMd).toContain('vue-static check --full --format json')
   expect(agentsMd).toContain('vue-static inspect --format json')
 
   const removedWallSymbols = [

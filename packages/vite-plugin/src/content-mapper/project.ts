@@ -13,7 +13,7 @@ import type {
   TransformParams,
   TransformResult,
 } from './protocol.js'
-import { normalizeVirtualTsSpans } from './spans.js'
+import { encodeContentMapperSpans } from './spans.js'
 
 const NODE_MODULES_RE = /(?:^|[/\\])node_modules(?:[/\\]|$)/
 const FALLBACK_VIRTUAL_TS =
@@ -129,8 +129,9 @@ export class ContentMapperProjectManager {
         frameworkTypesPackage,
         resolver,
         declarationOnly,
+        tolerant: true,
       })
-      const mappings = normalizeVirtualTsSpans(
+      const mappings = encodeContentMapperSpans(
         virtualRes.code,
         params.content,
         virtualRes.spans,

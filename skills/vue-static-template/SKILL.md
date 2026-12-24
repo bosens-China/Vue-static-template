@@ -9,7 +9,7 @@ description: 'Build static sites, docs, and HTML emails with Vue Static Template
 
 ## 查阅最新文档（权威入口）
 
-编写配置、路由、API、Markdown、延迟水合、组件库或排查报错前，先读目录再拉取所需单篇 `.md`，不要凭记忆猜测：
+配置、路由、API、Markdown、延迟水合、组件库或排错前，先查目录再拉取单篇 `.md`：
 
 - 目录索引（首选）：`https://bosens-china.github.io/Vue-static-template/llms.txt`
 - 全量合集（仅需通览时使用）：`https://bosens-china.github.io/Vue-static-template/llms-full.txt`
@@ -21,7 +21,7 @@ description: 'Build static sites, docs, and HTML emails with Vue Static Template
 - **纯编译内核 / 浏览器入口（`./browser`）**：`@vue-static-template/core`
 - **官方扩展**：`@vue-static-template/markdown`（`.md` 页面与 `getPages()`）、`@vue-static-template/use`（浏览器组合式函数）
 
-新建站点优先执行零交互脚手架（`minimal` 默认产出纯静态 0 B JS）：
+新建站点用零交互脚手架（`minimal` 产出 0 B JS）：
 
 ```bash
 pnpm create vue-static my-site --template minimal
@@ -38,15 +38,16 @@ pnpm create vue-static my-blog --template blog
    - 独立组件库 `.ts` 组合式函数 → `'@vue-static-template/core/reactivity'`
    - Node.js 编程式编译 → `'@vue-static-template/node'`
 5. **禁 Vue 运行时特性**：禁 `reactive`、`toRefs`、生命周期钩子（`onMounted` 等）、`provide`/`inject`、自定义指令，以及 `<Teleport>`、`<Transition>`、`<KeepAlive>`、`<component :is>`。
-6. **页面与路由**：页面根目录固定为 `src/pages/`（不支持 `App.vue`），布局用 `layout.vue`，批量页 `[param].vue` 配 `[param].paths.ts`（`definePaths()`）；站内链接用 `href()`，`usePage()` 不可解构；`tsconfig.json` 须包含 `.vue-static/**/*.d.ts`。
-7. **日常核心与模块边界**：日常聚焦 12 个核心 API（`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`vueStatic()`、`definePaths`、`markdown()`、`getPages`）；返回 `ref`/`computed` 的浏览器函数命名为 `useXxx`；构建期依赖（如 `marked`、`shiki`）与浏览器工具分 `.ts` 文件存放。
+6. **页面与路由**：页面根目录固定为 `src/pages/`（不支持 `App.vue`），布局用 `layout.vue`，批量页 `[param].vue` 配 `[param].paths.ts`（`definePaths()`）；站内链接用 `href()`，`usePage()` 不可解构；`tsconfig.json` 配 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 并含 `.vue-static/**/*.d.ts`。
+7. **日常核心与模块边界**：日常聚焦 12 个核心 API（`ref`、`computed`、`defineProps`、`defineEmits`、`useTemplateRef`、`usePage`、`href`、`definePageMeta`、`vueStatic()`、`definePaths`、`markdown()`、`getPages`）；返回 `ref`/`computed` 的函数命名 `useXxx`；构建期依赖与浏览器工具分 `.ts` 存放。
 
 ## 改后校验与诊断
 
-优先使用 JSON 结构化输出完成 AI 自愈闭环，或直接运行项目 `pnpm verify`：
+优先跑 `pnpm verify` 或标准 Vite 工具链（原生 TS 7.1 `tsc` 零 `vue` 检查 `.vue`）：
 
 ```bash
-pnpm exec vue-static check --full --typecheck --format json
+pnpm exec vue-static check --full --format json
+pnpm exec tsc --noEmit --runExternalCode
 pnpm exec vue-static inspect --format json
 pnpm lint && pnpm build
 ```

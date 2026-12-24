@@ -100,9 +100,9 @@ export interface ContentExtension {
     },
     paragraphs: [
       '`definePaths<Props, Params>()` 为 `[param].paths.ts` 提供类型安全包装，`Props` 泛型约束为 `extends object`，可直接传入普通 TS `interface` 并与对应 `[param].vue` 共享，兼顾 `tsc`/Volar 和 `strictProps` 校验。',
-      '`checkSite()` 是 `vue-static check` CLI 的底层编程式接口，支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`），传入 `timings: true` 时在返回值中附带 `timings` 阶段耗时。CLI 额外支持 `-w` / `--watch` 防抖增量重跑和 `--timings`（同时兼容 `--format json`）。',
+      '`checkSite()`、`inspectSite()` 与（已弃用的）`typecheckSite()` 推荐从独立子入口 `vite-plugin-vue-static/tools` 导入（主入口继续兼容重导出，避免把 Node 工具面与 `.vue` 运行时宏混在一起）。`checkSite()` 支持快速模式（SFC 语法、宏约束、路由冲突）和 `full: true` 全量内存模式（额外执行 `.paths.*` 与静态数据模块，检查必填 Props、静态链接/资源和 `strictStatic`），传入 `timings: true` 时在返回值中附带 `timings` 阶段耗时。CLI 额外支持 `-w` / `--watch` 防抖增量重跑和 `--timings`（同时兼容 `--format json`）。',
       '`inspectSite()` 是 `vue-static inspect` CLI 的编程式接口，同样接受 `timings: true`（打印或附带 `timings` 阶段耗时）和 `includeCode?: boolean`。默认 `includeCode: false` 保持精简输出，省略 `components[].source/html/js/css`、`pages[].usedFiles` 和 `pages[].runtimeAttributions[].reasons`（保留字节数、档位、`components[].reasons` 和 `erasedBindings`）；传入 `includeCode: true` 或 CLI `--verbose` 时返回完整源码、编译产物与每页依赖明细。`vite build` 可通过 `vueStatic({ timings: true })` 或 `VUE_STATIC_TIMINGS=1` 开启阶段耗时表。',
-      '`typecheckSite()` 是 `vue-static typecheck` CLI 的编程式接口，自动同步 `.vue-static/routes.d.ts` 并把 `.vue` 模板、子组件 Props/Emits、`defineModel` 和 `href()` 映射到真实 TypeScript 检查与 `.vue` 行列诊断。`checkSite()`、`typecheckSite()` 和 `inspectSite()` 在未注册 `vueStatic()` 插件时均会报告 `MISSING_VUE_STATIC_PLUGIN`（编程式调用显式传入 `configFile: false` 或 `pluginOptions` 除外）。',
+      '`typecheckSite()`（及 `vue-static typecheck` CLI）现已标记 `@deprecated`，保留作兼容回退；推荐在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 并运行原生 TypeScript 7.1 `tsc --noEmit --runExternalCode`（零 `vue`/Volar 依赖，同步支持编辑器实时诊断与补全）。`checkSite()`、`typecheckSite()` 和 `inspectSite()` 在未注册 `vueStatic()` 插件时均会报告 `MISSING_VUE_STATIC_PLUGIN`（编程式调用显式传入 `configFile: false` 或 `pluginOptions` 除外）。',
       '`ContentExtension` 是扩展内容页面格式的统一契约；官方 `@vue-static-template/markdown` 即通过此接口接入。',
     ],
     code: {

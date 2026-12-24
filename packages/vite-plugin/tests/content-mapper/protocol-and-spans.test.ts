@@ -3,7 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createContentMapperController } from '../../src/content-mapper/handler.js'
+import {
+  createContentMapperController,
+  type ContentMapperController,
+} from '../../src/content-mapper/handler.js'
 import {
   ContentLengthFrameParser,
   JSON_RPC_INVALID_PARAMS,
@@ -25,6 +28,15 @@ function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), prefix))
   tempDirs.push(dir)
   return dir
+}
+
+function callRpc(
+  controller: ContentMapperController,
+  id: number,
+  method: string,
+  params: Record<string, unknown>,
+) {
+  return controller.handleMessage({ jsonrpc: '2.0', id, method, params })
 }
 
 function assertValidSpanMap(
@@ -180,25 +192,15 @@ describe('Content Mapper JSON-RPC controller', () => {
     )
 
     const controller = createContentMapperController()
-    const openA = await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'openProject',
-      params: {
-        configFileName: path.join(projA, 'tsconfig.json'),
-        projectHandle: 'proj-a',
-        compilerOptions: {},
-      },
+    const openA = await callRpc(controller, 1, 'openProject', {
+      configFileName: path.join(projA, 'tsconfig.json'),
+      projectHandle: 'proj-a',
+      compilerOptions: {},
     })
-    const openB = await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 2,
-      method: 'openProject',
-      params: {
-        configFileName: path.join(projB, 'tsconfig.json'),
-        projectHandle: 'proj-b',
-        compilerOptions: {},
-      },
+    const openB = await callRpc(controller, 2, 'openProject', {
+      configFileName: path.join(projB, 'tsconfig.json'),
+      projectHandle: 'proj-b',
+      compilerOptions: {},
     })
 
     expect(openA).toEqual({ jsonrpc: '2.0', id: 1, result: {} })
@@ -217,12 +219,7 @@ describe('Content Mapper JSON-RPC controller', () => {
     expect(dtsContent).toContain('"/blog/[slug]"')
     expect(fs.existsSync(path.join(projB, '.vue-static/routes.d.ts'))).toBe(false)
 
-    const closeA = await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 3,
-      method: 'closeProject',
-      params: { projectHandle: 'proj-a' },
-    })
+    const closeA = await callRpc(controller, 3, 'closeProject', { projectHandle: 'proj-a' })
     expect(closeA).toEqual({ jsonrpc: '2.0', id: 3, result: null })
     expect(controller.projectManager.getProject('proj-a')).toBeUndefined()
     expect(controller.projectManager.getProject('proj-b')).toBeDefined()
@@ -242,27 +239,16 @@ defineProps<{ label: string }>()
 `
     for (const encoding of ['utf-16', 'utf-8'] as const) {
       const controller = createContentMapperController()
-      await controller.handleMessage({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
-        params: { positionEncodings: [encoding] },
+      await callRpc(controller, 1, 'initialize', { positionEncodings: [encoding] })
+      await callRpc(controller, 2, 'openProject', {
+        configFileName: '',
+        projectHandle: 'p1',
+        compilerOptions: {},
       })
-      await controller.handleMessage({
-        jsonrpc: '2.0',
-        id: 2,
-        method: 'openProject',
-        params: { configFileName: '', projectHandle: 'p1', compilerOptions: {} },
-      })
-      const resp = (await controller.handleMessage({
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'transform',
-        params: {
-          fileName: '/workspace/src/App.vue',
-          content: sampleSfc,
-          projectHandle: 'p1',
-        },
+      const resp = (await callRpc(controller, 3, 'transform', {
+        fileName: '/workspace/src/App.vue',
+        content: sampleSfc,
+        projectHandle: 'p1',
       })) as { result: TransformResult }
 
       expect(resp.result.extension).toBe('.ts')
@@ -287,15 +273,10 @@ defineProps<{ label: string }>()
       expect(hasUserAgeVerbatim).toBe(true)
 
       // Verify `node_modules` files emit declarationOnly output without template check block.
-      const nmResp = (await controller.handleMessage({
-        jsonrpc: '2.0',
-        id: 4,
-        method: 'transform',
-        params: {
-          fileName: '/workspace/node_modules/my-ui/Button.vue',
-          content: sampleSfc,
-          projectHandle: 'p1',
-        },
+      const nmResp = (await callRpc(controller, 4, 'transform', {
+        fileName: '/workspace/node_modules/my-ui/Button.vue',
+        content: sampleSfc,
+        projectHandle: 'p1',
       })) as { result: TransformResult }
 
       expect(nmResp.result.text).toContain('label: string')
@@ -307,11 +288,10 @@ defineProps<{ label: string }>()
 
   it('never emits checkSfc lint rules as mapper diagnostics and recovers from catastrophic parse failures', async () => {
     const controller = createContentMapperController()
-    await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'openProject',
-      params: { configFileName: '', projectHandle: 'p1', compilerOptions: {} },
+    await callRpc(controller, 1, 'openProject', {
+      configFileName: '',
+      projectHandle: 'p1',
+      compilerOptions: {},
     })
 
     // Invalid per checkSfc (inline arrow handler), but must NOT produce mapper diagnostics.
@@ -320,46 +300,62 @@ const count = 1
 </script>
 <template><button @click="() => count">{{ count }}</button></template>
 `
-    const lintResp = (await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 2,
-      method: 'transform',
-      params: {
-        fileName: '/workspace/src/Lint.vue',
-        content: lintViolatingSfc,
-        projectHandle: 'p1',
-      },
+    const lintResp = (await callRpc(controller, 2, 'transform', {
+      fileName: '/workspace/src/Lint.vue',
+      content: lintViolatingSfc,
+      projectHandle: 'p1',
     })) as { result: TransformResult }
     expect(lintResp.result.diagnostics).toBeUndefined()
     expect(lintResp.result.extension).toBe('.ts')
 
     // Malformed SFC must return a safe fallback module without crashing the server.
-    const brokenResp = (await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 3,
-      method: 'transform',
-      params: {
-        fileName: '/workspace/src/Broken.vue',
-        content: '<script setup lang="ts">const x = {</script><template><div></template>',
-        projectHandle: 'p1',
-      },
+    const brokenResp = (await callRpc(controller, 3, 'transform', {
+      fileName: '/workspace/src/Broken.vue',
+      content: '<script setup lang="ts">const x = {</script><template><div></template>',
+      projectHandle: 'p1',
     })) as { result: TransformResult }
     expect(brokenResp.result.extension).toBe('.ts')
     expect(brokenResp.result.text).toContain('export default')
     expect(brokenResp.result.diagnostics).toBeUndefined()
 
     // Subsequent valid request still works cleanly.
-    const okResp = (await controller.handleMessage({
-      jsonrpc: '2.0',
-      id: 4,
-      method: 'transform',
-      params: {
-        fileName: '/workspace/src/Ok.vue',
-        content: '<template><p>ok</p></template>',
-        projectHandle: 'p1',
-      },
+    const okResp = (await callRpc(controller, 4, 'transform', {
+      fileName: '/workspace/src/Ok.vue',
+      content: '<template><p>ok</p></template>',
+      projectHandle: 'p1',
     })) as { result: TransformResult }
     expect(okResp.result.extension).toBe('.ts')
     expect(okResp.result.text).toContain('export default')
+  })
+
+  it('transforms incomplete editing expression `{{ user. }}` tolerantly with valid non-overlapping mappings', async () => {
+    const incompleteSfc = `<script setup lang="ts">\nconst user = { name: 'Ada', age: 36 }\n</script>\n<template><p>{{ user. }}</p></template>\n`
+    const controller = createContentMapperController()
+    await callRpc(controller, 1, 'initialize', { positionEncodings: ['utf-16'] })
+    await callRpc(controller, 2, 'openProject', {
+      configFileName: '',
+      projectHandle: 'p1',
+      compilerOptions: {},
+    })
+    const resp = (await callRpc(controller, 3, 'transform', {
+      fileName: '/workspace/src/Editing.vue',
+      content: incompleteSfc,
+      projectHandle: 'p1',
+    })) as { result: TransformResult }
+    expect(resp.result.extension).toBe('.ts')
+    expect(resp.result.diagnostics).toBeUndefined()
+    expect(resp.result.text).toContain('user.')
+    expect(resp.result.mappings!.length).toBeGreaterThan(0)
+    assertValidSpanMap(resp.result.text, incompleteSfc, resp.result.mappings!, 'utf-16')
+    const dotOrig = incompleteSfc.indexOf('user.')
+    expect(
+      resp.result.mappings!.some(
+        ([, vLen, oStart, oLen, kind]) =>
+          kind === SPAN_MAP_KIND.Verbatim &&
+          oStart <= dotOrig &&
+          oStart + oLen >= dotOrig + 5 &&
+          vLen === oLen,
+      ),
+    ).toBe(true)
   })
 })

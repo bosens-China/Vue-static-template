@@ -85,9 +85,14 @@ interface VueStaticDiagnosticsOptions {
             '需要单独诊断或监听校验时',
           ],
           [
+            '`tsc --noEmit --runExternalCode`',
+            '通过 TypeScript 7.1 Content Mapper（`tsconfig.json` 配置 `contentMappers`）零 `vue`/Volar 原生检查 `.ts` 与 `.vue` 模板并支持编辑器 IntelliSense',
+            '推荐类型检查与 CI 门禁',
+          ],
+          [
             '`vue-static typecheck [--format json]`',
-            '零 `vue` 依赖检查 `.ts` 与 `.vue` 模板的 TypeScript 类型（底层调 `tsc`/`tsgo`）',
-            '类型检查与 CI 门禁',
+            '已弃用兼容回退：通过影子 `.ts` 检查 `.vue` 模板（推荐改用原生 `tsc --noEmit --runExternalCode`）',
+            '兼容旧版工作流',
           ],
           [
             '`vue-static inspect [--verbose] [--timings] [--format json]`',

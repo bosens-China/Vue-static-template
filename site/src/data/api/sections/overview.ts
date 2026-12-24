@@ -27,12 +27,12 @@ export const apiOverviewDoc: DocEntry = {
           ],
           [
             '**第二层：进阶按需**',
-            '业务按需响应式与组件能力（`shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOnVisible` 及其余 `hydrateOn*`）、独立扩展包 `@vue-static-template/use`、`markdown({ validateFrontmatter, highlight, components, containers, cache })`、插件治理选项（`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`imageDimensions`、`timings`、`devtools`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`）及 `check [--watch] [--timings]` / `typecheck` / `inspect [--timings]` CLI',
+            '业务按需响应式与组件能力（`shallowRef`、`watch`、`watchEffect`、`nextTick`、`useId`、`defineSlots`、`defineModel`、`defineAsyncComponent`、`hydrateOnVisible` 及其余 `hydrateOn*`）、独立扩展包 `@vue-static-template/use`、`markdown({ validateFrontmatter, highlight, components, containers, cache })`、插件治理选项（`files`、`site`、`metaDefaults`、`hash`、`cleanUrls`、`navigation`、`imageDimensions`、`timings`、`devtools`、`strictProps`、`strictStatic`、`reportStatic`、`diagnostics`）、TypeScript 7.1 Content Mapper（`tsc --noEmit --runExternalCode`）及 `check [--watch] [--timings]` / `inspect [--timings]` CLI（`typecheck` 为兼容回退）',
             '遇到具体需求或需要治理站点质量时查阅',
           ],
           [
             '**第三层：组件库、底层原语与框架扩展**',
-            '响应式底层/组件库作者原语（`effect`、`onWatcherCleanup`、`isRef`、`unref`、`toValue`）+ 编程式编译与扩展 API（`@vue-static-template/node`、`@vue-static-template/core`、`CompilerRuntime`、`ContentExtension`、`checkSite()`、`inspectSite()`）',
+            '响应式底层/组件库作者原语（`effect`、`onWatcherCleanup`、`isRef`、`unref`、`toValue`）+ 编程式编译与扩展 API（`@vue-static-template/node`、`@vue-static-template/core`、`CompilerRuntime`、`ContentExtension`、`vite-plugin-vue-static/tools` 的 `checkSite()` / `inspectSite()`）',
             '编写组件库、邮件模板、报表、自定义流水线和内容扩展',
           ],
         ],

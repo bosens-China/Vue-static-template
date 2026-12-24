@@ -57,7 +57,7 @@ export function buildPackageJson(ctx: SharedTemplateContext): string {
           preview: 'vite preview',
           check: 'vue-static check --full',
           lint: 'oxlint .',
-          typecheck: 'vue-static typecheck',
+          typecheck: 'tsc --noEmit --runExternalCode',
           verify: buildVerifyScript(ctx.pm),
         },
         devDependencies: sortedDevDeps,
@@ -72,7 +72,7 @@ export function buildSharedFiles(ctx: SharedTemplateContext): Record<string, str
   const devCmd = formatRunScript(ctx.pm, 'dev')
   const verifyCmd = formatRunScript(ctx.pm, 'verify')
   const buildCmd = formatRunScript(ctx.pm, 'build')
-  const checkJsonCmd = formatExecBin(ctx.pm, 'vue-static check --full --typecheck --format json')
+  const checkJsonCmd = formatExecBin(ctx.pm, 'vue-static check --full --format json')
   const inspectJsonCmd = formatExecBin(ctx.pm, 'vue-static inspect --format json')
 
   return {
@@ -95,6 +95,7 @@ dist/
     "isolatedModules": true,
     "esModuleInterop": true
   },
+  "contentMappers": [{ "package": "vite-plugin-vue-static" }],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
 }
 `,
@@ -196,6 +197,7 @@ ${verifyCmd}   # final gate: check -> typecheck -> lint -> build
 ${buildCmd}    # build static site into dist/
 \`\`\`
 
+- **Standard Vite toolchain**: \`vue-static check --full\` (SFC rules & links), \`tsc --noEmit --runExternalCode\` (native TS 7.1 Content Mapper for \`.ts\` and \`.vue\`), \`oxlint .\` (JS/TS lint), and \`vite build\`.
 - **Debug with structured JSON diagnostics**: \`${checkJsonCmd}\`
 - **Investigate unexpected client JS**: \`${inspectJsonCmd}\`
 - **Final gate before finishing**: run \`${verifyCmd}\`.

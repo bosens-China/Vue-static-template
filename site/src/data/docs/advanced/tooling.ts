@@ -6,9 +6,9 @@ export const typescriptDocs: DocEntry[] = [
     group: '架构与进阶',
     badgeClass:
       'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-    title: 'TypeScript 和 Volar',
+    title: 'TypeScript 和编辑器支持',
     summary:
-      '配置 client.d.ts、显式导入、可选 unplugin-auto-import、tsconfig.json 和 Volar，让静态 SFC、静态资源和 .paths.ts 具备完整类型检查。',
+      '配置 TypeScript 7.1 Content Mapper、client.d.ts、显式导入、可选 unplugin-auto-import 和 tsconfig.json，零 vue 依赖让静态 SFC、外部组件库和 .paths.ts 具备原生类型检查与编辑器提示。',
     sections: [
       {
         id: 'client-types',
@@ -92,9 +92,10 @@ export default defineConfig({
       },
       {
         id: 'tsconfig',
-        heading: '推荐的 tsconfig.json 配置',
+        heading: '推荐的 tsconfig.json 配置（TypeScript 7.1 Content Mapper）',
         paragraphs: [
-          '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict` 和 `resolveJsonModule`，并在 `include` 中加入 `.vue-static/**/*.d.ts`，让 TypeScript 识别插件自动生成的路由类型表并校验 `href()` 的路径和参数。',
+          '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict` 和 `resolveJsonModule`，并在顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`。',
+          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、Props/Emits 补全、`href()` 路由校验和实时容错提示。',
         ],
         code: {
           lang: 'json',
@@ -105,7 +106,6 @@ export default defineConfig({
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     },
@@ -115,6 +115,7 @@ export default defineConfig({
     "resolveJsonModule": true,
     "isolatedModules": true
   },
+  "contentMappers": [{ "package": "vite-plugin-vue-static" }],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
 }`,
         },
@@ -124,8 +125,8 @@ export default defineConfig({
         heading: '类型检查和 definePaths() 标注',
         paragraphs: [
           '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-          '日常开发和 CI 中直接执行 `pnpm exec vue-static typecheck`（脚手架已内置为 `pnpm typecheck`）即可零 `vue` 依赖完成 `.ts`、`.paths.ts`、`.d.ts` 以及 `.vue` `<script setup>` 和 `<template>` 表达式的全量类型校验（内部自动生成 `.vue-static/routes.d.ts` 与 `.vue-static/typecheck/` 影子 `.ts` 交由项目 `tsc` / TS 7 `tsgo` 检查，并把错误行列号精准映射回原 `.vue` 文件）。',
-          '影子类型生成已对齐单根组件的标准 HTML/SVG 透传属性与原生事件、`defineSlots` 作用域插槽类型推导以及 `v-for` 迭代变量窄化，与编译器和 `vue-static check` 保持同一套校验口径。',
+          '日常开发和 CI 中直接执行 `pnpm exec tsc --noEmit --runExternalCode`（脚手架已内置为 `pnpm typecheck`），即可通过 `vite-plugin-vue-static` 内置的 TypeScript 7.1 Content Mapper 零 `vue`/Volar 依赖完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式以及外部 `node_modules` `.vue` 组件库的全量类型校验，并在打开项目时自动同步 `.vue-static/routes.d.ts`。',
+          '旧版 `vue-static typecheck`（以及编程式 `typecheckSite()`）现作为已弃用兼容回退保留，用于尚未升级至 TypeScript 7.1 `contentMappers` 的工作流。',
         ],
         codes: [
           {
@@ -144,16 +145,16 @@ export default definePaths(() =>
           },
           {
             lang: 'bash',
-            title: '运行含 .vue 模板的全量类型检查',
-            content: 'pnpm exec vue-static typecheck',
+            title: '运行原生 TypeScript 7.1 全量类型检查（含 .vue 模板）',
+            content: 'pnpm exec tsc --noEmit --runExternalCode',
           },
         ],
       },
       {
         id: 'optional-vue-tsc',
-        heading: '可选：在 VS Code 编辑器开启实时模板红线（安装 vue 开发依赖）',
+        heading: '可选回退：在旧版 Volar / TS 5 环境接入 vue-tsc',
         paragraphs: [
-          '默认脚手架采用 `vue-static typecheck`（影子 `.ts` + `tsc`/`tsgo`）搭配 `vue-static check --full` 和 Oxlint，无需安装 `vue` 即可在命令行和 CI 拦截 `.ts`、`.paths.ts`、`.vue` 模板属性拼写（例如 `{{ user.agee }}`）以及组件 Props 类型错误。如果还希望在 VS Code 编辑器窗口里实时看到 `<template>` 内部的波浪线提示（或使用 `vue-tsc`），可以按需在 `devDependencies` 补充 `vue` 类型依赖。',
+          '使用 TypeScript 7.1 Content Mapper 时无需安装 `vue` 或 Volar 即可在 CLI 与编辑器中直接获得 `.vue` 模板诊断和智能补全。如果团队仍在旧版 Volar（TS 5）编辑器环境中工作并希望使用 `vue-tsc`，可按需在 `devDependencies` 补充 `vue` 类型依赖。',
           '接入时需要注意三个要点：第一，必须同时在 `devDependencies` 安装 `vue`（或仅安装 `@vue/runtime-dom` 并在 `tsconfig.json` 设置 `"vueCompilerOptions": { "lib": "@vue/runtime-dom" }`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`；第二，保持项目中仅存在单份 `@vue/reactivity`（必要时在 `tsconfig.json` `paths` 中显式锁定），避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效；第三，可在 `.vscode/settings.json` 中排除 `^vue$` 和 `^@vue/` 自动导入，防止编辑器优先推荐从 `vue` 导入。',
         ],
         codes: [

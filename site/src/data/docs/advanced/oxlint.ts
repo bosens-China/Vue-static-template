@@ -60,8 +60,8 @@ export const oxlintDocs: DocEntry[] = [
           },
         ],
         tip: {
-          title: '和 vue-static check / typecheck 配合使用',
-          body: '日常开发与 CI 按职责分层运行 vue-static check --full（模板双向校验与死链）、vue-static typecheck（.ts 与 .vue 模板 TS 类型检查）和 oxlint .（JS/TS/Script 语法与外部编译宏防护），也可运行 vue-static check --full --typecheck 一次串联模板与类型检查。',
+          title: '和 vue-static check / 原生 tsc 配合使用',
+          body: '日常开发与 CI 按职责分层运行 vue-static check --full（模板双向校验与死链）、tsc --noEmit --runExternalCode（通过 TypeScript 7.1 Content Mapper 零 vue 检查 .ts 与 .vue 模板）和 oxlint .（JS/TS/Script 语法与外部编译宏防护）。',
         },
       },
       {

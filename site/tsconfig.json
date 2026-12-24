@@ -14,5 +14,6 @@
     "isolatedModules": true,
     "esModuleInterop": true
   },
+  "contentMappers": [{ "package": "vite-plugin-vue-static" }],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
 }
