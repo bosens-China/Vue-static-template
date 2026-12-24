@@ -17,11 +17,16 @@ const DANGEROUS_TAGS = new Set([
   'applet',
   'frame',
   'frameset',
+  'xmp',
+  'noembed',
+  'noframes',
+  'plaintext',
   'animate',
   'set',
   'animatemotion',
   'animatetransform',
 ])
+const MAX_FILTER_PASSES = 10
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'data', 'xlink:href'])
 const BLOCKED_ATTRS = new Set(['srcdoc'])
 const DANGEROUS_SCHEME_RE =
@@ -117,7 +122,7 @@ export function isDangerousUrlValue(value: string): boolean {
   return DANGEROUS_SCHEME_RE.test(stripControlAndSpaces(decodeEntitiesRepeated(value)))
 }
 
-export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): string {
+function filterHtmlOnce(html: string, stripDangerousTagsAndEvents: boolean): string {
   const s = new MagicString(html)
   let parserRef!: Parser
   const skipStack: string[] = []
@@ -184,13 +189,24 @@ export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): 
         }
       },
     },
-    { lowerCaseTags: true, recognizeSelfClosing: true, decodeEntities: false },
+    { lowerCaseTags: true, recognizeSelfClosing: false, decodeEntities: false },
   )
   parser.end(html)
   if (stripDangerousTagsAndEvents && skipStack.length > 0 && skipStart !== -1) {
     s.remove(skipStart, html.length)
   }
   return s.toString()
+}
+
+export function filterHtml(html: string, stripDangerousTagsAndEvents: boolean): string {
+  let current = html
+  for (let pass = 0; pass < MAX_FILTER_PASSES; pass++) {
+    const next = filterHtmlOnce(current, stripDangerousTagsAndEvents)
+    if (next === current) return current
+    current = next
+  }
+  const finalPass = filterHtmlOnce(current, stripDangerousTagsAndEvents)
+  return finalPass === current ? current : escapeHtmlText(finalPass)
 }
 
 /** @internal */

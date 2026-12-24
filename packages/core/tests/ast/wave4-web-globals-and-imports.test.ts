@@ -278,7 +278,7 @@ const items = ['a', 'b', 'c']
     }
   })
 
-  it('traps existing globals (navigator, fetch, mocked window) and non-existent globals (document) without defining traps for absent globals on user callables', () => {
+  it('traps all WEB_RUNTIME_GLOBALS unconditionally for non-pure callables including 2-hop typeof/globalThis/BroadcastChannel checks', async () => {
     const pureUserFn = (x: number) => x * 2
     const trappedNames: string[] = []
     const origDefineProperty = Object.defineProperty
@@ -290,44 +290,68 @@ const items = ['a', 'b', 'c']
       expect(
         evaluateWithWebGlobalTrap('pureUserFn(21)', { pureUserFn }, new Set(['pureUserFn'])),
       ).toBe(42)
-      // Must NOT install traps on absent globals like `document` or `ResizeObserver`
-      expect(trappedNames).not.toContain('document')
-      expect(trappedNames).not.toContain('ResizeObserver')
+      // Must trap both present (navigator, fetch, BroadcastChannel) and absent (document, ResizeObserver) web globals
+      expect(trappedNames).toContain('document')
+      expect(trappedNames).toContain('ResizeObserver')
       expect(trappedNames).toContain('navigator')
       expect(trappedNames).toContain('fetch')
+      expect(trappedNames).toContain('BroadcastChannel')
+      expect(trappedNames).toContain('WebSocket')
     } finally {
       spy.mockRestore()
     }
 
-    // User-defined `href` (not framework pure helper) still traps existing globals (`navigator`, `fetch`)
+    // User-defined `href` (not framework pure helper) still traps web globals
     const userHrefNav = () => navigator.userAgent
     expect(() =>
       evaluateWithWebGlobalTrap('href()', { href: userHrefNav }, new Set(['href'])),
     ).toThrow(WebGlobalAccessError)
 
-    const hiddenFetch = () => fetch('https://example.test/api')
-    const opaqueFetch = () => hiddenFetch()
+    // 2-hop helpers checking typeof document, globalThis.window?.innerWidth, 'localStorage' in globalThis, and BroadcastChannel/WebSocket
+    const innerTitle = () => (typeof document !== 'undefined' ? document.title : 'ssr-fallback')
+    const readTitle = () => innerTitle()
+    const innerWin = () =>
+      (globalThis as { window?: { innerWidth?: number } }).window?.innerWidth ?? 0
+    const readWidth = () => innerWin()
+    const innerStorage = () =>
+      'localStorage' in globalThis
+        ? (globalThis as { localStorage: Storage }).localStorage.length
+        : -1
+    const readStorage = () => innerStorage()
+    const innerChannel = () => new BroadcastChannel('x')
+    const openChannel = () => innerChannel()
+
     expect(() =>
-      evaluateWithWebGlobalTrap('opaqueFetch()', { opaqueFetch }, new Set(['opaqueFetch'])),
+      evaluateWithWebGlobalTrap('readTitle()', { readTitle }, new Set(['readTitle'])),
+    ).toThrow(WebGlobalAccessError)
+    expect(() =>
+      evaluateWithWebGlobalTrap('readWidth()', { readWidth }, new Set(['readWidth'])),
+    ).toThrow(WebGlobalAccessError)
+    expect(() =>
+      evaluateWithWebGlobalTrap('readStorage()', { readStorage }, new Set(['readStorage'])),
+    ).toThrow(WebGlobalAccessError)
+    expect(() =>
+      evaluateWithWebGlobalTrap('openChannel()', { openChannel }, new Set(['openChannel'])),
     ).toThrow(WebGlobalAccessError)
 
-    // Non-existent global (`document` in Node) inside an opaque callable still fails via ReferenceError
-    const hiddenDoc = () => (document as { title: string }).title
-    const opaqueDoc = () => hiddenDoc()
-    expect(() =>
-      evaluateWithWebGlobalTrap('opaqueDoc()', { opaqueDoc }, new Set(['opaqueDoc'])),
-    ).toThrow(WebGlobalAccessError)
-
-    // Mocked `window` (existing global in browser mode) is also trapped
-    Object.defineProperty(globalThis, 'window', { value: { innerWidth: 1280 }, configurable: true })
-    try {
-      const hiddenWin = () => (window as { innerWidth: number }).innerWidth
-      const opaqueWin = () => hiddenWin()
-      expect(() =>
-        evaluateWithWebGlobalTrap('opaqueWin()', { opaqueWin }, new Set(['opaqueWin'])),
-      ).toThrow(WebGlobalAccessError)
-    } finally {
-      delete (globalThis as Record<string, unknown>).window
-    }
+    // End-to-end compilePage parity: 2-hop helpers are demoted to client runtime, never baked as SSR fallbacks
+    const sfc = `<script setup lang="ts">
+import { ref } from 'vite-plugin-vue-static'
+import { readTitle, readWidth, openChannel } from './env2'
+const t = ref(readTitle())
+const w = ref(readWidth())
+const c = ref(String(openChannel()))
+</script>
+<template><div>{{ t }} {{ w }} {{ c }}</div></template>`
+    const resolver = createMockResolver(
+      { '/app/src/pages/index.vue': sfc, '/app/src/pages/env2.ts': 'export {}' },
+      { '/app/src/pages/env2.ts': { readTitle, readWidth, openChannel } },
+    )
+    const res = await compilePage({ entryFile: '/app/src/pages/index.vue', resolver })
+    expect(res.scripts.length).toBeGreaterThan(0)
+    expect(res.scripts[0]!.code).toContain('readTitle()')
+    expect(res.scripts[0]!.code).toContain('readWidth()')
+    expect(res.scripts[0]!.code).toContain('openChannel()')
+    expect(res.scripts[0]!.code).not.toContain('ssr-fallback')
   })
 })

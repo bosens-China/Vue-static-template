@@ -167,7 +167,7 @@ function extractCallableFreeIds(fn: (...args: unknown[]) => unknown): Set<string
 function collectTrapPlan(
   freeIds: ReadonlySet<string>,
   scope: Record<string, unknown>,
-): { trapNames: Set<string>; directOrFnHits: Set<string>; hasGlobalThisAccess: boolean } {
+): { trapNames: Set<string>; directOrFnHits: Set<string> } {
   const trapNames = new Set<string>()
   const directOrFnHits = new Set<string>()
   let hasCallableInScope = false
@@ -212,11 +212,11 @@ function collectTrapPlan(
   }
 
   if (hasCallableInScope || hasGlobalThisAccess) {
-    for (const g of CORE_BROWSER_TRAP_GLOBALS) {
+    for (const g of WEB_RUNTIME_GLOBALS) {
       if (!(g in scope)) trapNames.add(g)
     }
   }
-  return { trapNames, directOrFnHits, hasGlobalThisAccess }
+  return { trapNames, directOrFnHits }
 }
 
 function readDescriptorSafe(
@@ -235,7 +235,7 @@ export function evaluateWithWebGlobalTrap(
   scope: Record<string, unknown>,
   freeIds: ReadonlySet<string>,
 ): unknown {
-  const { trapNames, directOrFnHits, hasGlobalThisAccess } = collectTrapPlan(freeIds, scope)
+  const { trapNames, directOrFnHits } = collectTrapPlan(freeIds, scope)
   const keys = Object.keys(scope)
   const values = keys.map((k) => scope[k])
   const runFn = (): unknown => {
@@ -268,7 +268,7 @@ export function evaluateWithWebGlobalTrap(
     const res = readDescriptorSafe(globalObj, name)
     if (!res.ok || (res.desc && !res.desc.configurable)) {
       nonConfigurable.add(name)
-    } else if (res.desc !== undefined || directOrFnHits.has(name) || hasGlobalThisAccess) {
+    } else {
       preRead.push([name, res.desc])
     }
   }
