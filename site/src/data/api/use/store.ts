@@ -40,8 +40,9 @@ export function defineStore<T extends object>(
     },
     paragraphs: [
       '定义按 `id` 惰性初始化的轻量 Store，并在独立分离作用域内维护每窗口单例。同一页面的多个组件调用同一个 `useXxxStore()` 时共享同一份响应式状态，修改后实时联动；未调用该 Store 的页面经 Tree-shaking 保持 0 B 开销。',
-      "默认开启 `localStorage` 跨页持久化（`persist: 'local'`）与跨标签页 `storage` 事件同步，存储键默认为 `'vst:store:' + id`。`defineStore()` 会在运行时自动持久化 `setup()` 返回的所有可写 `ref` 和 `shallowRef`，并自动跳过 `computed` 与操作函数；可通过 `pick` 或 `omit` 进一步筛选需要持久化的字段。",
-      "配置 `htmlAttrs` 后，Store 会响应式同步指定字段（支持 `ref` 和 `computed`）到 `document.documentElement` 属性：值为 `false`、`null` 或 `undefined` 时移除属性，其余值以 `String(value)` 写入。配合 `vite-plugin-vue-static` 且使用静态 `persist`（`'local'` 或 `'session'`）与默认 JSON 序列化器时，插件会在开发与构建期自动向使用该 Store 的页面 `<head>` 注入极简内联脚本，在首帧绘制前恢复已持久化的可写 `ref` 字段对应的 `<html>` 属性避免闪烁（`computed` 字段不会写入 Web Storage，将在脚本加载后同步），未使用该 Store 的页面保持 0 B 注入。",
+      "默认 `persist: false`（仅同页内存共享，避免意外把 `loading`、`error` 或弹窗状态写入磁盘）。显式配置 `persist: 'local'` 或 `'session'` 后启用跨页持久化（存储键默认 `'vst:store:' + id`，`'local'` 时默认跨标签页 `storage` 同步），写入默认 `flush: 'post'` 在微任务中合并高频变更，并在 `pagehide` 与 `visibilitychange(hidden)` 时自动刷盘，不影响同步 DOM 更新与读取。",
+      '`defineStore()` 在运行时自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef`，并跳过 `computed` 与操作函数；可通过 `pick` 或 `omit` 精细筛选持久化字段。默认序列化仅保证 JSON 安全类型，检测到 `Map`、`Set`、`Date` 或 `RegExp` 等非 JSON 值时会发出控制台告警，请配合自定义 `serializer` 或 `pick`/`omit` 处理。',
+      "配置 `htmlAttrs` 后，Store 会响应式同步指定字段（支持 `ref` 和 `computed`）到 `document.documentElement` 属性：值为 `false`、`null` 或 `undefined` 时移除属性，其余值以 `String(value)` 写入。显式开启静态 `persist`（`'local'` 或 `'session'`）且使用默认 JSON 序列化器时，`vite-plugin-vue-static` 会在开发与构建期自动向用到该 Store 的页面 `<head>` 注入极简内联脚本，在首帧绘制前恢复已持久化的可写 `ref` 字段对应的 `<html>` 属性避免闪烁（`computed` 字段不会写入 Web Storage，将在脚本加载后同步），未使用该 Store 的页面保持 0 B 注入。",
       '返回的 Store 实例附带只读 `$id`、`$reset()`（将全部可写 `ref` 恢复为初始快照并同步写回存储）和 `$dispose()`（停止内部作用域、刷出待写队列、移除监听并从注册表注销）。在缺少 `window` 或访问 Web Storage 抛错的环境中自动安全降级为内存状态，存取异常通过 `onError` 上报。',
     ],
     table: {
@@ -49,8 +50,8 @@ export function defineStore<T extends object>(
       rows: [
         [
           'persist?',
-          "'local' | 'session' | false（默认 'local'）",
-          "持久化存储区域：'local' 写入 localStorage，'session' 写入 sessionStorage，false 仅保留同页内存单例",
+          "'local' | 'session' | false（默认 false）",
+          "持久化存储区域：默认 false 仅保留同页内存单例；设为 'local' 写入 localStorage，'session' 写入 sessionStorage",
         ],
         ['key?', "string（默认 'vst:store:' + id）", '自定义 Web Storage 存储键名'],
         ['pick?', 'readonly StoreKey<T>[]', '仅持久化指定的可写 ref 字段'],
@@ -58,7 +59,7 @@ export function defineStore<T extends object>(
         [
           'htmlAttrs?',
           'Partial<Record<StoreKey<T>, string>>',
-          '将字段值同步为 document.documentElement 属性，并自动启用 vite-plugin-vue-static 首屏防闪烁注入',
+          "将字段值同步为 document.documentElement 属性；配合 persist: 'local' | 'session' 自动启用 vite-plugin-vue-static 首屏防闪烁注入",
         ],
         [
           'serializer?',
@@ -73,8 +74,8 @@ export function defineStore<T extends object>(
         ['onError?', '(error: unknown) => void', '捕获访问、读取、解析或写入存储时的异常'],
         [
           'flush?',
-          "'sync' | 'post'（默认 'sync'）",
-          "设为 'post' 时在微任务内合并高频连续变更的磁盘写入",
+          "'post' | 'sync'（默认 'post'）",
+          "默认 'post' 在微任务内合并连续写入并在离页（pagehide / visibilitychange）自动刷盘；设为 'sync' 立即同步落盘",
         ],
         ['$id', 'readonly string', '当前 Store 的唯一标识'],
         ['$reset()', '() => void', '将所有可写 ref 恢复为克隆的初始值，并同步持久化字段'],
@@ -103,7 +104,7 @@ export const useThemeStore = defineStore(
     return { mode, isDark, toggle }
   },
   {
-    // 默认 persist: 'local'，存储键为 'vst:store:theme'
+    persist: 'local', // 存储键默认为 'vst:store:theme'
     // vite-plugin-vue-static 自动在用到的页面 <head> 注入防闪烁脚本
     htmlAttrs: { mode: 'data-theme' },
   },
@@ -127,7 +128,7 @@ const theme = useThemeStore()
       },
       {
         lang: 'ts',
-        title: 'src/stores/cart.ts（用 omit 跳过临时界面状态）',
+        title: 'src/stores/cart.ts（显式 persist + pick 仅持久化业务数据）',
         content: `import { computed, ref } from 'vite-plugin-vue-static'
 import { defineStore } from '@vue-static-template/use'
 
@@ -152,8 +153,9 @@ export const useCartStore = defineStore(
     return { items, drawerOpen, totalCount, add }
   },
   {
-    // items 自动持久化到 localStorage，totalCount 和 add 自动跳过，drawerOpen 通过 omit 排除
-    omit: ['drawerOpen'],
+    persist: 'local',
+    // 只持久化 items，避免临时抽屉开关状态写入 localStorage
+    pick: ['items'],
   },
 )`,
       },

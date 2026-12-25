@@ -146,7 +146,7 @@ export const apiOverviewDoc: DocEntry = {
           [
             '内置 SPA 全局内存状态库（如 Pinia / Vuex）',
             '多页站点页面间不共享内存状态，核心编译器不绑定状态管理运行时',
-            '按需使用 `@vue-static-template/use` 的 `defineStore()`（默认 `localStorage` 持久化）或 `useLocalStorage()` / URL 参数',
+            "按需使用 `@vue-static-template/use` 的 `defineStore()`（按需 `persist: 'local' | 'session'`）或 `useLocalStorage()` / URL 参数",
           ],
           [
             '`useRouter`、`RouterLink`',

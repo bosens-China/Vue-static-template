@@ -41,7 +41,7 @@ export type MaybeRefOrGetter<T = unknown> = T | ReadonlyRef<T> | (() => T)`,
           [
             '共享 Store',
             'defineStore',
-            '同页单例、默认 localStorage 跨页持久化、跨标签页同步与 htmlAttrs 首屏防闪烁',
+            '同页单例共享状态，按需开启 local/session 跨页持久化、微任务批写入与 htmlAttrs 首屏防闪烁',
           ],
           [
             '持久化状态',

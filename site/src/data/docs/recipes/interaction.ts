@@ -105,10 +105,21 @@ const { isDark, toggle } = useDark()
         heading: '跨页共享状态与自动防闪烁：defineStore()',
         badge: '@vue-static-template/use',
         paragraphs: [
-          '当顶栏、侧边栏和设置页等多个组件都需要读写同一份持久化状态（如主题模式、字号偏好或购物车），可以直接使用 `@vue-static-template/use` 的 `defineStore(id, setup, options?)`。',
-          "它默认启用 `persist: 'local'`（存储键 `'vst:store:' + id`），自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef` 并跳过 `computed` 和函数，同时提供同页单例实时同步与跨标签页同步。由于属性本身是 `Ref` / `ComputedRef`，解构 `const { isDark, toggle } = useThemeStore()` 也不会丢失响应性。",
-          '配置 `htmlAttrs` 后，`vite-plugin-vue-static` 会在开发与构建期自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本，无需手动维护 `index.html` 内联脚本；未使用该 Store 的页面保持 0 B 注入。',
+          '在多页静态站里选择状态管理方式时，直接按场景对照下表即可，不需要纠结：',
+          "当顶栏、侧边栏和设置页等多个组件都需要读写同一份共享状态（如主题模式、字号偏好或购物车），直接使用 `@vue-static-template/use` 的 `defineStore(id, setup, options?)`。它默认仅保留同页内存单例（`persist: false`，防止误持久化 `loading` 和弹窗状态）；显式传入 `persist: 'local'` 或 `'session'` 后开启跨页持久化（默认键 `'vst:store:' + id`、`flush: 'post'` 批合并并在离页时自动刷盘），且解构 `const { isDark, toggle } = useThemeStore()` 不会丢失响应性。",
+          '同时配置 `persist` 与 `htmlAttrs` 后，`vite-plugin-vue-static` 会在开发与构建期自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本，无需手动维护 `index.html` 内联脚本；未使用该 Store 的页面保持 0 B 注入。',
         ],
+        table: {
+          headers: ['需求', '优先使用'],
+          rows: [
+            ['组件自己的临时状态', 'ref'],
+            ['单个需要持久化的独立值', 'useLocalStorage'],
+            ['单个需要会话保存的值', 'useSessionStorage'],
+            ['多组件共享业务状态和操作', 'defineStore'],
+            ['多个关联字段需要统一持久化', "defineStore（配 persist: 'local' | 'session'）"],
+            ['需要首屏 HTML 属性恢复防闪烁', 'defineStore（配 persist + htmlAttrs）'],
+          ],
+        },
         codes: [
           {
             lang: 'ts',
@@ -129,6 +140,7 @@ export const useThemeStore = defineStore(
     return { mode, isDark, toggle }
   },
   {
+    persist: 'local',
     htmlAttrs: { mode: 'data-theme' },
   },
 )`,
