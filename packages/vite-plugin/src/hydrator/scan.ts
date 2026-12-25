@@ -113,14 +113,10 @@ function extractStoreFromCall(
   // Custom serializer may not emit JSON -> safely skip head hydration.
   if ('serializer' in optsEval && optsEval.serializer !== undefined) return null
 
-  let storage: 'local' | 'session' = 'local'
-  if ('persist' in optsEval) {
-    const persistVal = optsEval.persist
-    if (persistVal === false) return null
-    if (persistVal === undefined || persistVal === 'local') storage = 'local'
-    else if (persistVal === 'session') storage = 'session'
-    else return null
-  }
+  const persistVal = 'persist' in optsEval ? optsEval.persist : false
+  let storage: 'local' | 'session'
+  if (persistVal === 'local' || persistVal === 'session') storage = persistVal
+  else return null
 
   let key = `vst:store:${idVal}`
   if ('key' in optsEval && optsEval.key !== undefined) {

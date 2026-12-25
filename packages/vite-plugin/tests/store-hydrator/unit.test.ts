@@ -66,7 +66,7 @@ function executeHeadScript(
 }
 
 describe('store head hydrator: static AST scan & script execution', () => {
-  it('scans default persist (local), session, custom key, aliases, namespace, consts, and TS wrappers', () => {
+  it('scans persist: local/session, custom key, aliases, namespace, consts, and TS wrappers', () => {
     const mod = scanStoreModule(
       '/app/src/stores/all.ts',
       `
@@ -81,7 +81,7 @@ const SHARED_ATTRS = { compact: 'data-compact' } as const
 export const useThemeStore = defineStore(
   THEME_ID,
   () => ({ mode: 'light' }),
-  { htmlAttrs: { mode: 'data-theme' } } as const,
+  { persist: 'local', htmlAttrs: { mode: 'data-theme' } } as const,
 )
 
 export const useSessionStore = createStore(
@@ -97,7 +97,7 @@ export const useSessionStore = createStore(
 export const useNsStore = vstUse.defineStore(
   'lang',
   () => ({ locale: 'en' }),
-  { htmlAttrs: { locale: 'lang' } },
+  { persist: 'local', htmlAttrs: { locale: 'lang' } },
 )
 `,
     )
@@ -130,7 +130,7 @@ export const useNsStore = vstUse.defineStore(
     ])
   })
 
-  it('skips persist: false, custom serializer, dynamic persist/key, missing htmlAttrs, and pick/omit exclusions', () => {
+  it('skips omitted/false persist, custom serializer, dynamic persist/key, missing htmlAttrs, and pick/omit exclusions', () => {
     const mod = scanStoreModule(
       '/app/src/stores/skipped.ts',
       `
@@ -140,15 +140,20 @@ const customSerializer = { read: JSON.parse, write: JSON.stringify }
 const dynamicKey = globalThis.location?.pathname ?? 'k'
 const dynamicPersist = Math.random() > 0.5 ? 'local' : 'session'
 
+export const useDefaultPersist = defineStore('a0', () => ({}), {
+  htmlAttrs: { mode: 'data-theme' },
+})
 export const useNoPersist = defineStore('a', () => ({}), {
   persist: false,
   htmlAttrs: { mode: 'data-theme' },
 })
 export const useCustomSer = defineStore('b', () => ({}), {
+  persist: 'local',
   serializer: customSerializer,
   htmlAttrs: { mode: 'data-theme' },
 })
 export const useDynKey = defineStore('c', () => ({}), {
+  persist: 'local',
   key: dynamicKey,
   htmlAttrs: { mode: 'data-theme' },
 })
@@ -160,21 +165,26 @@ export const useNoAttrs = defineStore('e', () => ({}), {
   persist: 'local',
 })
 export const useOmittedAll = defineStore('f', () => ({}), {
+  persist: 'local',
   omit: ['mode'],
   htmlAttrs: { mode: 'data-theme' },
 })
 export const usePickedPartial = defineStore('g', () => ({}), {
+  persist: 'local',
   pick: ['mode'],
   htmlAttrs: { mode: 'data-theme', hidden: 'data-hidden' },
 })
 export const useInvalidAttr = defineStore('h', () => ({}), {
+  persist: 'local',
   htmlAttrs: { bad: 'data-theme="x"><script>', ok: 'data-ok' },
 })
 export const useDynamicPick = defineStore('i', () => ({}), {
+  persist: 'local',
   pick: globalThis.dynamicKeys as string[],
   htmlAttrs: { mode: 'data-theme' },
 })
 export const useDynamicOmit = defineStore('j', () => ({}), {
+  persist: 'local',
   omit: globalThis.dynamicOmit as string[],
   htmlAttrs: { mode: 'data-theme' },
 })
@@ -204,12 +214,14 @@ export const useDynamicOmit = defineStore('j', () => ({}), {
       '/app/src/stores/theme.ts': `
         import { defineStore } from '@vue-static-template/use'
         export const useThemeStore = defineStore('theme', () => ({}), {
+          persist: 'local',
           htmlAttrs: { mode: 'data-theme' },
         })
       `,
       '/app/src/stores/density.ts': `
         import { defineStore } from '@vue-static-template/use'
         export const useDensityStore = defineStore('density', () => ({}), {
+          persist: 'local',
           htmlAttrs: { density: 'data-density' },
         })
       `,

@@ -75,7 +75,7 @@ export const useThemeStore = defineStore(
     const toggle = () => { mode.value = mode.value === 'light' ? 'dark' : 'light' }
     return { mode, toggle }
   },
-  { htmlAttrs: { mode: 'data-theme' } },
+  { persist: 'local', htmlAttrs: { mode: 'data-theme' } },
 )
 `,
       'src/stores/session.ts': `import { ref } from 'vite-plugin-vue-static/reactivity'
@@ -99,7 +99,7 @@ export const useEphemeralStore = defineStore(
     const open = ref(false)
     return { open }
   },
-  { persist: false, htmlAttrs: { open: 'data-open' } },
+  { htmlAttrs: { open: 'data-open' } },
 )
 `,
       'src/composables/useThemeBridge.ts': `import { useThemeStore } from '@/stores/theme'
@@ -146,7 +146,7 @@ const { open } = useEphemeralStore()
 
     const readDist = (rel: string) => fs.readFileSync(path.join(root, 'dist', rel), 'utf-8')
 
-    // 1. index.html: default persist ('local'), deduplicated across page + child component -> transitive bridge
+    // 1. index.html: persist: 'local', deduplicated across page + child component -> transitive bridge
     const indexHtml = readDist('index.html')
     const indexHeadScripts = extractInlineHeadScripts(indexHtml)
     expect(indexHeadScripts).toHaveLength(1)
@@ -160,7 +160,7 @@ const { open } = useEphemeralStore()
     expect(sessionHeadScripts[0]).toContain('[1,"custom:prefs",[["density","data-density"]]]')
     expect(sessionHeadScripts[0]).not.toContain('vst:store:theme')
 
-    // 3. ephemeral-page.html: persist: false -> NO <head> inline script
+    // 3. ephemeral-page.html: omitted persist (default false) -> NO <head> inline script
     const ephemeralHtml = readDist('ephemeral-page.html')
     expect(extractInlineHeadScripts(ephemeralHtml)).toEqual([])
 
@@ -185,7 +185,7 @@ export const useThemeStore = defineStore(
     const mode = ref('light')
     return { mode }
   },
-  { htmlAttrs: { mode: 'data-theme' } },
+  { persist: 'local', htmlAttrs: { mode: 'data-theme' } },
 )
 `,
       'src/composables/useThemeFromLayout.ts': `import { useThemeStore } from '@/stores/theme'
@@ -273,6 +273,7 @@ export const useEvilStore = defineStore(
   'evil',
   () => ({ mode: ref('light') }),
   {
+    persist: 'local',
     key: '</script><img src=x onerror=alert(1)><!--',
     htmlAttrs: { mode: 'data-theme' },
   },
@@ -284,7 +285,7 @@ import { defineStore } from '@vue-static-template/use'
 export const useOtherStore = defineStore(
   'other',
   () => ({ density: ref('compact') }),
-  { htmlAttrs: { density: 'data-density' } },
+  { persist: 'local', htmlAttrs: { density: 'data-density' } },
 )
 `,
       'src/stores/index.ts': `export { useEvilStore } from './evil'
@@ -348,7 +349,7 @@ const { density } = useOtherStore()
     const root = createTempProject({
       ...MOCK_USE_PACKAGE_FILES,
       'index.html': `<!doctype html><html><head><title>CSS</title></head><body><div id="app"></div></body></html>`,
-      'src/stores/theme.ts': `import { ref } from 'vite-plugin-vue-static/reactivity'\nimport { defineStore } from '@vue-static-template/use'\nexport const useThemeStore = defineStore('theme', () => ({ mode: ref('light') }), { htmlAttrs: { mode: 'data-theme' } })\n`,
+      'src/stores/theme.ts': `import { ref } from 'vite-plugin-vue-static/reactivity'\nimport { defineStore } from '@vue-static-template/use'\nexport const useThemeStore = defineStore('theme', () => ({ mode: ref('light') }), { persist: 'local', htmlAttrs: { mode: 'data-theme' } })\n`,
       'src/composables/useTheme.ts': `import { useThemeStore } from '../stores/theme'\nexport function useTheme() { return useThemeStore() }\n`,
       'src/pages/index.vue': `<script setup lang="ts">\nimport { useTheme } from '../composables/useTheme'\nconst { mode } = useTheme()\n</script>\n<template><main>{{ mode }}</main></template>\n<style scoped>main { color: red; }</style>\n`,
     })
