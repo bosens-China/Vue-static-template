@@ -8,6 +8,7 @@ import {
   type Ref,
   type WatchFlush,
 } from '@vue-static-template/core/reactivity'
+import { attachPageFlush } from '../store/helpers.js'
 
 export interface StorageSerializer<T> {
   read: (raw: string) => T
@@ -211,6 +212,7 @@ export function createStorageRef<T>(
     write(state.value)
   }
   const stopPost = options?.flush === 'post' ? watch(revision, flushPending) : undefined
+  const removePageFlush = stopPost ? attachPageFlush(flushPending) : undefined
   const stopWatch = watch(
     state,
     (next) => {
@@ -251,9 +253,10 @@ export function createStorageRef<T>(
   const stop = (): void => {
     stopWatch()
     stopPost?.()
-    flushPending()
+    removePageFlush?.()
     removeInPageListener?.()
     removeStorageListener?.()
+    flushPending()
   }
   onWatcherCleanup(stop, true)
   _onScopeDispose(stop)

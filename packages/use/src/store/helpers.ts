@@ -120,3 +120,60 @@ export function resolvePersistedKeys(
   }
   return keys
 }
+
+export function findUnsupportedJsonValue(
+  value: unknown,
+  path: string,
+  seen = new WeakSet<object>(),
+): { path: string; typeName: string } | null {
+  if (value === null || value === undefined) return null
+  const kind = typeof value
+  if (kind === 'string' || kind === 'number' || kind === 'boolean') return null
+  if (kind === 'bigint' || kind === 'function' || kind === 'symbol') {
+    return { path, typeName: kind }
+  }
+  if (kind !== 'object') return null
+  const obj = value as object
+  if (seen.has(obj)) return null
+  seen.add(obj)
+  if (obj instanceof Map) return { path, typeName: 'Map' }
+  if (obj instanceof Set) return { path, typeName: 'Set' }
+  if (obj instanceof Date) return { path, typeName: 'Date' }
+  if (obj instanceof RegExp) return { path, typeName: 'RegExp' }
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      const hit = findUnsupportedJsonValue(obj[i], `${path}[${i}]`, seen)
+      if (hit) return hit
+    }
+    return null
+  }
+  const proto: unknown = Object.getPrototypeOf(obj)
+  if (proto !== Object.prototype && proto !== null) {
+    const ctorName = (obj as { constructor?: { name?: string } }).constructor?.name
+    return { path, typeName: ctorName || 'class instance' }
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    const hit = findUnsupportedJsonValue(v, `${path}.${k}`, seen)
+    if (hit) return hit
+  }
+  return null
+}
+
+export function attachPageFlush(flush: () => void): (() => void) | undefined {
+  const cleanups: Array<() => void> = []
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', flush)
+    cleanups.push(() => window.removeEventListener('pagehide', flush))
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    cleanups.push(() => document.removeEventListener('visibilitychange', onVisibility))
+  }
+  if (cleanups.length === 0) return undefined
+  return () => {
+    for (const cleanup of cleanups) cleanup()
+  }
+}

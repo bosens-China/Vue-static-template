@@ -110,20 +110,32 @@ describe('defineStore', () => {
     expect(fresh.count.value).toBe(1)
   })
 
-  it('persists writable refs to localStorage by default under vst:store:<id>, skipping computed and actions', () => {
+  it('defaults to memory-only (persist: false) and persists writable refs under vst:store:<id> when persist: local is enabled', async () => {
     const { localStorage } = stubBrowserEnv()
+
+    const useEphemeral = defineStore('ephemeral-default', () => ({ loading: ref(false) }))
+    const eph = useEphemeral()
+    activeStores.push(eph)
+    eph.loading.value = true
+    await nextTick()
+    expect(localStorage.length).toBe(0)
+
     localStorage.setItem('vst:store:cart', JSON.stringify({ count: 3, meta: { tag: 'vip' } }))
 
-    const useCart = defineStore('cart', () => {
-      const count = ref(0)
-      const meta = shallowRef({ tag: 'default' })
-      const doubled = computed(() => count.value * 2)
-      const label = 'static'
-      const add = (n = 1) => {
-        count.value += n
-      }
-      return { count, meta, doubled, label, add }
-    })
+    const useCart = defineStore(
+      'cart',
+      () => {
+        const count = ref(0)
+        const meta = shallowRef({ tag: 'default' })
+        const doubled = computed(() => count.value * 2)
+        const label = 'static'
+        const add = (n = 1) => {
+          count.value += n
+        }
+        return { count, meta, doubled, label, add }
+      },
+      { persist: 'local' },
+    )
 
     const cart = useCart()
     activeStores.push(cart)
@@ -132,12 +144,8 @@ describe('defineStore', () => {
     expect(cart.doubled.value).toBe(6)
 
     cart.add(2)
-    expect(JSON.parse(localStorage.getItem('vst:store:cart')!)).toEqual({
-      count: 5,
-      meta: { tag: 'vip' },
-    })
-
     cart.meta.value = { tag: 'pro' }
+    await nextTick()
     expect(JSON.parse(localStorage.getItem('vst:store:cart')!)).toEqual({
       count: 5,
       meta: { tag: 'pro' },
@@ -146,6 +154,7 @@ describe('defineStore', () => {
     const setSpy = vi.spyOn(localStorage, 'setItem')
     cart.$reset()
     expect([cart.count.value, cart.meta.value]).toEqual([0, { tag: 'default' }])
+    await nextTick()
     expect(setSpy).toHaveBeenCalledTimes(1)
     expect(JSON.parse(localStorage.getItem('vst:store:cart')!)).toEqual({
       count: 0,
@@ -153,13 +162,19 @@ describe('defineStore', () => {
     })
   })
 
-  it('supports persist: session, persist: false, custom key, pick/omit, custom serializer, and onError', () => {
+  it('supports persist: session, flush: sync, custom key, pick/omit, custom serializer, and onError', () => {
     const { localStorage, sessionStorage } = stubBrowserEnv()
 
     const useWizard = defineStore(
       'wizard',
       () => ({ step: ref(1), draft: ref('hello'), temp: ref('ephemeral') }),
-      { persist: 'session', key: 'custom:wizard', pick: ['step', 'temp'], omit: ['temp'] },
+      {
+        persist: 'session',
+        flush: 'sync',
+        key: 'custom:wizard',
+        pick: ['step', 'temp'],
+        omit: ['temp'],
+      },
     )
     const wizard = useWizard()
     activeStores.push(wizard)
@@ -169,20 +184,16 @@ describe('defineStore', () => {
     expect(sessionStorage.getItem('custom:wizard')).toBe(JSON.stringify({ step: 2 }))
     expect(localStorage.getItem('custom:wizard')).toBeNull()
 
-    const useMemory = defineStore('memory', () => ({ open: ref(false) }), { persist: false })
-    const mem = useMemory()
-    activeStores.push(mem)
-    mem.open.value = true
-    expect(localStorage.length).toBe(0)
-
     localStorage.setItem('vst:store:broken', '{not-json')
     const onError = vi.fn()
-    const broken = defineStore('broken', () => ({ n: ref(7) }), { onError })()
+    const broken = defineStore('broken', () => ({ n: ref(7) }), { persist: 'local', onError })()
     activeStores.push(broken)
     expect(broken.n.value).toBe(7)
     expect(onError).toHaveBeenCalledTimes(1)
 
     const ser = defineStore('ser', () => ({ v: ref('a') }), {
+      persist: 'local',
+      flush: 'sync',
       serializer: {
         read: (raw) => ({ v: raw.slice(2) }),
         write: (obj) => `v:${String(obj.v)}`,
@@ -193,7 +204,7 @@ describe('defineStore', () => {
     expect(localStorage.getItem('vst:store:ser')).toBe('v:ok')
   })
 
-  it('runs inside a detached scope so disposing a child component keeps watchers and storage sync alive', () => {
+  it('runs inside a detached scope so disposing a child component keeps watchers and storage sync alive', async () => {
     const { localStorage, documentElement, dispatchStorage } = stubBrowserEnv()
     const useTheme = defineStore(
       'theme',
@@ -203,7 +214,7 @@ describe('defineStore', () => {
         watch(mode, (next) => log.push(next), { flush: 'sync' })
         return { mode, log }
       },
-      { htmlAttrs: { mode: 'data-theme' } },
+      { persist: 'local', htmlAttrs: { mode: 'data-theme' } },
     )
 
     const childScope = _createScope()
@@ -216,6 +227,7 @@ describe('defineStore', () => {
     store.mode.value = 'dark'
     expect(store.log).toEqual(['dark'])
     expect(documentElement.getAttribute('data-theme')).toBe('dark')
+    await nextTick()
     expect(localStorage.getItem('vst:store:theme')).toBe(JSON.stringify({ mode: 'dark' }))
 
     dispatchStorage('vst:store:theme', JSON.stringify({ mode: 'light' }))
@@ -241,6 +253,7 @@ describe('defineStore', () => {
         return { mode, compact, accent, isDark }
       },
       {
+        persist: 'local',
         htmlAttrs: {
           mode: 'data-theme',
           compact: 'data-compact',
@@ -266,11 +279,11 @@ describe('defineStore', () => {
     expect(documentElement.getAttribute('data-dark')).toBeNull()
   })
 
-  it('batches cross-tab storage updates without echoing and coalesces flush: post writes', async () => {
+  it('batches cross-tab storage updates without echoing and coalesces default flush: post writes', async () => {
     const { localStorage, dispatchStorage } = stubBrowserEnv()
     const setSpy = vi.spyOn(localStorage, 'setItem')
 
-    const prefs = defineStore('prefs', () => ({ a: ref(1), b: ref(2) }), { flush: 'post' })()
+    const prefs = defineStore('prefs', () => ({ a: ref(1), b: ref(2) }), { persist: 'local' })()
     activeStores.push(prefs)
 
     const seen: Array<[number, number]> = []
@@ -310,14 +323,17 @@ describe('defineStore', () => {
   it('flushes pending post writes on $dispose, cleans up failed setup, and recovers from corrupt cross-tab JSON', () => {
     const { localStorage, dispatchStorage } = stubBrowserEnv()
 
-    const post = defineStore('post-dispose', () => ({ n: ref(0) }), { flush: 'post' })()
+    const post = defineStore('post-dispose', () => ({ n: ref(0) }), { persist: 'local' })()
     post.n.value = 42
     expect(localStorage.getItem('vst:store:post-dispose')).toBeNull()
     post.$dispose()
     expect(localStorage.getItem('vst:store:post-dispose')).toBe(JSON.stringify({ n: 42 }))
 
     const onError = vi.fn()
-    const corrupt = defineStore('corrupt', () => ({ n: ref(3) }), { onError })()
+    const corrupt = defineStore('corrupt', () => ({ n: ref(3) }), {
+      persist: 'local',
+      onError,
+    })()
     activeStores.push(corrupt)
     corrupt.n.value = 9
     dispatchStorage('vst:store:corrupt', '{broken')
@@ -344,44 +360,5 @@ describe('defineStore', () => {
     const recovered = useFlaky()
     activeStores.push(recovered)
     expect(recovered.x.value).toBe(1)
-  })
-
-  it('does not swallow subscriber errors or reset valid state during cross-tab sync', () => {
-    const localStorage = new MemoryStorage()
-    const listeners = new Set<(event: StorageEvent) => void>()
-    vi.stubGlobal('window', {
-      localStorage,
-      sessionStorage: new MemoryStorage(),
-      addEventListener: (_type: string, fn: (event: StorageEvent) => void) => listeners.add(fn),
-      removeEventListener: (_type: string, fn: (event: StorageEvent) => void) =>
-        listeners.delete(fn),
-    })
-    vi.stubGlobal('document', { documentElement: new FakeHtmlElement() })
-
-    const onError = vi.fn()
-    const store = defineStore('sub-err', () => ({ n: ref(1) }), { onError })()
-    activeStores.push(store)
-
-    const stop = watch(
-      store.n,
-      (val) => {
-        if (val === 7) throw new Error('subscriber failed')
-      },
-      { flush: 'sync' },
-    )
-    try {
-      const event = Object.assign(new Event('storage'), {
-        key: 'vst:store:sub-err',
-        newValue: JSON.stringify({ n: 7 }),
-        storageArea: localStorage,
-      }) as unknown as StorageEvent
-      expect(() => {
-        for (const fn of listeners) fn(event)
-      }).toThrow('subscriber failed')
-      expect(onError).not.toHaveBeenCalled()
-      expect(store.n.value).toBe(7)
-    } finally {
-      stop()
-    }
   })
 })

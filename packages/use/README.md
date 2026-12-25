@@ -23,20 +23,31 @@ pnpm add @vue-static-template/use
 
 ### 状态、Store 与节流防抖
 
-- `defineStore(id, setup, options?)`：同页单例、默认 `localStorage` 跨页持久化与跨标签页同步的轻量 Store，支持 `htmlAttrs` 首屏防闪烁注入，未使用页面保持 0 B。
+- `defineStore(id, setup, options?)`：同页单例共享 Store，默认仅内存（按需配 `persist: 'local' | 'session'` 开启跨页持久化与微任务批写入，配 `htmlAttrs` 自动启用首屏防闪烁注入），未使用页面保持 0 B。
 - `useLocalStorage(key, defaultValue, options?)`：SSR/SSG 安全的持久化 `Ref<T>`，支持同页多组件实时同步、跨标签页同步和自定义序列化器。
 - `useSessionStorage(key, defaultValue, options?)`：SSR/SSG 安全的 `sessionStorage` 持久化 `Ref<T>`，支持同页多组件实时同步和自定义序列化器。
 - `useDebounce(source, delay?, options?)`：基于 `MaybeRefOrGetter<T>` 生成防抖 `Ref`，支持 `maxWait`。
 - `useThrottle(source, interval?, options?)`：基于 `MaybeRefOrGetter<T>` 生成节流 `Ref`，支持 `leading` 和 `trailing`。
 
+### 状态管理选型推荐
+
+| 需求                         | 优先使用                                            |
+| ---------------------------- | --------------------------------------------------- |
+| 组件自己的临时状态           | `ref`                                               |
+| 单个需要持久化的独立值       | `useLocalStorage`                                   |
+| 单个需要会话保存的值         | `useSessionStorage`                                 |
+| 多组件共享业务状态和操作     | `defineStore`                                       |
+| 多个关联字段需要统一持久化   | `defineStore`（配 `persist: 'local' \| 'session'`） |
+| 需要首屏 HTML 属性恢复防闪烁 | `defineStore`（配 `persist` + `htmlAttrs`）         |
+
 ### 共享 Store（`defineStore`）
 
-`defineStore(id, setup, options?)` 面向多页静态站的跨组件和跨页状态共享，默认开箱即用：
+`defineStore(id, setup, options?)` 面向多页静态站的跨组件和跨页状态共享：
 
-- **同页单例 + 跨页持久化 + 跨标签页同步**：按 `id` 惰性创建每窗口单例；默认 `persist: 'local'`（也可设为 `'session'` 或 `false`）、存储键 `'vst:store:' + id`，并在 `persist === 'local'` 时默认监听 `storage` 事件同步其他标签页。
-- **自动筛选持久化字段**：自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef`，自动跳过 `computed` 和操作函数；需要精细控制时可用 `pick` 或 `omit`。
-- **`htmlAttrs` 与首屏防闪烁**：通过 `htmlAttrs` 将字段同步为 `document.documentElement` 属性（`false`、`null` 或 `undefined` 时移除属性）。搭配 `vite-plugin-vue-static` 时，插件会自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本；未使用的页面保持 0 B 注入。
-- **内置成员与 Tree-shaking**：每个 Store 实例提供只读 `$id`、`$reset()`（恢复初始快照并同步存储）和 `$dispose()`（停止内部作用域并从注册表移除）；未使用的 Store 经 `/* @__NO_SIDE_EFFECTS__ */` 彻底 Tree-shaking，保持 0 B。
+- **同页单例 + 按需跨页持久化**：按 `id` 惰性创建每窗口单例；默认 `persist: false`（避免把 `loading`、`error` 或弹窗开关意外存进磁盘）。显式设置 `persist: 'local'` 或 `'session'` 后启用跨页持久化（默认键 `'vst:store:' + id`，`'local'` 时默认跨标签页同步），写入默认 `flush: 'post'` 微任务批合并并在 `pagehide` / `visibilitychange(hidden)` 时自动刷盘防丢。
+- **自动筛选与 JSON 安全提示**：开启持久化时自动保存 `setup()` 返回的可写 `ref` 和 `shallowRef`，自动跳过 `computed` 和操作函数，并支持 `pick` 或 `omit` 精细筛选；默认 JSON 序列化仅保证 JSON 安全类型，写入 `Map`、`Set` 或 `Date` 等值时会自动告警，提示配置 `serializer` 或排除该字段。
+- **`htmlAttrs` 与首屏防闪烁**：通过 `htmlAttrs` 将字段同步为 `document.documentElement` 属性（`false`、`null` 或 `undefined` 时移除属性）。显式配置 `persist: 'local' | 'session'` 并搭配 `vite-plugin-vue-static` 时，插件会自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本；未使用的页面保持 0 B 注入。
+- **内置成员与 Tree-shaking**：每个 Store 实例提供只读 `$id`、`$reset()`（恢复初始快照并同步存储）和 `$dispose()`（停止内部作用域、刷出待写队列并从注册表移除）；未使用的 Store 经 `/* @__NO_SIDE_EFFECTS__ */` 彻底 Tree-shaking，保持 0 B。
 
 ```ts
 // src/stores/theme.ts
@@ -56,6 +67,7 @@ export const useThemeStore = defineStore(
     return { mode, isDark, toggle }
   },
   {
+    persist: 'local',
     htmlAttrs: { mode: 'data-theme' },
   },
 )

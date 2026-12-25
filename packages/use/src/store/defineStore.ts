@@ -12,7 +12,9 @@ import {
 import type { StorageSerializer } from '../state/storage.js'
 import {
   applyHtmlAttr,
+  attachPageFlush,
   cloneValue,
+  findUnsupportedJsonValue,
   getStoreSerializer,
   getStoreWebStorage,
   hasOwn,
@@ -119,7 +121,7 @@ function instantiateStore<T extends object>(
       initialSnapshots.set(key, cloneValue(candidate.value))
     }
 
-    const persist = options?.persist ?? 'local'
+    const persist = options?.persist ?? false
     const onError = options?.onError
     const storageKey = options?.key ?? `vst:store:${id}`
     const persistedKeys = resolvePersistedKeys(
@@ -131,6 +133,7 @@ function instantiateStore<T extends object>(
       persist === false || persistedKeys.length === 0
         ? undefined
         : getStoreWebStorage(persist, onError)
+    const hasCustomSerializer = options?.serializer !== undefined
     const serializer = getStoreSerializer(options?.serializer)
 
     if (storage) {
@@ -166,12 +169,23 @@ function instantiateStore<T extends object>(
     let resetting = false
     let resetChangedPersisted = false
     let pendingWrite = false
+    const warnedPaths = new Set<string>()
 
     const writeStore = (): void => {
       if (!storage) return
       const payload: Record<string, unknown> = {}
       for (const key of persistedKeys) {
-        payload[key] = writableRefs.get(key)!.value
+        const val = writableRefs.get(key)!.value
+        payload[key] = val
+        if (!hasCustomSerializer) {
+          const hit = findUnsupportedJsonValue(val, key)
+          if (hit && !warnedPaths.has(hit.path)) {
+            warnedPaths.add(hit.path)
+            console.warn(
+              `[defineStore("${id}")] Persisted field "${hit.path}" contains non-JSON ${hit.typeName} which loses type information with default JSON serialization. Provide a custom \`serializer\` or exclude it via \`pick\`/\`omit\`.`,
+            )
+          }
+        }
       }
       try {
         storage.setItem(storageKey, serializer.write(payload))
@@ -186,8 +200,9 @@ function instantiateStore<T extends object>(
       pendingWrite = false
       writeStore()
     }
-    const stopPost =
-      storage && options?.flush === 'post' ? watch(revision, flushPending) : undefined
+    const flushMode = options?.flush ?? 'post'
+    const stopPost = storage && flushMode === 'post' ? watch(revision, flushPending) : undefined
+    const removePageFlush = stopPost ? attachPageFlush(flushPending) : undefined
 
     const scheduleWrite = (): void => {
       if (!storage) return
@@ -254,8 +269,9 @@ function instantiateStore<T extends object>(
     _onScopeDispose(() => {
       stopWatch?.()
       stopPost?.()
-      flushPending()
+      removePageFlush?.()
       removeStorageListener?.()
+      flushPending()
     })
 
     const $reset = (): void => {
