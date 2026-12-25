@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.22.0](https://github.com/bosens-China/Vue-static-template/compare/use-v0.21.0...use-v0.22.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **use:** default defineStore to persist: false and flush: post with page-leave flush and non-JSON warnings
+
+### Features
+
+* **use:** default defineStore to persist: false and flush: post with page-leave flush and non-JSON warnings ([33baff8](https://github.com/bosens-China/Vue-static-template/commit/33baff868e2235c5261e25dbbe6ccb1efd3949f6))
+
 ## [0.21.0](https://github.com/bosens-China/Vue-static-template/compare/v0.20.1...use-v0.21.0) (2026-12-24)
 
 
