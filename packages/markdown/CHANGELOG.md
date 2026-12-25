@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.20.2](https://github.com/bosens-China/Vue-static-template/compare/markdown-v0.20.1...markdown-v0.20.2) (2026-12-24)
+## [0.20.2](https://github.com/bosens-China/Vue-static-template/compare/v0.20.1...markdown-v0.20.2) (2026-12-24)
 
 
 ### Bug Fixes

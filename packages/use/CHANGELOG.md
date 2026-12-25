@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.21.0](https://github.com/bosens-China/Vue-static-template/compare/use-v0.20.1...use-v0.21.0) (2026-12-24)
+## [0.21.0](https://github.com/bosens-China/Vue-static-template/compare/v0.20.1...use-v0.21.0) (2026-12-24)
 
 
 ### Features
