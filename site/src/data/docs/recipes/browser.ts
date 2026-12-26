@@ -117,7 +117,7 @@ export const latest = (await res.json()) as Release`,
         heading: '做法二：浏览器端请求',
         paragraphs: [
           '页面加载时直接调用一次异步函数即可（组件顶层脚本在页面加载时运行）。把「状态」「数据」「错误」放进同一个状态机，模板里分支渲染，避免出现多个互相矛盾的布尔值。',
-          '如果请求会随用户输入或筛选条件频繁触发，建议使用 `@vue-static-template/use` 的 `useAsyncAction(async ({ signal }, ...args) => ...)`：它统一托管 `pending`、`error` 和 `data`（均为 `ShallowRef`），并在每次重新调用 `execute()`、执行 `reset()`、清理侦听器或销毁作用域时自动中止上一次的 `AbortSignal` 并丢弃过期结果。完整参数与选项见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
+          '若请求会随用户输入频繁触发，推荐使用 `@vue-static-template/use` 的 [useAsyncAction](../use/state-and-async.html#use-async-action)：它统一管理 `pending`、`error` 和 `data`，并在重跑、重置或销毁时自动中止旧请求的 `AbortSignal` 以防竞态覆盖。',
         ],
         codes: [
           {
@@ -254,7 +254,7 @@ async function showChart() {
         ],
         bullets: [
           '在页面里看见意外的 `vendor/*.js`：先看终端的 `BARE_SIDE_EFFECT_VENDOR` 告警指向的源文件。',
-          '想确认哪个页面为什么带了 JS：见「子目录部署与排查意外 JS」。',
+          '想确认哪个页面为什么带了 JS：见 [子目录部署与排查意外 JS](./recipe-deploy.html)。',
         ],
       },
     ],

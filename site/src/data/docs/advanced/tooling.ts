@@ -14,8 +14,8 @@ export const typescriptDocs: DocEntry[] = [
         id: 'client-types',
         heading: '客户端类型声明（src/env.d.ts）和显式导入',
         paragraphs: [
-          'Vue 3 原生的 4 个编译器宏（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`）保持全局免导入。在 `src/env.d.ts` 中添加一行类型引用后，即使项目未安装 `vue`，VS Code（Volar）和 TypeScript 也能直接识别这 4 个全局宏，以及 `*.vue`、`*.css`、`?raw`、`?url`、`?inline` 和图片、字体等常见静态资源模块。',
-          "其余轻响应式原语（`ref`、`shallowRef`、`computed`、`watch`、`watchEffect`、`onWatcherCleanup`、`effect`、`nextTick`、`isRef`、`unref` 和 `toValue`）与编译期专用宏（`useTemplateRef`、`useId`、`usePage`、`href`、`definePageMeta`、`defineAsyncComponent` 和 `hydrateOn*`）均由三层主包和 `@vue-static-template/core/browser` 直接导出（三个包的 `./reactivity` 子入口亦导出轻响应式原语与 `TemplateRef` 等类型）。须在 `<script setup lang=\"ts\">` 中从当前安装包显式导入即可获得完整类型推导；本项目对齐 Vue 3 SFC 语法与 Volar、Oxlint 和 Oxfmt 工具链，不劫持 `'vue'` 包——`.vue` 内从 `'vue'` 导入运行时符号会触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许），`.vue` 外交由 Vite 原生处理。仅编译期专用宏在 `.vue` 之外直接调用会抛出异常，轻响应式原语均可在 `.ts` 组合式函数与单测中直接运行。",
+          '4 个 Vue 3 原生宏（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`）保持全局免导入。在 `src/env.d.ts` 中加入一行 `client` 引用后，即使未安装 `vue`，编辑器与 `tsc` 也能识别全局宏及 `*.vue`、`*.css`、`?raw`/`?url`/`?inline` 和静态资源类型。',
+          "其余轻响应式原语与编译期专用宏由三层主包导出，在 `<script setup lang=\"ts\">` 中显式导入即可获得完整推导（详见 [导入来源与 client.d.ts](../api/reactivity-utilities.html#imports-and-client-types)）。项目不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许）。",
         ],
         codes: [
           {
@@ -94,8 +94,8 @@ export default defineConfig({
         id: 'tsconfig',
         heading: '推荐的 tsconfig.json 配置（TypeScript 7.1 Content Mapper）',
         paragraphs: [
-          '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict`、`resolveJsonModule` 与 `allowImportingTsExtensions`（对齐 Vite 8 `configLoader: native` 下在 `vite.config.ts` 中显式导入 `./src/.../*.ts` 与 `with { type: \'json\' }`），并在顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`。',
-          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、泛型组件（`<script setup lang="ts" generic="T">`）与外部零 VDOM `.vue` 组件库（如 `@vue-static-template/lulu`）的 Props/Emits 补全、`href()` 路由校验和实时容错提示。此外，生成的 `.vue-static/routes.d.ts` 会自动在顶部写入 `/// <reference types="vite-plugin-vue-static/client" />`，即使 `.vue` 仅包含 `import \'@/styles/prose.css\'` 等 CSS 副作用导入也不会在 TS 7.1 下触发 `TS2882`。',
+          '采用与 Vite 8 一致的 `Bundler` 解析模式，开启 `strict`、`resolveJsonModule` 和 `allowImportingTsExtensions`，并在顶层配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `.vue-static/**/*.d.ts`。',
+          '接入 Content Mapper 后，无需 `vue` 或 Volar，运行原生 `tsc --noEmit --runExternalCode` 即可获得 `.vue` 模板、泛型组件、外部零 VDOM 组件库（如 `@vue-static-template/lulu`）与 `href()` 路由的全量类型检查。生成的 `.vue-static/routes.d.ts` 还会自动注入 `vite-plugin-vue-static/client` 引用，避免 CSS 副作用导入触发 `TS2882`。',
         ],
         code: {
           lang: 'json',
@@ -186,8 +186,12 @@ export default definePaths(() =>
         id: 'optional-vue-tsc',
         heading: '可选回退：在旧版 Volar / TS 5 环境接入 vue-tsc',
         paragraphs: [
-          '使用 TypeScript 7.1 Content Mapper 时无需安装 `vue` 或 Volar 即可在 CLI 与编辑器中直接获得 `.vue` 模板诊断和智能补全。如果团队仍在旧版 Volar（TS 5）编辑器环境中工作并希望使用 `vue-tsc`，可按需在 `devDependencies` 补充 `vue` 类型依赖。',
-          '接入时需要注意三个要点：第一，必须同时在 `devDependencies` 安装 `vue`（或仅安装 `@vue/runtime-dom` 并在 `tsconfig.json` 设置 `"vueCompilerOptions": { "lib": "@vue/runtime-dom" }`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`；第二，保持项目中仅存在单份 `@vue/reactivity`（必要时在 `tsconfig.json` `paths` 中显式锁定），避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效；第三，可在 `.vscode/settings.json` 中排除 `^vue$` 和 `^@vue/` 自动导入，防止编辑器优先推荐从 `vue` 导入。',
+          '使用 TypeScript 7.1 Content Mapper 时无需安装 `vue` 或 Volar。若团队仍在旧版 Volar（TS 5）环境中并希望使用 `vue-tsc`，可在 `devDependencies` 补充类型依赖，并注意以下三点：',
+        ],
+        bullets: [
+          '同时安装 `vue`（或 `@vue/runtime-dom` 并配置 `vueCompilerOptions.lib`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`。',
+          '通过 `tsconfig.json` `paths` 锁定单份 `@vue/reactivity`，避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效。',
+          '在 `.vscode/settings.json` 中排除 `^vue$` 与 `^@vue/` 自动导入，防止编辑器误推荐从 `vue` 导入。',
         ],
         codes: [
           {

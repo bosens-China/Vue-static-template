@@ -84,9 +84,12 @@ export default defineConfig({
         id: 'postcss-and-lightningcss',
         heading: '生产 CSS 合并策略、PostCSS 与 Lightning CSS',
         paragraphs: [
-          '生产构建直接复用 Vite 原生 `build.cssCodeSplit` 控制 CSS 输出粒度。默认 `build.cssCodeSplit: true` 下：单页站点合并为 1 份 `assets/css/pages/<page>.css`（每页 1 个 `<link>`，零 CSS 不输出空文件）；多页站点按保序布局前缀分组提取各布局组的共同头部样式（如 UnoCSS、`transitions`、`shared` 与对应布局样式）合并为 `assets/css/common-[hash].css`、`assets/css/common-2-[hash].css` 等（独立无布局页直接输出单份 `pages/<page>.css`，不截断主布局公共底座），各页剩余样式按原层序合并为 `assets/css/pages/<page>.css`（批量路由 `[slug].vue` 共享 `assets/css/pages/<batchSlug>.css`，跨页共享样式与多变体统一采用 `shared.css`、`shared-2.css` 和 `<page>-2.css` 确定性可读命名，零十六进制哈希），每页严格保持 1～2 个 `<link>`。',
-          '设为 `build: { cssCodeSplit: false }` 时，全站合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写 Vite 原生全局 CSS，会自动隔离为 `assets/css/global-[hash].css` 避免撞车（注意此模式下非 scoped 页面样式会全站共享）。`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）与纯 CSS 原地热更新（无 `full-reload`，生产构建 0 B 注入），`@vue-static-template/core` 与 `@vue-static-template/node` 仍保持结构化 `styles[]` 不变。',
-          '合并前每个样式片段都会经 Vite 原生 `preprocessCSS` 走 PostCSS 插件（如 Autoprefixer），并按最终输出 CSS 的目录深度重写相对 `url(...)` 资源（超限图片与字体按哈希拷贝至 `assets/images/` 或 `assets/fonts/`）。全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`）；设为 `false` 时会保留来源分段注释并展开可读。',
+          '生产构建直接复用 Vite 原生 `build.cssCodeSplit` 控制 CSS 输出粒度，并在合并前通过 `preprocessCSS` 执行 PostCSS 与相对 `url(...)` 重写：',
+        ],
+        bullets: [
+          '**默认拆分（`build.cssCodeSplit: true`）**：单页站合并为 1 份 `assets/css/pages/<page>.css`；多页站按布局前缀提取公共底座为 `assets/css/common-[hash].css`（次级布局组依次为 `common-2-[hash].css`），各页剩余样式合并为 `assets/css/pages/<page>.css`（批量路由共享 `pages/<batchSlug>.css`，跨页共享样式与变体采用 `shared.css`、`<page>-2.css` 等无哈希可读名），每页严格 1～2 个 `<link>`。',
+          '**全站合并（`build.cssCodeSplit: false`）**：合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写全局 CSS，则自动隔离为 `assets/css/global-[hash].css`（注意此模式下非 scoped 页面样式会全站共享）。',
+          '**压缩与开发体验**：全部 CSS 默认经 Vite 8 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 时保留来源分段注释并展开可读；`vite dev` 支持纯 CSS 原地热更新而不触发整页重载。',
         ],
         code: {
           lang: 'ts',
@@ -274,8 +277,8 @@ export default defineConfig({
         id: 'use-page-href-and-markdown',
         heading: 'usePage()、href()、definePaths() 和 Markdown 页面',
         paragraphs: [
-          '在页面或 `layout.vue` 中优先调用编译期宏 `const page = usePage()`（不可解构 `usePage()`）读取 `pathname`、`route`、`params`、`rootPrefix`、`base`、`site`、`url`、`meta` 和 `frontmatter`（纯静态页保持 0 B JS）；站内跳转统一使用 `href(route, params?)` 自动适配页面深度、`cleanUrls` 和显式 `base`，配合 `tsconfig.json` 的 `.vue-static/**/*.d.ts` 获得路由路径和参数类型检查。在交互组件的事件处理函数里引用非页面静态文件（如 `llms.txt`、`search-index.json`）时，先提取 `const rootPrefix = page.rootPrefix`，避免序列化整个 `page` 对象造成跨页重复变体。',
-          "编写 `[slug].paths.ts` 时推荐用 `definePaths()` 包装默认导出（也可显式传 `<Props, Params>` 泛型），在模板内用 `href('/docs/[slug]', { slug })` 代替手动拼接 `./${slug}.html`。如需在 `src/pages/` 下直接编写 `.md` 页面，可按需安装可选官方包 `@vue-static-template/markdown`，通过 `vueStatic({ extensions: [markdown()] })` 接入，并使用 `@vue-static-template/markdown/content` 的 `getPages()` 在构建期查询文章元信息。",
+          '在页面或 `layout.vue` 中优先使用 [usePage()](../api/page-macros.html#use-page) 读取路径、参数和 Frontmatter（不可直接解构），站内跳转统一使用 [href()](../api/page-macros.html#href) 自动适配目录深度、`cleanUrls` 和 `base`。若交互组件的事件回调只需要根前缀，请先提取 `const rootPrefix = page.rootPrefix`，避免序列化整个 `page` 对象。',
+          '编写 `[slug].paths.ts` 时推荐用 [definePaths()](../api/routing-and-endpoints.html#define-paths) 包装默认导出。如需在 `src/pages/` 下直接写 `.md` 页面，可安装 [@vue-static-template/markdown](../api/markdown.html)，通过 `extensions: [markdown()]` 接入并用 `getPages()` 在构建期查询文章元信息。',
         ],
         codes: [
           {

@@ -156,9 +156,53 @@ export const troubleshootingDoc: DocEntry = {
       id: 'build-warnings',
       heading: '构建末段体检告警和常见体积排查',
       paragraphs: [
-        '不要在同一个 `.ts` 文件中同时导出依赖 `marked`、`shiki` 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入，将构建期包拖进 `assets/js/vendor/`。`vite build` 末段会自动检测并告警此类裸副作用 `vendor` 导入，将两类函数拆至独立 `.ts` 模块即可消除。',
-        '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，如需压缩整份业务 JS 可配置 Vite 原生 `build: { minify: true }`。若客户端内联常量或组件传参超过 `16 KB`，构建报告会提示将其迁移至静态 JSON 端点按需 `fetch()`；批量路由漏传必填字段会发出 `[MISSING_REQUIRED_PROP]` 告警（配 `strictProps: true` 升级为报错），开启 `strictStatic` 与 `reportStatic` 可强制守护 0 B 客户端 JS 页面并追踪脚本来源组件链。图片尺寸审计规则 `MISSING_IMAGE_DIMENSIONS` 与 `OVERSIZED_IMAGE_DIMENSIONS` 默认关闭，可按需通过 `diagnostics.rules` 开启。',
+        '构建期包（如 `marked`、`shiki`）与浏览器工具不要混写在同一 `.ts` 模块中，否则打包器会保留裸副作用导入将其拖入 `assets/js/vendor/`；拆成独立模块即可消除构建末段的 `BARE_SIDE_EFFECT_VENDOR` 告警。',
+        '常见体积与质量门禁可通过 [diagnostics.rules](../api/diagnostics-and-cli.html#diagnostics-rules) 精细控制：内联数据超过 16 KB 建议迁至静态 JSON 端点按需 `fetch()`；开启 `strictProps`、`strictStatic` 与 `reportStatic` 可拦截漏传 Props 与意外客户端脚本；图片尺寸审计（`MISSING_IMAGE_DIMENSIONS`、`OVERSIZED_IMAGE_DIMENSIONS`）默认关闭，可按需开启。',
       ],
+    },
+    {
+      id: 'api-non-goals',
+      heading: '长期非目标 API 与推荐替代',
+      paragraphs: [
+        '为了保持编译期可证明与零 VDOM 边界，下列 API 不会在核心框架中提供；遇到对应需求时直接采用推荐替代即可：',
+      ],
+      table: {
+        headers: ['不提供的 API', '原因', '推荐替代'],
+        rows: [
+          [
+            '`reactive` / `toRefs`',
+            '深层 `Proxy` 解构易丢失响应性；`ref` 已覆盖全部场景',
+            '`ref()` 持有对象，直接读写 `.value.xxx`',
+          ],
+          [
+            '内置 SPA 全局状态库',
+            '多页站点页面间不共享内存状态，内核不绑定 Pinia/Vuex',
+            '按需使用 `@vue-static-template/use` 的 `defineStore()` 或 `useLocalStorage()`',
+          ],
+          [
+            '`useRouter` / `RouterLink`',
+            '没有客户端路由，每个页面都是真实 HTML',
+            '原生 `<a :href="href(...)">`',
+          ],
+          [
+            '`useFetch` / `useAsyncData`',
+            '运行时数据层会引入水合与缓存语义',
+            '构建期 `src/data/*.ts` 顶层 `await`，或浏览器 `fetch()` / `useAsyncAction()`',
+          ],
+          ['`defineStaticData`', '`.ts` 数据模块天然就是构建期数据', '普通 `src/data/*.ts` 模块'],
+          ['`useHead`', '头部标签在构建期静态写入', '`definePageMeta({ title, meta, links })`'],
+          [
+            '`KeepAlive` / `Teleport` / `Suspense`',
+            '依赖 VDOM 与运行时组件树',
+            '原生 `<dialog>`、`popover` 和 `<details>`',
+          ],
+          [
+            '`provide` / 生命周期钩子',
+            '隐式跨层依赖与运行时钩子无法在构建期证明',
+            '显式 props 加事件，顶层脚本即页面加载时执行',
+          ],
+        ],
+      },
     },
   ],
 }

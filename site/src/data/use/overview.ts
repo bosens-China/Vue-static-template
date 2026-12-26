@@ -116,17 +116,17 @@ watch(debounced, (value) => {
         headers: ['专题页面', '覆盖 API', '典型场景'],
         rows: [
           [
-            '持久化状态、时序与异步（`/use/state-and-async`）',
+            '[持久化状态、时序与异步](./state-and-async.html)',
             '`useLocalStorage`、`useSessionStorage`、`useDebounce`、`useThrottle`、`useAsyncAction`',
             '表单草稿保存、搜索框防抖、滚动节流与带自动取消的接口请求',
           ],
           [
-            'defineStore 与首屏防闪烁（`/use/store`）',
+            '[defineStore 与首屏防闪烁](./store.html)',
             '`defineStore`、`$id`、`$reset`、`$dispose`、`htmlAttrs`',
             '多组件共享购物车、侧栏状态或跨页无闪烁主题切换',
           ],
           [
-            'DOM 副作用、事件与观察器（`/use/dom`）',
+            '[DOM 副作用、事件与观察器](./dom.html)',
             '`useElementEffect`、`useEventListener`、`useResizeObserver`、`useIntersectionObserver`、`useClickOutside`、`useMediaQuery`',
             '第三方图表挂载销毁、全局快捷键、元素尺寸与视口监听、点击外部关闭弹层',
           ],

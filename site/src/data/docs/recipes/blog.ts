@@ -59,7 +59,7 @@ export type PostRoute = (typeof posts)[number]['route']`,
         },
         tip: {
           title: '想要在这里就拦住坏数据？',
-          body: '在 markdown({ validateFrontmatter }) 里统一校验后，getPages() 与页面渲染拿到的都是同一份校验后的 frontmatter，类型也可以直接用 Zod 或 Valibot 推导。见「Frontmatter 校验」。',
+          body: '在 `markdown({ validateFrontmatter })` 里统一校验后，`getPages()` 与页面渲染拿到的是同一份数据，类型可直接用 Zod 或 Valibot 推导（详见 [Frontmatter 校验](./recipe-frontmatter.html)）。',
           variant: 'default',
         },
       },

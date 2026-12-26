@@ -141,7 +141,7 @@ jobs:
             [
               '出现意外的 `assets/js/vendor/*.js`',
               '构建期库与浏览器库混在同一个 `.ts` 模块',
-              '拆成 `src/data/`（构建期）和 `src/utils/`（浏览器）两个模块，见「远程 API 和第三方浏览器库」',
+              '拆成 `src/data/`（构建期）和 `src/utils/`（浏览器）两个模块，见 [远程 API 和第三方浏览器库](./recipe-browser-libs.html)',
             ],
           ],
         },

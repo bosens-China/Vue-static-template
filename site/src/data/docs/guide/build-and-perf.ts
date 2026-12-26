@@ -67,9 +67,10 @@ export const buildAndPerfDocs: DocEntry[] = [
         id: 'hash-and-bundling',
         heading: '分层哈希、vendor 拆包和 build.target',
         paragraphs: [
-          '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
-          "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认 `bundleStrategy: 'auto'` 会随 `build.minify` 自动切换：默认未压缩（`build.minify: false`）下保持 `'readable'` 分文件展开可读；开启 `build: { minify: true }` 时自动切换为 `'compact'`，让 Rolldown 将单页内的亚 KB 组件胶水合并至页面入口（同时保留纯静态页 0 B JS 与跨页公共块去重），也可显式传入 `'readable'` 或 `'compact'` 覆盖，再配合 `minifyHtml: true`（基于 `htmlparser2` 安全压缩空白并原样保护 `<pre>`/`<code>`/`<textarea>`/`<script>`/`<style>` 及内联间距）进一步压减请求数与体积。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`）。",
-          '`vite dev` 开发服务器支持分级缓存失效、纯 CSS 热更新、结构化 `checkSfc()` 错误遮罩层和可视化诊断面板：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。访问 `/__vue-static/`（或读取 `/__vue-static/api/inspect.json`）可查看各页面的编译状态、0 B 擦除档或运行时档判定结果以及回退原因。想排查构建耗时瓶颈时，可传入 `vueStatic({ timings: true })` 或设置 `VUE_STATIC_TIMINGS=1` 打印各阶段耗时表（`vue-static check --timings` 和 `vue-static inspect --timings` 同样支持）。',
+          '业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`；兼容目标复用 Vite 原生 `build.target`（默认 `baseline-widely-available`）。',
+          "业务脚本输出在 `assets/js/{pages,components,composables,utils}/`。默认 `bundleStrategy: 'auto'` 跟随 `build.minify` 自动切换：`build.minify: false` 时分文件保持可读；开启 `build.minify: true` 时切换为 `'compact'` 合并单页内亚 KB 胶水块（纯静态页仍保持 0 B JS）。需要压缩 HTML 时可开启 `minifyHtml: true`（自动保护 `<pre>`、`<code>`、`<textarea>`、`<script>` 与 `<style>`）。",
+          "在默认 `hash: 'external'` 与 `hash: 'none'` 下，业务 CSS 和 JS 全程零十六进制哈希：跨页共享样式依次命名为 `shared.css`、`shared-2.css`，同名组件按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用顺序编号（`<comp>-2.js`），便于直接对接 JSP 或后端模板。",
+          '`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）和纯 CSS 原地热更新。访问 `/__vue-static/` 面板可查看每页的编译档位与擦除回退原因；传入 `vueStatic({ timings: true })` 或设置 `VUE_STATIC_TIMINGS=1` 可打印各构建阶段耗时（完整选项见 [vueStatic() API](../api/vite-plugin.html#vue-static)）。',
         ],
         table: {
           headers: [
@@ -124,11 +125,11 @@ export default defineConfig({
         heading: '静态资源导入（?raw、?url 和 ?inline）',
         paragraphs: [
           '`<script setup lang="ts">` 支持导入图片、字体等静态资源，以及 Vite 常用的 `?raw`、`?url` 和 `?inline` 后缀。生产构建遵循 Vite `assetsInlineLimit`，按 Layout A 输出带哈希且按字节内容去重的静态资源，并依页面深度生成相对路径或 `base` 路径；纯静态页面仍保持 **0 B JS**。',
-          '跨页共享的外部 CSS 同样可在 `<script setup lang="ts">` 中直接写副作用导入 `import \'@/styles/prose.css\'`（详解见“CSS、UnoCSS 和样式导入”一章）。若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等浏览器运行时特性，请将其放入独立的 `.ts` 工具模块再由组件导入，交由 Vite 8（Rolldown）原生打包。',
+          '跨页共享的外部 CSS 可直接在 `<script setup lang="ts">` 中写副作用导入 `import \'@/styles/prose.css\'`（详见 [CSS、UnoCSS 和样式导入](./css-and-unocss.html)）。若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等浏览器运行时特性，请移入独立 `.ts` 工具模块交由 Vite 8 打包。',
         ],
         tip: {
           title: '静态资源体积告警与零 CLS 尺寸补齐',
-          body: '构建期若检测到超过 500 KB 的图片资源，终端会输出 [LARGE_IMAGE_ASSET] 告警（largeImageThreshold 可调）。开启 imageDimensions: true 可零依赖自动为本地静态 <img> 补齐整数 width/height；如需 WebP/AVIF 转码或 responsive srcset，见 Recipes「图片处理、防 CLS 和按需转码」。',
+          body: '超过 500 KB 的图片资源会触发 `LARGE_IMAGE_ASSET` 告警（`largeImageThreshold` 可调）。开启 `imageDimensions: true` 可自动为本地静态 `<img>` 补齐整数 `width` / `height`；如需 WebP/AVIF 转码或响应式 `srcset`，见 [图片处理、防 CLS 和按需转码](./recipe-images.html)。',
         },
         code: {
           lang: 'vue',
@@ -155,7 +156,7 @@ import demoCode from '@/components/Demo.vue?raw'
         id: 'vite8-config-loader-and-files',
         heading: 'Vite 8 原生配置加载（configLoader: native）与 files() 静态端点',
         paragraphs: [
-          "Vite 8 在 Node.js 22+ 下默认通过原生 ESM/TS 加载 `vite.config.ts`（`configLoader: native`）。当配置文件直接导入仓库内的本地 `.ts` 模块或 `.json` 数据（例如用于生成 `search-index.json`、`rss.xml` 或 `llms.txt` 的构建脚本）时，请遵循原生 ESM 语法约定：本地 `.ts` 导入显式写出 `.ts` 后缀，JSON 导入添加 `with { type: 'json' }` 断言，并在 `tsconfig.json` 中配合 `noEmit: true` 开启 `allowImportingTsExtensions: true` 与 `resolveJsonModule: true`。",
+          "Vite 8 在 Node.js 22+ 下默认原生加载 `vite.config.ts`（`configLoader: native`）。配置文件中导入本地 `.ts` 模块需显式写出 `.ts` 后缀，导入 JSON 需带 `with { type: 'json' }`，并在 `tsconfig.json` 中开启 `allowImportingTsExtensions` 与 `resolveJsonModule`。",
           '对于全站级纯静态数据端点（如 `assets/search-index.json`、`rss.xml`、`robots.txt`、`llms.txt`），推荐统一放在 `vueStatic({ files })` 回调中集中产出：构建时自动写入 `dist/`，开发期自动按文件扩展名设置 `Content-Type`，零额外客户端脚本泄漏。',
         ],
         code: {
@@ -329,7 +330,7 @@ const plans = [
         },
         tip: {
           title: '大体积数据和静态搜索走异步 JSON 或 Pagefind',
-          body: '业务 JS（含组件初始 props）默认因 build.minify: false 保持展开可读，需要压缩整份业务 JS 可配置 build: { minify: true }。超过 16 KB 的检索数据推荐通过 src/pages/search-index.json.ts 或 files 输出独立 JSON 按需 fetch()；超过 100 页的站点推荐使用 Pagefind 分片全文搜索（详见“静态搜索接入建议”一章）。',
+          body: '业务 JS 默认保持可读，需要压缩时配置 `build: { minify: true }`。超过 16 KB 的检索数据建议通过 `src/pages/search-index.json.ts` 或 `files` 输出独立 JSON 按需 `fetch()`；超过 100 页的站点推荐使用 Pagefind 分片全文搜索（详见 [静态搜索接入建议](./static-search.html)）。',
         },
       },
     ],

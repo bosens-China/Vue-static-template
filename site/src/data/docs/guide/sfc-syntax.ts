@@ -130,10 +130,9 @@ const tags = ['SSG', 'Zero VDOM', 'Readable Output']
         id: 'slots-fallthrough-and-useid',
         heading: '插槽、编译期 $slots 剪枝、单根透传和 useId',
         paragraphs: [
-          '组件插槽统一使用 `#header` 和 `#default="{ item }"` 简写，不再支持旧版 `v-slot:` 或 `slot="..."`。在组件内部，除了 `<slot name="header">`，还支持静态表达式动态槽位名 `<slot :name="tab.id" />`（常用于选项卡和表格列分发；依赖响应式 `ref` 的运行时动态槽位名仍会在编译期报错）。',
-          '模板内原生支持编译期 `$slots.<name>` 存在性检查与死分支剪枝（如 `v-if="$slots.cover"`、`v-if="title || $slots.header"`、混合响应式 `v-if="open && $slots.footer"`，以及静态转发 `<template v-if="$slots.x" #header><slot name="x" /></template>`）。编译器在每个调用点静态计算插槽是否包含有意义节点（自动忽略纯空白文本和注释），未传入的分支连同外层空壳 DOM 一起剪除并保持 **0 B JS**。注意 `$slots` 仅作为编译期存在性映射使用，禁止直接调用 `$slots.foo()`，`<script setup>` 中的 `useSlots()` 仍不受支持，`<template #foo>` 上亦不支持响应式 `v-if`。',
-          '纯静态子组件只有一个根元素时，调用方传入的 `class`、`:disabled` 或 `@click` 会自动透传到根元素上。包括静态 `v-if` 和 `v-else` 各自单根（如在 `<a>` 和 `<button>` 之间二选一）的场景，子组件自身依然保持 **0 B JS**。',
-          '需要为 `<label for>`、ARIA 属性或 HTML5 `popovertarget` 生成唯一 ID 时，直接调用 `useId()`。它在编译期替换为稳定的短字符串，不需要浏览器运行时。',
+          '组件插槽统一使用 `#header` 和 `#default="{ item }"` 简写，不支持 `v-slot:` 或 `slot="..."`。组件内部除 `<slot name="header">` 外，也支持静态表达式动态槽位名 `<slot :name="tab.id" />`。',
+          '模板内支持编译期 [$slots](../api/sfc-macros.html#slots) 存在性剪枝（如 `v-if="$slots.cover"`、`v-if="title || $slots.header"`、混合响应式 `v-if="open && $slots.footer"` 以及 `<template v-if="$slots.x" #header>`）。未传入有意义节点的分支连同空壳 DOM 在编译期直接剪除并保持 0 B JS；禁止调用 `$slots.foo()` 或 `useSlots()`。',
+          '纯静态单根子组件（含静态 `v-if`/`v-else` 各自单根）会自动透传调用方传入的 `class`、`:disabled` 或 `@click` 且保持 0 B JS；需要为 `<label :for>`、ARIA 或 `popovertarget` 生成唯一 ID 时使用编译期 [useId()](../api/dom-and-async.html#use-id)。',
         ],
         code: {
           lang: 'vue',

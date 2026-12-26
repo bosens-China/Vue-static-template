@@ -187,10 +187,9 @@ function openDrawer() {
       id: 'composables-and-watch',
       heading: '组合式函数（Composable）和 watch / watchEffect',
       paragraphs: [
-        '多个组件需要复用带状态的交互逻辑（如 `useClipboard`、`useDark` 和 `useDialog`）时，可抽成外部 `.ts` 组合式函数并导入。返回 `ref` / `computed` 的浏览器组合式函数须严格遵循 `useXxx`（`/^use[A-Z]/`）命名规范，否则编译器会将其按构建期静态数据求值并在序列化失败时报错提示。',
-        '常见浏览器、状态和异步场景无需手写样板代码，可按需安装 `@vue-static-template/use`（提供 `defineStore`、`useEventListener`、`useClickOutside`、`useLocalStorage`、`useDebounce` 和 `useAsyncAction` 等组合式函数，零 `vue` 依赖并在作用域销毁时自动清理副作用），完整文档见 Hooks 频道（`/use/overview.html`）。',
-        '编译器采用**三档按需切换**策略：纯静态页 0 B JS；局部无逃逸的标量 `ref`、`computed` 组件保持 0 B 运行时；当 `ref` 持有 Object、Array、`Map`、`Set` 深层状态、存在引用逃逸，或调用外部 `use*` 组合式函数、`watch()` 与 `watchEffect()` 时，自动接入单份共享的惰性深层 `Proxy` 信号内核（`@vue-static-template/core/reactivity`，Vite 按需 Tree-shaking 后 `gzip` 约 3.7 KB），模板绑定编译为精准 DOM `effect(() => ...)`，依然不含 VDOM。',
-        "用户编写的组合式函数会跨页去重并输出到 `assets/js/composables/<name>.js`（保持可读排版），本地 `ref()` 与 `useTemplateRef()` 在该模式下保留 `{ value }` 形态，可以直接传进组合式函数；`.ts`/`.js` 组合式函数（含零 VDOM 组件库）请从 `@vue-static-template/core/reactivity` 或框架安装包导入响应式原语而非 `'vue'`，以确保 Dev（`optimizeDeps`）与 Build 共享同一内核实例。如果遇到不支持的语法报错，可查阅“编译限制和报错速查”一章。",
+        '跨组件复用的交互逻辑（如 `useClipboard`、`useDark`）可抽成外部 `.ts` 组合式函数，返回 `ref`/`computed` 的函数须遵循 `useXxx` 命名规范。常见状态与浏览器能力可直接安装 `@vue-static-template/use`（详见 [Hooks 频道](../use/overview.html)）。',
+        '编译器按组件需求三档自动切换：纯静态页 0 B JS；局部无逃逸标量 `ref`/`computed` 保持 0 B 运行时；当涉及深层对象/集合、引用逃逸、外部 `use*` 或 `watch`/`watchEffect` 时，按需共享单份惰性深层 `Proxy` 信号内核（`gzip` 约 3.7 KB），依然不含 VDOM。',
+        "外部组合式函数会跨页去重并输出至 `assets/js/composables/<name>.js`。在 `.ts`/`.js` 组合式函数或零 VDOM 组件库中，请从 `@vue-static-template/core/reactivity`（或当前框架包）导入响应式原语而非 `'vue'`；遇到语法拦截可查阅 [编译限制和报错速查](./troubleshooting.html)。",
       ],
       codes: [
         {
@@ -234,6 +233,40 @@ const label = computed(() => (isDark.value ? '切换为浅色' : '切换为深�
       tip: {
         title: '为什么不把组合式函数直接内联复制到每个组件？',
         body: '把组合式函数编译为共享的 assets/js/composables/*.js 并共用单份 Tree-shaking 后 gzip 约 3.7 KB 的 reactivity-[hash].js，既能支撑对象与集合的深层响应式，又能避免多组件复用时的代码膨胀并跨页强缓存。',
+      },
+    },
+    {
+      id: 'reactivity-decision',
+      heading: '常见交互场景选型与渐进 JS 产出阶梯',
+      paragraphs: [
+        '面对常见响应式和 DOM 需求时，直接按下面这张对照表选择唯一优先推荐的写法，避免在相似原语之间摇摆：',
+      ],
+      table: {
+        headers: ['需求场景', '优先推荐', 'JS 产出与说明'],
+        rows: [
+          ['纯静态展示与循环', '顶层常量 / `.ts` 数据', '0 B 页面交互 JS'],
+          ['派生计算值', '`computed()`', '局部标量保持 0 B 运行时擦除'],
+          ['一次性命令式 DOM（弹窗、聚焦）', '`useTemplateRef()`', '内置原语，保持 0 B 擦除'],
+          ['监听状态变化', '`watch()`', '先看能否在事件回调直接处理；`watch` 接入共享信号内核'],
+          ['自动追踪多个依赖副作用', '`watchEffect()`', '清理用 `onCleanup` 或 `onWatcherCleanup`'],
+          [
+            '第三方 DOM 实例挂载',
+            '`useElementEffect`',
+            '来自 `@vue-static-template/use`；未安装时用 `watchEffect` + `onCleanup`',
+          ],
+          ['自定义表单双向绑定', '`defineModel()`', '接入共享信号内核，对应父组件 `v-model`'],
+          [
+            '跨组件 / 跨页状态',
+            '`defineStore()`',
+            '来自 `@vue-static-template/use`，支持持久化与防闪烁',
+          ],
+          [
+            '大型非首屏交互组件',
+            '`defineAsyncComponent()`',
+            '搭配 `hydrateOnVisible` 等策略延迟加载激活',
+          ],
+          ['普通业务代码', '避免 `effect()`', '同步执行且无批处理，仅供编译器与底层库使用'],
+        ],
       },
     },
   ],

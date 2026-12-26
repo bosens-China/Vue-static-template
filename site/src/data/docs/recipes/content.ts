@@ -199,7 +199,7 @@ export default function buildSeoFiles(): Record<string, string> {
         id: 'recipe-feed-search',
         heading: '站内搜索',
         paragraphs: [
-          '搜索索引是同一类静态数据端点：`src/pages/search-index.json.ts` 返回精简 JSON，浏览器在用户第一次打开搜索框时再 `fetch()`。100 页以内的轻量方案与 100 页以上的 Pagefind 方案，详见「静态搜索接入建议」。',
+          '搜索索引是同一类静态数据端点：`src/pages/search-index.json.ts` 返回精简 JSON，浏览器在用户第一次打开搜索框时再 `fetch()`。100 页以内轻量方案与 Pagefind 方案详见 [静态搜索接入建议](./static-search.html)。',
         ],
       },
     ],

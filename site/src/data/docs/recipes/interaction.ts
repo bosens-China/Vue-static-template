@@ -19,7 +19,7 @@ export const interactionRecipeDocs: DocEntry[] = [
         paragraphs: [
           '主题状态依赖 `document` 和 `localStorage`，只能在浏览器里读写，所以放进以 `use` 开头的组合式函数。因为它返回 `ref`，函数名必须符合 `useXxx` 规范，编译器才能跨模块追踪依赖。',
           '组合式函数在页面加载时才运行，首屏已经渲染完毕，深色用户可能看到一次白屏闪烁。把「读取偏好并写 class」这件事前移到 `index.html` 的内联脚本里，脚本在首帧绘制前执行。',
-          '下面的 `useDark` 展示最精简的手写版本；生产项目可直接组合 `@vue-static-template/use` 的 `useLocalStorage` 和 `useMediaQuery`，自带同页多组件实时同步、跨标签页同步、字符串无引号默认序列化（兼容上方 `index.html` 脚本）、SSR/SSG 安全降级和作用域自动清理；若希望省去手写 `index.html` 防闪烁脚本并在多组件间共享 Store，请直接看下一节 `defineStore()`。完整参数见 API 参考 `@vue-static-template/use`（`/api/use.html`）。',
+          '下面的 `useDark` 展示最精简的手写版本。生产项目可直接组合 `@vue-static-template/use` 的 `useLocalStorage` 和 `useMediaQuery`，自带同页同步、跨标签页同步与构建期安全降级；若想省去手写 `<head>` 防闪烁脚本并共享状态，请看下一节 `defineStore()`（完整文档见 [Hooks 频道](../use/overview.html)）。',
         ],
         codes: [
           {
@@ -183,7 +183,7 @@ html[data-theme='dark'] {
         id: 'recipe-click-outside',
         heading: '菜单与弹层：点击外部自动关闭',
         paragraphs: [
-          '下拉菜单和自定义弹层常见需求是「点击区域外自动收起」。直接调用 `@vue-static-template/use` 的 `useClickOutside` 即可，通过 `ignore` 排除触发按钮，避免捕获阶段抢先关闭后又被点击事件重新打开。菜单销毁或 `v-if` 切换为 `false` 时会自动解绑监听（详见 API 参考 `@vue-static-template/use`）。',
+          '下拉菜单和自定义弹层常见需求是「点击区域外自动收起」。调用 `@vue-static-template/use` 的 [useClickOutside](../use/dom.html#use-click-outside) 并用 `ignore` 排除触发按钮，即可防止先关闭后又被重新打开；组件销毁时监听会自动回收。',
         ],
         code: {
           lang: 'vue',
