@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/bosens-China/Vue-static-template/compare/use-v0.22.0...use-v0.22.1) (2026-12-26)
+
+
+### Performance Improvements
+
+* **use:** 仅在开发阶段检查 defineStore 非 JSON 持久化字段并支持生产构建裁剪 ([1633a14](https://github.com/bosens-China/Vue-static-template/commit/1633a147b0e7821b01da7cd06a2e54f0b95093d7))
+
 ## [0.22.0](https://github.com/bosens-China/Vue-static-template/compare/use-v0.21.0...use-v0.22.0) (2026-12-25)
 
 
