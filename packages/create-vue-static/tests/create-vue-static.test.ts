@@ -73,9 +73,17 @@ function assertGeneratedProjectValid(root: string, template: TemplateName): void
   expect(oxlintConfig.overrides?.[0]?.rules?.['vue-static/no-external-compile-macro']).toBe('error')
 
   const tsconfig = JSON.parse(fs.readFileSync(path.join(root, 'tsconfig.json'), 'utf-8')) as {
+    compilerOptions?: {
+      allowImportingTsExtensions?: boolean
+      resolveJsonModule?: boolean
+      noEmit?: boolean
+    }
     contentMappers?: Array<{ package: string }>
     include: string[]
   }
+  expect(tsconfig.compilerOptions?.noEmit).toBe(true)
+  expect(tsconfig.compilerOptions?.allowImportingTsExtensions).toBe(true)
+  expect(tsconfig.compilerOptions?.resolveJsonModule).toBe(true)
   expect(tsconfig.contentMappers).toEqual([{ package: 'vite-plugin-vue-static' }])
   expect(tsconfig.include).toContain('.vue-static/**/*.d.ts')
 
@@ -354,4 +362,23 @@ describe('create-vue-static', () => {
     expect(formatCdTarget(outsideWithSpace, cwd)).toBe(`"${outsideWithSpace}"`)
     expect(formatCdTarget(path.dirname(cwd), cwd)).toBe(path.dirname(cwd))
   })
+
+  it('allows explicit .ts and JSON imports under Vite 8 native configLoader alignment', () => {
+    const targetDir = path.join(makeTempDir('cvs-native-ts-'), 'native-site')
+    scaffoldProject({ targetDir, template: 'minimal', packageManager: 'pnpm' })
+    fs.mkdirSync(path.join(targetDir, 'src/utils'), { recursive: true })
+    fs.writeFileSync(
+      path.join(targetDir, 'src/utils/site-meta.json'),
+      JSON.stringify({ title: 'Native Loader' }),
+    )
+    fs.writeFileSync(
+      path.join(targetDir, 'src/utils/helper.ts'),
+      `import meta from './site-meta.json' with { type: 'json' }\nexport const siteTitle: string = meta.title\n`,
+    )
+    fs.writeFileSync(
+      path.join(targetDir, 'src/utils/consumer.ts'),
+      `import { siteTitle } from './helper.ts'\nexport const heading: string = siteTitle\n`,
+    )
+    assertGeneratedProjectValid(targetDir, 'minimal')
+  }, 30_000)
 })
