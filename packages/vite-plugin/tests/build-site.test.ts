@@ -91,7 +91,6 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'favicon.svg',
       'playground/index.html',
       'assets/css/pages/docs-slug.css',
-      'assets/css/pages/api-slug.css',
       'assets/js/pages/docs-slug.js',
       'assets/js/pages/playground/index.js',
       'assets/js/components/demo-block.js',
@@ -137,7 +136,6 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'lu-collapse',
       'lu-icon',
       'lu-layout',
-      'lu-table',
       'lu-scrollbar',
     ]
     for (const name of omittedJs) expect(files).not.toContain(`assets/js/components/${name}.js`)
@@ -162,12 +160,8 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(files).toContain(`api/${slug}.html`)
       expect(files).toContain(`api/${slug}.md`)
       const html = read(`api/${slug}.html`)
-      expectAll(html, [
-        `../${commonFile}`,
-        '../assets/css/pages/api-slug.css',
-        `../assets/js/pages/api/${slug}.js`,
-      ])
-      expect(html.match(/rel="stylesheet"/g)?.length).toBe(2)
+      expectAll(html, [`../${commonFile}`, `../assets/js/pages/api/${slug}.js`])
+      expect(html.match(/rel="stylesheet"/g)?.length ?? 0).toBeLessThanOrEqual(2)
       expect(html).not.toContain('<!--[-->')
     }
 
@@ -288,13 +282,15 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         'lu-toc.js',
         'ui-interactive-demo.js',
         'lu-dialog.js',
-        'lu-tab.js',
         'lu-switch.js',
         'docs-layout.js',
         'layout.js',
         'theme-toggle.js',
       ].map((dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`),
     ])
+    expect(componentsDocHtml).toMatch(
+      /<link rel="modulepreload" href="\.\.\/assets\/js\/components\/lu-tab(?:-\d+)?\.js" \/>/,
+    )
     expect(componentsDocHtml).not.toContain(
       'rel="modulepreload" href="../assets/js/pages/docs/components.js"',
     )

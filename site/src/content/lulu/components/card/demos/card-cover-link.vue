@@ -10,7 +10,7 @@ import LuGrid from '@vue-static-template/lulu/LuGrid.vue'
       subtitle="博客封面与整卡跳转示例"
       icon="zap"
       badge="推荐"
-      href="#card-cover-link"
+      href="#demo-card-cover-link"
       padding="sm"
     >
       <template #cover>

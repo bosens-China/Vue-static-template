@@ -3,5 +3,8 @@ import LuPager from '@vue-static-template/lulu/LuPager.vue'
 </script>
 
 <template>
-  <LuPager :prev="null" :next="{ title: '按需打包策略', href: '#on-demand', label: '继续阅读' }" />
+  <LuPager
+    :prev="null"
+    :next="{ title: '按需打包策略', href: '../docs/best-practices.html', label: '继续阅读' }"
+  />
 </template>

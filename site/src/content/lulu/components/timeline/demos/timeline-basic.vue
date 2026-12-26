@@ -8,7 +8,7 @@ const releases = [
     title: '新增全站内容与展示组件套件',
     description: '补齐排版、对比卡、步骤条、时间线、指标卡、轮播、跑马灯与返回顶部组件。',
     variant: 'primary' as const,
-    href: '#changelog-latest',
+    href: '#demo-timeline-basic',
   },
   {
     time: '2026-11',

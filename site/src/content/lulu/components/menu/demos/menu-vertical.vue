@@ -5,15 +5,20 @@ const groups = [
   {
     title: '快速开始',
     items: [
-      { label: '简介与安装', href: '#intro', icon: 'book-open' as const },
-      { label: '按需打包策略', href: '#on-demand', icon: 'zap' as const, badge: '0 B' },
-      { label: '主题与令牌', href: '#theming', icon: 'palette' as const },
+      { label: '简介与安装', href: './getting-started.html', icon: 'book-open' as const },
+      {
+        label: '按需打包策略',
+        href: '../docs/best-practices.html',
+        icon: 'zap' as const,
+        badge: '0 B',
+      },
+      { label: '主题与令牌', href: './theming.html', icon: 'palette' as const },
     ],
   },
   {
     title: '更多资源',
     items: [
-      { label: '更新日志', href: '#changelog', icon: 'file-text' as const, disabled: true },
+      { label: '更新日志', href: './index.html', icon: 'file-text' as const, disabled: true },
       {
         label: 'GitHub 仓库',
         href: 'https://github.com/bosens-China/Vue-static-template',
@@ -27,7 +32,12 @@ const groups = [
 
 <template>
   <div class="demo-sider">
-    <LuMenu mode="vertical" :groups="groups" active-href="#on-demand" aria-label="文档侧边菜单" />
+    <LuMenu
+      mode="vertical"
+      :groups="groups"
+      active-href="../docs/best-practices.html"
+      aria-label="文档侧边菜单"
+    />
   </div>
 </template>
 

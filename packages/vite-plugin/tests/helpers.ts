@@ -86,7 +86,12 @@ export function assertValidStaticLinks(files: string[], read: (rel: string) => s
         expect(content, `Missing anchor #${rawTarget.slice(1)} in ${htmlFile}`).toContain(
           `id="${rawTarget.slice(1)}"`,
         )
-      } else if (!rawTarget.startsWith('http://') && !rawTarget.startsWith('https://')) {
+      } else if (
+        !rawTarget.startsWith('http://') &&
+        !rawTarget.startsWith('https://') &&
+        !rawTarget.startsWith('data:') &&
+        !rawTarget.startsWith('mailto:')
+      ) {
         const cleanTarget = rawTarget.split('#')[0] ?? rawTarget
         const resolved = path.posix.normalize(path.posix.join(dir, cleanTarget))
         expect(files, `Broken link "${rawTarget}" in ${htmlFile}`).toContain(resolved)

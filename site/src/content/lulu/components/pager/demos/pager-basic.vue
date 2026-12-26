@@ -4,10 +4,14 @@ import LuPager from '@vue-static-template/lulu/LuPager.vue'
 
 <template>
   <LuPager
-    :prev="{ title: '快速开始', href: '#getting-started', description: '5 分钟完成安装与首屏验证' }"
+    :prev="{
+      title: '快速开始',
+      href: './getting-started.html',
+      description: '5 分钟完成安装与首屏验证',
+    }"
     :next="{
       title: '双主题设计令牌',
-      href: '#theming',
+      href: './theming.html',
       description: '了解 Global / Semantic / Component 三层体系',
     }"
   />
