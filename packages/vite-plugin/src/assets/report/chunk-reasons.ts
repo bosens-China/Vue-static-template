@@ -160,15 +160,23 @@ function inspectVueSource(absFile: string, cache: Map<string, VueSourceHints>): 
   return hints
 }
 
+function isComponentChunkFile(fileName: string, componentChunks?: ReadonlySet<string>): boolean {
+  return (
+    fileName.startsWith('assets/js/components/') ||
+    (fileName.startsWith('assets/js/chunks/') && Boolean(componentChunks?.has(fileName)))
+  )
+}
+
 function collectOwnNonComponentDeps(
   startChunk: string,
   directImports: readonly string[],
   chunkImportsByFile: ReadonlyMap<string, readonly string[]>,
+  componentChunks?: ReadonlySet<string>,
 ): Set<string> {
   const visited = new Set<string>([startChunk])
   const out = new Set<string>()
   const queue = directImports.filter(
-    (dep) => !dep.startsWith('assets/js/components/') && !dep.startsWith('assets/js/pages/'),
+    (dep) => !isComponentChunkFile(dep, componentChunks) && !dep.startsWith('assets/js/pages/'),
   )
   while (queue.length > 0) {
     const cur = queue.shift()!
@@ -176,7 +184,7 @@ function collectOwnNonComponentDeps(
     visited.add(cur)
     out.add(cur)
     for (const next of chunkImportsByFile.get(cur) ?? []) {
-      if (!visited.has(next) && !next.startsWith('assets/js/components/')) queue.push(next)
+      if (!visited.has(next) && !isComponentChunkFile(next, componentChunks)) queue.push(next)
     }
   }
   return out
@@ -194,10 +202,18 @@ export function inspectEmittedVueChunk(params: {
   absVueFile: string | undefined
   chunkImportsByFile: ReadonlyMap<string, readonly string[]>
   localSourceByChunk: ReadonlyMap<string, string>
+  componentChunks?: ReadonlySet<string>
   vueCache: Map<string, VueSourceHints>
 }): InspectedChunk {
-  const { chunkFileName, code, absVueFile, chunkImportsByFile, localSourceByChunk, vueCache } =
-    params
+  const {
+    chunkFileName,
+    code,
+    absVueFile,
+    chunkImportsByFile,
+    localSourceByChunk,
+    componentChunks,
+    vueCache,
+  } = params
   const parsed = parseSync(chunkFileName, code, {
     lang: 'ts',
     sourceType: 'module',
@@ -232,7 +248,12 @@ export function inspectEmittedVueChunk(params: {
       const names = imp.entries
         .filter((e) => !e.isType)
         .map((e) => e.importName.name ?? e.localName.value)
-      if (target.startsWith('assets/js/composables/')) {
+      if (
+        target.startsWith('assets/js/composables/') ||
+        (target.startsWith('assets/js/chunks/') &&
+          !isComponentChunkFile(target, componentChunks) &&
+          localSourceByChunk.has(target))
+      ) {
         const srcLabel = localSourceByChunk.get(target)
         const hookNames = names.filter(isComposableIdentifier)
         const fnNames =
@@ -265,8 +286,13 @@ export function inspectEmittedVueChunk(params: {
   }
 
   const directDeps = chunkImportsByFile.get(chunkFileName) ?? scannedDeps
-  const childCompChunks = directDeps.filter((dep) => dep.startsWith('assets/js/components/'))
-  const ownNonCompDeps = collectOwnNonComponentDeps(chunkFileName, directDeps, chunkImportsByFile)
+  const childCompChunks = directDeps.filter((dep) => isComponentChunkFile(dep, componentChunks))
+  const ownNonCompDeps = collectOwnNonComponentDeps(
+    chunkFileName,
+    directDeps,
+    chunkImportsByFile,
+    componentChunks,
+  )
   const pullsReactivityRuntime = [...ownNonCompDeps].some(isReactivityVendorChunk)
 
   for (const dep of directDeps) {
@@ -275,6 +301,13 @@ export function inspectEmittedVueChunk(params: {
       const fnNames = [...hints.composables]
       const fnText = fnNames.length > 0 ? fnNames.map((n) => `\`${n}\``).join(', ') : dep
       composableReasons.push(`external composable ${fnText}${srcLabel ? ` (${srcLabel})` : ''}`)
+    }
+  }
+  if (composableReasons.length === 0 && hints.composables.size > 0) {
+    const inlinedSrc = localSourceByChunk.get(chunkFileName)
+    if (inlinedSrc) {
+      const fnText = [...hints.composables].map((n) => `\`${n}\``).join(', ')
+      composableReasons.push(`external composable ${fnText} (${inlinedSrc})`)
     }
   }
 

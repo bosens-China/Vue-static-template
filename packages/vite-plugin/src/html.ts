@@ -11,31 +11,35 @@ export const TRANSITIONS_CSS = `@view-transition {
 }
 `
 
-export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">\n${JSON.stringify(
-  {
-    prefetch: [{ where: { selector_matches: 'a[data-prefetch="eager"]' }, eagerness: 'eager' }],
-    prerender: [
-      {
-        where: {
-          and: [
-            { href_matches: '/*' },
-            ...'txt,md,json,xml,pdf,zip'
-              .split(',')
-              .map((ext) => ({ not: { href_matches: `/*.${ext}` } })),
-            { not: { selector_matches: '[data-no-prerender], [download], [target]' } },
-          ],
-        },
-        eagerness: 'moderate',
+const SPECULATION_RULES_PAYLOAD = {
+  prefetch: [{ where: { selector_matches: 'a[data-prefetch="eager"]' }, eagerness: 'eager' }],
+  prerender: [
+    {
+      where: {
+        and: [
+          { href_matches: '/*' },
+          ...'txt,md,json,xml,pdf,zip'
+            .split(',')
+            .map((ext) => ({ not: { href_matches: `/*.${ext}` } })),
+          { not: { selector_matches: '[data-no-prerender], [download], [target]' } },
+        ],
       },
-      { where: { selector_matches: 'a[data-prerender="eager"]' }, eagerness: 'eager' },
-    ],
-  },
+      eagerness: 'moderate',
+    },
+    { where: { selector_matches: 'a[data-prerender="eager"]' }, eagerness: 'eager' },
+  ],
+}
+
+export const SPECULATION_RULES_SCRIPT = `<script type="speculationrules">\n${JSON.stringify(
+  SPECULATION_RULES_PAYLOAD,
   null,
   2,
 )
   .split('\n')
   .map((line) => `  ${line}`)
   .join('\n')}\n</script>`
+
+export const SPECULATION_RULES_COMPACT_SCRIPT = `<script type="speculationrules">${JSON.stringify(SPECULATION_RULES_PAYLOAD)}</script>`
 
 const VALID_HTML_ATTR_NAME_RE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/
 const escapeHtmlText = (t: string) =>
@@ -151,6 +155,8 @@ export interface InjectHtmlParams {
   scriptSrcs: string[]
   headScripts?: string[]
   speculationRules?: boolean
+  /** Emit compact single-line JSON for framework-generated speculation rules. */
+  compact?: boolean
   meta?: PageMeta
   resolveHeadHref?: (assetPath: string) => string
 }
@@ -233,11 +239,15 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
     headAdditions.push(`  <link rel="modulepreload" href="${escapeHtmlUrlAttr(href)}" />`)
   }
   if (params.speculationRules && !info.hasSpeculationRules) {
-    headAdditions.push(
-      SPECULATION_RULES_SCRIPT.split('\n')
-        .map((l) => `  ${l}`)
-        .join('\n'),
-    )
+    if (params.compact) {
+      headAdditions.push(SPECULATION_RULES_COMPACT_SCRIPT)
+    } else {
+      headAdditions.push(
+        SPECULATION_RULES_SCRIPT.split('\n')
+          .map((l) => `  ${l}`)
+          .join('\n'),
+      )
+    }
   }
 
   if (headAdditions.length > 0) {

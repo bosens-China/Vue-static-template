@@ -148,6 +148,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         ...createBuildRolldownConfig({
           userConfig,
           hashStrategy,
+          bundleStrategy: options.bundleStrategy ?? 'auto',
           vendorJsDir: VENDOR_JS_DIR,
           virtualPrefix: VIRTUAL_PREFIX,
           knownVendorByPath: session.knownVendorByPath,

@@ -20,6 +20,7 @@ const BUSINESS_SCRIPT_PREFIXES = [
   'assets/js/components/',
   'assets/js/composables/',
   'assets/js/utils/',
+  'assets/js/chunks/',
 ]
 
 const PAGE_DATA_SCRIPT_PREFIXES = ['assets/js/pages/', 'assets/js/composables/', 'assets/js/utils/']

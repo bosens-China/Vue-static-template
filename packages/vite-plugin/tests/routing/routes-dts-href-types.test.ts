@@ -8,6 +8,8 @@ import { generateRoutesDtsContent } from '../../src/routing/routes-dts.js'
 const CORE_DTS = path.resolve(import.meta.dirname, '../../../core/dist/index.d.ts')
 const CORE_CLIENT_DTS = path.resolve(import.meta.dirname, '../../../core/client.d.ts')
 const CORE_AMBIENT_DTS = path.resolve(import.meta.dirname, '../../../core/ambient.d.ts')
+const PLUGIN_ROOT = path.resolve(import.meta.dirname, '../..')
+const CORE_ROOT = path.resolve(import.meta.dirname, '../../../core')
 const MD_DTS = path.resolve(import.meta.dirname, '../../../markdown/dist/index.d.ts')
 const TSC_JS = path.resolve(import.meta.dirname, '../../../../node_modules/typescript/bin/tsc')
 
@@ -19,12 +21,24 @@ interface CliDiagnostic {
 function runTscTypecheck(files: Record<string, string>): CliDiagnostic[] {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vst-href-ts-'))
   try {
+    const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
+    fs.mkdirSync(path.join(tmpDir, 'node_modules/@vue-static-template'), { recursive: true })
+    fs.symlinkSync(
+      PLUGIN_ROOT,
+      path.join(tmpDir, 'node_modules/vite-plugin-vue-static'),
+      symlinkType,
+    )
+    fs.symlinkSync(
+      CORE_ROOT,
+      path.join(tmpDir, 'node_modules/@vue-static-template/core'),
+      symlinkType,
+    )
     const fileNames: string[] = []
     for (const [rel, content] of Object.entries(files)) {
       const abs = path.join(tmpDir, rel)
       fs.mkdirSync(path.dirname(abs), { recursive: true })
       fs.writeFileSync(abs, content, 'utf-8')
-      fileNames.push(rel)
+      if (/\.[cm]?ts$/.test(rel)) fileNames.push(rel)
     }
     const tsconfig = {
       compilerOptions: {
@@ -75,6 +89,7 @@ function runTscTypecheck(files: Record<string, string>): CliDiagnostic[] {
 describe('type-safe href() with generated routes.d.ts and client.d.ts', () => {
   it('accepts 1-arg static routes, query/hash suffixes, parameterized routes, and MarkdownPageEntry.route while rejecting invalid routes and missing params', () => {
     const routesDts = generateRoutesDtsContent(['/', '/about', '/blog/[slug]'])
+    expect(routesDts).toContain('/// <reference types="vite-plugin-vue-static/client" />')
     expect(routesDts).toContain('export type VueStaticRouteMap = {')
     expect(routesDts).toContain('"/": Record<never, never>')
     expect(routesDts).toContain('declare global {')
@@ -133,6 +148,18 @@ declare const ctx: import('${CORE_CLIENT_DTS.replace(/\\/g, '/').replace(/\.d\.t
 const slots = defineSlots<MySlots>()
 export { ctx, slots }
 `,
+    })
+    expect(diags.map((d) => d.text)).toEqual([])
+  })
+
+  it('resolves CSS side-effect imports via routes.d.ts without explicit vite-plugin-vue-static imports or env.d.ts', () => {
+    const routesDts = generateRoutesDtsContent(['/'])
+    expect(routesDts).toContain('/// <reference types="vite-plugin-vue-static/client" />')
+
+    const diags = runTscTypecheck({
+      'routes.d.ts': routesDts,
+      'styles.css': 'body { margin: 0; }\n',
+      'page.ts': `import './styles.css'\nexport const ok = true\n`,
     })
     expect(diags.map((d) => d.text)).toEqual([])
   })

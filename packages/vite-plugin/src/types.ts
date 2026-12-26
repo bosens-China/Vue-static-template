@@ -104,6 +104,8 @@ export type StaticFilesMap = Record<string, StaticFileValue>
 
 export type AssetHashStrategy = 'external' | 'all' | 'none'
 
+export type BundleStrategy = 'auto' | 'readable' | 'compact'
+
 export interface StaticFileEntry {
   /** Output file path relative to dist/ (e.g. 'rss.xml', 'assets/search-index.json'). */
   fileName: string
@@ -120,6 +122,19 @@ export interface VueStaticPluginOptions {
   format?: FormatOption
   /** Asset filename hashing strategy: `'external'` (default: hash shared `common`/`style` CSS, global CSS, vendor JS, and media while keeping page CSS and business JS clean), `'all'` (also hash page CSS and business JS), or `'none'`. */
   hash?: AssetHashStrategy
+  /**
+   * Client JS chunking strategy during `vite build`:
+   * - `'auto'` (default): resolves to `'compact'` when Vite `build.minify` is enabled (e.g. `build: { minify: true }`), and `'readable'` otherwise.
+   * - `'readable'`: preserves 1-to-1 readable component/composable/util chunks (`assets/js/components/*`, `assets/js/composables/*`, `assets/js/utils/*`).
+   * - `'compact'`: lets Rolldown consolidate sub-KB single-page component/composable glue into page entries and coalesce multi-page shared modules into `assets/js/chunks/*` while preserving 0 B JS static pages and shared `reactivity`/`dom` vendor chunks.
+   */
+  bundleStrategy?: BundleStrategy
+  /**
+   * Minify emitted HTML during `vite build` with the built-in zero-dependency safe HTML minifier
+   * (preserves `<pre>`, `<code>`, `<textarea>`, `<script>`, `<style>`, SVG text, attribute values, and inline spacing).
+   * Dev server output remains unminified. Defaults to `false`.
+   */
+  minifyHtml?: boolean
   /** Progressive multi-page transitions (`@view-transition`) and Speculation Rules. Defaults to auto-enabled when the site has more than 1 page. */
   navigation?: boolean
   /** Emit non-index/non-404 routes as `<route>/index.html` instead of `<route>.html`. Defaults to `false`. */

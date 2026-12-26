@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { generateRoutesDtsContent } from '../../src/routing/routes-dts.js'
 import { resolveTscScript } from '../helpers.js'
 
 const tempDirs: string[] = []
@@ -10,7 +11,10 @@ const pluginRoot = path.resolve(import.meta.dirname, '../..')
 const repoRoot = path.resolve(pluginRoot, '../..')
 const tscScript = resolveTscScript(repoRoot)
 
-function createMapperTestProject(files: Record<string, string>): string {
+function createMapperTestProject(
+  files: Record<string, string>,
+  options: { includeEnvDts?: boolean } = {},
+): string {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'vst-tsc-cm-e2e-'))
   tempDirs.push(dir)
 
@@ -60,10 +64,12 @@ function createMapperTestProject(files: Record<string, string>): string {
     ),
   )
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true })
-  fs.writeFileSync(
-    path.join(dir, 'src/env.d.ts'),
-    `/// <reference types="vite-plugin-vue-static/client" />\n`,
-  )
+  if (options.includeEnvDts !== false) {
+    fs.writeFileSync(
+      path.join(dir, 'src/env.d.ts'),
+      `/// <reference types="vite-plugin-vue-static/client" />\n`,
+    )
+  }
 
   for (const [relPath, content] of Object.entries(files)) {
     const absPath = path.join(dir, relPath)
@@ -286,5 +292,55 @@ const item = { title: '你好 🚀' }
     expect(typeof tools.checkSite).toBe('function')
     expect(typeof tools.inspectSite).toBe('function')
     expect('typecheckSite' in tools).toBe(false)
+  }, 30_000)
+
+  it('typechecks CSS side-effect imports without src/env.d.ts via routes.d.ts and cold-start supplemental (no TS2882)', () => {
+    const baseFiles = {
+      'src/styles/main.css': 'body { color: #111; }\n',
+      'src/pages/index.vue': `<script setup lang="ts">
+import '../styles/main.css'
+const title = 'No env.d.ts needed'
+</script>
+<template><h1>{{ title }}</h1></template>
+`,
+      'src/side-effect.ts': `import './styles/main.css'\nexport const loaded = true\n`,
+    }
+
+    // 1. With generated .vue-static/routes.d.ts and NO src/env.d.ts
+    const withRoutesDir = createMapperTestProject(
+      {
+        ...baseFiles,
+        '.vue-static/routes.d.ts': generateRoutesDtsContent(['/']),
+      },
+      { includeEnvDts: false },
+    )
+    const withRoutesRes = runNativeTsc(withRoutesDir)
+    expect(withRoutesRes.output).toBe('')
+    expect(withRoutesRes.status).toBe(0)
+
+    // 2. Cold-start (NO .vue-static/routes.d.ts and NO src/env.d.ts) via in-memory supplemental
+    const coldStartDir = createMapperTestProject(baseFiles, { includeEnvDts: false })
+    const coldStartRes = runNativeTsc(coldStartDir)
+    expect(coldStartRes.output).toBe('')
+    expect(coldStartRes.status).toBe(0)
+
+    // 3. Coexistence with vite/client reference
+    const viteClientDir = createMapperTestProject(
+      {
+        ...baseFiles,
+        'src/vite-env.d.ts': `/// <reference types="vite/client" />\n`,
+        '.vue-static/routes.d.ts': generateRoutesDtsContent(['/']),
+      },
+      { includeEnvDts: false },
+    )
+    const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
+    fs.symlinkSync(
+      path.resolve(pluginRoot, 'node_modules/vite'),
+      path.join(viteClientDir, 'node_modules/vite'),
+      symlinkType,
+    )
+    const viteClientRes = runNativeTsc(viteClientDir)
+    expect(viteClientRes.output).toBe('')
+    expect(viteClientRes.status).toBe(0)
   }, 30_000)
 })

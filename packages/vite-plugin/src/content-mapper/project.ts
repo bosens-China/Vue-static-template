@@ -251,8 +251,11 @@ function resolveSupplementalRoutesDts(
       project.pagesDirOption,
       project.inMemoryExtensions,
     )
+    const clientTypesPackage = project.frameworkTypesPackage.replace(/\/reactivity$/, '/client')
     const dts =
-      collected.patterns.length > 0 ? generateInferredRoutesDtsContent(collected.patterns) : null
+      collected.patterns.length > 0
+        ? generateInferredRoutesDtsContent(collected.patterns, clientTypesPackage)
+        : null
     project.supplementalRoutesCache = {
       snapshotKey: snapshot.snapshotKey,
       dts,

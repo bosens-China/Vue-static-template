@@ -1,4 +1,9 @@
-import { formatCode, type FormatOption, type StaticDataResolver } from '@vue-static-template/core'
+import {
+  formatCode,
+  minifyHtml,
+  type FormatOption,
+  type StaticDataResolver,
+} from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
 import {
   collectShellStylesheetHrefs,
@@ -121,7 +126,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       const facade = item.facadeModuleId ?? ''
       const isBusinessChunk =
         facade.startsWith(virtualPrefix) ||
-        /^assets\/js\/(?:pages|components|composables|utils)\//.test(key)
+        /^assets\/js\/(?:pages|components|composables|utils|chunks)\//.test(key)
       if (
         facade === `${virtualPrefix}__empty__.js` ||
         (!isBusinessChunk && (facade.endsWith('index.html') || !(item.code ?? '').trim()))
@@ -147,7 +152,10 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
         chunkTasks.push(
           (async () => {
             const cleaned = stripRolldownVirtualComments(item.code ?? '')
-            const formatted = await formatCode(cleaned, 'js', formatOption)
+            const formatted =
+              resolvedConfig.build.minify !== false
+                ? cleaned
+                : await formatCode(cleaned, 'js', formatOption)
             item.code = formatted
             emittedScriptMap.set(key, formatted)
             businessScriptsForUno.push({ fileName: key, code: formatted })
@@ -249,11 +257,15 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
           scriptSrcs,
           headScripts,
           speculationRules: enableTransitions,
+          compact: params.pluginOptions?.minifyHtml === true,
           meta: result.meta,
           resolveHeadHref: (assetPath) =>
             resolveAssetHref(normalizeShellAsset(assetPath), route.htmlFileName, explicitBase),
         })
-        const finalHtml = await formatCode(injected, 'html', formatOption)
+        const finalHtml =
+          params.pluginOptions?.minifyHtml === true
+            ? minifyHtml(injected)
+            : await formatCode(injected, 'html', formatOption)
         return { htmlFileName: route.htmlFileName, finalHtml }
       }),
     )

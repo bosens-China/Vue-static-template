@@ -146,11 +146,13 @@ export function analyzeSiteClientJs(params: {
   }
 
   const compAbsSourceByChunk = new Map<string, string>()
+  const componentChunks = new Set<string>()
   for (const { result } of compiledList) {
     for (const script of result.scripts) {
       if (!script.sourceFile || !script.fileName.startsWith('assets/js/components/')) continue
       const actual = actualScriptByLogical.get(script.fileName) ?? script.fileName
       compAbsSourceByChunk.set(actual, script.sourceFile)
+      componentChunks.add(actual)
     }
   }
 
@@ -166,6 +168,7 @@ export function analyzeSiteClientJs(params: {
         absVueFile: absVue,
         chunkImportsByFile,
         localSourceByChunk,
+        componentChunks,
         vueCache,
       })
       chunkCache.set(key, res)
@@ -237,11 +240,15 @@ export function analyzeSiteClientJs(params: {
         const recorded = ownerChainsByChunk.get(chunkFile)
         if (recorded && recorded.length > 0) {
           for (const frames of recorded) {
+            const leafFile = frames[frames.length - 1]?.file
+            const leafInspected =
+              leafFile && leafFile !== absVue ? getInspected(chunkFile, leafFile) : inspected
+            const leafRel = leafFile ? toRelPath(root, leafFile) : vueRel
             pushAttribution(
               ownerFramesToRelChain(frames, root),
               chunkFile,
-              vueRel,
-              inspected,
+              leafRel,
+              leafInspected,
               frames,
             )
           }

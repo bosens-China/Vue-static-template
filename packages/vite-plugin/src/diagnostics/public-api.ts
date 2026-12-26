@@ -58,6 +58,7 @@ export {
 } from '../routing/define-paths.js'
 export type {
   AssetHashStrategy,
+  BundleStrategy,
   ContentExtension,
   ContentExtensionConfigContext,
   ContentHeading,

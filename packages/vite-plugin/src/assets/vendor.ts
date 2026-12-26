@@ -4,10 +4,19 @@ import { fileURLToPath } from 'node:url'
 import { extractOxcModuleMetadata, type CompiledAsset } from '@vue-static-template/core'
 import { normalizePath, parseSync, type Alias, type UserConfig, type ViteDevServer } from 'vite'
 import { resolveRelativeVirtualId } from '../pages.js'
-import { decodeDevPathname, normalizeFsPath } from '../path-utils.js'
-import type { AssetHashStrategy, CachedPageCompilation, VendorBindings } from '../types.js'
+import { decodeDevPathname } from '../path-utils.js'
+import type {
+  AssetHashStrategy,
+  BundleStrategy,
+  CachedPageCompilation,
+  VendorBindings,
+} from '../types.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
-import { resolveTransitiveLocalUtilChunk, resolveVendorChunkName } from './helpers/static-assets.js'
+import {
+  createChunkFileNames,
+  createCodeSplittingConfig,
+  resolveBundleStrategy,
+} from './vendor/code-splitting.js'
 import {
   cleanModuleId,
   createOptimizeDepsConfig,
@@ -21,7 +30,6 @@ import {
   REACTIVITY_PKG,
   resolveFrameworkRuntimeRedirect,
   resolveReactivityRedirect,
-  VITE_ASSET_QUERY_RE,
 } from './vendor/runtime.js'
 
 export {
@@ -229,6 +237,7 @@ export function invalidateDevVendorModules(
 export function createBuildRolldownConfig(params: {
   userConfig: UserConfig
   hashStrategy: AssetHashStrategy
+  bundleStrategy?: BundleStrategy
   vendorJsDir: string
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
@@ -239,14 +248,16 @@ export function createBuildRolldownConfig(params: {
 }): UserConfig {
   const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
   const { localModuleNameByPath, isCssCodeSplit, getRootDir, getAliases } = params
+  const resolvedStrategy = resolveBundleStrategy(params.bundleStrategy, userConfig.build?.minify)
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
   const entryPattern = hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
-  const vendorPattern = `${vendorJsDir}/[name]${hashStrategy === 'none' ? '' : '-[hash]'}.js`
   const output: NonNullable<
     Exclude<NonNullable<UserConfig['build']>['rolldownOptions'], undefined>['output']
   > = {}
-  if (userOut?.minifyInternalExports === undefined) output.minifyInternalExports = false
+  if (userOut?.minifyInternalExports === undefined) {
+    output.minifyInternalExports = resolvedStrategy === 'compact'
+  }
   if (userOut?.assetFileNames === undefined) {
     const checkCssCodeSplit = isCssCodeSplit ?? (() => userConfig.build?.cssCodeSplit !== false)
     output.assetFileNames = (assetInfo) =>
@@ -254,84 +265,22 @@ export function createBuildRolldownConfig(params: {
   }
   if (userOut?.entryFileNames === undefined) output.entryFileNames = entryPattern
   if (userOut?.chunkFileNames === undefined) {
-    output.chunkFileNames = (chunkInfo) =>
-      chunkInfo.name.startsWith('assets/js/') ? entryPattern : vendorPattern
+    output.chunkFileNames = createChunkFileNames({
+      bundleStrategy: resolvedStrategy,
+      hashStrategy,
+      vendorJsDir,
+    })
   }
   if (userOut?.codeSplitting === undefined) {
-    output.codeSplitting = {
-      groups: [
-        {
-          debugName: 'vue-static-reactivity',
-          priority: 20,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) => (isReactivityModuleId(id, knownVendorByPath) ? 'reactivity' : null),
-        },
-        {
-          debugName: 'vue-static-dom',
-          priority: 20,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) => (isDomRuntimeModuleId(id, knownVendorByPath) ? 'dom' : null),
-        },
-        {
-          debugName: 'vue-static-component',
-          priority: 15,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) =>
-            id.startsWith(`${virtualPrefix}assets/js/components/`)
-              ? id.slice(virtualPrefix.length).replace(/\.js$/, '')
-              : null,
-        },
-        {
-          debugName: 'vue-static-composable',
-          priority: 12,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) => {
-            if (VITE_ASSET_QUERY_RE.test(id)) return null
-            const cleanId = cleanModuleId(id)
-            return (
-              localModuleNameByPath.get(cleanId) ??
-              localModuleNameByPath.get(normalizeFsPath(path.resolve(cleanId))) ??
-              null
-            )
-          },
-        },
-        {
-          debugName: 'vue-static-vendor',
-          priority: 10,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) =>
-            resolveVendorChunkName(
-              id,
-              virtualPrefix,
-              knownVendorByPath,
-              isReactivityModuleId,
-              REACTIVITY_PKG,
-              getRootDir?.(),
-              getAliases?.(),
-              isDomRuntimeModuleId,
-            ),
-        },
-        {
-          debugName: 'vue-static-local-dep',
-          priority: 5,
-          minSize: 0,
-          includeDependenciesRecursively: false,
-          name: (id) =>
-            resolveTransitiveLocalUtilChunk(
-              id,
-              virtualPrefix,
-              localModuleNameByPath,
-              getRootDir?.(),
-              getAliases?.(),
-            ),
-        },
-      ],
-    }
+    output.codeSplitting = createCodeSplittingConfig({
+      bundleStrategy: resolvedStrategy,
+      vendorJsDir,
+      virtualPrefix,
+      knownVendorByPath,
+      localModuleNameByPath,
+      getRootDir,
+      getAliases,
+    })
   }
 
   const rootDir = path.resolve(userConfig.root ?? process.cwd())
