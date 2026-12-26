@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.22.0...core-v0.23.0) (2026-12-26)
+
+
+### Features
+
+* **core:** 支持编译期 $slots.&lt;name&gt; 静态裁剪与内置 HTML 压缩 ([219a851](https://github.com/bosens-China/Vue-static-template/commit/219a8510eb69770a5d6cf6f16127d72a9f54eb0b))
+
 ## [0.22.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.21.0...core-v0.22.0) (2026-12-25)
 
 

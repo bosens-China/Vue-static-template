@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/bosens-China/Vue-static-template/compare/node-v0.22.0...node-v0.23.0) (2026-12-26)
+
+
+### Miscellaneous Chores
+
+* **node:** Synchronize core versions
+
 ## [0.22.0](https://github.com/bosens-China/Vue-static-template/compare/node-v0.21.0...node-v0.22.0) (2026-12-25)
 
 

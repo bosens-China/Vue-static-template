@@ -1,9 +1,9 @@
 {
-  "packages/core": "0.22.0",
-  "packages/node": "0.22.0",
-  "packages/vite-plugin": "0.22.0",
+  "packages/core": "0.23.0",
+  "packages/node": "0.23.0",
+  "packages/vite-plugin": "0.23.0",
   "packages/use": "0.22.0",
   "packages/markdown": "0.20.2",
-  "packages/create-vue-static": "0.20.2",
-  "packages/lulu": "0.7.1"
+  "packages/create-vue-static": "0.20.3",
+  "packages/lulu": "0.8.0"
 }

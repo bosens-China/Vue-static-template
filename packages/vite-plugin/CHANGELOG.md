@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/bosens-China/Vue-static-template/compare/vite-plugin-vue-static-v0.22.0...vite-plugin-vue-static-v0.23.0) (2026-12-26)
+
+
+### Features
+
+* **vite-plugin:** 自动注入样式客户端类型并支持 compact 分包与 HTML 压缩 ([5ba64f7](https://github.com/bosens-China/Vue-static-template/commit/5ba64f75f4a1b03ef9ee9bbc054b1d401a19d1f1))
+
 ## [0.22.0](https://github.com/bosens-China/Vue-static-template/compare/vite-plugin-vue-static-v0.21.0...vite-plugin-vue-static-v0.22.0) (2026-12-25)
 
 
