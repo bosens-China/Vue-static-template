@@ -3,6 +3,7 @@ import { parseScriptAst } from '../utils/ast.js'
 import { toCamelCase } from '../utils/html.js'
 import {
   findDisallowedInstanceGlobals,
+  findDisallowedSlotCalls,
   validateTemplateForDirective,
   validateTemplateModelDirective,
 } from './macro-decl/early-checks.js'
@@ -106,6 +107,14 @@ export function validateTemplate(
       raise(
         'STATIC_EVAL_ERROR',
         `Vue instance property \`${bad}\` is not supported in templates.`,
+        loc,
+      )
+    }
+    const badSlotCall = findDisallowedSlotCalls(rawExpr)
+    if (badSlotCall) {
+      raise(
+        'STATIC_EVAL_ERROR',
+        `Calling \`${badSlotCall}\` is not supported because \`$slots\` only exposes compile-time boolean slot presence. Check \`v-if="$slots.<name>"\` and render with \`<slot name="..." />\`.`,
         loc,
       )
     }

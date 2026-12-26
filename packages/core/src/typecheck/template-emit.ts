@@ -293,7 +293,11 @@ export function emitTemplateTypecheckBlock(
     builder.appendLine('    const $attrs: Record<string, unknown> = {};')
   }
   if (usedExprIdents.has('$slots')) {
-    builder.appendLine('    const $slots: Record<string, unknown> = {};')
+    builder.appendLine(
+      meta.slotsRawType
+        ? `    const $slots: Partial<Record<keyof (${meta.slotsRawType}), true>> = {};`
+        : '    const $slots: Record<string, boolean | undefined> = {};',
+    )
   }
 
   emitSiblingNodes(ctx, sfc.templateAst.children, '    ', null)

@@ -23,6 +23,7 @@ import {
   markIsolatedInlinedElement,
   renamePatternBindings,
 } from './scope-isolation.js'
+import { tryPruneTrivialInlineIfChain } from './slot-collect.js'
 
 export {
   makeSimpleExpr,
@@ -204,7 +205,8 @@ export function rewriteAndExpandChildTemplateNodes(
   isolateFromParentScope: boolean,
 ): TemplateChildNode[] {
   const out: TemplateChildNode[] = []
-  for (const node of nodes) {
+  for (let idx = 0; idx < nodes.length; idx++) {
+    const node = nodes[idx]!
     if (node.type === NODE_TYPES.TEXT || node.type === NODE_TYPES.COMMENT) {
       out.push({ ...node })
       continue
@@ -217,6 +219,36 @@ export function rewriteAndExpandChildTemplateNodes(
           node.content.loc,
         ),
       })
+      continue
+    }
+
+    const prunedIf = tryPruneTrivialInlineIfChain(nodes, idx, (expr) =>
+      rewriteChildExpression(expr, ctx, locals, false),
+    )
+    if (prunedIf.pruned === 'all') {
+      idx = prunedIf.nextIdx
+      if (prunedIf.winner) {
+        out.push(
+          ...rewriteAndExpandChildTemplateNodes(
+            [prunedIf.winner],
+            ctx,
+            locals,
+            isolateFromParentScope,
+          ),
+        )
+      }
+      continue
+    }
+    if (prunedIf.pruned === 'partial') {
+      idx = prunedIf.nextIdx
+      out.push(
+        ...rewriteAndExpandChildTemplateNodes(
+          prunedIf.liveBranches,
+          ctx,
+          locals,
+          isolateFromParentScope,
+        ),
+      )
       continue
     }
 

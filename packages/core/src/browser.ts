@@ -2,7 +2,7 @@ import {
   compilePage as compilePageCore,
   compileSfc as compileSfcCore,
 } from './compiler/compile-page.js'
-import { applyFormatOption } from './format.js'
+import { applyFormatOption, minifyHtml } from './format.js'
 import { parseSfc } from './sfc/parse.js'
 import { validateScript } from './sfc/validate-script.js'
 import { validateTemplate } from './sfc/validate-template.js'
@@ -207,6 +207,8 @@ export function validateSfc(source: string, filePath: string): void {
     validateTemplate(sfc)
   })
 }
+
+export { minifyHtml }
 
 export function formatCode(
   code: string,

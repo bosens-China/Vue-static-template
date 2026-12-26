@@ -221,7 +221,7 @@ export async function renderChildComponentTag(
             childIsInteractive,
           ),
         )
-      const slots = collectSlots(el, scope, opts)
+      const slots = collectSlots(el, scope, opts, localStaticVars)
 
       return opts.compileChildComponent({
         childFilePath,
@@ -260,6 +260,15 @@ function assertNoComponentsInDynamicBlock(
 ): void {
   for (const node of nodes) {
     if (node.type !== NODE_TYPES.ELEMENT || isDynamicMountNode(node)) continue
+    if (node.tag === 'slot') {
+      throw new VueStaticCompileError({
+        code: 'NO_COMPONENT_IN_DYNAMIC_BLOCK',
+        message: `\`<slot>\` cannot be rendered inside a reactive \`${blockKind}\` block because slots are expanded at compile time. Guard the slot statically with \`v-if="$slots.<name>"\` and toggle visibility with \`v-show\`.`,
+        file: opts.sfc.filePath,
+        line: node.loc.start.line,
+        column: node.loc.start.column,
+      })
+    }
     if (resolveImportedComponent(node.tag, opts.analyzed)) {
       throw new VueStaticCompileError({
         code: 'NO_COMPONENT_IN_DYNAMIC_BLOCK',

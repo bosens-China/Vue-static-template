@@ -43,6 +43,7 @@ import {
   isComponentInteractiveRecursive,
   nextChildInstanceId,
 } from './variants/component-variants.js'
+import { buildStaticSlotsMap } from './variants/slot-for.js'
 import { evaluateStaticConstsWithDemotion, loadNeededStaticData } from './variants/static-data.js'
 import { probeLocalComposables } from './variants/probe/composable-probe.js'
 import {
@@ -223,6 +224,7 @@ async function renderComponentStage(args: InternalCompileArgs) {
         sfc,
       )
       currentAnalyzed = demoted
+      scope.$slots = buildStaticSlotsMap(slots)
       const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
       const effective = {
         ...demoted,

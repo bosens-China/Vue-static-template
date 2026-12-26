@@ -1,8 +1,9 @@
 import { parseDocument } from 'htmlparser2'
 import MagicString from 'magic-string'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../../sfc/parse.js'
+import { VueStaticCompileError } from '../../types.js'
 import { elementMatchesScopedCss } from '../../utils/css-match.js'
-import { isDynamicExpression } from '../../utils/expr.js'
+import { evaluateStaticExpression, isDynamicExpression } from '../../utils/expr.js'
 import { serializeAttributes } from '../../utils/html.js'
 import { resolveStaticSlotNameDirective, tryPrerenderDynamicFor } from '../child-render.js'
 import { inlineDynamicForItemElement } from '../inline/index.js'
@@ -244,10 +245,71 @@ export function applySlottedScopesToRawHtml(
   return changed ? ms.toString() : rawHtml
 }
 
+export function hasMeaningfulSlotNodes(nodes: readonly TemplateChildNode[]): boolean {
+  return nodes.some(
+    (n) => !(n.type === NODE_TYPES.TEXT && !n.content.trim()) && n.type !== NODE_TYPES.COMMENT,
+  )
+}
+
+export function buildStaticSlotsMap(
+  slots: ReadonlyMap<string, { nodes: readonly TemplateChildNode[]; rawHtml?: string }>,
+): Readonly<Record<string, true>> {
+  const map = Object.create(null) as Record<string, true>
+  for (const [name, entry] of slots) {
+    const hasContent =
+      entry.rawHtml !== undefined
+        ? entry.rawHtml.trim().length > 0
+        : hasMeaningfulSlotNodes(entry.nodes)
+    if (hasContent) map[name] = true
+  }
+  return Object.freeze(map)
+}
+
+export function evaluateTemplateSlotCondition(params: {
+  el: TemplateElementNode
+  slotName: string
+  prevMatched: boolean | null
+  scope: Record<string, unknown>
+  reactiveVars: ReadonlySet<string>
+  localStaticVars: ReadonlySet<string>
+  filePath: string
+}): { include: boolean; nextMatched: boolean | null } {
+  const { el, slotName, prevMatched, scope, reactiveVars, localStaticVars, filePath } = params
+  const ifDir = findDirective(el, 'if')
+  const elseIfDir = findDirective(el, 'else-if')
+  const elseDir = findDirective(el, 'else')
+  if (!ifDir && !elseIfDir && !elseDir) {
+    return { include: true, nextMatched: null }
+  }
+  if (elseDir) {
+    const include = prevMatched === false
+    return { include, nextMatched: true }
+  }
+  const dir = (ifDir ?? elseIfDir)!
+  const cond = dir.exp?.content.trim() ?? 'false'
+  if (isDynamicExpression(cond, reactiveVars, localStaticVars)) {
+    throw new VueStaticCompileError({
+      code: 'STATIC_EVAL_ERROR',
+      message: `Reactive \`v-${dir.name}="${cond}"\` on \`<template #${slotName}>\` is not supported because slot presence is resolved at compile time. Move the reactive \`v-if\` inside the slot content instead.`,
+      file: filePath,
+      line: dir.loc.start.line,
+      column: dir.loc.start.column,
+    })
+  }
+  if (elseIfDir && prevMatched !== false) {
+    return { include: false, nextMatched: prevMatched }
+  }
+  const matched = Boolean(
+    evaluateStaticExpression(cond, scope, filePath, dir.loc.start.line, dir.loc.start.column),
+  )
+  return { include: matched, nextMatched: matched }
+}
+
 export function collectSlots(
   el: TemplateElementNode,
   scope: Record<string, unknown>,
   opts: RenderComponentOptions,
+  localStaticVars: ReadonlySet<string> = new Set(),
 ): Map<string, SlotEntry> {
   const slots = new Map<string, SlotEntry>()
   const defaultSlotNodes: TemplateChildNode[] = []
@@ -271,27 +333,47 @@ export function collectSlots(
   })
 
   if (tagSlotDir) {
-    slots.set(
-      tagSlotDir.arg?.content ?? 'default',
-      makeSlot(tagSlotDir.exp?.content.trim() ?? null, el.children),
-    )
+    if (hasMeaningfulSlotNodes(el.children)) {
+      slots.set(
+        tagSlotDir.arg?.content ?? 'default',
+        makeSlot(tagSlotDir.exp?.content.trim() ?? null, el.children),
+      )
+    }
     return slots
   }
 
+  let prevIfMatched: boolean | null = null
   for (const child of el.children) {
+    if (
+      child.type === NODE_TYPES.COMMENT ||
+      (child.type === NODE_TYPES.TEXT && !child.content.trim())
+    ) {
+      continue
+    }
     if (child.type === NODE_TYPES.ELEMENT && child.tag === 'template') {
       const slotDir = findDirective(child, 'slot')
       if (slotDir) {
-        slots.set(
-          slotDir.arg?.content ?? 'default',
-          makeSlot(slotDir.exp?.content.trim() ?? null, child.children),
+        const slotName = slotDir.arg?.content ?? 'default'
+        const { include, nextMatched } = opts.pageCtx.withRuntime(() =>
+          evaluateTemplateSlotCondition({
+            el: child,
+            slotName,
+            prevMatched: prevIfMatched,
+            scope,
+            reactiveVars: opts.analyzed.reactiveVarNames,
+            localStaticVars,
+            filePath: opts.sfc.filePath,
+          }),
         )
+        prevIfMatched = nextMatched
+        if (include && hasMeaningfulSlotNodes(child.children)) {
+          slots.set(slotName, makeSlot(slotDir.exp?.content.trim() ?? null, child.children))
+        }
         continue
       }
     }
-    if (!(child.type === NODE_TYPES.TEXT && !child.content.trim())) {
-      defaultSlotNodes.push(child)
-    }
+    prevIfMatched = null
+    defaultSlotNodes.push(child)
   }
   if (defaultSlotNodes.length > 0 && !slots.has('default')) {
     slots.set('default', makeSlot(null, defaultSlotNodes))

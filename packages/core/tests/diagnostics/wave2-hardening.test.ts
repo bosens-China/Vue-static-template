@@ -103,7 +103,10 @@ function onPing() {
     ).toContain('UNSUPPORTED_VUE_IMPORT')
 
     expect(
-      checkSfc(`<template><p>{{ $slots.default }}</p></template>`).errors.map((e) => e.code),
+      checkSfc(`<template><p>{{ $attrs.class }}</p></template>`).errors.map((e) => e.code),
+    ).toContain('STATIC_EVAL_ERROR')
+    expect(
+      checkSfc(`<template><p v-if="$slots.default()">x</p></template>`).errors.map((e) => e.code),
     ).toContain('STATIC_EVAL_ERROR')
     expect(
       checkSfc(`<template><div v-for="broken">x</div></template>`).errors.map((e) => e.code),

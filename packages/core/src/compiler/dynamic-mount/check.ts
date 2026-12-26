@@ -185,7 +185,7 @@ export function checkDynamicStatefulMountable(
       findUnsupportedCallSiteSlotReason(meaningfulChildren, walkCtx),
     )
     if (slotReason) return { ok: false, reason: slotReason }
-    const staticSlots = collectSlots(el, walkCtx.scope, walkCtx.opts)
+    const staticSlots = collectSlots(el, walkCtx.scope, walkCtx.opts, walkCtx.localVars)
     return { ok: true, rootTag: rootRes.rootTag, staticSlots }
   }
 

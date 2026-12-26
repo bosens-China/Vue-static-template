@@ -1,4 +1,4 @@
-import { buildForLocalVars, extractForPatternBindings } from '../../codegen/helpers/dynamic-for.js'
+import { buildForLocalVars } from '../../codegen/helpers/dynamic-for.js'
 import { type AnalyzedScript } from '../../sfc/analyze-script.js'
 import {
   NODE_TYPES,
@@ -19,7 +19,8 @@ import {
   mergeFallthroughPropsOntoSingleRoot,
   partitionInlinedCallSiteProps,
 } from './fallthrough-merge.js'
-import { rewriteAndExpandChildTemplateNodes, type ProvidedInlineSlot } from './rewrite-ast.js'
+import { rewriteAndExpandChildTemplateNodes } from './rewrite-ast.js'
+import { collectAndInlineProvidedSlots } from './slot-collect.js'
 import {
   evaluateInlinedChildScope,
   markIsolatedInlinedElement,
@@ -46,54 +47,6 @@ interface InlineWalkContext {
   blockKind: 'v-if' | 'v-for'
   visiting: ReadonlySet<string>
   ancestorReservedNames: ReadonlySet<string>
-}
-
-async function collectAndInlineProvidedSlots(
-  el: TemplateElementNode,
-  walkCtx: InlineWalkContext,
-): Promise<Map<string, ProvidedInlineSlot>> {
-  const slots = new Map<string, ProvidedInlineSlot>()
-  const withSlotScope = (p: string | null): InlineWalkContext =>
-    p
-      ? {
-          ...walkCtx,
-          ancestorReservedNames: new Set([
-            ...walkCtx.ancestorReservedNames,
-            ...extractForPatternBindings(p),
-          ]),
-        }
-      : walkCtx
-
-  const tagSlotDir = findDirective(el, 'slot')
-  if (tagSlotDir) {
-    const propsParam = tagSlotDir.exp?.content.trim() ?? null
-    const inlined = await inlineNodesInternal(el.children, withSlotScope(propsParam))
-    slots.set(tagSlotDir.arg?.content ?? 'default', { propsParam, nodes: inlined })
-    return slots
-  }
-
-  const defaultNodes: TemplateChildNode[] = []
-  for (const child of el.children) {
-    if (child.type === NODE_TYPES.ELEMENT && child.tag === 'template') {
-      const slotDir = findDirective(child, 'slot')
-      if (slotDir) {
-        const propsParam = slotDir.exp?.content.trim() ?? null
-        const inlined = await inlineNodesInternal(child.children, withSlotScope(propsParam))
-        slots.set(slotDir.arg?.content ?? 'default', { propsParam, nodes: inlined })
-        continue
-      }
-    }
-    if (!(child.type === NODE_TYPES.TEXT && !child.content.trim())) {
-      defaultNodes.push(child)
-    }
-  }
-  if (defaultNodes.length > 0 && !slots.has('default')) {
-    slots.set('default', {
-      propsParam: null,
-      nodes: await inlineNodesInternal(defaultNodes, walkCtx),
-    })
-  }
-  return slots
 }
 
 async function inlineSingleComponentElement(
@@ -148,7 +101,7 @@ async function inlineSingleComponentElement(
   const recheck = checkStatelessInlinableComponent(childSfc, childAnalyzed)
   if (!recheck.ok) return mountDynamic(childAnalyzed)
 
-  const providedSlots = await collectAndInlineProvidedSlots(el, walkCtx)
+  const providedSlots = await collectAndInlineProvidedSlots(el, walkCtx, inlineNodesInternal)
   const { passedPropExprs, emitHandlers, controlDirectives, fallthroughProps, keyProp } =
     partitionInlinedCallSiteProps({
       el,

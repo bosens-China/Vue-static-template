@@ -21,6 +21,7 @@ import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
 import { applyPatches, isBindingIdentifierPosition } from '../../utils/expr.js'
 import { toCamelCase } from '../../utils/html.js'
 import { collectPropDerivedNames } from '../../utils/initial-eval.js'
+import { buildStaticSlotsMap } from '../variants/slot-for.js'
 import type { EmitForwardHelperInfo } from './stateless-check.js'
 
 const NON_UNDEFINED_LITERAL_RE = /^(?:true|false|null|-?\d+(?:\.\d+)?|'[^'\\]*'|"[^"\\]*")$/
@@ -49,6 +50,7 @@ export interface InlineAstRewriteContext {
   emitHandlers: ReadonlyMap<string, string>
   emitHelpers: ReadonlyMap<string, EmitForwardHelperInfo>
   slots: ReadonlyMap<string, ProvidedInlineSlot>
+  slotsMap?: Readonly<Record<string, true>>
   childScopeAttr: string | null
   childScopedMatcher: ScopedCssMatcher | null
   childSlottedMatcher: ScopedCssMatcher | null
@@ -234,6 +236,30 @@ export function rewriteChildExpression(
         }
       }
 
+      if (
+        node.type === 'MemberExpression' &&
+        node.object.type === 'Identifier' &&
+        node.object.name === '$slots' &&
+        !isShadowed('$slots', scope) &&
+        ctx.slotsMap
+      ) {
+        const slotKey =
+          !node.computed && node.property.type === 'Identifier'
+            ? node.property.name
+            : node.computed
+              ? getStringLiteralValue(node.property)
+              : null
+        if (slotKey !== null) {
+          const present = Object.prototype.hasOwnProperty.call(ctx.slotsMap, slotKey)
+          patches.push({
+            start: node.start - shift,
+            end: node.end - shift,
+            replacement: present ? 'true' : 'undefined',
+          })
+          return false
+        }
+      }
+
       if (node.type !== 'Identifier') return undefined
       if (isNonReferenceKeyPosition(parent, key) || isBindingIdentifierPosition(parent, key)) {
         return false
@@ -290,12 +316,16 @@ export function buildChildInlineBaseContext(params: {
     if (serialized !== null) exprMap.set(staticKey, `(${serialized})`)
   }
 
+  const slotsMap = buildStaticSlotsMap(providedSlots)
+  exprMap.set('$slots', `(${trySerializeStaticJsValue(slotsMap) ?? '{}'})`)
+
   const baseRewriteCtx: InlineAstRewriteContext = {
     exprMap,
     emitVarName: childAnalyzed.emitVarName,
     emitHandlers,
     emitHelpers,
     slots: providedSlots,
+    slotsMap,
     childScopeAttr: null,
     childScopedMatcher: null,
     childSlottedMatcher: null,

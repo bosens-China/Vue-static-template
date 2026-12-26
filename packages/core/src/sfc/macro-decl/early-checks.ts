@@ -30,7 +30,7 @@ export type ScriptRaiseFn = (code: string, message: string, node: Node) => void
 
 export const EXTRA_BANNED_VUE_APIS: Readonly<Record<string, string>> = {
   useSlots:
-    'Unsupported `useSlots()`. Conditional slot rendering is static at compile time; pass explicit boolean props instead.',
+    'Unsupported `useSlots()`. Use compile-time `$slots.<name>` in `<template>` (e.g. `v-if="$slots.header"`) or pass explicit boolean props instead.',
   useAttrs:
     'Unsupported `useAttrs()`. Pass explicit props or rely on automatic single-root fallthrough attributes.',
   toRaw: 'Unsupported `toRaw()`. Read plain state values directly instead.',
@@ -44,7 +44,6 @@ export const EXTRA_BANNED_VUE_APIS: Readonly<Record<string, string>> = {
 }
 
 export const VUE_INSTANCE_GLOBALS: ReadonlySet<string> = new Set([
-  '$slots',
   '$attrs',
   '$refs',
   '$el',
@@ -273,6 +272,41 @@ export function findDisallowedInstanceGlobals(rawExpr: string): string[] {
     analysis,
   )
   return [...hits]
+}
+
+export function findDisallowedSlotCalls(rawExpr: string): string | null {
+  if (!rawExpr.includes('$slots')) return null
+  let parsed: ReturnType<typeof parseJsExpression>
+  try {
+    parsed = parseJsExpression(rawExpr)
+  } catch {
+    return null
+  }
+  let found: string | null = null
+  const shift = parsed.offsetShift
+  const analysis = analyzeAstScope(parsed.expr)
+  walkScopedRuntimeAst(
+    parsed.expr,
+    (node, _parent, _key, scope) => {
+      if (found || node.type !== 'CallExpression') return false
+      let target: Node = node.callee
+      while (target.type === 'ChainExpression') target = target.expression
+      while (target.type === 'MemberExpression') target = target.object
+      if (
+        target.type === 'Identifier' &&
+        target.name === '$slots' &&
+        scope.find_owner('$slots') === null
+      ) {
+        const start = Math.max(0, node.start - shift)
+        const end = Math.max(start, node.end - shift)
+        found = rawExpr.slice(start, end) || '$slots()'
+        return false
+      }
+      return undefined
+    },
+    analysis,
+  )
+  return found
 }
 
 export function validateTemplateModelDirective(

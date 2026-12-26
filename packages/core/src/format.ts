@@ -4,9 +4,14 @@ import {
   type FormatOption,
   type FormatParser,
 } from './runtime/adapter.js'
+import { minifyHtmlLight } from './runtime/html-minify.js'
 import { formatCodeCached } from './utils/eval/ast-cache.js'
 
 export type { CodeFormatter, FormatOption, FormatParser } from './runtime/adapter.js'
+
+export function minifyHtml(code: string): string {
+  return minifyHtmlLight(code)
+}
 
 export async function formatCode(
   code: string,

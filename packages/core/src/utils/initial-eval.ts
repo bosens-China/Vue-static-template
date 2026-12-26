@@ -1,3 +1,4 @@
+import type { Expression } from 'oxc-parser'
 import { NODE_TYPES, type TemplateChildNode, type TemplateElementNode } from '../sfc/parse.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import {
@@ -6,7 +7,7 @@ import {
   parseJsExpression,
   walkScopedRuntimeAst,
 } from './ast.js'
-import { applyPatches, evaluateStaticExpression } from './expr.js'
+import { applyPatches, evaluateStaticExpression, isDynamicExpression } from './expr.js'
 import { BOOLEAN_HTML_ATTRS, keepsFalseAttrValue, toPascalCase } from './html.js'
 
 export interface InitialReactiveScope {
@@ -168,6 +169,53 @@ export function getInitialReactiveScope(
     byAnalyzed.set(analyzed, cached)
   }
   return cached
+}
+
+export function resolveStaticBranchCondition(
+  cond: string,
+  scope: Record<string, unknown>,
+  reactiveVars: ReadonlySet<string>,
+  localStaticVars: ReadonlySet<string>,
+  filePath: string,
+  line?: number,
+): boolean | null {
+  if (!isDynamicExpression(cond, reactiveVars, localStaticVars)) {
+    return Boolean(evaluateStaticExpression(cond, scope, filePath, line))
+  }
+  try {
+    const { expr, offsetShift } = parseJsExpression(cond)
+    const evalNode = (node: Expression): boolean | null => {
+      if (
+        node.type === 'ParenthesizedExpression' ||
+        node.type === 'TSAsExpression' ||
+        node.type === 'TSSatisfiesExpression' ||
+        node.type === 'TSNonNullExpression'
+      ) {
+        return evalNode(node.expression)
+      }
+      if (node.type === 'UnaryExpression' && node.operator === '!') {
+        const inner = evalNode(node.argument)
+        return inner === null ? null : !inner
+      }
+      if (node.type === 'LogicalExpression' && (node.operator === '&&' || node.operator === '||')) {
+        const leftVal = evalNode(node.left)
+        if (node.operator === '&&' && leftVal === false) return false
+        if (node.operator === '||' && leftVal === true) return true
+        const rightVal = evalNode(node.right)
+        if (node.operator === '&&' && rightVal === false) return false
+        if (node.operator === '||' && rightVal === true) return true
+        if (node.operator === '&&' && leftVal === true && rightVal === true) return true
+        if (node.operator === '||' && leftVal === false && rightVal === false) return false
+        return null
+      }
+      const src = cond.slice(node.start - offsetShift, node.end - offsetShift)
+      if (isDynamicExpression(src, reactiveVars, localStaticVars)) return null
+      return Boolean(evaluateStaticExpression(src, scope, filePath, line))
+    }
+    return evalNode(expr)
+  } catch {
+    return null
+  }
 }
 
 export function tryEvaluateInitialExpr(

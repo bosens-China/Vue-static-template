@@ -12,7 +12,7 @@ import {
   isDynamicExpression,
 } from '../utils/expr.js'
 import { rewriteTemplateExpr } from '../codegen/signal-codegen.js'
-import { buildForEntries } from '../utils/initial-eval.js'
+import { buildForEntries, resolveStaticBranchCondition } from '../utils/initial-eval.js'
 import {
   nextScopedCounter,
   registerElementRef,
@@ -186,20 +186,38 @@ async function renderIfChain(
     break
   }
 
-  const isDynamic = opts.pageCtx.withRuntime(() =>
-    chain.some(
-      (b) =>
-        b.condition !== null &&
-        isDynamicExpression(b.condition, opts.analyzed.reactiveVarNames, localStaticVars),
+  const staticEvals = opts.pageCtx.withRuntime(() =>
+    chain.map((b) =>
+      b.condition === null
+        ? true
+        : resolveStaticBranchCondition(
+            b.condition,
+            scope,
+            opts.analyzed.reactiveVarNames,
+            localStaticVars,
+            opts.sfc.filePath,
+            b.el.loc.start.line,
+          ),
     ),
   )
+  const firstTrueStaticIdx = staticEvals.findIndex((v) => v === true)
+  const firstDynamicIdx = staticEvals.findIndex((v) => v === null)
+  const isDynamic =
+    firstDynamicIdx !== -1 && (firstTrueStaticIdx === -1 || firstDynamicIdx < firstTrueStaticIdx)
 
   if (isDynamic) {
+    const liveChain = chain.flatMap((b, k) =>
+      staticEvals[k] === false || (firstTrueStaticIdx !== -1 && k > firstTrueStaticIdx)
+        ? []
+        : [staticEvals[k] === true ? { condition: null, el: b.el } : b],
+    )
     const hostId = `${opts.componentPrefix}-if-${nextScopedCounter(opts.bindings, 'if')}`
     const varName = registerElementRef(opts.bindings, 'data-if', hostId, hostId)
-    const strippedEls = chain.map((b) => stripDirectives(b.el, new Set(['if', 'else-if', 'else'])))
+    const strippedEls = liveChain.map((b) =>
+      stripDirectives(b.el, new Set(['if', 'else-if', 'else'])),
+    )
     const { branches, branchTopEls } = await inlineDynamicIfBranches(
-      chain,
+      liveChain,
       strippedEls,
       scope,
       opts,
@@ -241,20 +259,9 @@ async function renderIfChain(
   }
 
   const isSoleRootChain = canInheritRoot && cursor >= lastMeaningfulIdx
-  for (const branch of chain) {
-    const matches =
-      branch.condition === null
-        ? true
-        : opts.pageCtx.withRuntime(() =>
-            Boolean(
-              evaluateStaticExpression(
-                branch.condition!,
-                scope,
-                opts.sfc.filePath,
-                branch.el.loc.start.line,
-              ),
-            ),
-          )
+  for (let bIdx = 0; bIdx < chain.length; bIdx++) {
+    const branch = chain[bIdx]!
+    const matches = staticEvals[bIdx] === true
     if (matches) {
       const stripped = stripDirectives(branch.el, new Set(['if', 'else-if', 'else']))
       const forDir = findDirective(stripped, 'for')
