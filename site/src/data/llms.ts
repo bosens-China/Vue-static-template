@@ -47,10 +47,10 @@ export interface SearchIndexItem {
 
 const DEFAULT_SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template/'
 const CHANNEL_LABELS: Record<SearchIndexItem['kind'], string> = {
-  doc: '框架',
+  doc: '指南',
   component: '组件',
   use: 'Hooks',
-  api: '底层 & API',
+  api: 'API',
   page: '工具',
 }
 

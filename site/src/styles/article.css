@@ -2,9 +2,9 @@
 .doc-page-grid,
 .api-page-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px;
-  gap: 40px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 36px;
+  align-items: stretch;
 }
 
 .doc-article,
@@ -36,9 +36,9 @@
 .api-h1 {
   margin: 0;
   font-size: clamp(26px, 3.4vw, 36px);
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--ui-heading, #1e2433);
   overflow-wrap: break-word;
 }
@@ -109,7 +109,7 @@
 
 .doc-card-desc {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.65;
   color: var(--ui-gray, #767f90);
 }
@@ -134,7 +134,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.6;
   color: var(--ui-dark, #4c5161);
 }
@@ -149,6 +149,13 @@
 .doc-toc-col,
 .api-toc-col {
   min-width: 0;
+  align-self: stretch;
+  --lu-toc-width: 100%;
+}
+
+/* Keep short inline code tokens intact inside horizontally scrollable LuTable cells */
+.lu-table td .doc-inline-code {
+  white-space: nowrap;
 }
 
 @media (max-width: 1180px) {

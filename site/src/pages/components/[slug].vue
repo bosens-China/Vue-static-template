@@ -117,12 +117,19 @@ function onProseClick(event: Event) {
 
 <style scoped>
 .lulu-doc-header {
-  gap: 12px;
+  gap: 10px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+}
+
+.lulu-doc-header .doc-lead {
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .lulu-title-zh {
   margin-left: 10px;
-  font-size: 0.72em;
+  font-size: 0.68em;
   font-weight: 500;
   color: var(--ui-gray, #767f90);
 }

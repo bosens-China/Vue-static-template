@@ -207,7 +207,7 @@ void runCompile()
       </header>
 
       <section class="pg-grid">
-        <div class="pg-panel">
+        <div class="pg-panel pg-panel--editor">
           <div class="pg-panel-head">
             <div class="pg-file-title">
               <LuIcon name="file-text" :size="14" />
@@ -218,7 +218,7 @@ void runCompile()
           <div ref="editorHost" class="pg-editor-host"></div>
         </div>
 
-        <div class="pg-panel">
+        <div class="pg-panel pg-panel--output">
           <div class="pg-panel-head">
             <div class="pg-output-tabs">
               <LuSegmented

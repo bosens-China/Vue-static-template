@@ -15,13 +15,13 @@ summary: '统一表单体系：LuForm 内置 async-validator 规则引擎与 Sta
 ## 代码演示
 
 :::demo full-validation
-title: AntD 风格 `:rules` 完整校验（含异步查重与跨字段比对）
-description: 使用 `async-validator` 驱动 `:rules`（内置中文默认提示），演示失焦异步查重、邮箱校验、密码一致性、复选组 `minChecked` 与单选协议确认。
+title: AntD 风格 :rules 完整校验（含异步查重与跨字段比对）
+description: 使用 async-validator 驱动 :rules（内置中文默认提示），演示失焦异步查重、邮箱校验、密码一致性、复选组 minChecked 与单选协议确认。
 :::
 
 :::demo form-layout-size
-title: 级联尺寸、排布与一键禁用（`size` / `layout` / `labelWidth` / `disabled`）
-description: 通过 CSS 变量与原生 `<fieldset disabled>` 将尺寸、水平/纵向排布和禁用态级联到表单内全部子控件与默认操作按钮。
+title: 级联尺寸、排布与一键禁用（size / layout / labelWidth / disabled）
+description: 通过 CSS 变量与原生 fieldset disabled 将尺寸、水平或纵向排布和禁用态级联到表单内全部子控件与默认操作按钮。
 :::
 
 ## 结合 Standard Schema（Zod / Valibot / ArkType）

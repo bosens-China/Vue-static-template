@@ -24,10 +24,9 @@ const isArchitecture =
 <style scoped>
 .doc-diagram-frame {
   margin: 0;
-  border-radius: calc(var(--ui-radius, 6px) + 6px);
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border-radius: calc(var(--ui-radius, 6px) + 4px);
+  border: 1px solid var(--ui-light-border, #ededef);
   background-color: var(--ui-white, #ffffff);
   overflow: hidden;
-  box-shadow: var(--ui-shadow-sm);
 }
 </style>

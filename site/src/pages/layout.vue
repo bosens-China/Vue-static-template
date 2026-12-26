@@ -26,9 +26,15 @@ const githubHref = 'https://github.com/bosens-China/Vue-static-template'
 
 const navItems: readonly LuMenuItem[] = [
   {
-    label: '框架',
+    label: '指南',
     href: docsHref,
     active: page.pathname.startsWith('/docs/'),
+    prerender: 'eager',
+  },
+  {
+    label: 'API',
+    href: apiHref,
+    active: page.pathname.startsWith('/api/'),
     prerender: 'eager',
   },
   {
@@ -44,17 +50,17 @@ const navItems: readonly LuMenuItem[] = [
     prerender: 'eager',
   },
   {
-    label: '底层 & API',
-    href: apiHref,
-    active: page.pathname.startsWith('/api/'),
-    prerender: 'eager',
-  },
-  {
     label: '游乐场',
     href: playgroundHref,
     active: page.pathname.startsWith('/playground'),
   },
 ]
+
+const mobileNavItems: readonly LuMenuItem[] = navItems.map((item) => ({
+  label: item.label,
+  href: item.href,
+  active: item.active,
+}))
 </script>
 
 <template>
@@ -174,7 +180,7 @@ const navItems: readonly LuMenuItem[] = [
                 triggerIconOnly
                 triggerAriaLabel="打开导航菜单"
               >
-                <LuMenu mode="vertical" :items="navItems" ariaLabel="移动端导航" />
+                <LuMenu mode="vertical" :items="mobileNavItems" ariaLabel="移动端导航" />
               </LuDrawer>
             </div>
           </div>
@@ -198,7 +204,7 @@ const navItems: readonly LuMenuItem[] = [
     </template>
   </LuLayout>
 
-  <LuBackTop />
+  <LuBackTop :bottom="76" />
 </template>
 
 <style scoped>
@@ -264,7 +270,7 @@ const navItems: readonly LuMenuItem[] = [
   justify-content: space-between;
   gap: 10px;
   padding: 20px 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ui-gray, #767f90);
 }
 

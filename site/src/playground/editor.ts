@@ -143,7 +143,7 @@ const baseEditorTheme = EditorView.theme({
     height: '100%',
     fontSize: '13px',
     fontFamily:
-      "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+      "var(--ui-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace)",
   },
   '.cm-scroller': {
     overflow: 'auto',
@@ -244,6 +244,7 @@ export function createOutputViewer(options: OutputViewerOptions): OutputViewerHa
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       EditorState.readOnly.of(true),
       EditorView.editable.of(false),
+      EditorView.lineWrapping,
       EditorState.tabSize.of(2),
       languageCompartment.of(getOutputLanguageExtension(options.language)),
       baseEditorTheme,

@@ -46,7 +46,7 @@ export async function handleMdCodeCopyClick(event: Event): Promise<void> {
     delete btn.dataset.copyFailed
     btn.dataset.copied = 'true'
     if (label) {
-      label.textContent = '✓ 已复制'
+      label.textContent = '已复制'
     }
   } else {
     delete btn.dataset.copied

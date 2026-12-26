@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
 import LuDemoBlock from '@vue-static-template/lulu/LuDemoBlock.vue'
+import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
 import LuScrollbar from '@vue-static-template/lulu/LuScrollbar.vue'
 import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 
@@ -95,7 +96,7 @@ function handleTreeClick(event: Event) {
           :class="activeTab === 'vue' ? 'is-active' : ''"
           @click="selectVue"
         >
-          Vue SFC 源码
+          Vue 源码
         </button>
         <button
           type="button"
@@ -105,14 +106,15 @@ function handleTreeClick(event: Event) {
           :class="activeTab === 'dist' ? 'is-active' : ''"
           @click="selectDist"
         >
-          <span>编译产物 (dist/)</span>
+          <span>dist/ 产物</span>
           <span v-if="distSummary" class="demo-tab-chip">{{ distSummary }}</span>
         </button>
       </div>
-      <span class="demo-file-label">{{ activeHeaderPath }}</span>
+      <span v-else class="demo-file-label">{{ sourceName }}</span>
     </template>
 
     <template #code>
+      <div v-if="hasOutputFiles" class="demo-code-meta">{{ activeHeaderPath }}</div>
       <div v-show="activeTab === 'vue'" role="tabpanel">
         <LuScrollbar axis="x" overscroll="auto">
           <div v-if="highlightedCode" class="demo-shiki-wrap" v-html="highlightedCode"></div>
@@ -133,7 +135,9 @@ function handleTreeClick(event: Event) {
               class="demo-tree-folder"
               :style="`padding-left: ${node.depth * 12 + 8}px`"
             >
-              <span class="demo-tree-glyph" aria-hidden="true">▸</span>
+              <span class="demo-tree-glyph" aria-hidden="true">
+                <LuIcon name="folder" :size="13" />
+              </span>
               <span class="demo-tree-name">{{ node.name }}</span>
             </div>
             <button
@@ -146,9 +150,11 @@ function handleTreeClick(event: Event) {
               :aria-current="node.filePath === 'index.html' ? 'true' : 'false'"
             >
               <span class="demo-tree-file-left">
-                <span class="demo-tree-glyph" aria-hidden="true">{{
-                  node.lang === 'html' ? '◇' : node.lang === 'css' ? '#' : 'ƒ'
-                }}</span>
+                <span class="demo-tree-glyph" aria-hidden="true">
+                  <LuIcon v-if="node.lang === 'html'" name="code" :size="13" />
+                  <LuIcon v-else-if="node.lang === 'css'" name="palette" :size="13" />
+                  <LuIcon v-else name="file-text" :size="13" />
+                </span>
                 <span class="demo-tree-name">{{ node.name }}</span>
               </span>
               <span class="demo-tree-size">{{ node.sizeText }}</span>
@@ -195,7 +201,11 @@ function handleTreeClick(event: Event) {
   border-radius: var(--ui-radius, 6px);
   background: transparent;
   color: var(--ui-gray, #767f90);
-  font: 500 12px/1 inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 0.15s ease,
@@ -216,19 +226,27 @@ function handleTreeClick(event: Event) {
 }
 
 .demo-tab-chip {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 999px;
   font-family: var(--ui-font-mono, monospace);
-  font-size: 10.5px;
+  font-size: 11px;
   background-color: color-mix(in srgb, var(--ui-blue) 12%, transparent);
   color: var(--ui-blue);
 }
 
 .demo-file-label {
   font-family: var(--ui-font-mono, monospace);
+  font-size: 12px;
+  color: var(--ui-gray, #767f90);
+}
+
+.demo-code-meta {
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  background-color: color-mix(in srgb, var(--ui-light, #f7f9fa) 60%, transparent);
+  font-family: var(--ui-font-mono, monospace);
   font-size: 11px;
   color: var(--ui-gray, #767f90);
-  margin-left: 6px;
 }
 
 .demo-shiki-wrap {
@@ -240,10 +258,14 @@ function handleTreeClick(event: Event) {
   margin: 0;
   padding: 14px 18px 16px;
   background: transparent !important;
-  font-family: var(--ui-font-mono, monospace);
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
   font-size: 13px;
   line-height: 1.65;
   overflow: visible;
+}
+
+.demo-shiki-wrap :deep(pre.shiki code) {
+  font-family: inherit;
 }
 
 .demo-raw-code {
@@ -251,10 +273,14 @@ function handleTreeClick(event: Event) {
   width: max-content;
   min-width: 100%;
   padding: 14px 18px 16px;
-  font-family: var(--ui-font-mono, monospace);
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
   font-size: 13px;
   line-height: 1.65;
   color: var(--ui-dark, #4c5161);
+}
+
+.demo-raw-code code {
+  font-family: inherit;
 }
 
 .demo-dist {
@@ -320,9 +346,11 @@ function handleTreeClick(event: Event) {
 }
 
 .demo-tree-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  width: 12px;
-  text-align: center;
+  width: 14px;
   color: var(--ui-blue);
   opacity: 0.85;
 }
@@ -335,7 +363,7 @@ function handleTreeClick(event: Event) {
 
 .demo-tree-size {
   flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   opacity: 0.78;
 }
 

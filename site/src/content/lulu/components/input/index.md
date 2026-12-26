@@ -21,7 +21,7 @@ description: 通过 prefix-icon / suffix-icon 或 #prefix / #suffix 插槽应对
 
 :::demo sizes-states
 title: 三档尺寸与错误 / 禁用态（LuInput）
-description: 支持 sm / md / lg 尺寸；`invalid` 高亮红框并设置 aria-invalid，错误文案请交给 LuFormItem。
+description: 支持 sm / md / lg 尺寸；invalid 高亮红框并设置 aria-invalid，错误文案请交给 LuFormItem。
 :::
 
 :::demo textarea-basic
@@ -31,7 +31,7 @@ description: 自动展示字数上限，并支持纵向拖拽调整高度。
 
 :::demo textarea-states
 title: 三档尺寸、校验错误与禁用状态（LuTextarea）
-description: 支持 sm / md / lg 尺寸切换；`invalid` 高亮红框并设置 aria-invalid，错误文案请交给 LuFormItem。
+description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 aria-invalid，错误文案请交给 LuFormItem。
 :::
 
 ## LuInput Props

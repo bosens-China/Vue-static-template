@@ -30,6 +30,14 @@ export function createSlugger(): (raw: string, fallback?: string) => string {
   }
 }
 
+const MD_COPY_ICON_SVG =
+  '<svg class="md-code-copy-icon md-code-copy-icon--copy" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+
+const MD_CHECK_ICON_SVG =
+  '<svg class="md-code-copy-icon md-code-copy-icon--check" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+
+const stripInlineBackticks = (text: string): string => text.replace(/`([^`]+)`/g, '$1')
+
 /**
  * Splits a Markdown document body into alternating Markdown prose chunks
  * and `:::demo <id> ... :::` interactive demo directives.
@@ -61,7 +69,7 @@ export function parseMarkdownWithDemoDirectives(body: string): RawDocChunk[] {
       if (openMatch) {
         flushMd()
         const demoId = openMatch[1]
-        const inlineMeta = (openMatch[2] ?? '').trim()
+        const inlineMeta = stripInlineBackticks((openMatch[2] ?? '').trim())
         let title = inlineMeta || demoId
         let description = ''
         let file = `./demos/${demoId}.vue`
@@ -73,9 +81,9 @@ export function parseMarkdownWithDemoDirectives(body: string): RawDocChunk[] {
             const key = kv[1].toLowerCase()
             const val = kv[2].trim()
             if (key === 'title') {
-              title = val
+              title = stripInlineBackticks(val)
             } else if (key === 'description' || key === 'desc') {
-              description = val
+              description = stripInlineBackticks(val)
             } else if (key === 'file' || key === 'src') {
               file = val
             }
@@ -165,7 +173,7 @@ export async function renderMarkdownHtml(
     )
     html = html.replace(/<!--LULU_FENCE_(\d+)-->/g, (_match, rawIdx: string) => {
       const codeHtml = highlighted[Number(rawIdx)] ?? ''
-      return `<div class="md-code-wrap"><button type="button" class="md-code-copy" data-md-copy="true" aria-label="复制代码"><span class="md-code-copy-label">复制</span></button>${codeHtml}</div>`
+      return `<div class="md-code-wrap"><button type="button" class="md-code-copy" data-md-copy="true" aria-label="复制代码">${MD_COPY_ICON_SVG}${MD_CHECK_ICON_SVG}<span class="md-code-copy-label">复制</span></button>${codeHtml}</div>`
     })
   }
 

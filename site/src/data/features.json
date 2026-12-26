@@ -7,26 +7,26 @@
   {
     "icon": "02",
     "title": "按需轻响应式编译",
-    "description": "显式使用 ref() 和 computed() 时，经 oxc-parser 和 magic-string 编译出可读的原生 DOM 更新代码。"
+    "description": "显式使用 ref() 和 computed() 时，经编译期分析输出可读的原生 DOM 更新代码。"
   },
   {
     "icon": "03",
     "title": "多页 SSG 和嵌套布局",
-    "description": "基于 src/pages/ 约定路由，支持 layout.vue 嵌套布局、(group)/ 分组、404.vue 和 definePageMeta。"
+    "description": "基于 src/pages/ 目录路由，支持 layout.vue 嵌套布局、(group)/ 分组和批量 .paths 页面。"
   },
   {
     "icon": "04",
     "title": "现代 CSS 和 Lightning CSS",
-    "description": "支持全局样式表、UnoCSS 和按需 data-v-* 隔离；生产构建按 common + page 合并为每页 1～2 个 CSS，并默认经 Lightning CSS 压缩。"
+    "description": "支持 UnoCSS 和按需 scoped 隔离；生产按 common + page 合并为每页 1～2 个 CSS 并默认压缩。"
   },
   {
     "icon": "05",
-    "title": "Vite 8 原生管线和智能拆包",
-    "description": "接入 Vite 8（Rolldown + Oxc），业务 JS 默认可读（可设 build.minify: true 压缩），第三方依赖自动 Tree-shaking 并压缩拆至 vendor/。"
+    "title": "Vite 8 管线和智能拆包",
+    "description": "接入 Vite 8（Rolldown + Oxc），业务 JS 默认可读，第三方依赖自动 Tree-shaking 拆至 vendor/。"
   },
   {
     "icon": "06",
     "title": "渐进式多页过渡",
-    "description": "多页站点自动注入 modulepreload、@view-transition 和 Speculation Rules 预渲染，单页项目零额外开销。"
+    "description": "多页站点自动注入 modulepreload、@view-transition 和 Speculation Rules，单页零额外开销。"
   }
 ]

@@ -35,15 +35,12 @@ interface VueStaticDiagnosticsOptions {
         "`MISSING_VUE_STATIC_PLUGIN`（默认 `'error'`）会在项目缺少 Vite 配置或未注册 `vueStatic()` 时直接中止 `vue-static check` 和 `inspect`（编程式接口传入 `configFile: false` 或 `pluginOptions` 可按需绕过）。此外，CLI 开启 `--format json` 时会将插件与 Vite 日志统一重定向至 `stderr`，保证 `stdout` 仅输出合法 JSON。",
       ],
       table: {
-        headers: ['配置组合', '`MISSING_REQUIRED_PROP` 的最终级别'],
+        headers: ['配置组合', 'MISSING_REQUIRED_PROP 最终级别'],
         rows: [
           ['无配置', '`warn`（默认）'],
           ['`strictProps: true`', '`error`'],
-          [
-            '`strictProps: true` 且 `rules: { MISSING_REQUIRED_PROP: "warn" }`',
-            '`warn`（`rules` 优先）',
-          ],
-          ['`strictProps: true` 且 `rules: { MISSING_REQUIRED_PROP: "off" }`', '`off`（不再检查）'],
+          ['`strictProps: true` 且 `rules` 设为 `"warn"`', '`warn`（`rules` 优先）'],
+          ['`strictProps: true` 且 `rules` 设为 `"off"`', '`off`（不再检查）'],
         ],
       },
       code: {
@@ -74,25 +71,25 @@ interface VueStaticDiagnosticsOptions {
         rows: [
           [
             '`pnpm dev`',
-            '开发服务器，热更新，内置结构化 `checkSfc()` 错误遮罩层与 `/__vue-static/` 编译面板',
+            '开发服务器，提供热更新、`checkSfc()` 错误遮罩层和 `/__vue-static/` 编译面板',
             '日常开发',
           ],
-          ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路', '提交前和 CI'],
-          ['`pnpm build`', '仅生产出包（加 `VUE_STATIC_TIMINGS=1` 打印阶段耗时）', '部署'],
+          ['`pnpm verify`', '`check` → `typecheck` → `lint` → `build` 全链路验收', '提交前和 CI'],
+          ['`pnpm build`', '仅生产出包（加 `VUE_STATIC_TIMINGS=1` 打印阶段耗时）', '构建部署'],
           [
-            '`vue-static check [--full] [-w|--watch] [--timings] [--format json]`',
-            'SFC 语法、简写规范与（`--full`）批量路由、链接、资源和单页 `strictStatic` 检查；`-w` 监听文件防抖重跑（`--full --watch` 同步监听受支持的图片扩展名），`--timings` 打印阶段耗时，`--format json` 自动隔离日志至 `stderr`',
-            '需要单独诊断或监听校验时',
+            '`vue-static check`',
+            '检查 SFC 语法与简写；支持 `--full`（批量路由、链接、资源和 `strictStatic`）、`-w` / `--watch`（防抖监听，含图片）、`--timings` 和 `--format json`（日志隔离至 `stderr`）',
+            '单独诊断或监听',
           ],
           [
-            '`tsc --noEmit --runExternalCode`',
-            '通过 TypeScript 7.1 Content Mapper（`tsconfig.json` 配置 `contentMappers`）零 `vue`/Volar 原生检查 `.ts`、`.vue` 模板、泛型组件与外部组件库，保留 `.vue-static/routes.d.ts` 并在冷启动时于内存中注入 `VueStaticInferredRouteMap`',
-            '原生类型检查与 CI 门禁',
+            '`pnpm typecheck`',
+            '运行 `tsc --noEmit --runExternalCode`，经 TypeScript 7.1 Content Mapper（`contentMappers`）零 `vue` / Volar 检查 `.ts`、`.vue` 模板、泛型组件和路由类型',
+            '类型检查和 CI',
           ],
           [
-            '`vue-static inspect [--verbose] [--timings] [--format json]`',
-            '页面体积、响应式档位和擦除原因；JSON 默认精简输出（省略源码、编译产物、usedFiles 和每页重复 reasons），`--verbose` 输出完整字段，`--timings` 附带阶段耗时表',
-            '排查页面意外产出 JS',
+            '`vue-static inspect`',
+            '查看页面体积、响应式档位和擦除原因；支持 `--verbose`（完整字段）、`--timings` 和 `--format json`（默认精简输出）',
+            '排查页面产出 JS',
           ],
         ],
       },

@@ -3,7 +3,6 @@ import { definePageMeta, href, ref, useTemplateRef } from 'vite-plugin-vue-stati
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuCard from '@vue-static-template/lulu/LuCard.vue'
 import LuEmpty from '@vue-static-template/lulu/LuEmpty.vue'
-import LuGrid from '@vue-static-template/lulu/LuGrid.vue'
 import LuInput from '@vue-static-template/lulu/LuInput.vue'
 import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
 import LuTag from '@vue-static-template/lulu/LuTag.vue'
@@ -51,7 +50,12 @@ function applyFilters(cat: string, kw: string) {
     }
   })
   host.querySelectorAll<HTMLElement>('[data-ov-group]').forEach((sec) => {
-    sec.hidden = sec.querySelector('[data-ov-card]:not([hidden])') === null
+    const matched = sec.querySelectorAll('[data-ov-card]:not([hidden])').length
+    sec.hidden = matched === 0
+    const countEl = sec.querySelector<HTMLElement>('[data-ov-group-count]')
+    if (countEl) {
+      countEl.textContent = String(matched)
+    }
   })
   visibleCount.value = count
 }
@@ -133,9 +137,9 @@ function onSearchInput(event: Event) {
       <section v-for="group in grouped" :key="group.category" class="ov-group" data-ov-group="true">
         <div class="ov-group-head">
           <h2 class="ov-group-title">{{ group.category }}</h2>
-          <span class="ov-group-count">{{ group.items.length }}</span>
+          <span class="ov-group-count" data-ov-group-count="true">{{ group.items.length }}</span>
         </div>
-        <LuGrid min-width="250px" gap="md">
+        <div class="ov-card-grid">
           <div
             v-for="item in group.items"
             :key="item.slug"
@@ -156,7 +160,7 @@ function onSearchInput(event: Event) {
               <p class="ov-card-summary">{{ item.summary }}</p>
             </LuCard>
           </div>
-        </LuGrid>
+        </div>
       </section>
     </div>
 
@@ -178,11 +182,10 @@ function onSearchInput(event: Event) {
 }
 
 .ov-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: end;
+  gap: 24px;
   padding-bottom: 24px;
   border-bottom: 1px solid var(--ui-light-border, #ededef);
 }
@@ -192,6 +195,7 @@ function onSearchInput(event: Event) {
   flex-direction: column;
   gap: 12px;
   max-width: 680px;
+  min-width: 0;
 }
 
 .ov-tags {
@@ -203,8 +207,9 @@ function onSearchInput(event: Event) {
 .ov-title {
   margin: 0;
   font-size: clamp(26px, 3.2vw, 34px);
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--ui-heading, #1e2433);
 }
 
@@ -216,17 +221,17 @@ function onSearchInput(event: Event) {
 }
 
 .ov-desc code {
-  padding: 0.1rem 0.35rem;
+  padding: 2px 5px;
   border-radius: 4px;
   background-color: var(--ui-code-bg, #f6f8fa);
-  border: 1px solid var(--ui-light-border, #ededef);
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 0.88em;
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
+  font-size: 0.875em;
   color: var(--ui-heading, #1e2433);
 }
 
 .ov-search {
-  width: min(280px, 100%);
+  width: 100%;
+  min-width: 0;
 }
 
 .ov-filter-bar {
@@ -266,13 +271,20 @@ function onSearchInput(event: Event) {
 .ov-groups {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 36px;
 }
 
 .ov-group {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.ov-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+  align-items: stretch;
 }
 
 .ov-group[hidden],
@@ -294,7 +306,10 @@ function onSearchInput(event: Event) {
 }
 
 .ov-group-count {
-  font-family: var(--ui-font-mono, monospace);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: var(--ui-light, #f7f9fa);
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
   font-size: 12px;
   color: var(--ui-gray, #767f90);
 }
@@ -311,15 +326,27 @@ function onSearchInput(event: Event) {
 .ov-card-summary {
   margin: 0;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--ui-gray, #767f90);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 .ov-empty {
   padding: 24px 0;
+}
+
+@media (max-width: 860px) {
+  .ov-hero {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 16px;
+  }
+
+  .ov-search {
+    width: min(320px, 100%);
+  }
 }
 </style>

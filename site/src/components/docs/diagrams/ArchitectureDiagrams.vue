@@ -107,7 +107,11 @@ const layoutTreeRows: Array<{
       </div>
     </div>
 
-    <div class="diag-arrow-row">↓ 共同调用纯编译内核 ↓</div>
+    <div class="diag-arrow-row">
+      <LuIcon name="arrow-up" :size="14" class="diag-arrow-down" />
+      <span>共同调用纯编译内核</span>
+      <LuIcon name="arrow-up" :size="14" class="diag-arrow-down" />
+    </div>
 
     <div class="diag-box">
       <div class="diag-box-head">
@@ -153,7 +157,9 @@ const layoutTreeRows: Array<{
         </div>
       </div>
 
-      <span class="diag-sep" aria-hidden="true">→</span>
+      <span class="diag-sep" aria-hidden="true">
+        <LuIcon name="arrow-right" :size="16" />
+      </span>
 
       <div class="diag-box diag-box--emerald">
         <div class="diag-box-title">
@@ -167,7 +173,9 @@ const layoutTreeRows: Array<{
         </ol>
       </div>
 
-      <span class="diag-sep" aria-hidden="true">→</span>
+      <span class="diag-sep" aria-hidden="true">
+        <LuIcon name="arrow-right" :size="16" />
+      </span>
 
       <div class="diag-box">
         <div class="diag-box-title">

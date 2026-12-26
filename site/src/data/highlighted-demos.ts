@@ -22,36 +22,35 @@ const snippetsPath = path.resolve(import.meta.dirname, './demo-snippets.json')
 const snippets = JSON.parse(fs.readFileSync(snippetsPath, 'utf-8')) as DemoSnippets
 
 const sourceTreeCode = `src/pages/
-├── layout.vue              # 顶栏导航和深浅色切换
-├── index.vue               # 首页
-├── 404.vue                 # 404.html
+├── layout.vue            # 顶栏导航和主题切换
+├── index.vue             # 首页
+├── 404.vue               # 404 页面
 ├── docs/
-│   ├── layout.vue          # 指南侧栏和移动端抽屉
-│   ├── [slug].paths.ts     # 16 篇指南批量数据
-│   └── [slug].vue          # 共享 pages/docs-slug.css
+│   ├── layout.vue        # 指南侧栏和移动端抽屉
+│   ├── [slug].paths.ts   # 批量文章数据
+│   └── [slug].vue        # 共享 pages/docs-slug.css
 ├── api/
-│   ├── layout.vue          # API 侧栏和移动端抽屉
-│   ├── [slug].paths.ts     # 4 篇 API 参考批量数据
-│   └── [slug].vue          # 共享 pages/api-slug.css
-└── playground/index.vue    # 浏览器内实时 SFC 编译游乐场`
+│   ├── layout.vue        # API 侧栏和移动端抽屉
+│   ├── [slug].paths.ts   # API 参考批量数据
+│   └── [slug].vue        # 共享 pages/api-slug.css
+└── playground/index.vue  # 浏览器实时编译游乐场`
 
 const distTreeCode = `dist/
 ├── index.html / 404.html
-├── llms.txt / llms-full.txt        # AI 友好文档索引和全文
-├── docs/*.{html,md}                # 16 篇指南页面和单篇 Markdown
-├── api/*.{html,md}                 # 4 篇 API 参考页面和单篇 Markdown
-├── playground/index.html           # 实时编译游乐场页面
+├── llms.txt / llms-full.txt  # AI 文档索引和全文
+├── docs/*.{html,md}          # 指南页和 Markdown
+├── api/*.{html,md}           # API 页和 Markdown
+├── playground/index.html     # 实时编译游乐场
 └── assets/
-    ├── css/                        # 默认 build.cssCodeSplit: true 且 Lightning CSS 压缩（每页 1～2 个 <link>）
-    │   ├── common-[hash].css       # 全站共同头部前缀（UnoCSS、transitions 和根布局样式）
-    │   └── pages/                  # 各页剩余样式（index / docs-slug / api-slug / playground）
+    ├── css/                  # 默认 Lightning CSS 压缩
+    │   ├── common-[hash].css # 跨页公共前缀
+    │   └── pages/            # 各页独立样式
     └── js/
-        ├── pages/                  # 可读业务入口（index / docs-slug / api-slug / playground）
-        ├── components/             # 可读交互组件（layout / theme-toggle / demo-block / ui-*）
-        ├── composables/            # 可读共享组合式函数（use-clipboard / use-dark / use-dialog）
-        ├── utils/                  # 按需输出的浏览器侧本地 .ts 工具模块
-        └── vendor/                 # Tree-shaken 且压缩（reactivity / lodash-es / core browser）
-# 说明：上图为 vite-plugin-vue-static 生产站点打包产物；下方交互示例展示 @vue-static-template/core 单页编译内核的逻辑产物（保留 components/*.css）`
+        ├── pages/            # 可读页面入口
+        ├── components/       # 可读交互组件
+        ├── composables/      # 可读共享组合式函数
+        ├── utils/            # 按需本地 .ts 工具
+        └── vendor/           # 压缩的第三方依赖`
 
 const virtualHomeDemoEntry = path.resolve(siteSrcRoot, 'pages/__home-counter-demo.vue')
 

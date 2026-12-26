@@ -230,6 +230,43 @@ export function formatDistSummary(files: DistOutputFile[]): string {
   return hasJs ? `${files.length} 个文件` : `${files.length} 个文件 · 0 B JS`
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+const TREE_ICON_PATHS: Record<'folder' | DistFileLang, readonly string[]> = {
+  folder: [
+    'M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z',
+  ],
+  html: ['M16 18l6-6-6-6', 'M8 6l-6 6 6 6'],
+  css: [
+    'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.43-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.66h2c3.05 0 5.56-2.5 5.56-5.55C22 6.01 17.5 2 12 2Z',
+    'M13.5 6.5h.01M17.5 10.5h.01M8.5 7.5h.01M6.5 12.5h.01',
+  ],
+  js: [
+    'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z',
+    'M14 2v6h6',
+    'M16 13H8M16 17H8',
+  ],
+}
+
+function createTreeIconSvg(kind: 'folder' | DistFileLang): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', '13')
+  svg.setAttribute('height', '13')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.8')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const d of TREE_ICON_PATHS[kind]) {
+    const pathEl = document.createElementNS(SVG_NS, 'path')
+    pathEl.setAttribute('d', d)
+    svg.appendChild(pathEl)
+  }
+  return svg
+}
+
 export function renderDistTree(options: {
   host: HTMLElement
   files: DistOutputFile[]
@@ -260,7 +297,7 @@ export function renderDistTree(options: {
       const icon = document.createElement('span')
       icon.className = 'pg-tree-icon pg-tree-icon--folder'
       icon.setAttribute('aria-hidden', 'true')
-      icon.textContent = '▸'
+      icon.appendChild(createTreeIconSvg('folder'))
 
       const name = document.createElement('span')
       name.className = 'pg-tree-name'
@@ -286,7 +323,7 @@ export function renderDistTree(options: {
     const icon = document.createElement('span')
     icon.className = 'pg-tree-icon pg-tree-icon--file'
     icon.setAttribute('aria-hidden', 'true')
-    icon.textContent = node.lang === 'html' ? '◇' : node.lang === 'css' ? '#' : 'ƒ'
+    icon.appendChild(createTreeIconSvg(node.lang || 'js'))
 
     const name = document.createElement('span')
     name.className = 'pg-tree-name'

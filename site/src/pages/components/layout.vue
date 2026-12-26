@@ -25,14 +25,12 @@ const menuGroups: readonly LuMenuGroup[] = [
         icon: 'layout-grid',
         badge: String(allComponents.length),
         active: normalizedPath === '/components' || normalizedPath === '/components/index',
-        prerender: 'eager' as const,
       },
       ...guides.map((guide) => ({
         label: guide.title,
         href: href('/components/[slug]', { slug: guide.slug }),
         icon: guide.slug === 'theming' ? ('palette' as const) : ('book-open' as const),
         active: normalizedPath === `/components/${guide.slug}`,
-        prerender: 'eager' as const,
       })),
     ],
   },
@@ -43,7 +41,6 @@ const menuGroups: readonly LuMenuGroup[] = [
       badge: item.title,
       href: href('/components/[slug]', { slug: item.slug }),
       active: normalizedPath === `/components/${item.slug}`,
-      prerender: 'eager' as const,
     })),
   })),
 ]

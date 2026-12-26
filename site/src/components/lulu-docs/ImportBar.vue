@@ -86,11 +86,18 @@ async function handleCopy() {
   min-width: 0;
   padding: 2px 0;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   white-space: nowrap;
   font-family: var(--ui-font-mono, monospace);
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--ui-heading, #1e2433);
+}
+
+.import-bar-code::-webkit-scrollbar {
+  display: none;
 }
 
 .import-kw {

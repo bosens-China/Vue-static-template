@@ -5,7 +5,7 @@
   /* Vue Emerald primary palette (WCAG AA >= 5.4:1 on #ffffff and with #ffffff button text) */
   --ui-blue: #047857;
   --ui-dark-blue: #065f46;
-  --ui-green: #059669;
+  --ui-green: #15803d;
   --ui-list-hover: #ecfdf5;
   --ui-list-selected: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
   --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 28%, transparent);
@@ -33,7 +33,7 @@ html.dark,
   /* Bright luminous Vue Emerald on modern neutral zinc-950 (#09090b) */
   --ui-blue: #34d399;
   --ui-dark-blue: #6ee7b7;
-  --ui-green: #34d399;
+  --ui-green: #22c55e;
   --ui-list-hover: #14221d;
   --ui-list-selected: color-mix(in srgb, var(--ui-blue) 16%, var(--ui-white));
   --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 42%, transparent);
@@ -83,23 +83,27 @@ body {
   min-height: 100vh;
   background-color: var(--ui-page-bg, #ffffff);
   color: var(--ui-dark, #4c5161);
-  font-family: var(
-    --ui-font-sans,
-    Inter,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif
-  );
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  font-family: var(--ui-font-sans, system-ui, sans-serif);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition:
+      background-color var(--ui-animate-time, 0.2s) ease,
+      color var(--ui-animate-time, 0.2s) ease;
+  }
 }
 
 /* Custom sleek scrollbars */
 ::-webkit-scrollbar {
   width: var(--ui-scrollbar-size, 7px);
   height: var(--ui-scrollbar-size, 7px);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 ::-webkit-scrollbar-track {
@@ -115,6 +119,10 @@ body {
   background-color: var(--ui-scrollbar-thumb-hover, rgba(24, 24, 27, 0.34));
 }
 
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
@@ -124,20 +132,11 @@ body {
 
 /* Inline Markdown compatibility classes emitted by renderInlineMarkdown() */
 .doc-inline-code {
-  padding: 0.125rem 0.375rem;
-  border-radius: calc(var(--ui-radius, 6px) - 1px);
+  padding: 2px 5px;
+  border-radius: 4px;
   background-color: var(--ui-code-bg, #f6f8fa);
-  border: 1px solid var(--ui-light-border, #ededef);
-  font-family: var(
-    --ui-font-mono,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
-  font-size: 0.85em;
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
+  font-size: 0.875em;
   color: var(--ui-heading, #1e2433);
   overflow-wrap: break-word;
 }
@@ -150,33 +149,52 @@ body {
   color: var(--ui-heading, #1e2433);
 }
 
-/* Shiki dual-theme defaults */
-pre.shiki {
+/* Override UA `monospace` (Courier New / SimSun on Windows) with zero author specificity */
+:where(pre, code, kbd, samp) {
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
+}
+
+/* Shiki dual-theme defaults (zero specificity so prose/demo overrides win cleanly) */
+:where(pre.shiki) {
   margin: 0;
   padding: 1rem;
   overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.65;
-  font-family: var(
-    --ui-font-mono,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
   background-color: var(--ui-code-bg, #f6f8fa);
 }
 
-html.dark pre.shiki,
-[data-lu-theme='dark'] pre.shiki {
+:where(pre.shiki code) {
+  font-family: inherit;
+}
+
+:where(html.dark pre.shiki, [data-lu-theme='dark'] pre.shiki) {
   background-color: var(--ui-code-bg, #0e0e11);
+}
+
+/* Unified stroke copy/check icon state inside Markdown prose code blocks */
+.md-code-copy {
+  gap: 5px;
+}
+
+.md-code-copy-icon {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.md-code-copy-icon--check,
+.md-code-copy[data-copied='true'] .md-code-copy-icon--copy {
+  display: none;
+}
+
+.md-code-copy[data-copied='true'] .md-code-copy-icon--check {
+  display: inline-block;
 }
 
 /* Shared article layout helpers */
 .doc-body-text {
-  font-size: 15.5px;
+  font-size: 15px;
   line-height: 1.75;
   color: var(--ui-dark, #4c5161);
   margin: 0;

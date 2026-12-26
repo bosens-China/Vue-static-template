@@ -19,17 +19,17 @@ const playgroundHref = href('/playground/')
 <template>
   <LuContainer size="sm" padding="md" as="main">
     <div class="not-found-wrap">
-      <p class="not-found-code">404</p>
+      <h1 class="not-found-code" aria-label="404 页面未找到">404</h1>
       <LuEmpty
         title="页面未找到"
         description="你访问的地址不存在或已变更，可返回首页、查阅文档或前往游乐场。"
         icon="search"
       >
         <template #action>
-          <LuSpace size="sm" justify="center">
+          <LuSpace size="sm" justify="center" wrap>
             <LuButton variant="primary" :href="homeHref">返回首页</LuButton>
             <LuButton variant="default" :href="docsHref">浏览文档</LuButton>
-            <LuButton variant="ghost" :href="playgroundHref">进入游乐场</LuButton>
+            <LuButton variant="default" :href="playgroundHref">进入游乐场</LuButton>
           </LuSpace>
         </template>
       </LuEmpty>
@@ -39,20 +39,26 @@ const playgroundHref = href('/playground/')
 
 <style scoped>
 .not-found-wrap {
-  padding: 72px 0 88px;
+  min-height: calc(100vh - 180px);
+  padding: 48px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 16px;
   text-align: center;
+}
+
+.not-found-wrap :deep(.lu-empty) {
+  width: 100%;
 }
 
 .not-found-code {
   margin: 0;
   font-size: 64px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.025em;
   color: var(--ui-blue);
 }
 </style>

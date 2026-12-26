@@ -156,7 +156,6 @@ const CARD_ICON_MAP: Record<string, LuIconName> = {
   'i-lucide-zap': 'zap',
 }
 
-const sectionCountLabel = `${article.sections.length} 个主题小节`
 const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
   id: section.id,
   title: section.heading,
@@ -170,9 +169,6 @@ const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
       <header class="doc-header">
         <div class="doc-meta-row">
           <LuTag variant="primary" size="sm">{{ article.group }}</LuTag>
-          <LuTag variant="default" appearance="outline" size="sm" icon="list">
-            {{ sectionCountLabel }}
-          </LuTag>
         </div>
 
         <h1 class="doc-h1">{{ article.title }}</h1>

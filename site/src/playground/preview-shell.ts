@@ -39,11 +39,14 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family:
-    Inter,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
     sans-serif;
   line-height: 1.5;
 }
@@ -55,9 +58,33 @@ select {
   font: inherit;
 }
 
+pre,
+code,
+kbd,
+samp {
+  font-family:
+    'Cascadia Mono',
+    'Cascadia Code',
+    Consolas,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    'PingFang SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    monospace;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 ::-webkit-scrollbar-track {

@@ -65,7 +65,6 @@ const nextLink: LuPagerLink | null = next
   ? { title: next.title, href: href('/api/[slug]', { slug: next.slug }) }
   : null
 
-const sectionCountLabel = `${article.sections.length} 项 API 条目`
 const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
   id: section.id,
   title: section.heading,
@@ -79,9 +78,6 @@ const tocItems: readonly LuTocItem[] = article.sections.map((section) => ({
       <header class="api-header">
         <div class="api-meta-row">
           <LuTag variant="primary" size="sm">{{ article.group }}</LuTag>
-          <LuTag variant="default" appearance="outline" size="sm" icon="code">
-            {{ sectionCountLabel }}
-          </LuTag>
         </div>
 
         <h1 class="api-h1">{{ article.title }}</h1>
