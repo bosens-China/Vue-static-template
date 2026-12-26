@@ -5,5 +5,5 @@
   "packages/use": "0.22.0",
   "packages/markdown": "0.20.2",
   "packages/create-vue-static": "0.20.3",
-  "packages/lulu": "0.8.0"
+  "packages/lulu": "0.8.1"
 }
