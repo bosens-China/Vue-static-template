@@ -45,7 +45,7 @@
 
 - **组件库狗食**：优先复用 `@vue-static-template/lulu`（官方零 VDOM LuLu UI 源码组件库），持续验证外部零 VDOM `.vue` 组件库编译能力；站内导入统一使用 `@/` 别名。
 - **全站宽屏对齐**：顶栏、页脚、首页、文档、API 和在线游乐场统一采用 `<LuContainer size="xl">`（`1440 px` 容器），保持大屏左右边线严格对齐。
-- **文档结构与 AI 友好**：指南与 API 参考沿用 Vue 3 官方文档清晰结构（类型签名 → 详细说明 → 参数表 → 示例），由 `files` 选项自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`；中文文案遵循 `chinese-article-writing`（中英文/数字/单位空格、并列顿号末项用「和」、短句克制、无 AI 套话）。
+- **文档结构与 AI 友好**：指南（`/docs/`）与 API 参考（`/api/`）严格分层——`/api/` 为实时可筛选字典索引，按功能域拆页并严格一符号一 `H2` 锚点，单条遵循 Vue 3 字典骨架（定义 → 类型/折叠关联接口 → 短条目详情 → 分组参数表 → 示例 → 可点击参考），跨页引用统一使用相对 Markdown 链接且不保留废弃路由兼容壳（完整维护与浏览器走查流程见 `.agents/skills/site-docs-maintenance/SKILL.md`）；由 `files` 选项自动产出 `llms.txt`、`llms-full.txt` 和单篇 `.md`，中文文案遵循 `chinese-article-writing`。
 - **单一事实来源与模块化数据**：站点指南与 API 内容拆分至 `< 400` 行的模块化 `.ts` 数据文件（`site/src/data/{docs,api}/`），禁止堆叠巨型 `.json`；侧边栏导航、`.paths.ts` 与 `llms.ts` 统一由数据层驱动，避免硬编码导航和跨文档手写易漂移的精确符号计数。
 - **Agent Skill 薄层约束（`skills/vue-static-template/SKILL.md`）**：`SKILL.md` 必须保持为薄入口层（控制在 `<= 4 KB`、短句分段，严禁单行塞入长段落），仅保留四类信息：线上 `llms.txt` 查阅指引、选包与脚手架入口、离线高频语法红线（一写就报错的顶层限制）以及改后校验命令。所有功能细节、API 参数、CSS/构建内部实现原理、进阶教程和边缘排错统一沉淀在 `site/src/data/`（由构建自动产出至 `llms.txt` 和单篇 `.md`），严禁随特性迭代向 `SKILL.md` 同步堆砌细节；仅在增删官方包或新增全局性顶层语法红线时，以 1～2 行短句更新 `SKILL.md` 并同步检查 frontmatter `description` 包清单。
 - **协议展示约定**：`LICENSE` 与 `package.json` 保留作者 `yliu`，`README.md` 结尾仅保留 `[MIT](./LICENSE)`，不出现作者名。
