@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.8.0...lulu-v0.8.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **lulu:** 修复 Windows 字体与滚动条渲染并优化组件移动端及图标一致性 ([f632bc9](https://github.com/bosens-China/Vue-static-template/commit/f632bc9e950b1ed4fc63020ad432212589716bbd))
+
 ## [0.8.0](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.7.1...lulu-v0.8.0) (2026-12-26)
 
 
