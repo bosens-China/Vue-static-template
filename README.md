@@ -21,7 +21,7 @@
 
 面向静态出包（SSG）的 Vue 3 单文件组件编译器。用熟悉的 Vue 3.5 `<script setup lang="ts">` 编写博客、官网、营销页和离线模板，构建期直接剥离虚拟 DOM（VDOM）与水合注释，输出可读的静态 HTML、CSS 和按需原生 JS，纯静态页面输出 0 B JS。
 
-在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skill：`npx skills add bosens-China/Vue-static-template`（[SKILL.md](./skills/vue-static-template/SKILL.md)）
+在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skills：`npx skills add bosens-China/Vue-static-template`（[vue-static-template](./skills/vue-static-template/SKILL.md) · [lulu-static](./skills/lulu-static/SKILL.md)）
 
 ## 快速上手
 
@@ -114,7 +114,7 @@ pnpm exec vite build
   - 站点 `.vue` 文件 → `'vite-plugin-vue-static'`
   - 独立组件库 `.ts` 组合式函数 → `'@vue-static-template/core/reactivity'`
   - Node.js 编程式编译 → `'@vue-static-template/node'`
-- **单一规范写法**：仅支持 `<script setup lang="ts">` 和原生 `<style>` / `<style scoped>`，事件只写具名函数 `@click="fn"`；不劫持 `'vue'` 包，不引入 VDOM、生命周期钩子或 `reactive`。完整规则见[支持语法清单](./docs/prd/syntax-spec.md)。
+- **单一规范写法**：仅支持 `<script setup lang="ts">` 和原生 `<style>` / `<style scoped>`，事件只写具名函数 `@click="fn"`；不劫持 `'vue'` 包，不引入 VDOM、生命周期钩子或 `reactive`。完整规则见[支持语法清单](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)。
 
 ## 脱离 Vite 编程式编译
 
@@ -134,18 +134,19 @@ const result = await compileFile('emails/welcome.vue', {
 
 ## 包一览与核心特性
 
-| 包名                                                                                           | 版本                                                                                                                                           | 适用场景                                                                                  |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)               | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)               | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                        |
-| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                         | [![npm](https://img.shields.io/npm/v/create-vue-static?color=f59e0b)](https://www.npmjs.com/package/create-vue-static)                         | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`                   |
-| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown) | [![npm](https://img.shields.io/npm/v/@vue-static-template/markdown?color=8b5cf6)](https://www.npmjs.com/package/@vue-static-template/markdown) | 可选官方内容扩展：`.md` 页面、`validateFrontmatter`、`usePage().headings` 和 `getPages()` |
-| [`@vue-static-template/use`](./packages/use/README.md)                                         | —                                                                                                                                              | 可选官方组合式函数：事件监听、元素观察、本地存储、防抖节流和可取消异步请求                |
-| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node)         | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF 和离线报表）                               |
-| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core)         | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                |
+| 包名                                                                                           | 版本                                                                                                                                           | 适用场景                                                                                    |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)               | [![npm](https://img.shields.io/npm/v/vite-plugin-vue-static?color=10b981)](https://www.npmjs.com/package/vite-plugin-vue-static)               | **推荐主入口**：接入 Vite 8 构建单页或多页静态站点                                          |
+| [`create-vue-static`](https://www.npmjs.com/package/create-vue-static)                         | [![npm](https://img.shields.io/npm/v/create-vue-static?color=f59e0b)](https://www.npmjs.com/package/create-vue-static)                         | 零交互脚手架：`pnpm create vue-static my-site --template minimal\|blog`                     |
+| [`@vue-static-template/lulu`](https://www.npmjs.com/package/@vue-static-template/lulu)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/lulu?color=2a80eb)](https://www.npmjs.com/package/@vue-static-template/lulu)         | 官方零 VDOM UI 组件库（基于 LuLu UI Edge 语义重构，按需编译 0 B 起步）                      |
+| [`@vue-static-template/markdown`](https://www.npmjs.com/package/@vue-static-template/markdown) | [![npm](https://img.shields.io/npm/v/@vue-static-template/markdown?color=8b5cf6)](https://www.npmjs.com/package/@vue-static-template/markdown) | 可选官方内容扩展：`.md` 页面、`validateFrontmatter`、`usePage().headings` 和 `getPages()`   |
+| [`@vue-static-template/use`](https://www.npmjs.com/package/@vue-static-template/use)           | [![npm](https://img.shields.io/npm/v/@vue-static-template/use?color=14b8a6)](https://www.npmjs.com/package/@vue-static-template/use)           | 可选官方组合式函数与轻状态管理：`defineStore`、事件监听、元素观察、本地存储和可取消异步请求 |
+| [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node)         | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF 和离线报表）                                 |
+| [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core)         | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                  |
 
 - **三档按需响应式**：纯静态页 0 B JS；局部无逃逸标量 `ref` / `computed` 编译期 0 B 擦除；深层对象/集合、`watch` 或 `useXxx` 自动按需共享单份惰性深层 `Proxy` 内核（[响应式指南](https://bosens-china.github.io/Vue-static-template/docs/reactivity.html)）。
-- **细粒度 DOM 保活**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，支持单根有状态子组件挂载与清理（[语法指南](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)）。
-- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，默认输出可读 HTML/JS 与压缩分层 CSS；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `pnpm typecheck` / `pnpm verify`（底层执行 `tsc --noEmit --runExternalCode`）获得原生 `.vue` 类型检查与编辑器补全；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
+- **细粒度 DOM 保活与编译期 `$slots.<name>` 剪枝**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，模板 `v-if="$slots.cover"` 按调用点静态求值并彻底剪枝空外壳 DOM（[语法指南](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)）。
+- **Vite 8 原生管线与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，支持 `bundleStrategy`（`'auto' | 'readable' | 'compact'`，压缩构建下自动合并亚 KB 胶水块）与安全 `minifyHtml`；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `pnpm typecheck` / `pnpm verify`（底层执行 `tsc --noEmit --runExternalCode`）获得原生 `.vue` 类型检查与 `.css` 副作用类型声明；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
 
 ## License
 

@@ -60,6 +60,9 @@
     },
     "packages/create-vue-static": {
       "component": "create-vue-static"
+    },
+    "packages/lulu": {
+      "component": "lulu"
     }
   }
 }

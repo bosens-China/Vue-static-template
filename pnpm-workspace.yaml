@@ -4,6 +4,3 @@ packages:
 
 allowBuilds:
   simple-git-hooks: true
-
-minimumReleaseAgeExclude:
-  - '@vue-static-template/lulu@0.7.1'

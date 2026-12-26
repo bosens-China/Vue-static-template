@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import {
+  formatBadgeCount,
+  getAvatarFontSize,
+  getAvatarInitials,
+  getAvatarMaxChars,
+} from '../../src/utils/display.js'
+import {
+  clearCustomIcons,
+  defineIcon,
+  LU_ICON_PATHS,
+  registerIcons,
+  resolveIconMeta,
+} from '../../src/utils/icons.js'
+
+const readSrc = (rel: string) =>
+  readFileSync(fileURLToPath(new URL(`../../src/${rel}`, import.meta.url)), 'utf8')
+
+describe('LuAvatar & LuBadge helpers', () => {
+  it('extracts CJK tail characters, Latin initials, and surrogate-pair glyphs safely', () => {
+    expect(getAvatarInitials('林清岚')).toBe('清岚')
+    expect(getAvatarInitials('张三')).toBe('张三')
+    expect(getAvatarInitials('Alice Chen')).toBe('AC')
+    expect(getAvatarInitials('dev_ops')).toBe('DO')
+    expect(getAvatarInitials('lulu')).toBe('LU')
+    expect(getAvatarInitials('   ')).toBe('')
+    expect(getAvatarInitials('🚀🎉🔥')).toBe('🚀🎉')
+    expect(getAvatarInitials('🚀 Rocket')).toBe('🚀R')
+    expect(getAvatarInitials('A🚀')).toBe('A🚀')
+    expect(getAvatarInitials('𠀀𠀁𠀂')).toBe('𠀁𠀂')
+  })
+
+  it('clamps badge values above max, handles fractional/negative numbers, and respects showZero', () => {
+    expect(formatBadgeCount(5)).toBe('5')
+    expect(formatBadgeCount(99, 99)).toBe('99')
+    expect(formatBadgeCount(128, 99)).toBe('99+')
+    expect(formatBadgeCount(0, 99, false)).toBe('')
+    expect(formatBadgeCount(0, 99, true)).toBe('0')
+    expect(formatBadgeCount(0.4, 99, false)).toBe('')
+    expect(formatBadgeCount(0.4, 99, true)).toBe('0')
+    expect(formatBadgeCount(-3, 99, false)).toBe('')
+    expect(formatBadgeCount(-3, 99, true)).toBe('0')
+    expect(formatBadgeCount(Number.POSITIVE_INFINITY)).toBe('')
+    expect(formatBadgeCount(undefined)).toBe('')
+  })
+
+  it('collapses compact avatar (xs = 24px) initials to a single glyph and scales font cleanly', () => {
+    expect(getAvatarMaxChars(24)).toBe(1)
+    expect(getAvatarMaxChars(26)).toBe(1)
+    expect(getAvatarMaxChars(30)).toBe(2)
+    expect(getAvatarMaxChars(38)).toBe(2)
+    expect(getAvatarInitials('林清岚', getAvatarMaxChars(24))).toBe('岚')
+    expect(getAvatarInitials('张三', 1)).toBe('三')
+    expect(getAvatarInitials('Alice Chen', getAvatarMaxChars(24))).toBe('A')
+    expect(getAvatarInitials('lulu', 1)).toBe('L')
+    expect(getAvatarInitials('🚀🎉', 1)).toBe('🚀')
+    expect(getAvatarInitials('林清岚', getAvatarMaxChars(30))).toBe('清岚')
+    expect(getAvatarInitials('Alice Chen', getAvatarMaxChars(38))).toBe('AC')
+
+    expect(getAvatarFontSize(24)).toBe(12)
+    expect(getAvatarFontSize(30)).toBe(11)
+    expect(getAvatarFontSize(38)).toBe(14)
+    expect(getAvatarFontSize(46)).toBe(17)
+    expect(getAvatarFontSize(58)).toBe(21)
+    expect(getAvatarFontSize(30) * 2).toBeLessThanOrEqual(28)
+
+    const sfc = readSrc('components/avatar/LuAvatar.vue')
+    expect(sfc).toMatch(/\.lu-avatar-initials \{[^}]*white-space: nowrap/)
+    expect(sfc).toMatch(/\.lu-avatar-initials--compact \{[^}]*letter-spacing: 0/)
+  })
+})
+
+describe('LuIcon', () => {
+  it('maps every built-in icon name to non-empty SVG paths', () => {
+    const names = Object.keys(LU_ICON_PATHS)
+    expect(names.length).toBeGreaterThanOrEqual(30)
+    for (const name of names) {
+      const shapes = LU_ICON_PATHS[name as keyof typeof LU_ICON_PATHS]
+      expect(Array.isArray(shapes) && shapes.length > 0, `icon "${name}" has shapes`).toBe(true)
+    }
+  })
+
+  it('supports tree-shakeable defineIcon, paths prop, and custom registry resolution', () => {
+    const customDef = defineIcon(['M1 1L23 23'], '0 0 32 32')
+    const fromDef = resolveIconMeta({ icon: customDef })
+    expect(fromDef.viewBox).toBe('0 0 32 32')
+    expect(fromDef.paths).toEqual(['M1 1L23 23'])
+
+    const fromPaths = resolveIconMeta({ paths: 'M0 0h10v10H0z', viewBox: '0 0 16 16' })
+    expect(fromPaths.viewBox).toBe('0 0 16 16')
+    expect(fromPaths.paths).toEqual(['M0 0h10v10H0z'])
+
+    registerIcons({
+      'brand-badge': defineIcon(['M2 2h20v20H2z'], '0 0 24 24'),
+    })
+    const fromRegistry = resolveIconMeta({ name: 'brand-badge' })
+    expect(fromRegistry.paths).toEqual(['M2 2h20v20H2z'])
+    clearCustomIcons()
+  })
+})
+
+describe('LuImage & LuImagePreview', () => {
+  const preview = readSrc('components/image/LuImagePreview.vue')
+  const image = readSrc('components/image/LuImage.vue')
+
+  it('supports clamped wheel zoom with scroll prevention and reset on open/close', () => {
+    expect(preview).toMatch(/@wheel\.prevent="handleWheel"/)
+    expect(preview).toMatch(/const MIN_SCALE = 0\.5/)
+    expect(preview).toMatch(/const MAX_SCALE = 4/)
+    expect(preview).toMatch(/@close="resetZoom"/)
+    expect(preview).toMatch(/function openPreview\(\) \{[\s\S]*?resetZoom\(\)/)
+    expect(preview).toMatch(/@dblclick="toggleZoom"/)
+    expect(preview).not.toMatch(/onMounted|v-on:|v-bind:|=>/)
+  })
+
+  it('keeps zoom logic out of the static path so preview=false stays 0 B JS', () => {
+    expect(image).not.toMatch(/wheel|scale|useTemplateRef|from 'vite-plugin-vue-static'/)
+    expect(image).toMatch(/v-if="preview"/)
+    expect(preview.split('\n').length).toBeLessThanOrEqual(400)
+  })
+})

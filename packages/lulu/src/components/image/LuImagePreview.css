@@ -1,0 +1,189 @@
+.lu-image-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--lu-image-border, var(--ui-light-border, #ededef));
+  border-radius: var(--lu-image-radius, calc(var(--ui-radius, 4px) + 2px));
+  background-color: var(--ui-light, #f7f9fa);
+  overflow: hidden;
+}
+
+.lu-image-trigger {
+  cursor: zoom-in;
+  font: inherit;
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-blue, #2a80eb);
+    outline-offset: 2px;
+  }
+
+  &:hover .lu-image-zoom-hint,
+  &:focus-visible .lu-image-zoom-hint {
+    opacity: 1;
+  }
+}
+
+.lu-image-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lu-image-img--contain {
+  object-fit: contain;
+}
+
+.lu-image-zoom-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background-color: rgba(9, 9, 11, 0.65);
+  color: #fafafa;
+  opacity: 0;
+  transition: opacity var(--ui-animate-time, 0.2s) ease;
+  pointer-events: none;
+}
+
+.lu-image-dialog {
+  position: fixed;
+  margin: auto;
+  padding: 0;
+  max-width: min(92vw, 1200px);
+  max-height: 92dvh;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+
+  &::backdrop {
+    background-color: var(--ui-backdrop, rgba(9, 9, 11, 0.72));
+    backdrop-filter: blur(4px);
+  }
+}
+
+.lu-image-dialog-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.lu-image-dialog-img {
+  display: block;
+  max-width: min(92vw, 1200px);
+  max-height: calc(92dvh - 56px);
+  border-radius: var(--lu-image-radius, calc(var(--ui-radius, 4px) + 4px));
+  box-shadow: var(--ui-shadow-md, 0 12px 36px rgba(0, 0, 0, 0.5));
+  background-color: var(--ui-white, #ffffff);
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: center center;
+  transition: transform 0.12s ease-out;
+}
+
+.lu-image-dialog-img--pan {
+  cursor: grab;
+}
+
+.lu-image-dialog-img--dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.lu-image-dialog-caption {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background-color: rgba(9, 9, 11, 0.72);
+  color: #fafafa;
+  font-size: 13px;
+}
+
+.lu-image-dialog-toolbar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background-color: rgba(9, 9, 11, 0.72);
+  color: #fafafa;
+  backdrop-filter: blur(8px);
+}
+
+.lu-image-dialog-tool {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.16);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-blue, #2a80eb);
+    outline-offset: 1px;
+  }
+}
+
+.lu-image-dialog-tool--reset {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lu-image-dialog-zoom {
+  min-width: 48px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lu-image-dialog-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background-color: rgba(9, 9, 11, 0.65);
+  color: #fafafa;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-blue, #2a80eb);
+    outline-offset: 2px;
+  }
+}

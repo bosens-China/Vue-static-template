@@ -1,0 +1,294 @@
+.lu-steps {
+  --_step-accent: var(--ui-blue, #2a80eb);
+  --_step-finish: var(--ui-green, #1cad70);
+  --_step-error: var(--ui-red, #eb4646);
+  --_step-dot-size: var(--lu-steps-dot-size, 32px);
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-dark, #4c5161);
+}
+
+.lu-steps--vertical {
+  flex-direction: column;
+}
+
+.lu-steps--horizontal {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.lu-step {
+  --_dot-color: var(--ui-gray, #767f90);
+  --_dot-bg: var(--ui-white, #ffffff);
+  --_dot-border: var(--ui-border, #d0d0d5);
+  --_line-color: var(--ui-light-border, #ededef);
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.lu-steps--vertical > .lu-step {
+  flex-direction: row;
+  gap: 14px;
+  padding-bottom: var(--lu-steps-gap, 22px);
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.lu-steps--horizontal > .lu-step {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 16px;
+
+  &:last-child {
+    padding-right: 0;
+  }
+}
+
+.lu-step-rail {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lu-steps--vertical .lu-step-rail {
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.lu-steps--horizontal .lu-step-rail {
+  flex-direction: row;
+  width: 100%;
+}
+
+.lu-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--_step-dot-size);
+  height: var(--_step-dot-size);
+  border-radius: 999px;
+  border: 1.5px solid var(--_dot-border);
+  background-color: var(--_dot-bg);
+  color: var(--_dot-color);
+  font-family: var(--ui-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.lu-step-num {
+  letter-spacing: 0.02em;
+}
+
+.lu-step-bullet {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: currentColor;
+}
+
+.lu-step-line {
+  background-color: var(--_line-color);
+  flex: 1 1 auto;
+}
+
+.lu-steps--vertical .lu-step-line {
+  width: 1.5px;
+  min-height: 18px;
+  margin-top: 6px;
+  margin-bottom: -16px;
+}
+
+.lu-steps--horizontal .lu-step-line {
+  height: 1.5px;
+  margin-left: 10px;
+}
+
+.lu-step--finish {
+  --_dot-color: var(--_step-finish);
+  --_dot-bg: color-mix(in srgb, var(--_step-finish) 12%, var(--ui-white, #ffffff));
+  --_dot-border: color-mix(in srgb, var(--_step-finish) 55%, var(--ui-border, #d0d0d5));
+  --_line-color: color-mix(in srgb, var(--_step-finish) 45%, var(--ui-border, #d0d0d5));
+}
+
+.lu-step--process {
+  --_dot-color: #ffffff;
+  --_dot-bg: var(--_step-accent);
+  --_dot-border: var(--_step-accent);
+}
+
+.lu-step--process .lu-step-dot {
+  box-shadow: 0 0 0 4px
+    var(--ui-focus-ring, color-mix(in srgb, var(--_step-accent) 22%, transparent));
+}
+
+.lu-step--error {
+  --_dot-color: #ffffff;
+  --_dot-bg: var(--_step-error);
+  --_dot-border: var(--_step-error);
+}
+
+.lu-steps--plain .lu-step {
+  --_dot-bg: transparent;
+}
+
+.lu-steps--plain .lu-step--finish {
+  --_dot-bg: transparent;
+}
+
+.lu-steps--plain .lu-step--process {
+  --_dot-color: var(--_step-accent);
+  --_dot-bg: transparent;
+  --_dot-border: var(--_step-accent);
+}
+
+.lu-steps--plain .lu-step--process .lu-step-dot {
+  box-shadow: none;
+}
+
+.lu-steps--plain .lu-step--error {
+  --_dot-color: var(--_step-error);
+  --_dot-bg: transparent;
+  --_dot-border: var(--_step-error);
+}
+
+.lu-step-body {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.lu-steps--horizontal .lu-step-body {
+  padding-top: 0;
+}
+
+.lu-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lu-step-title {
+  font-size: var(--ui-font, 14px);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ui-heading, #1e2433);
+}
+
+.lu-step--wait .lu-step-title {
+  color: var(--ui-dark, #4c5161);
+  font-weight: 500;
+}
+
+.lu-step--error .lu-step-title {
+  color: var(--_step-error);
+}
+
+.lu-step-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ui-gray, #767f90);
+  background-color: var(--ui-light, #f7f9fa);
+  border: 1px solid var(--ui-light-border, #ededef);
+}
+
+.lu-step--process .lu-step-badge {
+  color: var(--ui-dark-blue, #0057c3);
+  background-color: color-mix(in srgb, var(--_step-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--_step-accent) 26%, transparent);
+}
+
+.lu-step--finish .lu-step-badge {
+  color: color-mix(in srgb, var(--_step-finish) 85%, var(--ui-heading, #1e2433));
+  background-color: color-mix(in srgb, var(--_step-finish) 12%, transparent);
+  border-color: color-mix(in srgb, var(--_step-finish) 28%, transparent);
+}
+
+.lu-step--error .lu-step-badge {
+  color: var(--_step-error);
+  background-color: color-mix(in srgb, var(--_step-error) 12%, transparent);
+  border-color: color-mix(in srgb, var(--_step-error) 28%, transparent);
+}
+
+.lu-steps--badge-plain .lu-step-badge,
+.lu-steps--badge-plain .lu-step--process .lu-step-badge,
+.lu-steps--badge-plain .lu-step--finish .lu-step-badge,
+.lu-steps--badge-plain .lu-step--error .lu-step-badge {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lu-step-desc {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ui-gray, #767f90);
+}
+
+html.dark .lu-step--finish .lu-step-badge,
+[data-lu-theme='dark'] .lu-step--finish .lu-step-badge {
+  color: #4ade80;
+}
+
+html.dark .lu-step--error .lu-step-title,
+html.dark .lu-step--error .lu-step-badge,
+[data-lu-theme='dark'] .lu-step--error .lu-step-title,
+[data-lu-theme='dark'] .lu-step--error .lu-step-badge {
+  color: #fb7185;
+}
+
+@media (max-width: 720px) {
+  .lu-steps--horizontal {
+    flex-direction: column;
+  }
+
+  .lu-steps--horizontal > .lu-step {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 14px;
+    width: 100%;
+    padding-right: 0;
+    padding-bottom: var(--lu-steps-gap, 22px);
+
+    &:last-child {
+      padding-bottom: 0;
+    }
+  }
+
+  .lu-steps--horizontal .lu-step-rail {
+    flex-direction: column;
+    width: auto;
+    align-self: stretch;
+  }
+
+  .lu-steps--horizontal .lu-step-line {
+    width: 1.5px;
+    height: auto;
+    min-height: 18px;
+    margin-left: 0;
+    margin-top: 6px;
+    margin-bottom: -16px;
+  }
+
+  .lu-steps--horizontal .lu-step-body {
+    padding-top: 4px;
+  }
+}

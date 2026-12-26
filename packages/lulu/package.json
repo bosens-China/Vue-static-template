@@ -1,0 +1,209 @@
+{
+  "name": "@vue-static-template/lulu",
+  "version": "0.7.1",
+  "description": "LuLu Static — Official zero-VDOM LuLu UI (Edge) component library for vite-plugin-vue-static (Vue Static Template)",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "author": "yliu",
+  "license": "MIT",
+  "homepage": "https://bosens-china.github.io/Vue-static-template/",
+  "bugs": {
+    "url": "https://github.com/bosens-China/Vue-static-template/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bosens-China/Vue-static-template.git",
+    "directory": "packages/lulu"
+  },
+  "keywords": [
+    "vite-plugin-vue-static",
+    "vue-static-template",
+    "vue",
+    "zero-vdom",
+    "lulu-ui",
+    "component-library"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./tokens.css": "./src/tokens.css",
+    "./prose.css": "./src/prose.css",
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./LuButton.vue": "./src/components/button/LuButton.vue",
+    "./LuIcon.vue": "./src/components/icon/LuIcon.vue",
+    "./LuTag.vue": "./src/components/tag/LuTag.vue",
+    "./LuCard.vue": "./src/components/card/LuCard.vue",
+    "./LuCollapse.vue": "./src/components/collapse/LuCollapse.vue",
+    "./LuAlert.vue": "./src/components/alert/LuAlert.vue",
+    "./LuDrawer.vue": "./src/components/drawer/LuDrawer.vue",
+    "./LuLoading.vue": "./src/components/loading/LuLoading.vue",
+    "./LuProgress.vue": "./src/components/progress/LuProgress.vue",
+    "./LuInput.vue": "./src/components/input/LuInput.vue",
+    "./LuTextarea.vue": "./src/components/textarea/LuTextarea.vue",
+    "./LuCheckbox.vue": "./src/components/checkbox/LuCheckbox.vue",
+    "./LuRadio.vue": "./src/components/radio/LuRadio.vue",
+    "./LuSwitch.vue": "./src/components/switch/LuSwitch.vue",
+    "./LuSelect.vue": "./src/components/select/LuSelect.vue",
+    "./LuRange.vue": "./src/components/range/LuRange.vue",
+    "./LuForm.vue": "./src/components/form/LuForm.vue",
+    "./LuTab.vue": "./src/components/tab/LuTab.vue",
+    "./LuDialog.vue": "./src/components/dialog/LuDialog.vue",
+    "./LuDrop.vue": "./src/components/drop/LuDrop.vue",
+    "./LuDropdown.vue": "./src/components/drop/LuDrop.vue",
+    "./LuPopover.vue": "./src/components/popover/LuPopover.vue",
+    "./LuTips.vue": "./src/components/tips/LuTips.vue",
+    "./LuLightTip.vue": "./src/components/light-tip/LuLightTip.vue",
+    "./LuTable.vue": "./src/components/table/LuTable.vue",
+    "./LuPagination.vue": "./src/components/pagination/LuPagination.vue",
+    "./LuKbd.vue": "./src/components/kbd/LuKbd.vue",
+    "./LuBreadcrumb.vue": "./src/components/breadcrumb/LuBreadcrumb.vue",
+    "./LuEmpty.vue": "./src/components/empty/LuEmpty.vue",
+    "./LuCodeBlock.vue": "./src/components/code-block/LuCodeBlock.vue",
+    "./LuCommand.vue": "./src/components/command/LuCommand.vue",
+    "./LuScrollbar.vue": "./src/components/scrollbar/LuScrollbar.vue",
+    "./LuLayout.vue": "./src/components/layout/LuLayout.vue",
+    "./LuSpace.vue": "./src/components/space/LuSpace.vue",
+    "./LuDivider.vue": "./src/components/divider/LuDivider.vue",
+    "./LuAvatar.vue": "./src/components/avatar/LuAvatar.vue",
+    "./LuBadge.vue": "./src/components/badge/LuBadge.vue",
+    "./LuFormItem.vue": "./src/components/form-item/LuFormItem.vue",
+    "./LuSegmented.vue": "./src/components/segmented/LuSegmented.vue",
+    "./LuConfigProvider.vue": "./src/components/config-provider/LuConfigProvider.vue",
+    "./LuContainer.vue": "./src/components/container/LuContainer.vue",
+    "./LuGrid.vue": "./src/components/grid/LuGrid.vue",
+    "./LuMenu.vue": "./src/components/menu/LuMenu.vue",
+    "./LuToc.vue": "./src/components/toc/LuToc.vue",
+    "./LuPager.vue": "./src/components/pager/LuPager.vue",
+    "./LuBackTop.vue": "./src/components/back-top/LuBackTop.vue",
+    "./LuProse.vue": "./src/components/prose/LuProse.vue",
+    "./LuImage.vue": "./src/components/image/LuImage.vue",
+    "./LuDemoBlock.vue": "./src/components/demo-block/LuDemoBlock.vue",
+    "./LuSteps.vue": "./src/components/steps/LuSteps.vue",
+    "./LuCompare.vue": "./src/components/compare/LuCompare.vue",
+    "./LuTimeline.vue": "./src/components/timeline/LuTimeline.vue",
+    "./LuStatistic.vue": "./src/components/statistic/LuStatistic.vue",
+    "./LuCarousel.vue": "./src/components/carousel/LuCarousel.vue",
+    "./LuMarquee.vue": "./src/components/marquee/LuMarquee.vue",
+    "./composables/useClipboard": {
+      "types": "./dist/composables/useClipboard.d.ts",
+      "default": "./dist/composables/useClipboard.js"
+    },
+    "./composables/useColorMode": {
+      "types": "./dist/composables/useColorMode.d.ts",
+      "default": "./dist/composables/useColorMode.js"
+    },
+    "./composables/useTheme": {
+      "types": "./dist/composables/useTheme.d.ts",
+      "default": "./dist/composables/useTheme.js"
+    },
+    "./composables/useLightTip": {
+      "types": "./dist/composables/useLightTip.d.ts",
+      "default": "./dist/composables/useLightTip.js"
+    },
+    "./utils/clipboard": {
+      "types": "./dist/utils/clipboard.d.ts",
+      "default": "./dist/utils/clipboard.js"
+    },
+    "./utils/color-mode": {
+      "types": "./dist/utils/color-mode.d.ts",
+      "default": "./dist/utils/color-mode.js"
+    },
+    "./utils/command": {
+      "types": "./dist/utils/command.d.ts",
+      "default": "./dist/utils/command.js"
+    },
+    "./utils/config": {
+      "types": "./dist/utils/config.d.ts",
+      "default": "./dist/utils/config.js"
+    },
+    "./utils/display": {
+      "types": "./dist/utils/display.d.ts",
+      "default": "./dist/utils/display.js"
+    },
+    "./utils/icons": {
+      "types": "./dist/utils/icons.d.ts",
+      "default": "./dist/utils/icons.js"
+    },
+    "./utils/layout": {
+      "types": "./dist/utils/layout.d.ts",
+      "default": "./dist/utils/layout.js"
+    },
+    "./utils/light-tip": {
+      "types": "./dist/utils/light-tip.d.ts",
+      "default": "./dist/utils/light-tip.js"
+    },
+    "./utils/pagination": {
+      "types": "./dist/utils/pagination.d.ts",
+      "default": "./dist/utils/pagination.js"
+    },
+    "./utils/prose": {
+      "types": "./dist/utils/prose.d.ts",
+      "default": "./dist/utils/prose.js"
+    },
+    "./utils/toc": {
+      "types": "./dist/utils/toc.d.ts",
+      "default": "./dist/utils/toc.js"
+    },
+    "./utils/validate": {
+      "types": "./dist/utils/validate.d.ts",
+      "default": "./dist/utils/validate.js"
+    },
+    "./utils/form-rules": {
+      "types": "./dist/utils/form-rules.d.ts",
+      "default": "./dist/utils/form-rules.js"
+    },
+    "./utils/standard-schema": {
+      "types": "./dist/utils/standard-schema.d.ts",
+      "default": "./dist/utils/standard-schema.js"
+    },
+    "./utils/range": {
+      "types": "./dist/utils/range.d.ts",
+      "default": "./dist/utils/range.js"
+    },
+    "./utils/table": {
+      "types": "./dist/utils/table.d.ts",
+      "default": "./dist/utils/table.js"
+    },
+    "./utils/theme": {
+      "types": "./dist/utils/theme.d.ts",
+      "default": "./dist/utils/theme.js"
+    }
+  },
+  "scripts": {
+    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsc -p tsconfig.build.json",
+    "clean": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit --runExternalCode",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "async-validator": "^4.2.5"
+  },
+  "peerDependencies": {
+    "vite-plugin-vue-static": ">=0.23.0 <1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@vue-static-template/node": "workspace:*",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-vue-static": "workspace:*",
+    "vitest": "^5.1.2"
+  }
+}

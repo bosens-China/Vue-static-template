@@ -34,7 +34,7 @@
       }
     },
     {
-      "files": ["site/src/**/*.{ts,mts,js,mjs}"],
+      "files": ["site/src/**/*.{ts,mts,js,mjs}", "packages/lulu/src/**/*.{ts,mts,js,mjs}"],
       "jsPlugins": [
         {
           "name": "vue-static",

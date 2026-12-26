@@ -84,11 +84,12 @@ jobs:
           set -euo pipefail
           mkdir -p .release-tarballs
 
-          # Strict topological order: core -> node -> vite-plugin -> use -> markdown -> create-vue-static
+          # Strict topological order: core -> node -> vite-plugin -> lulu -> use -> markdown -> create-vue-static
           ALL_PATHS=(
             "packages/core"
             "packages/node"
             "packages/vite-plugin"
+            "packages/lulu"
             "packages/use"
             "packages/markdown"
             "packages/create-vue-static"

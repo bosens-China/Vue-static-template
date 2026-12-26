@@ -1,0 +1,71 @@
+.lu-form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lu-form-gap, 16px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 640px) {
+  .lu-form--horizontal .lu-form-item {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lu-form--horizontal .lu-form-item > .lu-form-item-head {
+    flex: 0 0 auto;
+    width: auto;
+    justify-content: flex-start;
+    padding-top: 0;
+    text-align: left;
+  }
+}
+
+.lu-form-error-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-red, #eb4646) 36%, transparent);
+  border-radius: var(--ui-radius, 4px);
+  background-color: color-mix(in srgb, var(--ui-red, #eb4646) 9%, var(--ui-white, #ffffff));
+  color: var(--ui-red, #eb4646);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.lu-form-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--ui-red, #eb4646);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.lu-form .lu-form-inline-err {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ui-red, #eb4646);
+}
+
+.lu-form [aria-invalid='true'],
+.lu-form .lu-input-box:has([aria-invalid='true']),
+.lu-form .lu-select-wrap:has([aria-invalid='true']) {
+  border-color: var(--ui-red, #eb4646);
+}
+
+.lu-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}

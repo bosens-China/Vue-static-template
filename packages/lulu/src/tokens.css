@@ -1,0 +1,164 @@
+@charset "UTF-8";
+
+/**
+ * LuLu Static (@vue-static-template/lulu) — LuLu UI (Edge) Dual-Theme Design Tokens
+ * Light (:root / [data-lu-theme="light"]) + Modern Neutral Black Dark (html.dark / [data-lu-theme="dark"]).
+ * Pure CSS custom properties (~4 KB) enabling zero-JS global & scoped theme cascading.
+ *
+ * 3-Layer Token Architecture:
+ *   1. Global Palette & Scale (`--ui-blue`, `--ui-green`, `--ui-radius`, `--ui-font`, `--ui-space-*`, ...)
+ *   2. Semantic Surface & State (`--ui-page-bg`, `--ui-white`, `--ui-dark`, `--ui-border`, `--ui-focus-ring`, `--ui-list-selected`, ...)
+ *   3. Component Tokens (`--lu-<component>-*`, e.g. `--lu-button-height`, `--lu-input-radius`, `--lu-dialog-padding`),
+ *      consumed inside each component with `var(--ui-*, fallback)` defaults.
+ *
+ * Note on CSS inheritance for derived tokens:
+ *   `--ui-focus-ring` and `--ui-list-selected` are computed via `color-mix()` against `--ui-blue` at `:root` / `html.dark`.
+ *   Overriding `--ui-blue` on `:root` updates them automatically; for local subtrees, use `<LuConfigProvider primary-color="...">`
+ *   (which re-emits derived `--ui-dark-blue`, `--ui-focus-ring`, and `--ui-list-selected` on the scoped root) or re-declare them locally.
+ */
+:root,
+[data-lu-theme='light'] {
+  /* Layer 1 · Brand & semantic palette (LuLu Edge baseline) */
+  --ui-blue: #2a80eb;
+  --ui-dark-blue: #0057c3;
+  --ui-green: #1cad70;
+  --ui-orange: #f59b00;
+  --ui-red: #eb4646;
+
+  /* Layer 2 · Neutral text & surface hierarchy (Light) */
+  --ui-page-bg: #ffffff;
+  --ui-white: #ffffff;
+  --ui-light: #f7f9fa;
+  --ui-dark: #4c5161;
+  --ui-heading: #1e2433;
+  --ui-gray: #767f90;
+  --ui-dark-gray: #a2a9b6;
+
+  /* Layer 2 · Interactive list & disabled states */
+  --ui-list-hover: #f0f7ff;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 14%, var(--ui-white));
+  --ui-disabled: #ccd0d7;
+  --ui-disabled-bg: #f5f7fa;
+
+  /* Hairline borders */
+  --ui-border: #d0d0d5;
+  --ui-dark-border: #ababaf;
+  --ui-light-border: #ededef;
+
+  /* Overlay, tooltip & elevation */
+  --ui-tip-bg: #18181b;
+  --ui-tip-text: #fafafa;
+  --ui-backdrop: rgba(9, 9, 11, 0.48);
+  --ui-shadow-sm: 0 2px 8px rgba(9, 9, 11, 0.06);
+  --ui-shadow-md: 0 10px 28px rgba(9, 9, 11, 0.12);
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+  --ui-code-bg: #f6f8fa;
+
+  /* Scrollbar tokens */
+  --ui-scrollbar-size: 6px;
+  --ui-scrollbar-radius: 999px;
+  --ui-scrollbar-track: transparent;
+  --ui-scrollbar-thumb: rgba(24, 24, 27, 0.18);
+  --ui-scrollbar-thumb-hover: rgba(24, 24, 27, 0.34);
+
+  /* Spacing scale & geometry, typography & motion */
+  --ui-space-xs: 4px;
+  --ui-space-sm: 8px;
+  --ui-space: 12px;
+  --ui-space-md: var(--ui-space);
+  --ui-space-lg: 18px;
+  --ui-space-xl: 24px;
+  --ui-opacity: 0.45;
+  --ui-radius: 4px;
+  --ui-font: 14px;
+  --ui-line-height: 20px;
+  --ui-component-height: 40px;
+  --ui-z-index: 100;
+  --ui-animate-time: 0.2s;
+  --ui-font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --ui-font-display: var(--ui-font-sans);
+  --ui-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  color-scheme: light;
+}
+
+html.dark,
+[data-lu-theme='dark'] {
+  /* Layer 1 · Brand & semantic palette (Optical compensation on modern neutral black) */
+  --ui-blue: #3b82f6;
+  --ui-dark-blue: #60a5fa;
+  --ui-green: #22c55e;
+  --ui-orange: #f59e0b;
+  --ui-red: #ef4444;
+
+  /* Layer 2 · Modern neutral charcoal/black surface hierarchy (shadcn/zinc-950 inspired, calm sidebar) */
+  --ui-page-bg: #09090b;
+  --ui-white: #111113;
+  --ui-light: #131316;
+  --ui-dark: #d4d4d8;
+  --ui-heading: #fafafa;
+  --ui-gray: #a1a1aa;
+  --ui-dark-gray: #71717a;
+
+  /* Layer 2 · Interactive list & disabled states */
+  --ui-list-hover: #1a1a1f;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 18%, var(--ui-white));
+  --ui-disabled: #52525b;
+  --ui-disabled-bg: #16161a;
+
+  /* Crisp hairline borders */
+  --ui-border: #27272a;
+  --ui-dark-border: #3f3f46;
+  --ui-light-border: #1c1c20;
+
+  /* Overlay, tooltip & elevation */
+  --ui-tip-bg: #fafafa;
+  --ui-tip-text: #09090b;
+  --ui-backdrop: rgba(0, 0, 0, 0.76);
+  --ui-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --ui-shadow-md: 0 12px 36px rgba(0, 0, 0, 0.7);
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 42%, transparent);
+  --ui-code-bg: #0e0e11;
+
+  /* Scrollbar tokens */
+  --ui-scrollbar-track: transparent;
+  --ui-scrollbar-thumb: rgba(250, 250, 250, 0.16);
+  --ui-scrollbar-thumb-hover: rgba(250, 250, 250, 0.32);
+
+  color-scheme: dark;
+}
+
+/* Shiki dual-theme syntax highlighting (github-light / github-dark) */
+pre.shiki,
+pre.shiki span,
+.shiki-inline span {
+  color: var(--shiki-light);
+}
+
+html.dark pre.shiki,
+html.dark pre.shiki span,
+html.dark .shiki-inline span,
+[data-lu-theme='dark'] pre.shiki,
+[data-lu-theme='dark'] pre.shiki span,
+[data-lu-theme='dark'] .shiki-inline span {
+  color: var(--shiki-dark);
+}
+
+[data-lu-theme='light'] pre.shiki,
+[data-lu-theme='light'] pre.shiki span,
+[data-lu-theme='light'] .shiki-inline span {
+  color: var(--shiki-light);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-animate-time: 0s;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
