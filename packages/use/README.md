@@ -2,7 +2,7 @@
 
 面向 Vue Static Template 的按需浏览器与响应式组合式函数包。直接基于 `@vue-static-template/core/reactivity` 构建，零 `'vue'` 依赖，`sideEffects: false` 支持完整 Tree-shaking，并在组件或作用域销毁时自动清理副作用。
 
-API 参考：[`@vue-static-template/use`](https://bosens-china.github.io/Vue-static-template/api/use.html)
+API 参考：[`@vue-static-template/use`](https://bosens-china.github.io/Vue-static-template/use/overview.html)
 
 ## 安装
 

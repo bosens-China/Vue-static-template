@@ -36,19 +36,19 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   INVALID_DEFINE_PROPS: {
     hint: "Use Vue 3.5 type-based destructuring: `const { title = 'Default' } = defineProps<{ title?: string }>()`.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/sfc-macros.html#define-props',
   },
   INVALID_DEFINE_EMITS: {
     hint: "Use type-based `defineEmits` with string-literal event names (e.g. `const emit = defineEmits<{ change: [value: number] }>()` and `emit('change', 1)`). Passing `emit` as a value or using dynamic event names is not supported.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/sfc-macros.html#define-emits',
   },
   INVALID_DEFINE_MODEL: {
     hint: "Bind `defineModel()` to a top-level `const` identifier using an optional static string name and `{ default, required }` options, e.g. `const model = defineModel<string>({ default: '' })` or `const open = defineModel<boolean>('open', { default: false })`. Array destructuring (`[model, modifiers]`) and `get`/`set` transformers are not supported.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/sfc-macros.html#define-model',
   },
   NO_WITH_DEFAULTS: {
     hint: "Replace `withDefaults(defineProps<T>(), { ... })` with Vue 3.5 destructuring defaults: `const { title = 'Default' } = defineProps<T>()`.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/sfc-macros.html#define-props',
   },
   NO_OPTIONS_API: {
     hint: 'Rewrite the component using `<script setup lang="ts">` with top-level statements.',
@@ -72,11 +72,11 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   INVALID_PAGE_META: {
     hint: "Pass a static object literal with `title`, `description`, `lang`, `canonical`, `meta`, or `links`, e.g. `definePageMeta({ title: 'Home' })`.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/page-macros.html#define-page-meta',
   },
   INVALID_ASYNC_COMPONENT: {
     hint: "Declare a top-level `const Comp = defineAsyncComponent({ loader: () => import('./Comp.vue'), hydrate: hydrateOnVisible() })` using a static string-literal `import(...)` and `hydrateOnVisible` / `hydrateOnIdle` / `hydrateOnInteraction` / `hydrateOnMediaQuery` (no SPA-only options like `loadingComponent`, `errorComponent`, `delay`, `timeout`, or `suspensible`).",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/dom-and-async.html#define-async-component',
   },
   NO_COMPONENT_IN_DYNAMIC_BLOCK: {
     hint: 'Move stateful components outside the dynamic `v-if`/`v-for` block, toggle with `v-show`, or use stateless/native elements inside the block.',
@@ -152,11 +152,11 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   INVALID_COMPUTED: {
     hint: 'Pass a single getter function to `computed()`, e.g. `const doubled = computed(() => count.value * 2)`. Writable `computed({ get, set })` is not supported; use a getter plus a setter function.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/reactivity-core.html#computed',
   },
   INVALID_TEMPLATE_REF: {
     hint: 'Pass a static string literal to `useTemplateRef()`, e.g. `const inputRef = useTemplateRef(\'inputEl\')` with `<input ref="inputEl" />`.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/dom-and-async.html#use-template-ref',
   },
   INVALID_V_MODEL: {
     hint: 'Bind `v-model` to a declared `ref()` identifier (e.g. `v-model="name"` or `v-model:open="isOpen"` on a child component).',
@@ -304,15 +304,15 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   EXTERNAL_COMPILE_ONLY_MACRO: {
     hint: 'Move `useId()`, `useTemplateRef()`, `usePage()`, `href()`, `definePageMeta()`, `defineAsyncComponent()`, and `hydrateOn*()` calls inside a `.vue` `<script setup lang="ts">` block.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/reactivity-utilities.html#imports-and-client-types',
   },
   UNSUPPORTED_WATCH_FLUSH: {
     hint: "Omit `flush` (defaults to `'post'` microtask batching after synchronous DOM updates) or pass `flush: 'sync'`.",
-    docsPath: '/api/macros.html',
+    docsPath: '/api/reactivity-core.html#watch',
   },
   INVALID_USE_PAGE: {
     hint: 'Declare `const page = usePage()` with no arguments at top level of `<script setup lang="ts">`. Destructuring (`const { rootPrefix } = usePage()`) is not supported.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/page-macros.html#use-page',
   },
   INVALID_FRONTMATTER: {
     hint: 'Ensure YAML frontmatter between leading `---` markers is valid YAML mapping keys to values.',
@@ -320,7 +320,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   UNKNOWN_PAGE_PROPERTY: {
     hint: 'Use a valid `PageContext` key from `usePage()`: `pathname`, `route`, `params`, `rootPrefix`, `base`, `site`, `url`, `meta`, `frontmatter`, or `headings`.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/page-macros.html#use-page',
   },
   UNIMPORTED_COMPONENT: {
     hint: 'Import the `.vue` component in `<script setup lang="ts">` (e.g. `import MyCard from "./MyCard.vue"`) or check the tag spelling.',
@@ -332,7 +332,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   UNMATCHED_TEMPLATE_REF: {
     hint: 'Add a matching `ref="..."` attribute to the target element in `<template>`, or update the string key passed to `useTemplateRef()`.',
-    docsPath: '/api/macros.html',
+    docsPath: '/api/dom-and-async.html#use-template-ref',
   },
   UNUSED_COMPONENT_IMPORT: {
     hint: 'Render the imported component in `<template>` or remove the unused `.vue` import from `<script setup lang="ts">`.',
@@ -352,7 +352,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   UNKNOWN_DIAGNOSTIC_RULE: {
     hint: 'Check the diagnostic code spelling in `diagnostics.rules` against the documented diagnostic codes.',
-    docsPath: '/api/vite-plugin.html',
+    docsPath: '/api/diagnostics-and-cli.html#diagnostics-rules',
   },
 } as const satisfies Record<string, DiagnosticCatalogEntry>
 
