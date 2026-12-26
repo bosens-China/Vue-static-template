@@ -169,7 +169,7 @@ function instantiateStore<T extends object>(
     let resetting = false
     let resetChangedPersisted = false
     let pendingWrite = false
-    const warnedPaths = new Set<string>()
+    let warnedPaths: Set<string> | undefined
 
     const writeStore = (): void => {
       if (!storage) return
@@ -177,9 +177,13 @@ function instantiateStore<T extends object>(
       for (const key of persistedKeys) {
         const val = writableRefs.get(key)!.value
         payload[key] = val
-        if (!hasCustomSerializer) {
+        if (
+          (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV &&
+          !hasCustomSerializer
+        ) {
           const hit = findUnsupportedJsonValue(val, key)
-          if (hit && !warnedPaths.has(hit.path)) {
+          if (hit && !warnedPaths?.has(hit.path)) {
+            warnedPaths ??= new Set()
             warnedPaths.add(hit.path)
             console.warn(
               `[defineStore("${id}")] Persisted field "${hit.path}" contains non-JSON ${hit.typeName} which loses type information with default JSON serialization. Provide a custom \`serializer\` or exclude it via \`pick\`/\`omit\`.`,

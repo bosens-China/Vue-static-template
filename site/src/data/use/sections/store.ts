@@ -41,7 +41,7 @@ export function defineStore<T extends object>(
     paragraphs: [
       '定义按 `id` 惰性初始化的轻量 Store，并在独立分离作用域内维护每窗口单例。同一页面的多个组件调用同一个 `useXxxStore()` 时共享同一份响应式状态，修改后实时联动；未调用该 Store 的页面经 Tree-shaking 保持 0 B 开销。',
       "默认 `persist: false`（仅同页内存共享，避免意外把 `loading`、`error` 或弹窗状态写入磁盘）。显式配置 `persist: 'local'` 或 `'session'` 后启用跨页持久化（存储键默认 `'vst:store:' + id`，`'local'` 时默认跨标签页 `storage` 同步），写入默认 `flush: 'post'` 在微任务中合并高频变更，并在 `pagehide` 与 `visibilitychange(hidden)` 时自动刷盘，不影响同步 DOM 更新与读取。",
-      '`defineStore()` 在运行时自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef`，并跳过 `computed` 与操作函数；可通过 `pick` 或 `omit` 精细筛选持久化字段。默认序列化仅保证 JSON 安全类型，检测到 `Map`、`Set`、`Date` 或 `RegExp` 等非 JSON 值时会发出控制台告警，请配合自定义 `serializer` 或 `pick`/`omit` 处理。',
+      '`defineStore()` 在运行时自动持久化 `setup()` 返回的可写 `ref` 和 `shallowRef`，并跳过 `computed` 与操作函数；可通过 `pick` 或 `omit` 精细筛选持久化字段。默认序列化仅保证 JSON 安全类型，开发阶段检测到 `Map`、`Set`、`Date` 或 `RegExp` 等非 JSON 值时会发出控制台告警（生产构建自动 Tree-shaking 移除该检查），请配合自定义 `serializer` 或 `pick`/`omit` 处理。',
       "配置 `htmlAttrs` 后，Store 会响应式同步指定字段（支持 `ref` 和 `computed`）到 `document.documentElement` 属性：值为 `false`、`null` 或 `undefined` 时移除属性，其余值以 `String(value)` 写入。显式开启静态 `persist`（`'local'` 或 `'session'`）且使用默认 JSON 序列化器时，`vite-plugin-vue-static` 会在开发与构建期自动向用到该 Store 的页面 `<head>` 注入极简内联脚本，在首帧绘制前恢复已持久化的可写 `ref` 字段对应的 `<html>` 属性避免闪烁（`computed` 字段不会写入 Web Storage，将在脚本加载后同步），未使用该 Store 的页面保持 0 B 注入。",
       '返回的 Store 实例附带只读 `$id`、`$reset()`（将全部可写 `ref` 恢复为初始快照并同步写回存储）和 `$dispose()`（停止内部作用域、刷出待写队列、移除监听并从注册表注销）。在缺少 `window` 或访问 Web Storage 抛错的环境中自动安全降级为内存状态，存取异常通过 `onError` 上报。',
     ],

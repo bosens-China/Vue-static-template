@@ -361,4 +361,36 @@ describe('defineStore', () => {
     activeStores.push(recovered)
     expect(recovered.x.value).toBe(1)
   })
+
+  it('warns once in dev when persisting non-JSON values with default serializer and stays silent with custom serializer', () => {
+    const { localStorage } = stubBrowserEnv()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const s1 = defineStore('warn-set', () => ({ selected: ref(new Set<string>()) }), {
+        persist: 'local',
+        flush: 'sync',
+      })()
+      activeStores.push(s1)
+      s1.selected.value = new Set(['a'])
+      s1.selected.value = new Set(['a', 'b'])
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy.mock.calls[0]?.[0]).toContain('selected')
+      expect(localStorage.getItem('vst:store:warn-set')).toBe('{"selected":{}}')
+
+      warnSpy.mockClear()
+      const s2 = defineStore('custom-set', () => ({ selected: ref(new Set<string>()) }), {
+        persist: 'local',
+        flush: 'sync',
+        serializer: {
+          read: (raw) => ({ selected: new Set(JSON.parse(raw) as string[]) }),
+          write: (obj) => JSON.stringify([...(obj.selected as Set<string>)]),
+        },
+      })()
+      activeStores.push(s2)
+      s2.selected.value = new Set(['x'])
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })

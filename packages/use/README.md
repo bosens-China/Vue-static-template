@@ -45,7 +45,7 @@ pnpm add @vue-static-template/use
 `defineStore(id, setup, options?)` 面向多页静态站的跨组件和跨页状态共享：
 
 - **同页单例 + 按需跨页持久化**：按 `id` 惰性创建每窗口单例；默认 `persist: false`（避免把 `loading`、`error` 或弹窗开关意外存进磁盘）。显式设置 `persist: 'local'` 或 `'session'` 后启用跨页持久化（默认键 `'vst:store:' + id`，`'local'` 时默认跨标签页同步），写入默认 `flush: 'post'` 微任务批合并并在 `pagehide` / `visibilitychange(hidden)` 时自动刷盘防丢。
-- **自动筛选与 JSON 安全提示**：开启持久化时自动保存 `setup()` 返回的可写 `ref` 和 `shallowRef`，自动跳过 `computed` 和操作函数，并支持 `pick` 或 `omit` 精细筛选；默认 JSON 序列化仅保证 JSON 安全类型，写入 `Map`、`Set` 或 `Date` 等值时会自动告警，提示配置 `serializer` 或排除该字段。
+- **自动筛选与 JSON 安全提示**：开启持久化时自动保存 `setup()` 返回的可写 `ref` 和 `shallowRef`，自动跳过 `computed` 和操作函数，并支持 `pick` 或 `omit` 精细筛选；默认 JSON 序列化仅保证 JSON 安全类型，开发阶段写入 `Map`、`Set` 或 `Date` 等值时会自动告警，提示配置 `serializer` 或排除该字段。
 - **`htmlAttrs` 与首屏防闪烁**：通过 `htmlAttrs` 将字段同步为 `document.documentElement` 属性（`false`、`null` 或 `undefined` 时移除属性）。显式配置 `persist: 'local' | 'session'` 并搭配 `vite-plugin-vue-static` 时，插件会自动向用到该 Store 的页面 `<head>` 注入防闪烁恢复脚本；未使用的页面保持 0 B 注入。
 - **内置成员与 Tree-shaking**：每个 Store 实例提供只读 `$id`、`$reset()`（恢复初始快照并同步存储）和 `$dispose()`（停止内部作用域、刷出待写队列并从注册表移除）；未使用的 Store 经 `/* @__NO_SIDE_EFFECTS__ */` 彻底 Tree-shaking，保持 0 B。
 
