@@ -17,8 +17,8 @@ function handleSelect(item: LuCommandItem) {
 <template>
   <LuCommand
     :indexUrl="indexUrl"
-    triggerLabel="搜索文档..."
-    placeholder="搜索指南、语法、Oxlint、API..."
+    triggerLabel="搜索站内..."
+    placeholder="搜索框架文档、LuLu 组件、Hooks、API..."
     emptyText="未找到匹配内容，试试换个关键词"
     @select="handleSelect"
   />

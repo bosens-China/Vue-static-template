@@ -1,0 +1,173 @@
+import MarkdownIt from 'markdown-it'
+import { highlightCode } from '../../utils/highlight.js'
+import { highlightApiTables } from './api-table-highlight.js'
+import type { RawDocChunk, TocItem } from './types.js'
+
+interface PendingFenceBlock {
+  readonly lang: string
+  readonly code: string
+}
+
+export interface MarkdownRenderOptions {
+  readonly slugger?: (raw: string, fallback?: string) => string
+  readonly toc?: TocItem[]
+}
+
+export function createSlugger(): (raw: string, fallback?: string) => string {
+  const seen = new Map<string, number>()
+  return (raw: string, fallback = 'section') => {
+    const cleaned = raw
+      .replace(/<[^>]+>/g, '')
+      .replace(/`/g, '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^\u4e00-\u9fffa-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+    const base = cleaned || fallback
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    return count === 0 ? base : `${base}-${count + 1}`
+  }
+}
+
+/**
+ * Splits a Markdown document body into alternating Markdown prose chunks
+ * and `:::demo <id> ... :::` interactive demo directives.
+ */
+export function parseMarkdownWithDemoDirectives(body: string): RawDocChunk[] {
+  const lines = body.replace(/\r\n/g, '\n').split('\n')
+  const chunks: RawDocChunk[] = []
+  let mdBuffer: string[] = []
+  let inFence = false
+
+  const flushMd = () => {
+    const content = mdBuffer.join('\n').trim()
+    if (content.length > 0) {
+      chunks.push({ kind: 'markdown', markdown: content })
+    }
+    mdBuffer = []
+  }
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence
+      mdBuffer.push(line)
+      continue
+    }
+
+    if (!inFence) {
+      const openMatch = line.match(/^:::demo\s+([a-zA-Z0-9_-]+)(?:\s+(.*))?$/)
+      if (openMatch) {
+        flushMd()
+        const demoId = openMatch[1]
+        const inlineMeta = (openMatch[2] ?? '').trim()
+        let title = inlineMeta || demoId
+        let description = ''
+        let file = `./demos/${demoId}.vue`
+
+        let j = i + 1
+        while (j < lines.length && !/^\s*:::\s*$/.test(lines[j])) {
+          const kv = lines[j].match(/^\s*([a-zA-Z]+)\s*:\s*(.*)$/)
+          if (kv) {
+            const key = kv[1].toLowerCase()
+            const val = kv[2].trim()
+            if (key === 'title') {
+              title = val
+            } else if (key === 'description' || key === 'desc') {
+              description = val
+            } else if (key === 'file' || key === 'src') {
+              file = val
+            }
+          }
+          j += 1
+        }
+        chunks.push({ kind: 'demo', demoId, title, description, file })
+        i = j
+        continue
+      }
+    }
+
+    mdBuffer.push(line)
+  }
+
+  flushMd()
+  return chunks
+}
+
+export async function highlightVueCode(code: string): Promise<string> {
+  return highlightCode(code.trimEnd(), 'vue')
+}
+
+export async function renderMarkdownHtml(
+  markdown: string,
+  options: MarkdownRenderOptions = {},
+): Promise<string> {
+  const slugger = options.slugger ?? createSlugger()
+  const toc = options.toc
+  const pendingBlocks: PendingFenceBlock[] = []
+
+  const md = new MarkdownIt({
+    html: false,
+    linkify: true,
+    typographer: false,
+  })
+
+  const defaultHeadingOpen =
+    md.renderer.rules.heading_open ??
+    ((tokens, idx, opts, _env, self) => self.renderToken(tokens, idx, opts))
+
+  md.renderer.rules.heading_open = (tokens, idx, opts, env, self) => {
+    const token = tokens[idx]
+    if (token.tag === 'h2' || token.tag === 'h3') {
+      const inlineToken = tokens[idx + 1]
+      const rawTitle = inlineToken?.children
+        ? inlineToken.children
+            .filter((child) => child.type === 'text' || child.type === 'code_inline')
+            .map((child) => child.content)
+            .join('')
+            .trim()
+        : (inlineToken?.content ?? '').trim()
+      if (rawTitle) {
+        const id = slugger(rawTitle, token.tag)
+        token.attrSet('id', id)
+        if (toc) {
+          toc.push({
+            id,
+            title: rawTitle,
+            level: token.tag === 'h2' ? 2 : 3,
+          })
+        }
+      }
+    }
+    return defaultHeadingOpen(tokens, idx, opts, env, self)
+  }
+
+  md.renderer.rules.fence = (tokens, idx) => {
+    const token = tokens[idx]
+    const langToken = token.info.trim().split(/\s+/)[0] || 'vue'
+    const blockIdx = pendingBlocks.length
+    pendingBlocks.push({
+      lang: langToken.toLowerCase(),
+      code: token.content.trimEnd(),
+    })
+    return `<!--LULU_FENCE_${blockIdx}-->`
+  }
+
+  md.renderer.rules.table_open = () => '<div class="md-table-wrap"><table class="md-table">'
+  md.renderer.rules.table_close = () => '</table></div>'
+
+  let html = md.render(markdown)
+
+  if (pendingBlocks.length > 0) {
+    const highlighted = await Promise.all(
+      pendingBlocks.map((block) => highlightCode(block.code, block.lang)),
+    )
+    html = html.replace(/<!--LULU_FENCE_(\d+)-->/g, (_match, rawIdx: string) => {
+      const codeHtml = highlighted[Number(rawIdx)] ?? ''
+      return `<div class="md-code-wrap"><button type="button" class="md-code-copy" data-md-copy="true" aria-label="复制代码"><span class="md-code-copy-label">复制</span></button>${codeHtml}</div>`
+    })
+  }
+
+  return highlightApiTables(html)
+}

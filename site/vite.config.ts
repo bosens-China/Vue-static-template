@@ -1,28 +1,32 @@
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
-import { buildThemeInitScript } from '@vue-static-template/lulu/utils/theme'
+import { buildColorModeInitScript } from '@vue-static-template/lulu/utils/color-mode'
 import { createSiteLlmsFiles } from './src/data/llms.ts'
 
-function injectThemeInitScript(): Plugin {
+function injectColorModeInitScript(): Plugin {
   return {
-    name: 'site-theme-init',
+    name: 'site-color-mode-init',
     transformIndexHtml() {
-      return [{ tag: 'script', children: buildThemeInitScript(), injectTo: 'head' }]
+      return [{ tag: 'script', children: buildColorModeInitScript(), injectTo: 'head' }]
     },
   }
 }
 
 export default defineConfig({
   base: process.env.SITE_BASE || undefined,
+  build: {
+    minify: true,
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   plugins: [
-    injectThemeInitScript(),
+    injectColorModeInitScript(),
     vueStatic({
+      minifyHtml: true,
       files: () => createSiteLlmsFiles(),
     }),
   ],

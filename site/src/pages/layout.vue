@@ -17,21 +17,43 @@ const page = usePage()
 
 const homeHref = href('/')
 const docsHref = href('/docs/[slug]', { slug: 'introduction' })
-const apiHref = href('/api/[slug]', { slug: 'macros' })
+const componentsHref = href('/components/')
+const useHref = href('/use/[slug]', { slug: 'overview' })
+const apiHref = href('/api/[slug]', { slug: 'overview' })
 const playgroundHref = href('/playground/')
 const llmsHref = `${page.rootPrefix}llms.txt`
 const githubHref = 'https://github.com/bosens-China/Vue-static-template'
 
 const navItems: readonly LuMenuItem[] = [
-  { label: '首页', href: homeHref, active: page.pathname === '/', prerender: 'eager' },
   {
-    label: '文档',
+    label: '框架',
     href: docsHref,
     active: page.pathname.startsWith('/docs/'),
     prerender: 'eager',
   },
-  { label: 'API', href: apiHref, active: page.pathname.startsWith('/api/'), prerender: 'eager' },
-  { label: '游乐场', href: playgroundHref, active: page.pathname.startsWith('/playground') },
+  {
+    label: '组件',
+    href: componentsHref,
+    active: page.pathname.startsWith('/components'),
+    prerender: 'eager',
+  },
+  {
+    label: 'Hooks',
+    href: useHref,
+    active: page.pathname.startsWith('/use/'),
+    prerender: 'eager',
+  },
+  {
+    label: '底层 & API',
+    href: apiHref,
+    active: page.pathname.startsWith('/api/'),
+    prerender: 'eager',
+  },
+  {
+    label: '游乐场',
+    href: playgroundHref,
+    active: page.pathname.startsWith('/playground'),
+  },
 ]
 </script>
 
@@ -266,7 +288,7 @@ const navItems: readonly LuMenuItem[] = [
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .site-nav-desktop {
     display: none;
   }

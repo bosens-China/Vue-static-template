@@ -293,6 +293,63 @@ async function submit(event: SubmitEvent) {
           variant: 'destructive',
         },
       },
+      {
+        id: 'recipe-rich-island',
+        heading: '复杂流式交互孤岛：Web Component / Preact 逃生舱',
+        badge: '架构边界',
+        paragraphs: [
+          'Vue Static Template 专注静态骨架与轻量细粒度 DOM 交互（零 VDOM）。当页面里仅有一小块区域需要高频流式渲染、复杂树 diff 或完整富文本/虚拟列表引擎（例如流式 AI 对话面板、实时协同画板或大型数据透视表）时，**不要试图把整个页面改回 SPA**，也不要硬塞进编译期静态模板。',
+          '推荐采用「静态占位容器 + 懒加载独立孤岛」模式：在 `.vue` 页面里只输出一个零 JS 占位容器并通过 `data-*` 传递初始配置，随后由独立 `.ts` 挂载模块按需动态 `import()` 一个原生 Web Component 或极轻 Preact 孤岛（或配合 `defineAsyncComponent` + `hydrateOnVisible` 延迟到进入视口时加载），让页面 95% 的内容继续保持 0 B JS 与秒开首屏。',
+        ],
+        codes: [
+          {
+            lang: 'vue',
+            title: 'src/components/AiChatIsland.vue（静态占位 + 视口触发懒挂载）',
+            content: `<script setup lang="ts">
+import { useTemplateRef } from 'vite-plugin-vue-static'
+import { useIntersectionObserver } from '@vue-static-template/use'
+
+const { endpoint = '/api/chat' } = defineProps<{ endpoint?: string }>()
+const host = useTemplateRef<HTMLDivElement>('host')
+let mounted = false
+
+const stop = useIntersectionObserver(
+  host,
+  async (entries) => {
+    if (mounted || !entries.some((e) => e.isIntersecting) || !host.value) return
+    mounted = true
+    stop()
+    // 仅在滚动进入视口时按需拉取重交互孤岛（Rolldown 自动拆至独立异步 chunk）
+    const { mountAiChatWidget } = await import('@/islands/ai-chat')
+    mountAiChatWidget(host.value, { endpoint })
+  },
+  { rootMargin: '160px 0px' },
+)
+</script>
+
+<template>
+  <div ref="host" class="ai-chat-slot" :data-endpoint="endpoint">
+    <p class="ai-chat-placeholder">正在加载智能助手…</p>
+  </div>
+</template>`,
+          },
+          {
+            lang: 'ts',
+            title: 'src/islands/ai-chat.ts（独立挂载 Web Component 或 Preact 孤岛）',
+            content: `export function mountAiChatWidget(el: HTMLElement, opts: { endpoint: string }) {
+  el.replaceChildren()
+  // 可直接挂载自定义 Web Component（customElements.define），或在此调用 preact render()
+  const widget = document.createElement('ai-chat-panel')
+  widget.setAttribute('endpoint', opts.endpoint)
+  el.appendChild(widget)
+}`,
+          },
+        ],
+        tip: {
+          title: '清晰划分零 VDOM 与富交互边界',
+          body: '内容骨架、导航、卡片、表单与弹窗优先使用零 VDOM SFC 与原生 HTML5；仅对真正需要高频流式 diff 的局部模块使用异步孤岛逃生舱，兼顾首屏零水合与复杂交互能力。',
+        },
+      },
     ],
   },
 ]

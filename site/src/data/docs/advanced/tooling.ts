@@ -94,8 +94,8 @@ export default defineConfig({
         id: 'tsconfig',
         heading: '推荐的 tsconfig.json 配置（TypeScript 7.1 Content Mapper）',
         paragraphs: [
-          '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict` 和 `resolveJsonModule`，并在顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`。',
-          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、泛型组件（`<script setup lang="ts" generic="T">`）与外部零 VDOM `.vue` 组件库（如 `@vue-static-template/lulu`）的 Props/Emits 补全、`href()` 路由校验和实时容错提示。',
+          '保持与 Vite 8 相同的 `Bundler` 模块解析模式，开启 `strict`、`resolveJsonModule` 与 `allowImportingTsExtensions`（对齐 Vite 8 `configLoader: native` 下在 `vite.config.ts` 中显式导入 `./src/.../*.ts` 与 `with { type: \'json\' }`），并在顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `include` 中的 `.vue-static/**/*.d.ts`。',
+          '接入 Content Mapper 后，无需安装 `vue` 或 Volar 即可直接使用原生 `tsc --noEmit --runExternalCode` 和支持 TS 7.1 的编辑器获得 `.vue` 模板类型检查、泛型组件（`<script setup lang="ts" generic="T">`）与外部零 VDOM `.vue` 组件库（如 `@vue-static-template/lulu`）的 Props/Emits 补全、`href()` 路由校验和实时容错提示。此外，生成的 `.vue-static/routes.d.ts` 会自动在顶部写入 `/// <reference types="vite-plugin-vue-static/client" />`，即使 `.vue` 仅包含 `import \'@/styles/prose.css\'` 等 CSS 副作用导入也不会在 TS 7.1 下触发 `TS2882`。',
         ],
         code: {
           lang: 'json',
@@ -113,6 +113,7 @@ export default defineConfig({
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true
   },
   "contentMappers": [{ "package": "vite-plugin-vue-static" }],

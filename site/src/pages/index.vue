@@ -20,65 +20,85 @@ import DemoBlock from '@/components/DemoBlock.vue'
 import Counter from '@/components/Counter.vue'
 
 definePageMeta({
-  title: 'Vue Static Template · 面向静态出包的 Vue 3 SFC 编译器',
+  title: 'Vue Static Template · 面向静态出包的 Vue 3 SFC 编译器与零 VDOM 生态',
   description:
-    '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页 0 B JS，HTML 和业务 JS 默认保持可读，CSS 经 Lightning CSS 自动压缩，同时提供独立 Node.js 和纯内核包。',
+    '基于 Vite 8 的 Vue 3 静态出包编译器，配套 LuLu 零 VDOM 组件库、@vue-static-template/use 组合式函数与 Node.js / Core / Markdown 底层引擎。纯静态页 0 B JS，交互按需编译。',
   lang: 'zh-CN',
   meta: {
     'og:title': 'Vue Static Template',
     'og:description':
-      '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页 0 B JS，HTML 和业务 JS 默认保持可读，CSS 经 Lightning CSS 自动压缩，同时提供独立 Node.js 和纯内核包。',
+      '基于 Vite 8 的 Vue 3 静态出包编译器，配套 LuLu 零 VDOM 组件库、Hooks 状态管理与 Node.js / Core / Markdown 底层引擎。',
     'og:type': 'website',
   },
 })
 
-interface PackageLayer {
-  name: string
+interface EcosystemPillar {
+  title: string
+  pkg: string
   badge: string
   tagVariant: 'primary' | 'default'
   tagAppearance: 'subtle' | 'outline'
   description: string
-  docsHref: string
-  docsLabel: string
-  apiHref: string
+  links: ReadonlyArray<{ label: string; href: string; primary?: boolean }>
 }
 
 const quickStartHref = href('/docs/[slug]', { slug: 'quick-start' })
-const apiMacrosHref = href('/api/[slug]', { slug: 'macros' })
+const componentsHref = href('/components/')
 const playgroundHref = href('/playground/')
 
-const packageLayers: PackageLayer[] = [
+const ecosystemPillars: EcosystemPillar[] = [
   {
-    name: 'vite-plugin-vue-static',
+    title: '框架与站点构建',
+    pkg: 'vite-plugin-vue-static',
     badge: '推荐 · 站点构建',
     tagVariant: 'primary',
     tagAppearance: 'subtle',
-    description: '接入 Vite 8 构建单页或多页静态站点，支持目录路由、分层哈希和 vendor/ 自动拆包。',
-    docsHref: quickStartHref,
-    docsLabel: '快速上手',
-    apiHref: href('/api/[slug]', { slug: 'vite-plugin' }),
+    description:
+      '接入 Vite 8 构建单页或多页静态站点，支持目录路由、嵌套 layout.vue、批量 .paths、分层哈希与 vendor/ 自动拆包。',
+    links: [
+      { label: '快速上手 →', href: quickStartHref, primary: true },
+      { label: '插件 API', href: href('/api/[slug]', { slug: 'vite-plugin' }) },
+    ],
   },
   {
-    name: '@vue-static-template/node',
-    badge: 'Node.js 编程式编译',
+    title: 'LuLu 零 VDOM 组件库',
+    pkg: '@vue-static-template/lulu',
+    badge: '54 个现代组件',
+    tagVariant: 'primary',
+    tagAppearance: 'outline',
+    description:
+      '官方配套零 VDOM 组件库，覆盖 8 大分类与原生 CSS 三层令牌。纯展示组件编译为 0 B JS，浮层与交互采用原生 Top Layer。',
+    links: [
+      { label: '浏览组件总览 →', href: componentsHref, primary: true },
+      { label: '快速上手', href: href('/components/[slug]', { slug: 'getting-started' }) },
+    ],
+  },
+  {
+    title: 'Hooks & 状态管理',
+    pkg: '@vue-static-template/use',
+    badge: '按需组合式函数',
     tagVariant: 'default',
     tagAppearance: 'subtle',
     description:
-      '零 Vite 依赖，在 Node.js 中纯内存编译 .vue 文件或源码，适合邮件 HTML、报表导出和自定义流水线。',
-    docsHref: href('/docs/[slug]', { slug: 'node-compiler' }),
-    docsLabel: '使用指南',
-    apiHref: href('/api/[slug]', { slug: 'node' }),
+      '基于轻信号内核构建，提供 defineStore（跨页持久化与 <head> 首屏防闪烁）、Web Storage、防抖节流、异步中止与 DOM 观察器。',
+    links: [
+      { label: 'Hooks 指南 →', href: href('/use/[slug]', { slug: 'overview' }), primary: true },
+      { label: 'defineStore', href: href('/use/[slug]', { slug: 'store' }) },
+    ],
   },
   {
-    name: '@vue-static-template/core',
-    badge: '纯内核和浏览器编译',
+    title: 'Node.js / Core / Markdown 底层引擎',
+    pkg: '@vue-static-template/node · core · markdown',
+    badge: '底层引擎 & 扩展',
     tagVariant: 'default',
     tagAppearance: 'outline',
     description:
-      '零 Node.js 依赖的底层 SFC 编译器，支持通过 ./browser 子入口在浏览器内实时编译（本站游乐场即基于此）。',
-    docsHref: href('/docs/[slug]', { slug: 'core-and-browser' }),
-    docsLabel: '内核指南',
-    apiHref: href('/api/[slug]', { slug: 'core' }),
+      '零 Vite 依赖的 Node.js 编程式编译、支持浏览器端编译的纯内核（./browser），以及开箱支持 Frontmatter 与集合查询的 Markdown 扩展。',
+    links: [
+      { label: 'Node API', href: href('/api/[slug]', { slug: 'node' }), primary: true },
+      { label: 'Core 内核', href: href('/api/[slug]', { slug: 'core' }) },
+      { label: 'Markdown', href: href('/api/[slug]', { slug: 'markdown' }) },
+    ],
   },
 ]
 
@@ -96,13 +116,14 @@ function handlePreviewChange(nextValue: number) {
         <LuTag variant="primary" size="md">Vite 8 原生管线 · 零 VDOM · 纯静态页 0 B JS</LuTag>
         <h1 class="home-title">用 Vue 3 语法编译 <span class="home-accent">纯静态站点</span></h1>
         <p class="home-subtitle">
-          通过 vite-plugin-vue-static 接入 Vite 8，用精简 Vue 3 SFC 构建单页或多页静态站点。纯静态页
-          0 B JS，交互区域按需编译为可读的原生 JS，CSS 默认经 Lightning CSS 压缩。
+          通过 vite-plugin-vue-static 接入 Vite 8，用精简 Vue 3 SFC
+          构建单页或多页静态站点，并开箱搭配 LuLu 零 VDOM 组件库与
+          @vue-static-template/use。纯静态页 0 B JS，交互区域按需编译为可读的原生 JS。
         </p>
         <div class="home-actions">
-          <LuSpace size="sm" justify="center">
+          <LuSpace size="sm" justify="center" wrap>
             <LuButton size="lg" variant="primary" :href="quickStartHref">快速开始 →</LuButton>
-            <LuButton size="lg" variant="default" :href="apiMacrosHref">API 参考</LuButton>
+            <LuButton size="lg" variant="default" :href="componentsHref">LuLu 组件库</LuButton>
             <LuButton size="lg" variant="ghost" :href="playgroundHref">在线游乐场</LuButton>
           </LuSpace>
         </div>
@@ -112,29 +133,37 @@ function handlePreviewChange(nextValue: number) {
 
       <section class="home-section">
         <div class="home-section-head">
-          <h2 class="home-h2">三层包分工</h2>
+          <h2 class="home-h2">完整生态全景</h2>
           <p class="home-lead">
-            建站优先用 vite-plugin-vue-static，离线模板渲染选 Node
-            包，自定义工具或浏览器编译选纯内核。
+            从 Vite 8 站点框架、54 个 LuLu 零 VDOM 组件、按需 Hooks 状态管理到 Node.js / Core /
+            Markdown 底层引擎，按需取用、零运行时包袱。
           </p>
         </div>
-        <LuGrid :cols="3" :mdCols="2" :smCols="1" gap="lg">
-          <LuCard v-for="pkg in packageLayers" :key="pkg.name" hoverable padding="lg">
+        <LuGrid :cols="2" :mdCols="2" :smCols="1" gap="lg">
+          <LuCard v-for="pillar in ecosystemPillars" :key="pillar.pkg" hoverable padding="lg">
             <div class="pkg-body">
               <div class="pkg-head">
-                <h3 class="pkg-name">{{ pkg.name }}</h3>
-                <LuTag :variant="pkg.tagVariant" :appearance="pkg.tagAppearance" size="sm">
-                  {{ pkg.badge }}
+                <h3 class="pkg-title">{{ pillar.title }}</h3>
+                <LuTag :variant="pillar.tagVariant" :appearance="pillar.tagAppearance" size="sm">
+                  {{ pillar.badge }}
                 </LuTag>
               </div>
-              <p class="pkg-desc">{{ pkg.description }}</p>
+              <p class="pkg-name">{{ pillar.pkg }}</p>
+              <p class="pkg-desc">{{ pillar.description }}</p>
             </div>
             <template #footer>
-              <a :href="pkg.docsHref" data-prefetch="eager" class="pkg-link pkg-link--primary">
-                {{ pkg.docsLabel }} →
-              </a>
-              <span class="pkg-dot" aria-hidden="true">·</span>
-              <a :href="pkg.apiHref" data-prefetch="eager" class="pkg-link">API 参考</a>
+              <div class="pkg-links">
+                <a
+                  v-for="item in pillar.links"
+                  :key="item.href"
+                  :href="item.href"
+                  data-prefetch="eager"
+                  class="pkg-link"
+                  :class="item.primary ? 'pkg-link--primary' : undefined"
+                >
+                  {{ item.label }}
+                </a>
+              </div>
             </template>
           </LuCard>
         </LuGrid>
@@ -209,7 +238,6 @@ function handlePreviewChange(nextValue: number) {
   gap: 56px;
   padding: 56px 0 64px;
 }
-
 .home-hero {
   max-width: 780px;
   margin: 0 auto;
@@ -219,7 +247,6 @@ function handlePreviewChange(nextValue: number) {
   text-align: center;
   gap: 20px;
 }
-
 .home-title {
   margin: 0;
   font-size: clamp(32px, 5.2vw, 56px);
@@ -229,36 +256,30 @@ function handlePreviewChange(nextValue: number) {
   color: var(--ui-heading, #1e2433);
   text-wrap: balance;
 }
-
 .home-accent {
   color: var(--ui-blue);
   white-space: nowrap;
 }
-
 .home-subtitle {
   margin: 0;
   font-size: clamp(15px, 1.8vw, 18px);
   line-height: 1.7;
   color: var(--ui-gray, #767f90);
 }
-
 .home-actions {
   padding-top: 8px;
 }
-
 .home-section {
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
-
 .home-section-head {
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
 .home-h2 {
   margin: 0;
   font-size: clamp(22px, 2.8vw, 30px);
@@ -266,19 +287,17 @@ function handlePreviewChange(nextValue: number) {
   letter-spacing: -0.02em;
   color: var(--ui-heading, #1e2433);
 }
-
 .home-lead {
   margin: 0;
   font-size: 14.5px;
   color: var(--ui-gray, #767f90);
 }
-
-.pkg-body {
+.pkg-body,
+.feat-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
-
 .pkg-head {
   display: flex;
   flex-wrap: wrap;
@@ -286,49 +305,46 @@ function handlePreviewChange(nextValue: number) {
   justify-content: space-between;
   gap: 8px;
 }
-
-.pkg-name {
+.pkg-title,
+.feat-title {
   margin: 0;
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 700;
   color: var(--ui-heading, #1e2433);
 }
-
-.pkg-desc {
+.pkg-name {
+  margin: 0;
+  font-family: var(--ui-font-mono, monospace);
+  font-size: 12.5px;
+  color: var(--ui-blue);
+}
+.pkg-desc,
+.feat-desc {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.65;
   color: var(--ui-gray, #767f90);
 }
-
+.pkg-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
 .pkg-link {
   font-size: 13.5px;
   font-weight: 500;
   color: var(--ui-gray, #767f90);
   text-decoration: none;
-
   &:hover {
     color: var(--ui-blue);
     text-decoration: underline;
   }
 }
-
 .pkg-link--primary {
   color: var(--ui-blue);
   font-weight: 600;
 }
-
-.pkg-dot {
-  color: var(--ui-border, #d0d0d5);
-}
-
-.feat-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .feat-index {
   display: inline-flex;
   align-items: center;
@@ -343,21 +359,6 @@ function handlePreviewChange(nextValue: number) {
   font-weight: 700;
   color: var(--ui-blue);
 }
-
-.feat-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ui-heading, #1e2433);
-}
-
-.feat-desc {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.65;
-  color: var(--ui-gray, #767f90);
-}
-
 .home-demo-stage {
   display: flex;
   flex-wrap: wrap;
@@ -365,14 +366,12 @@ function handlePreviewChange(nextValue: number) {
   justify-content: space-between;
   gap: 16px;
 }
-
 .home-demo-callback {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--ui-blue);
 }
-
 @media (max-width: 640px) {
   .home-page {
     gap: 40px;

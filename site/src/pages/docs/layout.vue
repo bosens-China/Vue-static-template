@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { href, usePage } from 'vite-plugin-vue-static'
-import LuContainer from '@vue-static-template/lulu/LuContainer.vue'
-import LuDrawer from '@vue-static-template/lulu/LuDrawer.vue'
-import LuLayout from '@vue-static-template/lulu/LuLayout.vue'
-import LuMenu from '@vue-static-template/lulu/LuMenu.vue'
 import type { LuMenuGroup } from '@vue-static-template/lulu/types'
+import SectionLayout from '@/components/SectionLayout.vue'
 import { docsNavGroups as navGroups } from '@/data/docs'
 
 const page = usePage()
 
-const apiHref = href('/api/[slug]', { slug: 'macros' })
+const componentsHref = href('/components/')
+const useHref = href('/use/[slug]', { slug: 'overview' })
+const apiHref = href('/api/[slug]', { slug: 'overview' })
 const playgroundHref = href('/playground/')
 
 const menuGroups: readonly LuMenuGroup[] = [
@@ -23,9 +22,11 @@ const menuGroups: readonly LuMenuGroup[] = [
     })),
   })),
   {
-    title: '更多',
+    title: '更多频道',
     items: [
-      { label: 'API 参考', href: apiHref, icon: 'code', prerender: 'eager' },
+      { label: 'LuLu 组件库', href: componentsHref, icon: 'layout-grid', prerender: 'eager' },
+      { label: 'Hooks', href: useHref, icon: 'zap', prerender: 'eager' },
+      { label: '底层 & API', href: apiHref, icon: 'code', prerender: 'eager' },
       { label: '在线游乐场', href: playgroundHref, icon: 'terminal' },
     ],
   },
@@ -33,79 +34,13 @@ const menuGroups: readonly LuMenuGroup[] = [
 </script>
 
 <template>
-  <LuContainer size="xl" padding="md">
-    <div class="docs-mobile-bar">
-      <LuDrawer
-        title="文档目录"
-        placement="left"
-        size="sm"
-        triggerLabel="文档目录"
-        triggerVariant="default"
-        triggerSize="sm"
-        triggerIcon="list"
-      >
-        <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="移动端文档目录" />
-      </LuDrawer>
-    </div>
-
-    <LuLayout
-      class="docs-layout"
-      siderWidth="260px"
-      headerOffset="64px"
-      :stickyHeader="false"
-      :bordered="false"
-      :hideSiderOnMobile="true"
-      siderPersistKey="vst-docs"
-      siderAriaLabel="文档侧边导航"
-    >
-      <template #sider>
-        <div class="docs-sider-pad">
-          <LuMenu mode="vertical" :groups="menuGroups" ariaLabel="文档目录" />
-        </div>
-      </template>
-
-      <div class="docs-content-slot">
-        <slot />
-      </div>
-    </LuLayout>
-  </LuContainer>
+  <SectionLayout
+    title="文档目录"
+    :menuGroups="menuGroups"
+    siderPersistKey="vst-docs"
+    siderAriaLabel="文档侧边导航"
+    mobileAriaLabel="移动端文档目录"
+  >
+    <slot />
+  </SectionLayout>
 </template>
-
-<style scoped>
-.docs-mobile-bar {
-  display: none;
-  position: sticky;
-  top: var(--site-header-height, 64px);
-  z-index: 20;
-  padding: 10px 0;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
-  background-color: color-mix(in srgb, var(--ui-page-bg, #ffffff) 94%, transparent);
-  backdrop-filter: blur(8px);
-}
-
-.docs-layout :deep(.lu-layout-sider) {
-  border-right: 1px solid var(--ui-light-border, #ededef);
-  background-color: var(--ui-page-bg, #ffffff);
-}
-
-.docs-sider-pad {
-  padding: 24px 18px 36px 0;
-}
-
-.docs-content-slot {
-  padding: 28px 0 48px 36px;
-  min-width: 0;
-}
-
-@media (max-width: 960px) {
-  .docs-mobile-bar {
-    display: flex;
-    align-items: center;
-  }
-
-  .docs-content-slot {
-    padding: 8px 0 40px;
-  }
-}
-</style>

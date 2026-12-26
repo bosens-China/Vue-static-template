@@ -8,7 +8,7 @@ export const vitePluginApiDoc: DocEntry = {
     'bg-sky-50 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800',
   title: 'vite-plugin-vue-static',
   summary:
-    '官方 Vite 8 插件，负责 src/pages/ 路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS、共享样式与静态资源导入、CSS url() 重写、UnoCSS 和第三方 npm 拆包。默认开启 Lightning CSS 压缩和分层哈希，并导出全部轻响应式原语、编译期宏、.ts 静态文件端点和 files 虚拟文件能力。',
+    '官方 Vite 8 插件，负责 src/pages/ 路由、嵌套 layout.vue、批量 .paths.{ts,js,json}、全局 CSS、共享样式与静态资源导入、CSS url() 重写、UnoCSS 和第三方 npm 拆包。支持 bundleStrategy（auto/readable/compact）自动碎块合并、minifyHtml 安全 HTML 压缩、Lightning CSS 压缩与分层哈希，并导出轻响应式原语、编译期宏、.ts 静态端点和 files 虚拟文件能力。',
   sections: [
     {
       id: 'plugin-options',
@@ -20,6 +20,7 @@ export const vitePluginApiDoc: DocEntry = {
         content: `export function vueStatic(options?: VueStaticPluginOptions): Plugin
 
 export type AssetHashStrategy = 'external' | 'all' | 'none'
+export type BundleStrategy = 'auto' | 'readable' | 'compact'
 
 export type StaticFileValue =
   | string
@@ -40,6 +41,8 @@ export interface VueStaticMetaDefaults {
 export interface VueStaticPluginOptions {
   pagesDir?: string
   format?: FormatOption
+  minifyHtml?: boolean
+  bundleStrategy?: BundleStrategy
   hash?: AssetHashStrategy
   navigation?: boolean
   cleanUrls?: boolean
@@ -80,6 +83,16 @@ export interface VueStaticPluginOptions {
             '默认用内置轻量排版器整理 HTML、业务 JS（以及 build.cssMinify: false 时带来源分段注释的 CSS）；设为 false 关闭，或传回调接入 Prettier 和 Oxfmt',
           ],
           [
+            'minifyHtml?',
+            'boolean（默认 false）',
+            '设为 true 时，生产构建改用内置零依赖安全 HTML 压缩器（基于 htmlparser2 折叠块级空白并原样保护 <pre>、<code>、<textarea>、<script>、<style>、SVG <text> 与内联间距，并压缩 speculationrules JSON）；dev 服务器始终保持未压缩可读',
+          ],
+          [
+            'bundleStrategy?',
+            "'auto' | 'readable' | 'compact'（默认 'auto'）",
+            "'auto' 跟随 Vite build.minify 自动切换：默认未压缩时采用 'readable' 保留独立可读分块，开启 build.minify: true 时自动切换为 'compact'，允许 Rolldown 将单页内的亚 KB 组件胶水合并进页面入口（仍保持纯静态页 0 B JS 与跨页公共块去重）；显式传 'readable' 或 'compact' 可覆盖默认行为",
+          ],
+          [
             'hash?',
             "'external' | 'all' | 'none'（默认 'external'）",
             "'external' 为跨页公共底座 assets/css/common-[hash].css、全站合并 assets/css/style-[hash].css、vendor JS、全局 CSS、图片和字体加哈希，页面级入口 pages/<page>.css 与业务 JS 保持固定可读名（单页站点如需 CSS 强缓存可开启 'all' 或 build.cssCodeSplit: false）；'all' 全量加哈希；'none' 关闭哈希",
@@ -108,7 +121,7 @@ export interface VueStaticPluginOptions {
           [
             'writeRoutesDts?',
             'boolean（默认 true）',
-            '自动生成 <root>/.vue-static/routes.d.ts，为 href() 提供路由和参数类型检查',
+            '自动生成 <root>/.vue-static/routes.d.ts，为 href() 提供路由和参数类型检查，并在顶部自动注入 /// <reference types="vite-plugin-vue-static/client" /> 消除 TS 7.1 下 CSS 副作用导入的 TS2882 报错',
           ],
           [
             'extensions?',
@@ -169,29 +182,35 @@ export interface VueStaticPluginOptions {
       },
       code: {
         lang: 'ts',
-        title: '示例：完整的 vite.config.ts 配置',
+        title: '示例：完整的 vite.config.ts 配置（含 Vite 8 native configLoader 与 files()）',
         content: `import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
+// Vite 8 configLoader: native 要求本地 .ts 写显式扩展名，JSON 带 with { type: 'json' }
+import siteMeta from './src/data/site-meta.json' with { type: 'json' }
+import { buildRssXml, buildSearchIndex } from './src/data/endpoints.ts'
 
 export default defineConfig({
   // 语法兼容目标、CSS 合并策略与压缩选项均直接走 Vite 8 原生配置
   build: {
     // target: 'es2020',
-    // cssCodeSplit: false, // 默认 true（单页 1 份 / 多页 common + page）；false 合并为单份 style-[hash].css
-    // cssMinify: false, // 默认 true（Lightning CSS 压缩）；false 保留来源分段注释并展开可读
-    // minify: true, // 业务 JS 默认保持展开可读；需要压缩整份业务 JS 时设为 true
+    // cssCodeSplit: false,
+    // cssMinify: false,
+    // minify: true,
   },
   plugins: [
     UnoCSS(),
     vueStatic({
       pagesDir: 'src/pages',
       format: true,
+      minifyHtml: false, // 生产紧凑交付可设为 true
+      bundleStrategy: 'auto', // 默认 'auto'（build.minify: true 时自动 'compact'），可显式设 'readable' | 'compact'
       hash: 'external',
       cleanUrls: false,
       files: async () => ({
         'robots.txt': 'User-agent: *\\nAllow: /\\n',
-        'assets/search-index.json': JSON.stringify([]),
+        'rss.xml': buildRssXml(siteMeta),
+        'assets/search-index.json': JSON.stringify(await buildSearchIndex()),
       }),
     }),
   ],

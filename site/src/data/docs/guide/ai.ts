@@ -109,7 +109,7 @@ npx skills install`,
               badge: '按篇直取',
               tone: 'neutral',
               description:
-                '每篇指南和 API 页面均同步产出干净 `.md` 文件，路径为 `docs/<slug>.md` 与 `api/<slug>.md`。',
+                '每篇指南、组件、Hooks 和 API 页面均同步产出干净 `.md` 文件，路径为 `docs/<slug>.md`、`components/<slug>.md`、`use/<slug>.md` 与 `api/<slug>.md`。',
             },
           ],
         },

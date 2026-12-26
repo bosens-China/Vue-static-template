@@ -3,10 +3,10 @@ import { computed } from 'vite-plugin-vue-static'
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
 import LuSegmented from '@vue-static-template/lulu/LuSegmented.vue'
-import { useTheme, type LuThemeMode } from '@vue-static-template/lulu/composables/useTheme'
+import { useColorMode, type LuColorMode } from '@vue-static-template/lulu/composables/useColorMode'
 import type { LuSegmentedOption } from '@vue-static-template/lulu/types'
 
-const { mode, setMode, toggleMode } = useTheme()
+const { mode, setMode, toggleMode } = useColorMode()
 
 const themeOptions: readonly LuSegmentedOption[] = [
   { value: 'auto', label: '自动', icon: 'monitor' },
@@ -22,7 +22,7 @@ const mobileAriaLabel = computed(() => {
 
 function handleModeChange(next: string) {
   if (next === 'auto' || next === 'light' || next === 'dark') {
-    setMode(next as LuThemeMode)
+    setMode(next as LuColorMode)
   }
 }
 </script>

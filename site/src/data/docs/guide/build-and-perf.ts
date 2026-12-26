@@ -8,7 +8,7 @@ export const buildAndPerfDocs: DocEntry[] = [
       'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
     title: 'Vite 8 构建、静态资源和内容库',
     summary:
-      '掌握相对路径和 base、多页渐进过渡、分层内容哈希、vendor 拆包、静态资源导入（?raw、?url 和 ?inline），以及在 .paths.ts 中自由搭配 Node.js 内容库。',
+      '掌握相对路径和 base、多页渐进过渡、分层内容哈希、vendor 拆包、bundleStrategy（auto/readable/compact）与 minifyHtml 生产压缩、Vite 8 native configLoader + files() 静态端点、静态资源导入（?raw、?url 和 ?inline），以及在 .paths.ts 中自由搭配 Node.js 内容库。',
     sections: [
       {
         id: 'vite8-native-pipeline',
@@ -68,7 +68,7 @@ export const buildAndPerfDocs: DocEntry[] = [
         heading: '分层哈希、vendor 拆包和 build.target',
         paragraphs: [
           '全部业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）主流程处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`。',
-          "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认因 `build.minify: false` 保持排版可读；如需压缩整份业务 JS，直接配置 Vite 原生 `build: { minify: true }` 即可。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`），用户接入的其他 Vite 插件（如 Babel 或 `define`）也会直接生效。",
+          "业务脚本（含组件初始 props）留在 `assets/js/pages/`、`assets/js/components/`、`assets/js/composables/` 和 `assets/js/utils/`，默认 `bundleStrategy: 'auto'` 会随 `build.minify` 自动切换：默认未压缩（`build.minify: false`）下保持 `'readable'` 分文件展开可读；开启 `build: { minify: true }` 时自动切换为 `'compact'`，让 Rolldown 将单页内的亚 KB 组件胶水合并至页面入口（同时保留纯静态页 0 B JS 与跨页公共块去重），也可显式传入 `'readable'` 或 `'compact'` 覆盖，再配合 `minifyHtml: true`（基于 `htmlparser2` 安全压缩空白并原样保护 `<pre>`/`<code>`/`<textarea>`/`<script>`/`<style>` 及内联间距）进一步压减请求数与体积。默认 `hash: 'external'` 和 `hash: 'none'` 下，业务 CSS 与 JS 文件名全程零十六进制哈希：跨页共享页面样式依次命名为 `shared.css`、`shared-2.css`，同名组件优先按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用确定性顺序编号（`<comp>-2.js`、`<page>-2.css`），方便直接接入 JSP 或传统后端模板。浏览器语法兼容目标同样复用 Vite 原生 `build.target`（默认 `baseline-widely-available`）。",
           '`vite dev` 开发服务器支持分级缓存失效、纯 CSS 热更新、结构化 `checkSfc()` 错误遮罩层和可视化诊断面板：修改 `.vue` 或 `.css` 时保留路由表缓存，不重跑 `.paths.ts`；当仅样式内容变化时原地刷新 `<link rel="stylesheet">`，不触发 `full-reload`（生产构建 0 B 注入）。访问 `/__vue-static/`（或读取 `/__vue-static/api/inspect.json`）可查看各页面的编译状态、0 B 擦除档或运行时档判定结果以及回退原因。想排查构建耗时瓶颈时，可传入 `vueStatic({ timings: true })` 或设置 `VUE_STATIC_TIMINGS=1` 打印各阶段耗时表（`vue-static check --timings` 和 `vue-static inspect --timings` 同样支持）。',
         ],
         table: {
@@ -93,22 +93,23 @@ export const buildAndPerfDocs: DocEntry[] = [
         },
         code: {
           lang: 'ts',
-          title: 'vite.config.ts：配置 build.target、build.minify 和分层哈希',
+          title: 'vite.config.ts：生产紧凑打包（compact + minifyHtml）与分层哈希',
           content: `import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
 export default defineConfig({
   build: {
-    // 需要兼容更旧浏览器或压缩整份业务 JS 时，直接设置 Vite 原生配置即可
     target: 'es2020',
-    // minify: true,
+    // minify: true, // 生产压缩整份业务 JS
     // cssCodeSplit: false,
   },
   plugins: [
     UnoCSS(),
     vueStatic({
       hash: 'external', // 可选 'all' | 'none'
+      bundleStrategy: 'auto', // 默认 'auto'（build.minify: true 时自动切换为 'compact'）；可显式设 'readable' | 'compact'
+      minifyHtml: true, // 默认 false；生产安全压缩 HTML（dev 仍保持可读）
     }),
   ],
 })`,
@@ -148,6 +149,34 @@ import demoCode from '@/components/Demo.vue?raw'
     <pre><code>{{ demoCode }}</code></pre>
   </article>
 </template>`,
+        },
+      },
+      {
+        id: 'vite8-config-loader-and-files',
+        heading: 'Vite 8 原生配置加载（configLoader: native）与 files() 静态端点',
+        paragraphs: [
+          "Vite 8 在 Node.js 22+ 下默认通过原生 ESM/TS 加载 `vite.config.ts`（`configLoader: native`）。当配置文件直接导入仓库内的本地 `.ts` 模块或 `.json` 数据（例如用于生成 `search-index.json`、`rss.xml` 或 `llms.txt` 的构建脚本）时，请遵循原生 ESM 语法约定：本地 `.ts` 导入显式写出 `.ts` 后缀，JSON 导入添加 `with { type: 'json' }` 断言，并在 `tsconfig.json` 中配合 `noEmit: true` 开启 `allowImportingTsExtensions: true` 与 `resolveJsonModule: true`。",
+          '对于全站级纯静态数据端点（如 `assets/search-index.json`、`rss.xml`、`robots.txt`、`llms.txt`），推荐统一放在 `vueStatic({ files })` 回调中集中产出：构建时自动写入 `dist/`，开发期自动按文件扩展名设置 `Content-Type`，零额外客户端脚本泄漏。',
+        ],
+        code: {
+          lang: 'ts',
+          title: 'vite.config.ts：对齐 Vite 8 native configLoader 并用 files() 生成静态端点',
+          content: `import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+// Vite 8 configLoader: native 约定：本地 .ts 显式带后缀，JSON 带 import attributes
+import siteMeta from './src/data/site-meta.json' with { type: 'json' }
+import { buildRssXml, buildSearchIndexJson } from './src/data/static-endpoints.ts'
+
+export default defineConfig({
+  plugins: [
+    vueStatic({
+      files: () => ({
+        'rss.xml': buildRssXml(siteMeta),
+        'assets/search-index.json': buildSearchIndexJson(),
+      }),
+    }),
+  ],
+})`,
         },
       },
       {
