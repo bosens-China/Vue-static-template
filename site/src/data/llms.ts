@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { StaticFilesMap } from 'vite-plugin-vue-static'
-import { apiEntries } from './api/index.js'
+import { apiPages } from './api/index.js'
+import { buildApiSearchText, renderApiPageMarkdown } from './api/render-markdown.js'
+import type { ApiPageDoc } from './api/types.js'
 import { docArticles } from './docs/index.js'
 import type { DocCodeBlock, DocDiagramId, DocEntry, DocSection } from './doc-types.js'
 import {
@@ -16,6 +18,9 @@ import {
   type LuluGuideMeta,
 } from './lulu/index.js'
 import { hooksEntries } from './use/index.js'
+import { renderInlineMarkdown, stripInlineMarkdown } from './markdown-inline.js'
+
+export { renderInlineMarkdown, stripInlineMarkdown }
 
 const DIAGRAM_MARKDOWN_SUMMARIES: Record<DocDiagramId, string> = {
   'package-layers':
@@ -54,19 +59,6 @@ const CHANNEL_LABELS: Record<SearchIndexItem['kind'], string> = {
   page: '工具',
 }
 
-export function stripInlineMarkdown(text: string): string {
-  const codeTokens: string[] = []
-  const withPlaceholders = text.replace(/`([^`]+)`/g, (_match, inner: string) => {
-    codeTokens.push(inner)
-    return `\0CODE_${codeTokens.length - 1}\0`
-  })
-  return withPlaceholders
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\0CODE_(\d+)\0/g, (_match, idx: string) => codeTokens[Number(idx)] ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function buildSectionSearchText(entry: DocEntry, section: DocSection, isFirst: boolean): string {
   const parts: string[] = isFirst ? [entry.summary, ...section.paragraphs] : [...section.paragraphs]
   if (section.diagram) parts.push(DIAGRAM_MARKDOWN_SUMMARIES[section.diagram])
@@ -99,7 +91,7 @@ function buildSectionSearchText(entry: DocEntry, section: DocSection, isFirst: b
 function buildSearchIndex(
   docs: DocEntry[],
   uses: DocEntry[],
-  apis: DocEntry[],
+  apis: ApiPageDoc[],
   luluGuides: LuluGuideMeta[],
   luluComponents: ComponentMeta[],
 ): SearchIndexItem[] {
@@ -149,11 +141,27 @@ function buildSearchIndex(
     })
   }
   pushDocs(uses, 'use', 'use')
-  pushDocs(
-    apis.filter((entry) => entry.slug !== 'use'),
-    'api',
-    'api',
-  )
+  items.push({
+    kind: 'api',
+    group: '总览',
+    pageTitle: 'API 索引',
+    heading: '全部公开 API 字典索引',
+    path: 'api/index.html',
+    content:
+      'Vue Static Template 全部公开 API 字典索引，按 SFC 宏、响应式 API、Vite 插件、CLI、Markdown、Node 与 Core 快速筛选。',
+  })
+  for (const apiPage of apis) {
+    apiPage.items.forEach((item, index) => {
+      items.push({
+        kind: 'api',
+        group: apiPage.group,
+        pageTitle: apiPage.title,
+        heading: item.name,
+        path: `api/${apiPage.slug}.html#${item.id}`,
+        content: stripInlineMarkdown(buildApiSearchText(apiPage, index)),
+      })
+    })
+  }
   items.push({
     kind: 'page',
     group: '在线工具',
@@ -164,23 +172,6 @@ function buildSearchIndex(
       '基于 @vue-static-template/core/browser 的在线游乐场 Playground，实时编写 Vue 3 SFC 并查看编译产物 HTML、CSS 和原生 JS 预览。',
   })
   return items
-}
-
-/** Build-time inline Markdown helper (`code` and **bold**) for static docs rendering (0 B JS). */
-export function renderInlineMarkdown(text: string): string {
-  const escaped = text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-  const codeTokens: string[] = []
-  const withPlaceholders = escaped.replace(/`([^`]+)`/g, (_match, inner: string) => {
-    codeTokens.push(`<code class="doc-inline-code">${inner}</code>`)
-    return `\0CODE_${codeTokens.length - 1}\0`
-  })
-  return withPlaceholders
-    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-foreground">$1</strong>')
-    .replace(/\0CODE_(\d+)\0/g, (_match, idx: string) => codeTokens[Number(idx)] ?? '')
 }
 
 function renderCodeBlock(block: DocCodeBlock): string {
@@ -327,14 +318,12 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
     useLinks.push(`- [${entry.title}](${baseUrl}${relPath}): ${entry.summary}`)
     fullParts.push(md.trim())
   }
-  for (const api of apiEntries) {
+  for (const api of apiPages) {
     const relPath = `api/${api.slug}.md`
-    const md = renderEntryMarkdown(api, true)
+    const md = renderApiPageMarkdown(api, baseUrl)
     docFiles[relPath] = md
-    if (api.slug !== 'use') {
-      apiLinks.push(`- [${api.title}](${baseUrl}${relPath}): ${api.summary}`)
-      fullParts.push(md.trim())
-    }
+    apiLinks.push(`- [${api.title}](${baseUrl}${relPath}): ${api.summary}`)
+    fullParts.push(md.trim())
   }
 
   const llmsIndex = [
@@ -367,7 +356,7 @@ export function createSiteLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const commandIndex = buildSearchIndex(
     docArticles,
     hooksEntries,
-    apiEntries,
+    apiPages,
     luluGuides,
     luluComponents,
   ).map((item) => ({

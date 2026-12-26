@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { apiEntries, apiNavGroups } from '../../site/src/data/api/index.js'
+import { apiIndexGroups, apiNavGroups, apiPages } from '../../site/src/data/api/index.js'
 import { hooksEntries, hooksNavGroups } from '../../site/src/data/use/index.js'
 
 const SITE_ROOT = path.resolve(import.meta.dirname, '../../site/src')
@@ -18,23 +18,26 @@ describe('multi-channel site data & layout shell', () => {
     expect(navSlugs).toEqual(['overview', 'state-and-async', 'store', 'dom'])
   })
 
-  it('keeps all legacy /api/* routes unbroken including /api/use while deduplicating API nav', () => {
-    const slugs = apiEntries.map((entry) => entry.slug)
-    expect(slugs).toEqual([
-      'overview',
-      'macros',
+  it('organizes Vue 3 style functional API pages and filterable API index groups', () => {
+    expect(apiPages.map((page) => page.slug)).toEqual([
+      'sfc-macros',
+      'page-macros',
+      'dom-and-async',
+      'reactivity-core',
+      'reactivity-utilities',
       'vite-plugin',
+      'routing-and-endpoints',
+      'diagnostics-and-cli',
       'markdown',
-      'diagnostics',
-      'use',
       'node',
       'core',
     ])
     const navSlugs = apiNavGroups.flatMap((group) => group.items.map((item) => item.slug))
-    expect(navSlugs).not.toContain('use')
-    expect(navSlugs).toContain('overview')
-    expect(navSlugs).toContain('node')
-    expect(navSlugs).toContain('core')
+    expect(navSlugs).toEqual(apiPages.map((page) => page.slug))
+    expect(apiIndexGroups.some((group) => group.group.includes('@vue-static-template/use'))).toBe(
+      true,
+    )
+    expect(fs.existsSync(path.join(SITE_ROOT, 'pages/api/index.vue'))).toBe(true)
   })
 
   it('wires 5-channel top header, 4-pillar homepage, and shared SectionLayout across channels', () => {

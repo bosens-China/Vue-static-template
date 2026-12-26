@@ -1,5 +1,5 @@
 import type { DocEntry } from '../doc-types.js'
-import { useStoreSections } from '../api/use/store.js'
+import { useStoreSections } from './sections/store.js'
 
 export const useStoreDoc: DocEntry = {
   slug: 'store',

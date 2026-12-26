@@ -124,6 +124,20 @@ describe('site llms stripInlineMarkdown & search index', () => {
     expect(renderInlineMarkdown('忽略 `**/dist/**`（**重要**）')).toBe(
       '忽略 <code class="doc-inline-code">**/dist/**</code>（<strong class="font-semibold text-foreground">重要</strong>）',
     )
+
+    expect(
+      renderInlineMarkdown('见 [**指南**](./guide.html#sec) 与 [官网](https://vuejs.org)'),
+    ).toBe(
+      '见 <a class="doc-inline-link" href="./guide.html#sec"><strong class="font-semibold text-foreground">指南</strong></a> 与 <a class="doc-inline-link" href="https://vuejs.org" target="_blank" rel="noopener noreferrer">官网</a>',
+    )
+
+    expect(
+      renderInlineMarkdown(
+        '拦截 [坏链](javascript:void)、[协议相对](//evil.com/x) 和 [含代码](./`a`.html) 但保留 [含星号](./a**b**c.html)',
+      ),
+    ).toBe(
+      '拦截 坏链、协议相对 和 含代码 但保留 <a class="doc-inline-link" href="./a**b**c.html">含星号</a>',
+    )
   })
 
   it('indexes code globs intact in generated command-index.json without pairing across bold markers', () => {
@@ -157,7 +171,11 @@ describe('site llms stripInlineMarkdown & search index', () => {
     expect(entries.some((item) => item.id.startsWith('use/dom.html#'))).toBe(true)
     expect(entries.some((item) => item.id.startsWith('use/state-and-async.html#'))).toBe(true)
 
-    // llms.txt & llms-full.txt cover all 4 channels and keep legacy api/use.md intact
+    expect(entries.some((item) => item.id === 'api/index.html')).toBe(true)
+    expect(entries.some((item) => item.id === 'api/sfc-macros.html#define-props')).toBe(true)
+    expect(entries.some((item) => item.id === 'api/reactivity-core.html#ref')).toBe(true)
+
+    // llms.txt & llms-full.txt cover all 4 channels with Vue 3 style functional API pages
     const llmsTxt = files['llms.txt'] as string
     const llmsFull = files['llms-full.txt'] as string
     expect(llmsTxt).toContain('## 框架文档')
@@ -175,7 +193,9 @@ describe('site llms stripInlineMarkdown & search index', () => {
     expect(typeof files['use/state-and-async.md']).toBe('string')
     expect(typeof files['use/store.md']).toBe('string')
     expect(typeof files['use/dom.md']).toBe('string')
-    expect(typeof files['api/use.md']).toBe('string')
+    expect(typeof files['api/sfc-macros.md']).toBe('string')
+    expect(typeof files['api/reactivity-core.md']).toBe('string')
+    expect(files['api/use.md']).toBeUndefined()
   })
 })
 

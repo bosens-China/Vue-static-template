@@ -7,14 +7,27 @@ import { apiNavGroups as navGroups } from '@/data/api'
 const page = usePage()
 const normalizedPath = page.pathname.replace(/\.html$/, '').replace(/\/+$/, '') || '/'
 
-const menuGroups: readonly LuMenuGroup[] = navGroups.map((group) => ({
-  title: group.title,
-  items: group.items.map((item) => ({
-    label: item.label,
-    href: href('/api/[slug]', { slug: item.slug }),
-    active: normalizedPath === `/api/${item.slug}`,
+const menuGroups: readonly LuMenuGroup[] = [
+  {
+    title: '总览',
+    items: [
+      {
+        label: 'API 索引',
+        href: href('/api/'),
+        icon: 'layout-grid',
+        active: normalizedPath === '/api' || normalizedPath === '/api/index',
+      },
+    ],
+  },
+  ...navGroups.map((group) => ({
+    title: group.title,
+    items: group.items.map((item) => ({
+      label: item.label,
+      href: href('/api/[slug]', { slug: item.slug }),
+      active: normalizedPath === `/api/${item.slug}`,
+    })),
   })),
-}))
+]
 </script>
 
 <template>

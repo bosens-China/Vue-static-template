@@ -1,5 +1,5 @@
 import type { DocEntry } from '../doc-types.js'
-import { useDomSections } from '../api/use/dom.js'
+import { useDomSections } from './sections/dom.js'
 
 export const useDomDoc: DocEntry = {
   slug: 'dom',

@@ -114,18 +114,23 @@
   color: var(--ui-gray, #767f90);
 }
 
+.doc-card-link,
+.doc-inline-link {
+  color: var(--ui-blue);
+  text-decoration: none;
+  font-weight: 500;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .doc-card-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-blue);
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-  }
 }
 
 .compare-html-list {

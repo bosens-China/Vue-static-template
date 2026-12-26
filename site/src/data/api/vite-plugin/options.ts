@@ -1,0 +1,241 @@
+import type { ApiPageDoc } from '../types.js'
+
+export const vitePluginOptionsApiPage: ApiPageDoc = {
+  slug: 'vite-plugin',
+  group: 'Vite 插件与工具链',
+  title: 'vueStatic() 插件配置',
+  summary:
+    '官方 Vite 8 插件主入口（peerDependencies: vite >= 8.4.0），负责 src/pages/ 目录路由、嵌套 layout.vue、静态资源重写、分层哈希和按需拆包。',
+  importHint: "import { vueStatic } from 'vite-plugin-vue-static'",
+  items: [
+    {
+      id: 'vue-static',
+      name: 'vueStatic(options?)',
+      badge: 'Vite 8 Plugin',
+      summary:
+        '创建并注册 Vue Static Template 的 Vite 8 插件实例，直接复用 Rolldown、Oxc 和 Lightning CSS 主流程。',
+      signature: {
+        lang: 'ts',
+        title: '类型签名',
+        content: `function vueStatic(options?: VueStaticPluginOptions): Plugin`,
+      },
+      relatedTypes: {
+        lang: 'ts',
+        title: '查看 VueStaticPluginOptions 完整接口',
+        content: `export type AssetHashStrategy = 'external' | 'all' | 'none'
+export type BundleStrategy = 'auto' | 'readable' | 'compact'
+
+export interface VueStaticDiagnosticsOptions {
+  rules?: Record<string, 'error' | 'warn' | 'off'>
+}
+
+export interface VueStaticMetaDefaults {
+  lang?: string
+  titleTemplate?: string | ((title: string) => string)
+}
+
+export interface VueStaticPluginOptions {
+  pagesDir?: string
+  format?: FormatOption
+  minifyHtml?: boolean
+  bundleStrategy?: BundleStrategy
+  hash?: AssetHashStrategy
+  navigation?: boolean
+  cleanUrls?: boolean
+  files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
+  site?: string
+  metaDefaults?: VueStaticMetaDefaults
+  writeRoutesDts?: boolean
+  extensions?: readonly ContentExtension[]
+  strictProps?: boolean
+  strictStatic?: boolean | readonly string[]
+  reportStatic?: boolean
+  diagnostics?: VueStaticDiagnosticsOptions
+  imageDimensions?: boolean
+  largeImageThreshold?: number
+  largePageScriptThreshold?: number
+  devtools?: boolean
+  onDiagnostic?: (diagnostic: CompileDiagnostic) => void
+  timings?: boolean
+}`,
+      },
+      details: [
+        'HTML 和业务 JS 默认保持轻量排版可读（`format: true`、`build.minify: false`）；需要压缩业务 JS 时使用 Vite 原生 `build: { minify: true }`。',
+        'CSS 输出直接遵循 Vite 原生 `build.cssCodeSplit` 和 `build.cssMinify`（默认开启 Lightning CSS 压缩）：多页站提取公共前缀为 `common-[hash].css` 加各页 `pages/<page>.css`，每页仅 1～2 个 `<link>`；设 `cssCodeSplit: false` 合并为唯一 `style-[hash].css`。',
+        '未配置 Vite `base` 时自动按目录深度输出相对路径（`./`、`../`）；显式设置 `base` 后统一基于 `base` 解析。',
+        '若页面使用了 `@vue-static-template/use` 的 `defineStore(..., { persist, htmlAttrs })`，插件会仅向用到的页面 `<head>` 自动注入首屏防闪烁同步脚本（未使用的页面保持 0 B）。',
+      ],
+      tables: [
+        {
+          heading: '基础与构建输出',
+          headers: ['选项', '类型与默认值', '说明'],
+          rows: [
+            [
+              '`pagesDir?`',
+              "`string`（默认 `'src/pages'`）",
+              '约定式页面根目录（单页站点放置 `src/pages/index.vue`）',
+            ],
+            [
+              '`format?`',
+              '`boolean | CodeFormatter`（默认 `true`）',
+              '整理 HTML、业务 JS（以及 `cssMinify: false` 时的 CSS）；设 `false` 关闭，或传回调接入 Oxfmt / Prettier',
+            ],
+            [
+              '`minifyHtml?`',
+              '`boolean`（默认 `false`）',
+              '生产构建启用零依赖安全 HTML 压缩（保护 `<pre>`、`<code>`、`<textarea>`、`<script>`、`<style>` 与内联空白）；dev 始终可读',
+            ],
+            [
+              '`bundleStrategy?`',
+              "`'auto' | 'readable' | 'compact'`（默认 `'auto'`）",
+              "`'auto'` 跟随 `build.minify`：`false` 时 `'readable'` 分块可读，`true` 时 `'compact'` 合并单页内亚 KB 胶水块",
+            ],
+            [
+              '`hash?`',
+              "`'external' | 'all' | 'none'`（默认 `'external'`）",
+              "`'external'` 为 `common`、`style`、`vendor`、图片和字体加哈希，页面 CSS 与业务 JS 保持固定可读名；`'all'` 全量哈希；`'none'` 无哈希",
+            ],
+            [
+              '`imageDimensions?`',
+              '`boolean`（默认 `false`）',
+              '自动读取本地静态图片（PNG、JPEG、GIF、WebP、AVIF 和 SVG）头信息并补齐整数 `width`/`height` 防 CLS',
+            ],
+          ],
+        },
+        {
+          heading: '路由、SEO 与扩展',
+          headers: ['选项', '类型与默认值', '说明'],
+          rows: [
+            [
+              '`cleanUrls?`',
+              '`boolean`（默认 `false`）',
+              '设为 `true` 时，非 `index` 和非 `404` 页面输出为 `<route>/index.html`',
+            ],
+            [
+              '`navigation?`',
+              '`boolean`（默认多页开启、单页关闭）',
+              '控制多页 `120 ms` `@view-transition` 样式与原生 Speculation Rules 预渲染注入',
+            ],
+            [
+              '`site?`',
+              '`string`',
+              "站点公开源地址（如 `'https://example.com'`），用于计算 `usePage().url`",
+            ],
+            [
+              '`metaDefaults?`',
+              '`VueStaticMetaDefaults`',
+              '全站默认 `<html lang>` 与 `titleTemplate`（支持 `"%s - My Site"` 或回调函数）',
+            ],
+            [
+              '`writeRoutesDts?`',
+              '`boolean`（默认 `true`）',
+              '生成 `.vue-static/routes.d.ts` 提供 `href()` 类型检查，并注入 `vite-plugin-vue-static/client` 引用',
+            ],
+            [
+              '`files?`',
+              '`StaticFilesMap | (() => StaticFilesMap | Promise<StaticFilesMap>)`',
+              '注册虚拟静态文件（如 `robots.txt`、`rss.xml`、`llms.txt`、`search-index.json`）',
+            ],
+            [
+              '`extensions?`',
+              '`readonly ContentExtension[]`',
+              '接入官方或自定义内容页面扩展（如 `@vue-static-template/markdown` 的 `markdown()`）',
+            ],
+          ],
+        },
+        {
+          heading: '质量门禁与诊断',
+          headers: ['选项', '类型与默认值', '说明'],
+          rows: [
+            [
+              '`strictProps?`',
+              '`boolean`（默认 `false`）',
+              '将批量路由漏传必填 prop 的 `MISSING_REQUIRED_PROP` 告警升级为错误中止',
+            ],
+            [
+              '`strictStatic?`',
+              '`boolean | readonly string[]`（默认 `false`）',
+              '全站或按 glob 路径拦截意外产出客户端脚本的页面（`STRICT_STATIC_VIOLATION`）',
+            ],
+            [
+              '`diagnostics?`',
+              '`{ rules?: Record<string, DiagnosticSeverity> }`',
+              "按错误码覆写诊断级别（`'error' | 'warn' | 'off'`），优先级高于 `strictProps` 和 `strictStatic`",
+            ],
+            [
+              '`largeImageThreshold?`',
+              '`number`（默认 `500 * 1024`）',
+              '触发 `LARGE_IMAGE_ASSET` 告警的图片体积阈值（默认 500 KB）',
+            ],
+            [
+              '`largePageScriptThreshold?`',
+              '`number`（默认 `48 * 1024`）',
+              '触发 `LARGE_PAGE_SCRIPT` 告警的页面或组件脚本字节阈值（默认 48 KB）',
+            ],
+            [
+              '`onDiagnostic?`',
+              '`(diagnostic: CompileDiagnostic) => void`',
+              '产出结构化编译或构建诊断时触发的统一回调',
+            ],
+          ],
+        },
+        {
+          heading: '开发与构建分析',
+          headers: ['选项', '类型与默认值', '说明'],
+          rows: [
+            [
+              '`devtools?`',
+              '`boolean`（默认 `true`）',
+              '开发期在 `<base>__vue-static/` 提供编译与擦除诊断面板及 `/api/inspect.json`；生产 0 B 注入',
+            ],
+            [
+              '`reportStatic?`',
+              '`boolean`（默认 `false`）',
+              '构建时打印每页客户端 JS 与共享信号内核的页面 → 布局 → 子组件归因链路',
+            ],
+            [
+              '`timings?`',
+              '`boolean`（默认 `false`）',
+              '在 `vite build` 末段打印各阶段耗时拆解表（也支持环境变量 `VUE_STATIC_TIMINGS=1`）',
+            ],
+          ],
+        },
+      ],
+      examples: [
+        {
+          lang: 'ts',
+          title: 'vite.config.ts：常用生产配置',
+          content: `import UnoCSS from 'unocss/vite'
+import { defineConfig } from 'vite'
+import { vueStatic } from 'vite-plugin-vue-static'
+
+export default defineConfig({
+  build: {
+    // minify: true, // 开启后 bundleStrategy: 'auto' 自动切换为 'compact'
+  },
+  plugins: [
+    UnoCSS(),
+    vueStatic({
+      pagesDir: 'src/pages',
+      site: 'https://example.com',
+      metaDefaults: {
+        lang: 'zh-CN',
+        titleTemplate: '%s · My Site',
+      },
+      minifyHtml: true,
+      hash: 'external',
+      strictProps: true,
+    }),
+  ],
+})`,
+        },
+      ],
+      seeAlso: [
+        { label: '指南 · Vite 8 构建、分层哈希与静态资源', path: 'docs/vite-build.html' },
+        { label: '指南 · 代码格式化（接入 Oxfmt / Prettier）', path: 'docs/formatting.html' },
+        { label: '批量路由与静态端点 API', path: 'api/routing-and-endpoints.html' },
+        { label: '诊断策略与 CLI API', path: 'api/diagnostics-and-cli.html' },
+      ],
+    },
+  ],
+}

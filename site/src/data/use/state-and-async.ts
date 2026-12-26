@@ -1,5 +1,5 @@
 import type { DocEntry } from '../doc-types.js'
-import { useStateAndAsyncSections } from '../api/use/state-and-async.js'
+import { useStateAndAsyncSections } from './sections/state-and-async.js'
 
 export const useStateAndAsyncDoc: DocEntry = {
   slug: 'state-and-async',

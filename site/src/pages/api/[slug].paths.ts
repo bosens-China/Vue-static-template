@@ -1,8 +1,8 @@
 import { definePaths } from 'vite-plugin-vue-static'
-import { highlightCode } from '@/utils/highlight'
-import { apiEntries } from '@/data/api'
-import type { DocCodeBlock, DocEntry } from '@/data/doc-types'
+import { apiPages } from '@/data/api'
+import type { ApiCodeBlock } from '@/data/api/types'
 import { renderInlineMarkdown } from '@/data/llms'
+import { highlightCode } from '@/utils/highlight'
 
 interface HighlightedCodeBlock {
   lang: string
@@ -11,26 +11,8 @@ interface HighlightedCodeBlock {
   highlightedHtml: string
 }
 
-interface ResolvedApiTip {
-  title: string
-  bodyHtml: string
-  variant: 'accent' | 'default' | 'destructive'
-}
-
-interface ResolvedApiSection {
-  id: string
-  heading: string
-  badge?: string
-  signature?: HighlightedCodeBlock
-  paragraphs: string[]
-  bullets?: string[]
-  table?: { headers: string[]; rows: string[][] }
-  codes?: HighlightedCodeBlock[]
-  tip?: ResolvedApiTip
-}
-
 async function highlightBlock(
-  block: DocCodeBlock,
+  block: ApiCodeBlock,
   defaultTitle: string,
 ): Promise<HighlightedCodeBlock> {
   const highlightedHtml = await highlightCode(block.content, block.lang)
@@ -43,59 +25,71 @@ async function highlightBlock(
 }
 
 export default definePaths(async () => {
-  const entries: DocEntry[] = apiEntries
-
-  const highlightedEntries = await Promise.all(
-    entries.map(async (article) => {
-      const sections: ResolvedApiSection[] = await Promise.all(
-        article.sections.map(async (section) => {
-          const rawCodes = section.codes ?? (section.code ? [section.code] : [])
-          const [signature, codes] = await Promise.all([
-            section.signature
-              ? highlightBlock(section.signature, 'TypeScript 类型签名')
+  const resolvedPages = await Promise.all(
+    apiPages.map(async (article) => {
+      const items = await Promise.all(
+        article.items.map(async (item) => {
+          const [signature, relatedTypes, examples] = await Promise.all([
+            item.signature
+              ? highlightBlock(item.signature, 'TypeScript 类型签名')
               : Promise.resolve(undefined),
-            rawCodes.length > 0
-              ? Promise.all(rawCodes.map((block) => highlightBlock(block, '示例')))
+            item.relatedTypes
+              ? highlightBlock(item.relatedTypes, '查看相关类型定义')
+              : Promise.resolve(undefined),
+            item.examples && item.examples.length > 0
+              ? Promise.all(item.examples.map((block) => highlightBlock(block, '示例')))
               : Promise.resolve(undefined),
           ])
 
           return {
-            id: section.id,
-            heading: section.heading,
-            ...(section.badge ? { badge: section.badge } : {}),
+            id: item.id,
+            name: item.name,
+            ...(item.badge ? { badge: item.badge } : {}),
+            summaryHtml: renderInlineMarkdown(item.summary),
             ...(signature ? { signature } : {}),
-            paragraphs: section.paragraphs.map(renderInlineMarkdown),
-            ...(section.bullets && section.bullets.length > 0
-              ? { bullets: section.bullets.map(renderInlineMarkdown) }
+            ...(relatedTypes ? { relatedTypes } : {}),
+            ...(item.details && item.details.length > 0
+              ? { details: item.details.map(renderInlineMarkdown) }
               : {}),
-            ...(section.table
+            ...(item.tables && item.tables.length > 0
               ? {
-                  table: {
-                    headers: section.table.headers,
-                    rows: section.table.rows.map((row) => row.map(renderInlineMarkdown)),
-                  },
+                  tables: item.tables.map((tbl) => ({
+                    ...(tbl.heading ? { heading: tbl.heading } : {}),
+                    headers: tbl.headers,
+                    rows: tbl.rows.map((row) => row.map(renderInlineMarkdown)),
+                  })),
                 }
               : {}),
-            ...(codes ? { codes } : {}),
-            ...(section.tip
+            ...(examples ? { examples } : {}),
+            ...(item.tip
               ? {
                   tip: {
-                    title: section.tip.title,
-                    bodyHtml: renderInlineMarkdown(section.tip.body),
-                    variant: section.tip.variant ?? 'accent',
+                    title: item.tip.title,
+                    bodyHtml: renderInlineMarkdown(item.tip.body),
+                    variant: item.tip.variant ?? 'default',
                   },
                 }
               : {}),
+            ...(item.seeAlso && item.seeAlso.length > 0 ? { seeAlso: item.seeAlso } : {}),
           }
         }),
       )
-      return { ...article, sections }
+
+      return {
+        slug: article.slug,
+        group: article.group,
+        title: article.title,
+        summary: article.summary,
+        ...(article.importHint ? { importHint: article.importHint } : {}),
+        items,
+      }
     }),
   )
 
-  return highlightedEntries.map((article, index) => {
-    const prevEntry = index > 0 ? highlightedEntries[index - 1] : null
-    const nextEntry = index < highlightedEntries.length - 1 ? highlightedEntries[index + 1] : null
+  return resolvedPages.map((article, index) => {
+    const prevEntry =
+      index === 0 ? { title: 'API 索引', slug: '' } : (resolvedPages[index - 1] ?? null)
+    const nextEntry = index < resolvedPages.length - 1 ? resolvedPages[index + 1] : null
 
     return {
       params: { slug: article.slug },

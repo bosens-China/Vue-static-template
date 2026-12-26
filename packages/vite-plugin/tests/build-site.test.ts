@@ -53,7 +53,19 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'node-compiler',
       'core-and-browser',
     ]
-    const expectedApiSlugs = ['macros', 'vite-plugin', 'node', 'core']
+    const expectedApiSlugs = [
+      'sfc-macros',
+      'page-macros',
+      'dom-and-async',
+      'reactivity-core',
+      'reactivity-utilities',
+      'vite-plugin',
+      'routing-and-endpoints',
+      'diagnostics-and-cli',
+      'markdown',
+      'node',
+      'core',
+    ]
 
     // Layout A invariant: outside assets/, ONLY .html, favicon.svg, and staticFiles (llms*.txt / *.md) exist
     const nonHtmlOutsideAssets = files.filter(
@@ -156,6 +168,9 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(html.match(/rel="stylesheet"/g)?.length ?? 0).toBeLessThanOrEqual(2)
       expect(html).not.toContain('<!--[-->')
     }
+
+    expect(files).toContain('api/index.html')
+    expectAll(read('api/index.html'), ['API 索引', 'defineProps', 'vueStatic', 'compileFile'])
 
     for (const slug of expectedApiSlugs) {
       expect(files).toContain(`api/${slug}.html`)
