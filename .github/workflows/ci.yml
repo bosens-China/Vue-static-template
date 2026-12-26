@@ -58,8 +58,8 @@ jobs:
           chmod +x /tmp/line-audit
           /tmp/line-audit --config .line-audit.json --fail --format github
 
-      - name: Run tests
-        run: pnpm test
+      - name: Run core, lulu, and package tests
+        run: pnpm test -- packages/core/tests packages/node/tests packages/lulu/tests packages/use/tests packages/markdown/tests packages/create-vue-static/tests tests/site
 
       - name: Build site for GitHub Pages
         env:
@@ -74,9 +74,35 @@ jobs:
         with:
           path: site/dist
 
+  test-vite-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
+
+      - name: Run vite-plugin integration tests
+        run: pnpm test -- packages/vite-plugin/tests
+
   deploy:
     if: github.event_name != 'pull_request'
-    needs: verify
+    needs: [verify, test-vite-plugin]
     runs-on: ubuntu-latest
     permissions:
       pages: write
