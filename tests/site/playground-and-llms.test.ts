@@ -143,10 +143,10 @@ describe('site llms stripInlineMarkdown & search index', () => {
 
     // All 4 channels + Playground are indexed in command-index.json
     const groups = new Set(entries.map((item) => item.group))
-    expect(groups.has('框架')).toBe(true)
+    expect(groups.has('指南')).toBe(true)
     expect(groups.has('组件')).toBe(true)
     expect(groups.has('Hooks')).toBe(true)
-    expect(groups.has('底层 & API')).toBe(true)
+    expect(groups.has('API')).toBe(true)
     expect(groups.has('工具')).toBe(true)
 
     expect(entries.some((item) => item.id === 'components/index.html')).toBe(true)

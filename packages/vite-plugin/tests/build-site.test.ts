@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { build, createServer } from 'vite'
 import { vueStatic } from '../src/index.js'
 import { createSiteLlmsFiles } from '../../../site/src/data/llms.js'
+import { assertSiteDistAssetsAndBackticks } from '../../../tests/site/site-dist-assertions.js'
 import {
   assertValidStaticLinks,
   createTempTracker,
@@ -313,6 +314,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     expect(files.some((f) => f.includes('shiki') || f.includes('marked'))).toBe(false)
 
     assertValidStaticLinks(files, read)
+    assertSiteDistAssetsAndBackticks(outDir, files, read)
   }, 30_000)
 
   it('serves multi-page & batch routes and resolves Layout A virtual modules in dev server mode', async () => {

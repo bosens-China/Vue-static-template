@@ -39,7 +39,7 @@ describe('multi-channel site data & layout shell', () => {
 
   it('wires 5-channel top header, 4-pillar homepage, and shared SectionLayout across channels', () => {
     const rootLayout = fs.readFileSync(path.join(SITE_ROOT, 'pages/layout.vue'), 'utf8')
-    for (const label of ['框架', '组件', 'Hooks', '底层 & API', '游乐场']) {
+    for (const label of ['指南', 'API', '组件', 'Hooks', '游乐场']) {
       expect(rootLayout).toContain(label)
     }
 
