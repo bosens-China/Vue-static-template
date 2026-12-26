@@ -1,6 +1,6 @@
 {
   "name": "create-vue-static",
-  "version": "0.20.2",
+  "version": "0.20.3",
   "description": "Zero-interaction scaffolding CLI for Vue Static Template projects (minimal and blog templates) with built-in AI guardrails.",
   "type": "module",
   "author": "yliu",
