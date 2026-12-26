@@ -236,20 +236,22 @@ defineSlots<{
 
 .lu-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 12px;
   padding: 16px 20px;
   border-bottom: 1px solid var(--ui-light-border, #ededef);
 }
 
 .lu-card-head-main {
+  flex: 1 1 160px;
   min-width: 0;
 }
 
 .lu-card-title-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-width: 0;
 }
@@ -259,6 +261,7 @@ defineSlots<{
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  height: 21px;
   color: var(--ui-blue, #2a80eb);
 }
 
@@ -279,13 +282,15 @@ defineSlots<{
 }
 
 .lu-card-extra {
-  margin-left: auto;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .lu-card-badge {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  max-width: 100%;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--ui-blue, #2a80eb) 28%, transparent);
@@ -293,7 +298,7 @@ defineSlots<{
     --ui-list-selected,
     color-mix(in srgb, var(--ui-blue, #2a80eb) 14%, transparent)
   );
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   color: var(--ui-dark-blue, var(--ui-blue, #2a80eb));

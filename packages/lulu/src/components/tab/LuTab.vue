@@ -183,7 +183,12 @@ function handleTabKeydown(event: KeyboardEvent) {
   border-bottom: 1px solid var(--ui-border, #d0d0d5);
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .lu-tab-trigger {
@@ -261,8 +266,10 @@ function handleTabKeydown(event: KeyboardEvent) {
 
 .lu-tabs--pill {
   .lu-tabs-list {
+    box-sizing: border-box;
     display: inline-flex;
     align-self: flex-start;
+    max-width: 100%;
     padding: 4px;
     gap: 4px;
     border-bottom: 0;

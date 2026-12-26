@@ -124,7 +124,37 @@ watchEffect((onCleanup) => {
 .lu-toc-desktop {
   max-height: var(--lu-toc-max-height, calc(100vh - var(--site-header-height, 60px) - 56px));
   overflow-y: auto;
-  scrollbar-width: thin;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    width: var(--ui-scrollbar-size, 6px);
+    height: var(--ui-scrollbar-size, 6px);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  &::-webkit-scrollbar-track {
+    background: var(--ui-scrollbar-track, transparent);
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--ui-scrollbar-radius, 999px);
+    background-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18));
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ui-scrollbar-thumb-hover, rgba(24, 24, 27, 0.34));
+  }
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .lu-toc-desktop {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18)) transparent;
+  }
 }
 
 .lu-toc-title {
@@ -154,13 +184,12 @@ watchEffect((onCleanup) => {
   position: relative;
   display: block;
   padding: 4px 8px 4px 14px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--ui-gray, #767f90);
   text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
   transition: color var(--ui-animate-time, 0.2s) ease;
 
   &::before {

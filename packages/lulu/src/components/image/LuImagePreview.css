@@ -127,6 +127,9 @@
 }
 
 .lu-image-dialog-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 32px;
   height: 32px;
   padding: 0 8px;
@@ -135,9 +138,10 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1;
   cursor: pointer;
+  transition: background-color var(--ui-animate-time, 0.2s) ease;
 
   &:hover:not(:disabled) {
     background-color: rgba(255, 255, 255, 0.16);
@@ -157,10 +161,15 @@
 .lu-image-dialog-tool--reset {
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .lu-image-dialog-zoom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 48px;
+  height: 32px;
   text-align: center;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -181,6 +190,11 @@
   background-color: rgba(9, 9, 11, 0.65);
   color: #fafafa;
   cursor: pointer;
+  transition: background-color var(--ui-animate-time, 0.2s) ease;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+  }
 
   &:focus-visible {
     outline: 2px solid var(--ui-blue, #2a80eb);

@@ -123,7 +123,7 @@ async function handleCopy() {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ui-gray, #767f90);
 }
 
@@ -135,7 +135,7 @@ async function handleCopy() {
   border-radius: 4px;
   background-color: var(--ui-list-selected, #e0f0ff);
   color: var(--ui-blue, #2a80eb);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   white-space: nowrap;
@@ -153,8 +153,8 @@ async function handleCopy() {
 
 .lu-code-lang {
   flex-shrink: 0;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
+  font-family: var(--ui-font-mono, Consolas, monospace);
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -206,10 +206,15 @@ async function handleCopy() {
   margin: 0;
   padding: 14px 18px 16px;
   background-color: transparent !important;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
+  font-family: var(--ui-font-mono, Consolas, monospace);
   font-size: 13px;
   line-height: 1.65;
   overflow: visible;
+}
+
+.lu-code-body :deep(pre.shiki code),
+.lu-code-fallback code {
+  font-family: inherit;
 }
 
 .lu-code-fallback {
@@ -217,7 +222,7 @@ async function handleCopy() {
   width: max-content;
   min-width: 100%;
   padding: 14px 18px 16px;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
+  font-family: var(--ui-font-mono, Consolas, monospace);
   font-size: 13px;
   line-height: 1.65;
   color: var(--ui-dark, #4c5161);

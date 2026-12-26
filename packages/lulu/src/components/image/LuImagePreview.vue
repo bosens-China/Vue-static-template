@@ -216,7 +216,7 @@ function handleBackdropClick(event: MouseEvent) {
         :disabled="scale <= 0.5"
         @click="zoomOut"
       >
-        −
+        <LuIcon paths="M5 12h14" :size="15" />
       </button>
       <output class="lu-image-dialog-zoom" aria-live="polite"
         >{{ Math.round(scale * 100) }}%</output
@@ -228,7 +228,7 @@ function handleBackdropClick(event: MouseEvent) {
         :disabled="scale >= 4"
         @click="zoomIn"
       >
-        +
+        <LuIcon name="plus" :size="15" />
       </button>
       <button
         type="button"

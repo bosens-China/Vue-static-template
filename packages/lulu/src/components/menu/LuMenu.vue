@@ -95,7 +95,7 @@ const {
 <style scoped>
 .lu-menu {
   box-sizing: border-box;
-  font-size: var(--lu-menu-font-size, 13.5px);
+  font-size: var(--lu-menu-font-size, 14px);
   line-height: 1.45;
   color: var(--ui-dark, #4c5161);
 }
@@ -266,16 +266,40 @@ const {
   border-radius: 999px;
   background-color: var(--ui-light, #f7f9fa);
   border: 1px solid var(--ui-light-border, #ededef);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
   color: var(--ui-gray, #767f90);
+  flex-shrink: 0;
 }
 
 .lu-menu-link--active .lu-menu-badge {
   color: var(--ui-blue, #2a80eb);
   border-color: color-mix(in srgb, var(--ui-blue, #2a80eb) 30%, transparent);
   background-color: var(--ui-white, #ffffff);
+}
+
+.lu-menu--vertical .lu-menu-badge {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ui-dark-gray, #a2a9b6);
+  flex-shrink: 0;
+}
+
+.lu-menu--vertical
+  .lu-menu-link:hover:not(.lu-menu-link--disabled, .lu-menu-link--active)
+  .lu-menu-badge {
+  color: var(--ui-gray, #767f90);
+}
+
+.lu-menu--vertical .lu-menu-link--active .lu-menu-badge {
+  color: color-mix(in srgb, var(--ui-blue, #2a80eb) 78%, var(--ui-gray, #767f90));
+  border-color: transparent;
+  background-color: transparent;
 }
 
 .lu-menu-ext {

@@ -118,6 +118,33 @@ describe('LuImage & LuImagePreview', () => {
   it('keeps zoom logic out of the static path so preview=false stays 0 B JS', () => {
     expect(image).not.toMatch(/wheel|scale|useTemplateRef|from 'vite-plugin-vue-static'/)
     expect(image).toMatch(/v-if="preview"/)
+    expect(preview).toContain('<LuIcon paths="M5 12h14" :size="15" />')
+    expect(preview).toContain('<LuIcon name="plus" :size="15" />')
     expect(preview.split('\n').length).toBeLessThanOrEqual(400)
+    const previewCss = readSrc('components/image/LuImagePreview.css')
+    expect(previewCss).toMatch(/\.lu-image-dialog-tool \{[^}]*display: inline-flex/)
+  })
+})
+
+describe('LuBackTop, LuCard, and LuSegmented polish invariants', () => {
+  it('provides elevated dark-mode contrast on LuBackTop', () => {
+    const backTop = readSrc('components/back-top/LuBackTop.vue')
+    expect(backTop).toContain(':global(html.dark) .lu-back-top')
+    expect(backTop).toContain(":global([data-lu-theme='dark']) .lu-back-top")
+    expect(backTop).toContain('var(--ui-dark-border, #3f3f46)')
+  })
+
+  it('wraps LuCard header gracefully without crushing title beside long badges', () => {
+    const card = readSrc('components/card/LuCard.vue')
+    expect(card).toMatch(/\.lu-card-header \{[^}]*flex-wrap: wrap/)
+    expect(card).toMatch(/\.lu-card-head-main \{[^}]*flex: 1 1 160px/)
+    expect(card).toMatch(/\.lu-card-badge \{[^}]*flex-shrink: 0/)
+  })
+
+  it('keeps LuSegmented horizontally scrollable inside narrow viewports', () => {
+    const seg = readSrc('components/segmented/LuSegmented.vue')
+    expect(seg).toMatch(/\.lu-segmented \{[^}]*overflow-x: auto/)
+    expect(seg).toMatch(/\.lu-segmented \{[^}]*scrollbar-width: none/)
+    expect(seg).toMatch(/\.lu-segmented-item \{[^}]*flex-shrink: 0/)
   })
 })

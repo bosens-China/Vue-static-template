@@ -105,17 +105,23 @@ describe('LuButton compilation', () => {
     expect(findUnboundHelper(chunks, 'resolveIconMeta')).toEqual([])
   }, 30_000)
 
-  it('keeps static :icon button at 0 B JS', async () => {
-    const { chunks } = await compilePage(
+  it('keeps static :icon button at 0 B JS with crisp integer icon sizes across sm/md/lg', async () => {
+    const { html, chunks } = await compilePage(
       `<script setup lang="ts">
 import LuButton from '@vue-static-template/lulu/LuButton.vue'
 </script>
 
 <template>
-  <LuButton icon="zap">发布构建</LuButton>
+  <LuButton size="sm" icon="github">Small</LuButton>
+  <LuButton icon="zap">Medium</LuButton>
+  <LuButton size="lg" icon="plus">Large</LuButton>
 </template>
 `,
     )
     expect(Object.keys(chunks)).toEqual([])
+    const widths = [...html.matchAll(/<svg\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/g)].map(
+      (m) => `${m[1]}x${m[2]}`,
+    )
+    expect(widths).toEqual(['15x15', '16x16', '18x18'])
   }, 30_000)
 })

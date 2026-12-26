@@ -304,10 +304,38 @@ function handleBackdropClick(event: MouseEvent) {
 .lu-dialog-body {
   flex: 1 1 auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
   min-height: 0;
   padding: var(--lu-dialog-padding, 20px);
   font-size: var(--ui-font, 14px);
   line-height: 1.65;
+
+  &::-webkit-scrollbar {
+    width: var(--ui-scrollbar-size, 6px);
+    height: var(--ui-scrollbar-size, 6px);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  &::-webkit-scrollbar-track {
+    background: var(--ui-scrollbar-track, transparent);
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--ui-scrollbar-radius, 999px);
+    background-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18));
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ui-scrollbar-thumb-hover, rgba(24, 24, 27, 0.34));
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .lu-dialog-body {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18)) transparent;
+  }
 }
 
 .lu-dialog-footer {

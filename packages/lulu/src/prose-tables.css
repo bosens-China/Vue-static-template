@@ -4,15 +4,41 @@
   & :is(.lu-table-wrap, .md-table-wrap) {
     width: 100%;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     border: 1px solid var(--ui-border, #d0d0d5);
     border-radius: var(--ui-radius, 4px);
     background-color: var(--ui-white, #ffffff);
+    background-image:
+      linear-gradient(to right, var(--ui-white, #ffffff) 30%, transparent),
+      linear-gradient(to left, var(--ui-white, #ffffff) 30%, transparent),
+      radial-gradient(
+        farthest-side at 0 50%,
+        color-mix(in srgb, var(--ui-backdrop, rgba(9, 9, 11, 0.48)) 36%, transparent),
+        transparent
+      ),
+      radial-gradient(
+        farthest-side at 100% 50%,
+        color-mix(in srgb, var(--ui-backdrop, rgba(9, 9, 11, 0.48)) 36%, transparent),
+        transparent
+      );
+    background-position:
+      left center,
+      right center,
+      left center,
+      right center;
+    background-repeat: no-repeat;
+    background-size:
+      28px 100%,
+      28px 100%,
+      12px 100%,
+      12px 100%;
+    background-attachment: local, local, scroll, scroll;
   }
   & :is(table, .lu-table, .md-table) {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: 14px;
     line-height: 1.55;
     color: var(--ui-dark, #4c5161);
   }
@@ -24,10 +50,10 @@
   }
   & th {
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
     color: var(--ui-heading, #1e2433);
-    background-color: var(--ui-light, #f7f9fa);
+    background-color: color-mix(in srgb, var(--ui-light, #f7f9fa) 82%, transparent);
     border-bottom-color: var(--ui-border, #d0d0d5);
   }
   & tbody tr:nth-child(even) td {
@@ -48,25 +74,27 @@
     white-space: nowrap;
   }
   & td code:is(.api-badge--prop, .api-badge--event, .api-badge--slot) {
-    border-color: color-mix(in srgb, var(--ui-blue, #2a80eb) 26%, transparent);
     background-color: color-mix(in srgb, var(--ui-blue, #2a80eb) 10%, transparent);
     color: color-mix(in srgb, var(--ui-blue, #2a80eb) 72%, var(--ui-heading, #1e2433));
   }
   & td code.api-badge--token {
-    border-color: var(--ui-border, #d0d0d5);
     background-color: var(--ui-light, #f7f9fa);
     color: var(--ui-heading, #1e2433);
   }
   & td code.api-type {
     display: inline-block;
-    padding: 2px 7px;
-    background-color: var(--ui-code-bg, var(--ui-light, #f7f9fa));
+    padding: 2px 6px;
+    background-color: color-mix(
+      in srgb,
+      var(--ui-dark, #4c5161) 7%,
+      var(--ui-code-bg, var(--ui-light, #f7f9fa))
+    );
     font-size: 12px;
     line-height: 1.5;
     word-break: break-word;
   }
   & td code.api-type-kind {
-    border-color: var(--ui-border, #d0d0d5);
+    border: 1px solid var(--ui-light-border, #ededef);
     background-color: transparent;
     color: var(--ui-gray, #767f90);
     font-weight: 500;
@@ -156,7 +184,7 @@ dialog.lu-lightbox {
       margin: 6px 8px 0 0;
       opacity: 1;
     }
-    & :is(.lu-code-wrap, .md-code-wrap) > pre {
+    & :is(.lu-code-wrap, .md-code-wrap) > :is(pre, pre.shiki) {
       order: 2;
       border: 0;
       border-radius: 0;
@@ -167,6 +195,7 @@ dialog.lu-lightbox {
       border: 0;
       border-radius: 0;
       background-color: transparent;
+      background-image: none;
     }
     & .md-table--api,
     & .md-table--api tbody {
@@ -221,7 +250,7 @@ dialog.lu-lightbox {
     & .md-table--api td:is([data-api-col='default'], [data-api-col='type'])::before {
       content: attr(data-label);
       color: var(--ui-gray, #767f90);
-      font-size: 11.5px;
+      font-size: 12px;
       white-space: nowrap;
     }
     & .md-table--api td:is([data-api-col='default'], [data-api-col='type']):has(.api-empty) {
@@ -232,7 +261,7 @@ dialog.lu-lightbox {
       order: 4;
       padding-top: 6px;
       border-top: 1px dashed var(--ui-light-border, #ededef);
-      font-size: 13.5px;
+      font-size: 14px;
       line-height: 1.6;
     }
     & .md-table:not(.md-table--api) {

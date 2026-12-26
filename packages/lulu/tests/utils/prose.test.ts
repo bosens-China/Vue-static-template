@@ -41,6 +41,7 @@ class FakeNode {
   setAttribute(k: string, v: string) {
     this.attrs.set(k, v)
     if (k === 'id') this.id = v
+    if (k === 'class') this.className = v
     if (k === 'alt') this.alt = v
     if (k === 'src') this.src = v
   }
@@ -132,7 +133,7 @@ class FakeNode {
   }
 
   querySelector(sel: string): FakeNode | null {
-    if (sel.includes(' ')) {
+    if (!sel.includes(',') && sel.includes(' ')) {
       const [first, rest] = sel.split(/\s+/, 2)
       for (const node of this.querySelectorAll(first)) {
         const found = node.querySelector(rest)
@@ -185,6 +186,7 @@ describe('prose utils', () => {
       value: {
         body,
         createElement: (tag: string) => new FakeNode(tag),
+        createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
         getElementById: (id: string) => body.querySelector(`#${id}`),
       },
     })
@@ -195,11 +197,14 @@ describe('prose utils', () => {
       expect(wrap).toBeTruthy()
       const btn = wrap?.querySelector('button[data-lu-copy]')
       expect(btn).toBeTruthy()
+      expect(btn?.querySelector('.lu-code-copy-icon--copy')?.getAttribute('width')).toBe('14')
+      expect(btn?.querySelector('.lu-code-copy-icon--check')?.getAttribute('width')).toBe('14')
 
       root.dispatch('click', btn!)
       await new Promise((r) => setTimeout(r, 10))
       expect(copied).toBe('const answer = 42')
       expect(btn?.dataset.copied).toBe('true')
+      expect(btn?.querySelector('.lu-code-copy-label')?.textContent).toBe('已复制')
 
       cleanup()
       expect((root.listeners.get('click') ?? []).length).toBe(0)

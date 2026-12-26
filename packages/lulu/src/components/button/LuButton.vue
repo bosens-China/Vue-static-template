@@ -58,7 +58,7 @@ defineSlots<{
   >
     <span v-if="loading" class="lu-button-spinner" aria-hidden="true"></span>
     <span v-else-if="icon" class="lu-button-icon" aria-hidden="true">
-      <LuIcon :name="icon" />
+      <LuIcon :name="icon" :size="size === 'sm' ? 15 : size === 'lg' ? 18 : 16" />
     </span>
     <slot v-if="!loading" name="icon" />
     <span v-if="!iconOnly" class="lu-button-label"><slot /></span>
@@ -81,7 +81,7 @@ defineSlots<{
   >
     <span v-if="loading" class="lu-button-spinner" aria-hidden="true"></span>
     <span v-else-if="icon" class="lu-button-icon" aria-hidden="true">
-      <LuIcon :name="icon" />
+      <LuIcon :name="icon" :size="size === 'sm' ? 15 : size === 'lg' ? 18 : 16" />
     </span>
     <slot v-if="!loading" name="icon" />
     <span v-if="!iconOnly" class="lu-button-label"><slot /></span>
@@ -94,7 +94,7 @@ defineSlots<{
   --_btn-radius: var(--lu-button-radius, var(--ui-radius, 4px));
   --_btn-padding-x: var(--lu-button-padding-x, 16px);
   --_btn-font-size: var(--lu-button-font-size, var(--ui-font, 14px));
-  --_btn-icon-size: var(--lu-button-icon-size, calc(var(--_btn-font-size) * 1.2));
+  --_btn-icon-size: var(--lu-button-icon-size, 16px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -146,14 +146,14 @@ defineSlots<{
   --_btn-height: var(--lu-button-height, calc(var(--ui-component-height, 40px) - 8px));
   --_btn-padding-x: var(--lu-button-padding-x, 12px);
   --_btn-font-size: var(--lu-button-font-size, calc(var(--ui-font, 14px) - 1px));
-  --_btn-icon-size: var(--lu-button-icon-size, calc(var(--_btn-font-size) * 1.15));
+  --_btn-icon-size: var(--lu-button-icon-size, 15px);
 }
 
 .lu-button--lg {
   --_btn-height: var(--lu-button-height, calc(var(--ui-component-height, 40px) + 6px));
   --_btn-padding-x: var(--lu-button-padding-x, 22px);
   --_btn-font-size: var(--lu-button-font-size, calc(var(--ui-font, 14px) + 1px));
-  --_btn-icon-size: var(--lu-button-icon-size, calc(var(--_btn-font-size) * 1.25));
+  --_btn-icon-size: var(--lu-button-icon-size, 18px);
 }
 
 .lu-button--icon-only {
@@ -216,13 +216,13 @@ defineSlots<{
 }
 
 .lu-button--ghost {
-  border-color: transparent;
-  background-color: transparent;
+  border-color: color-mix(in srgb, var(--ui-border, #d0d0d5) 60%, transparent);
+  background-color: color-mix(in srgb, var(--ui-dark, #4c5161) 4%, transparent);
   color: var(--ui-dark, #4c5161);
 
   &:hover:not(:disabled, [aria-disabled='true']) {
-    border-color: var(--ui-light-border, #ededef);
-    background-color: var(--ui-light, #f7f9fa);
+    border-color: var(--ui-border, #d0d0d5);
+    background-color: color-mix(in srgb, var(--ui-dark, #4c5161) 9%, transparent);
     color: var(--ui-heading, #1e2433);
   }
 }
@@ -246,7 +246,8 @@ defineSlots<{
   font-size: var(--_btn-icon-size);
 }
 
-.lu-button-icon :deep(svg) {
+.lu-button-icon :deep(svg),
+.lu-button-icon :deep(.lu-icon) {
   width: var(--_btn-icon-size);
   height: var(--_btn-icon-size);
 }

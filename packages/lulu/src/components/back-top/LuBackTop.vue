@@ -82,6 +82,7 @@ watchEffect((onCleanup) => {
   background-color: color-mix(in srgb, var(--ui-white, #ffffff) 94%, transparent);
   color: var(--ui-heading, #1e2433);
   box-shadow: var(--ui-shadow-md, 0 10px 28px rgba(9, 9, 11, 0.12));
+  backdrop-filter: blur(8px);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -94,6 +95,7 @@ watchEffect((onCleanup) => {
   transition:
     opacity var(--ui-animate-time, 0.2s) ease,
     transform var(--ui-animate-time, 0.2s) ease,
+    background-color var(--ui-animate-time, 0.2s) ease,
     border-color var(--ui-animate-time, 0.2s) ease,
     color var(--ui-animate-time, 0.2s) ease,
     visibility var(--ui-animate-time, 0.2s) ease;
@@ -123,6 +125,23 @@ watchEffect((onCleanup) => {
 
 .lu-back-top-text {
   white-space: nowrap;
+}
+
+:global(html.dark) .lu-back-top,
+:global([data-lu-theme='dark']) .lu-back-top {
+  background-color: color-mix(in srgb, var(--ui-heading, #fafafa) 11%, var(--ui-white, #111113));
+  border-color: var(--ui-dark-border, #3f3f46);
+  color: var(--ui-heading, #fafafa);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+:global(html.dark) .lu-back-top:hover,
+:global([data-lu-theme='dark']) .lu-back-top:hover {
+  background-color: color-mix(in srgb, var(--ui-heading, #fafafa) 16%, var(--ui-white, #111113));
+  border-color: var(--ui-blue, #3b82f6);
+  color: var(--ui-blue, #3b82f6);
 }
 
 @media (prefers-reduced-motion: reduce) {

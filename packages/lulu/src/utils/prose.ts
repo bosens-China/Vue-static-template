@@ -3,11 +3,43 @@ import { showLightTip } from './light-tip.js'
 
 const COPY_BTN_SELECTOR = 'button[data-lu-copy], button[data-md-copy]'
 const LIGHTBOX_ID = 'lu-prose-lightbox'
+const SVG_NS = 'http://www.w3.org/2000/svg'
 const SKIP_WRAP_SELECTOR =
   '.lu-code-wrap, .md-code-wrap, .lu-code-body, .lu-code-block, .demo-box-code'
 
+const COPY_ICON_PATHS = [
+  'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z',
+  'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',
+] as const
+
+const CHECK_ICON_PATHS = ['M20 6 9 17l-5-5'] as const
+
 let lightboxPressOnBackdrop = false
 let lastZoomTrigger: HTMLElement | null = null
+
+function createCopyIconSvg(kind: 'copy' | 'check'): SVGElement | null {
+  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
+    return null
+  }
+  const svg = document.createElementNS(SVG_NS, 'svg')
+  svg.setAttribute('class', `lu-code-copy-icon lu-code-copy-icon--${kind}`)
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('width', '14')
+  svg.setAttribute('height', '14')
+  svg.setAttribute('fill', 'none')
+  svg.setAttribute('stroke', 'currentColor')
+  svg.setAttribute('stroke-width', '1.8')
+  svg.setAttribute('stroke-linecap', 'round')
+  svg.setAttribute('stroke-linejoin', 'round')
+  svg.setAttribute('aria-hidden', 'true')
+  const paths = kind === 'copy' ? COPY_ICON_PATHS : CHECK_ICON_PATHS
+  for (const d of paths) {
+    const path = document.createElementNS(SVG_NS, 'path')
+    path.setAttribute('d', d)
+    svg.appendChild(path)
+  }
+  return svg
+}
 
 function updateCopyLabel(btn: HTMLButtonElement, text: string): void {
   const label = btn.querySelector('.md-code-copy-label, .lu-code-copy-label')
@@ -41,6 +73,15 @@ function decoratePlainCodeBlocks(root: HTMLElement | Document): void {
     btn.className = 'lu-code-copy'
     btn.setAttribute('data-lu-copy', 'true')
     btn.setAttribute('aria-label', '复制代码')
+
+    const copyIcon = createCopyIconSvg('copy')
+    if (copyIcon) {
+      btn.appendChild(copyIcon)
+    }
+    const checkIcon = createCopyIconSvg('check')
+    if (checkIcon) {
+      btn.appendChild(checkIcon)
+    }
 
     const label = document.createElement('span')
     label.className = 'lu-code-copy-label'
@@ -88,7 +129,10 @@ export function initProseCodeCopy(root: HTMLElement | Document): () => void {
         '复制')
     btn.dataset.originalLabel = prevText
     btn.dataset.copied = 'true'
-    updateCopyLabel(btn, '✓ 已复制')
+    const hasCheckIcon = Boolean(
+      btn.querySelector('.lu-code-copy-icon--check, .md-code-copy-icon--check'),
+    )
+    updateCopyLabel(btn, hasCheckIcon ? '已复制' : '✓ 已复制')
     showLightTip('代码已复制到剪贴板', 'success')
 
     const prevTimer = Number(btn.dataset.timerId || 0)

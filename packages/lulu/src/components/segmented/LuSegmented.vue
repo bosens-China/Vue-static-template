@@ -161,6 +161,15 @@ function handleGroupChange(event: Event) {
   border-radius: calc(var(--lu-segmented-radius, var(--ui-radius, 4px)) + 2px);
   background-color: var(--ui-light, #f7f9fa);
   max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .lu-segmented--block {
@@ -177,6 +186,7 @@ function handleGroupChange(event: Event) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   gap: 6px;
   height: calc(var(--ui-component-height, 40px) - 8px);
   padding: 0 12px;
