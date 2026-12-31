@@ -11,10 +11,11 @@ description: 'Use LuLu Static (@vue-static-template/lulu) — the official zero-
 
 本 Skill 不在本地维护组件与指南文档副本。编写代码、查询组件 Props / Events / Slots / CSS Tokens 或排查主题配置前，**先读取线上 `llms.txt` 索引，再按需仅抓取涉及的单篇 Markdown 文档**：
 
-- 文档索引（优先读取）：`https://bosens-china.github.io/Vue-static-template/llms.txt`
-- 单篇组件或 LuLu 指南文档：`https://bosens-china.github.io/Vue-static-template/components/<slug>.md`（如 `getting-started.md`、`theming.md`、`lu-button.md`）
-- 全站单文件（仅需通览全部文档时使用）：`https://bosens-china.github.io/Vue-static-template/llms-full.txt`
-- 在线组件文档站：`https://bosens-china.github.io/Vue-static-template/components/`
+- LuLu 文档索引（优先读取）：`https://bosens-china.github.io/Vue-static-template/lulu/llms.txt`
+- 单篇组件或 LuLu 指南文档：`https://bosens-china.github.io/Vue-static-template/lulu/<slug>.md`（如 `getting-started.md`、`theming.md`、`lu-button.md`）
+- LuLu 全量单文件（仅需通览全部组件文档时使用）：`https://bosens-china.github.io/Vue-static-template/lulu/llms-full.txt`
+- 全站生态总索引：`https://bosens-china.github.io/Vue-static-template/llms.txt`
+- 在线组件文档站：`https://bosens-china.github.io/Vue-static-template/lulu/`
 
 不要凭记忆猜测组件属性名、事件签名或 CSS Token 名称；涉及具体组件时，一律先从 `llms.txt` 定位对应 `.md` 地址并阅读线上原文。
 

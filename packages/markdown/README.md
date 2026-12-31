@@ -2,7 +2,7 @@
 
 Vue Static Template（`vite-plugin-vue-static`）官方 Markdown 内容扩展包。独立依赖 `marked` 和 `yaml`，不污染核心编译器和插件体积。
 
-文档指南：[博客目录与分页](https://bosens-china.github.io/Vue-static-template/docs/recipe-blog.html) · API 参考：[`@vue-static-template/markdown`](https://bosens-china.github.io/Vue-static-template/api/markdown.html)
+文档指南：[博客目录与分页](https://bosens-china.github.io/Vue-static-template/framework/docs/recipe-blog.html) · API 参考：[`@vue-static-template/markdown`](https://bosens-china.github.io/Vue-static-template/framework/api/markdown.html)
 
 ## 安装
 

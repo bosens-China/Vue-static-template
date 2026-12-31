@@ -32,7 +32,7 @@ pnpm create vue-static my-site --template minimal   # 纯静态 0 B JS 模板；
 cd my-site && pnpm install && pnpm dev
 ```
 
-已有 Vite 8 项目手动接入只需 5 行配置（UnoCSS、`i18n` 多语言路由、哈希策略、`strictStatic` 等进阶选项见[插件文档](https://bosens-china.github.io/Vue-static-template/api/vite-plugin.html)）：
+已有 Vite 8 项目手动接入只需 5 行配置（UnoCSS、`i18n` 多语言路由、哈希策略、`strictStatic` 等进阶选项见[插件文档](https://bosens-china.github.io/Vue-static-template/framework/api/vite-plugin.html)）：
 
 ```ts
 import { defineConfig } from 'vite'
@@ -114,7 +114,7 @@ pnpm exec vite build
   - 站点 `.vue` 文件 → `'vite-plugin-vue-static'`
   - 独立组件库 `.ts` 组合式函数 → `'@vue-static-template/core/reactivity'`
   - Node.js 编程式编译 → `'@vue-static-template/node'`
-- **单一规范写法**：仅支持 `<script setup lang="ts">` 和原生 `<style>` / `<style scoped>`，事件只写具名函数 `@click="fn"`；不劫持 `'vue'` 包，不引入 VDOM、生命周期钩子或 `reactive`。完整规则见[支持语法清单](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)。
+- **单一规范写法**：仅支持 `<script setup lang="ts">` 和原生 `<style>` / `<style scoped>`，事件只写具名函数 `@click="fn"`；不劫持 `'vue'` 包，不引入 VDOM、生命周期钩子或 `reactive`。完整规则见[支持语法清单](https://bosens-china.github.io/Vue-static-template/framework/docs/syntax.html)。
 
 ## 脱离 Vite 编程式编译
 
@@ -144,9 +144,9 @@ const result = await compileFile('emails/welcome.vue', {
 | [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/node?color=0ea5e9)](https://www.npmjs.com/package/@vue-static-template/node)         | 脱离 Vite 的 Node.js 编程式编译（邮件模板、PDF 和离线报表）                                 |
 | [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core)         | [![npm](https://img.shields.io/npm/v/@vue-static-template/core?color=64748b)](https://www.npmjs.com/package/@vue-static-template/core)         | 纯编译内核，含零 Node.js 依赖的 `./browser` 浏览器编译入口                                  |
 
-- **三档按需响应式**：纯静态页 0 B JS；局部无逃逸标量 `ref` / `computed` 编译期 0 B 擦除；深层对象/集合、`watch` 或 `useXxx` 自动按需共享单份惰性深层 `Proxy` 内核（[响应式指南](https://bosens-china.github.io/Vue-static-template/docs/reactivity.html)）。
-- **细粒度 DOM 保活与编译期 `$slots.<name>` 剪枝**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，模板 `v-if="$slots.cover"` 按调用点静态求值并彻底剪枝空外壳 DOM（[语法指南](https://bosens-china.github.io/Vue-static-template/docs/syntax.html)）。
-- **Vite 8 原生管线、多语言静态路由与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，内置 `i18n` 多语言目录路由（`href.locale()`、`usePage().alternates` 与 `hreflang`），支持 `bundleStrategy`（`'auto' | 'readable' | 'compact'`，压缩构建下自动合并亚 KB 胶水块）与安全 `minifyHtml`；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `pnpm typecheck` / `pnpm verify`（底层执行 `tsc --noEmit --runExternalCode`）获得原生 `.vue` 类型检查与 `.css` 副作用类型声明；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/docs/vite-build.html)）。
+- **三档按需响应式**：纯静态页 0 B JS；局部无逃逸标量 `ref` / `computed` 编译期 0 B 擦除；深层对象/集合、`watch` 或 `useXxx` 自动按需共享单份惰性深层 `Proxy` 内核（[响应式指南](https://bosens-china.github.io/Vue-static-template/framework/docs/reactivity.html)）。
+- **细粒度 DOM 保活与编译期 `$slots.<name>` 剪枝**：动态 `v-if` 保留输入框焦点与选区，带 `:key` 的动态 `v-for` 零 VDOM 复用真实 DOM 节点，模板 `v-if="$slots.cover"` 按调用点静态求值并彻底剪枝空外壳 DOM（[语法指南](https://bosens-china.github.io/Vue-static-template/framework/docs/syntax.html)）。
+- **Vite 8 原生管线、多语言静态路由与 TypeScript 7.1 Content Mapper**：复用 Rolldown、Oxc 和 Lightning CSS，内置 `i18n` 多语言目录路由（`href.locale()`、`usePage().alternates` 与 `hreflang`），支持 `bundleStrategy`（`'auto' | 'readable' | 'compact'`，压缩构建下自动合并亚 KB 胶水块）与安全 `minifyHtml`；在 `tsconfig.json` 中配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可通过 `pnpm typecheck` / `pnpm verify`（底层执行 `tsc --noEmit --runExternalCode`）获得原生 `.vue` 类型检查与 `.css` 副作用类型声明；支持 `strictStatic`、`strictProps`、`reportStatic`、`vue-static check` / `inspect` 及 `vite-plugin-vue-static/tools` 编程式接口（[构建文档](https://bosens-china.github.io/Vue-static-template/framework/docs/vite-build.html)）。
 
 ## License
 

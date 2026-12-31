@@ -2,7 +2,7 @@
 
 面向静态出包（SSG）的纯 Vue 3.5 单文件组件编译内核。无虚拟 DOM（VDOM）和水合注释，不绑定文件系统与 HTML 文档壳组装。默认输出人类可读的原生 HTML、CSS 和细粒度轻响应式 JS，支持 `defineModel`、延迟水合（`defineAsyncComponent`）、动态 `v-if`/`v-for` 节点保活，以及动态块内联无状态组件和挂载单根有状态组件。
 
-文档指南：[编译内核和浏览器编译](https://bosens-china.github.io/Vue-static-template/docs/core-and-browser.html) · API 参考：[`@vue-static-template/core`](https://bosens-china.github.io/Vue-static-template/api/core.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/playground/index.html)
+文档指南：[编译内核和浏览器编译](https://bosens-china.github.io/Vue-static-template/framework/docs/core-and-browser.html) · API 参考：[`@vue-static-template/core`](https://bosens-china.github.io/Vue-static-template/framework/api/core.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/framework/playground/)
 
 ## 安装
 

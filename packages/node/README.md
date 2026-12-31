@@ -2,7 +2,7 @@
 
 面向 Node.js 的独立编程式 Vue 3 静态编译器。零 Vite 依赖、纯内存编译不强制落盘，原生支持 `.ts`、`.mts` 和 `.json` 静态数据导入、`<script setup>` 共享 CSS 与静态资源导入、灵活的 HTML 文档壳组装以及属性和标签注入，并输出标准裸 ESM 模块规范。
 
-文档指南：[Node.js 编程式编译](https://bosens-china.github.io/Vue-static-template/docs/node-compiler.html) · API 参考：[`@vue-static-template/node`](https://bosens-china.github.io/Vue-static-template/api/node.html)
+文档指南：[Node.js 编程式编译](https://bosens-china.github.io/Vue-static-template/framework/docs/node-compiler.html) · API 参考：[`@vue-static-template/node`](https://bosens-china.github.io/Vue-static-template/framework/api/node.html)
 
 > 若需要构建完整的单页或多页 Web 静态站点（路由、UnoCSS、Rolldown 拆包和热更新），请使用 [`vite-plugin-vue-static`](https://www.npmjs.com/package/vite-plugin-vue-static)。
 

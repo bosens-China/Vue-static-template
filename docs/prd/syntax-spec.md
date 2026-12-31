@@ -169,28 +169,23 @@ const handleAdd = debounce(() => {
 
 ```text
 dist/
-├── index.html                           # 注入展开后的干净 DOM、页面元数据和资源引用（默认轻量排版可读）
+├── index.html                           # 注入展开后的干净 DOM、页面元数据和资源引用（默认 minifyHtml: true 压缩；设 false 保持可读）
 ├── 404.html                             # 纯静态页面（零 <script>、零 JS）
 ├── docs/
 │   └── syntax.html                      # 批量静态页（自动使用 ../ 相对路径，共享样式与入口）
 ├── playground/
 │   └── index.html                       # 交互页面
 └── assets/
-    ├── css/                             # 默认 build.cssCodeSplit: true 且 Lightning CSS 压缩（每页最多 1～2 个 <link>）
+    ├── css/                             # 默认 build.cssCodeSplit: true、hash: 'all' 且 Lightning CSS 压缩（每页最多 1～2 个 <link>）
     │   ├── common-[hash].css            # 多页站点全站共同头部前缀（UnoCSS、transitions、shared 与根布局样式，带内容哈希）
     │   └── pages/
-    │       ├── index.css                # 单页全量样式，或多页下该页剩余样式（零 CSS 不产出空文件）
-    │       └── docs-slug.css            # 批量模板共享剩余样式（多页去重，静态分支差异自动消歧；cssCodeSplit: false 合并为 style-[hash].css）
-    ├── js/                              # 默认 build.minify: false 保持可读；如需压缩整份业务 JS 可设 build.minify: true
+    │       ├── index-[hash].css         # 单页全量样式，或多页下该页剩余样式（零 CSS 不产出空文件）
+    │       └── docs-slug-[hash].css     # 批量模板共享剩余样式（hash: 'external' | 'none' 时去掉哈希）
+    ├── js/                              # 默认跟随 Vite 压缩 + hash: 'all' + compact 合并；设 build.minify: false 与 hash: 'external'|'none' 切回可读 1:1 分块
     │   ├── pages/
-    │   │   ├── docs-slug.js             # 批量模板共享入口 JS（有布局交互时按内容去重，保持可读）
-    │   │   └── playground/index.js      # 页面入口逻辑与细粒度按 ref 更新函数（保持可读）
-    │   ├── components/
-    │   │   └── counter.js               # 可复用的 initCounter(root, props)（保持可读）
-    │   ├── composables/
-    │   │   └── use-dark.js              # 跨组件复用的组合式函数（按需输出，保持可读）
-    │   ├── utils/
-    │   │   └── range.js                 # 浏览器侧引用的本地 .ts 工具模块（按需输出，保持可读）
+    │   │   ├── docs-slug-[hash].js      # 批量模板共享入口 JS（有布局交互时按内容去重）
+    │   │   └── playground/index-[hash].js
+    │   ├── chunks/                      # compact 模式下的跨页共享业务块（readable 模式下拆为 components/、composables/、utils/）
     │   └── vendor/
     │       ├── reactivity-[hash].js     # 按需共享的惰性深层 Proxy 信号内核（深层 ref、引用逃逸、组合式函数或 watch 时输出）
     │       └── lodash-es-[hash].js      # 第三方 npm 依赖独立导出（Rolldown Tree-shaking、压缩并带哈希）
