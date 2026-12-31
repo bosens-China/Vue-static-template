@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.8.1...lulu-v0.9.0) (2026-12-31)
+
+
+### Features
+
+* **lulu:** 支持实心图标、零 JS 可折叠树形菜单并优化布局滚动持久化与表格代码样式 ([d6a2f58](https://github.com/bosens-China/Vue-static-template/commit/d6a2f58c263f1647897b382802ce1d3df68899da))
+
 ## [0.8.1](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.8.0...lulu-v0.8.1) (2026-12-26)
 
 
