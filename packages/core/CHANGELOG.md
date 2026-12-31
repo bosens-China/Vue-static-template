@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.23.0...core-v0.24.0) (2026-12-31)
+
+
+### Features
+
+* **core:** 支持 i18n 多语言静态路由编译、值提升与 href.locale() ([20d1ece](https://github.com/bosens-China/Vue-static-template/commit/20d1ece828444ee74e0dbfaafd9569240a91bb5e))
+
 ## [0.23.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.22.0...core-v0.23.0) (2026-12-26)
 
 

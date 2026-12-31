@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/bosens-China/Vue-static-template/compare/markdown-v0.20.2...markdown-v0.21.0) (2026-12-31)
+
+
+### Features
+
+* **markdown:** 支持多语言目录路由扫描与内部链接重写 ([5e27ff9](https://github.com/bosens-China/Vue-static-template/commit/5e27ff99226df0539fbe43804acc368b1b12ce5c))
+
 ## [0.20.2](https://github.com/bosens-China/Vue-static-template/compare/v0.20.1...markdown-v0.20.2) (2026-12-24)
 
 

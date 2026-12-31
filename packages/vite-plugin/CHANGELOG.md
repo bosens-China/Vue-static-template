@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/bosens-China/Vue-static-template/compare/vite-plugin-vue-static-v0.23.0...vite-plugin-vue-static-v0.24.0) (2026-12-31)
+
+
+### Features
+
+* **vite-plugin:** 支持多语言静态路由、hreflang SEO 与开发期热更新 ([fd15c0a](https://github.com/bosens-China/Vue-static-template/commit/fd15c0abc71860d25e12937a60c081129142726c))
+
 ## [0.23.0](https://github.com/bosens-China/Vue-static-template/compare/vite-plugin-vue-static-v0.22.0...vite-plugin-vue-static-v0.23.0) (2026-12-26)
 
 
