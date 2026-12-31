@@ -1,4 +1,4 @@
-import type { HrefStaticRoutePattern, PageMeta } from '@vue-static-template/core'
+import type { HrefStaticRoutePattern, PageMeta, RegisteredLocale } from '@vue-static-template/core'
 import type { ContentHeading } from 'vite-plugin-vue-static'
 
 export type MarkdownHtmlPolicy = 'sanitize' | 'escape' | 'allow' | boolean
@@ -123,10 +123,18 @@ export interface ParsedFrontmatterResult {
   layout?: boolean
 }
 
+export interface MarkdownI18nConfig {
+  defaultLocale: string
+  locales: readonly string[]
+  prefixDefaultLocale: boolean
+}
+
 export interface MarkdownPageEntry<Frontmatter extends object = Record<string, unknown>> {
   path: string
   route: HrefStaticRoutePattern
   slug: string
+  /** Active locale for this entry when site-level `i18n` is configured. */
+  locale?: RegisteredLocale
   frontmatter: Frontmatter
   excerpt: string
   headings: ContentHeading[]
@@ -140,6 +148,8 @@ export interface GetPagesOptions {
   frontmatter?: boolean
   gfm?: boolean
   headingIds?: boolean
+  /** Overrides the active site `i18n` configuration for this query. */
+  i18n?: MarkdownI18nConfig
   /** Overrides the validator configured on `markdown({ validateFrontmatter })` for this query. */
   validateFrontmatter?: MarkdownFrontmatterValidator
 }

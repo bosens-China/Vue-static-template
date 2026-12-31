@@ -1,5 +1,5 @@
 import { Marked, type RendererObject, type Tokens } from 'marked'
-import type { ContentHeading, ContentTransformContext } from 'vite-plugin-vue-static'
+import type { ContentHeading } from 'vite-plugin-vue-static'
 import { memoizeHighlight } from '../cache/components.js'
 import {
   escapeHtmlAttr,
@@ -15,6 +15,7 @@ import {
   createMarkdownUrlResolvers,
   extractExcerptFromHtml,
   rewriteMarkdownHtmlAndExcerpt,
+  type MarkdownRewriteContext,
 } from '../rewrite.js'
 import type {
   MarkdownBlockquoteComponentContext,
@@ -23,6 +24,7 @@ import type {
   MarkdownContainerContext,
   MarkdownContainerMapping,
   MarkdownExtensionOptions,
+  MarkdownI18nConfig,
   MarkdownImgComponentContext,
   MarkdownLinkComponentContext,
   MarkdownTableComponentContext,
@@ -91,20 +93,11 @@ export async function renderMarkdownWithComponents(params: {
   body: string
   options: MarkdownExtensionOptions
   frontmatter: Record<string, unknown>
-  ctx: Pick<
-    ContentTransformContext,
-    | 'root'
-    | 'filePath'
-    | 'pagesRoot'
-    | 'rootPrefix'
-    | 'cleanUrls'
-    | 'resolveAssetUrl'
-    | 'resolvePublicAsset'
-    | 'resolveImageDimensions'
-  >
+  ctx: MarkdownRewriteContext
   handledExts: readonly string[]
+  i18n?: MarkdownI18nConfig
 }): Promise<RenderWithComponentsResult> {
-  const { body, options, frontmatter, ctx, handledExts } = params
+  const { body, options, frontmatter, ctx, handledExts, i18n } = params
   const gfm = options.gfm ?? true
   const headingIds = options.headingIds ?? true
   const htmlPolicy = normalizeHtmlPolicy(options.html)
@@ -116,7 +109,7 @@ export async function renderMarkdownWithComponents(params: {
   const containers = options.containers ?? {}
   const containerNames = new Set(Object.keys(containers))
   const placeholderPrefix = choosePlaceholderPrefix(body)
-  const resolvers = createMarkdownUrlResolvers({ ctx, handledExts })
+  const resolvers = createMarkdownUrlResolvers({ ctx, handledExts, ...(i18n ? { i18n } : {}) })
 
   const sfcBuilder = new VirtualSfcBuilder()
   const headings: ContentHeading[] = []
@@ -157,6 +150,7 @@ export async function renderMarkdownWithComponents(params: {
       frontmatter,
       ctx,
       handledExts,
+      ...(i18n ? { i18n } : {}),
     })
     resolvers.usedFiles.push(...rewritten.usedFiles)
 

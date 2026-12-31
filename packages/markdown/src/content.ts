@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
-import { resolvePageHref, type HrefStaticRoutePattern } from '@vue-static-template/core'
+import {
+  resolvePageHref,
+  type HrefStaticRoutePattern,
+  type RegisteredLocale,
+} from '@vue-static-template/core'
 import {
   getCachedFrontmatter,
   getCachedRenderedBody,
@@ -10,21 +14,23 @@ import {
 } from './cache/index.js'
 import { unwrapContainersForMetadata } from './components/render-sfc.js'
 import { isAsyncValidation } from './frontmatter.js'
-import { extractExcerptFromHtml } from './rewrite.js'
+import { deriveMarkdownRoute, extractExcerptFromHtml } from './rewrite.js'
 import type {
   GetPagesOptions,
   MarkdownFrontmatterValidator,
   MarkdownHtmlPolicy,
+  MarkdownI18nConfig,
   MarkdownPageEntry,
 } from './types.js'
 
-const ROUTE_GROUP_RE = /^\(.+\)$/
+export { deriveMarkdownRoute, type DerivedMarkdownRoute } from './rewrite.js'
 
 export interface ActiveMarkdownContext {
   root: string
   pagesDir: string
   cleanUrls: boolean
   explicitBase: string | null
+  i18n?: MarkdownI18nConfig
   extensions?: readonly string[]
   frontmatter?: boolean
   gfm?: boolean
@@ -61,9 +67,16 @@ export function runWithMarkdownContext<T>(ctx: ActiveMarkdownContext, fn: () => 
   return getContextStore().als.run({ ...ctx }, fn)
 }
 
-function getActiveMarkdownContext(): ActiveMarkdownContext | null {
+export function getActiveMarkdownContext(explicitRoot?: string): ActiveMarkdownContext | null {
   const store = getContextStore()
-  return store.als.getStore() ?? store.lastContext ?? null
+  const scoped = store.als.getStore()
+  if (scoped) return scoped
+  const fallback = store.lastContext
+  if (!fallback) return null
+  if (explicitRoot !== undefined && path.resolve(explicitRoot) !== path.resolve(fallback.root)) {
+    return null
+  }
+  return fallback
 }
 
 function globToRegExp(pattern: string): RegExp {
@@ -113,42 +126,18 @@ function collectFilesRecursive(
   return out
 }
 
-/** Derive the logical route pattern and slug of a content file (route groups `(x)` are stripped). */
-export function deriveMarkdownRoute(
-  filePath: string,
-  pagesRoot: string,
-  handledExts: readonly string[],
-): { route: string; slug: string } {
-  const rel = path.relative(pagesRoot, filePath).replace(/\\/g, '/')
-  const segs = rel.split('/').filter((seg) => !ROUTE_GROUP_RE.test(seg))
-  const fileName = segs[segs.length - 1] ?? 'index.md'
-  const lowerName = fileName.toLowerCase()
-  const ext =
-    [...handledExts]
-      .sort((a, b) => b.length - a.length)
-      .find((e) => lowerName.endsWith(e.toLowerCase())) ?? '.md'
-  const slug = fileName.slice(0, -ext.length)
-  const dirs = segs.slice(0, -1)
-  const route =
-    slug === 'index'
-      ? dirs.length === 0
-        ? '/'
-        : `/${dirs.join('/')}/`
-      : `/${[...dirs, slug].join('/')}`
-  return { route, slug }
-}
-
 export async function getPages<Frontmatter extends object = Record<string, unknown>>(
   globPattern = '**/*.md',
   options: GetPagesOptions = {},
 ): Promise<MarkdownPageEntry<Frontmatter>[]> {
-  const activeContext = getActiveMarkdownContext()
+  const activeContext = getActiveMarkdownContext(options.root)
   const root = path.resolve(options.root ?? activeContext?.root ?? process.cwd())
   const pagesDir = options.pagesDir ?? activeContext?.pagesDir ?? 'src/pages'
   const pagesRoot = path.isAbsolute(pagesDir) ? pagesDir : path.resolve(root, pagesDir)
   const cleanUrls = options.cleanUrls ?? activeContext?.cleanUrls ?? false
   const explicitBase =
     options.base !== undefined ? options.base : (activeContext?.explicitBase ?? null)
+  const i18n = options.i18n !== undefined ? options.i18n : activeContext?.i18n
   const handledExts = [...(activeContext?.extensions ?? ['.md'])].sort(
     (a, b) => b.length - a.length,
   )
@@ -160,17 +149,6 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
   const diskCacheDir = resolveDiskCacheDir(activeContext?.cache, root)
   const matcher = globToRegExp(globPattern)
   const files = collectFilesRecursive(pagesRoot, lowerHandledExts)
-  const indexRoutes = new Set<string>()
-  for (const filePath of files) {
-    const rel = path.relative(pagesRoot, filePath).replace(/\\/g, '/')
-    const segs = rel.split('/').filter((seg) => !ROUTE_GROUP_RE.test(seg))
-    const name = segs[segs.length - 1] ?? ''
-    const lowerName = name.toLowerCase()
-    const ext = handledExts.find((e) => lowerName.endsWith(e.toLowerCase())) ?? '.md'
-    const slug = name.slice(0, -ext.length)
-    const dirs = segs.slice(0, -1)
-    if (slug === 'index' && dirs.length > 0) indexRoutes.add(`/${dirs.join('/')}`)
-  }
   const out: MarkdownPageEntry<Frontmatter>[] = []
 
   for (const filePath of files) {
@@ -179,7 +157,7 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
 
     const source = fs.readFileSync(filePath, 'utf-8')
     let parsed = getCachedFrontmatter(source, filePath, frontmatterEnabled)
-    const derived = deriveMarkdownRoute(filePath, pagesRoot, handledExts)
+    const derived = deriveMarkdownRoute(filePath, pagesRoot, handledExts, i18n)
     if (frontmatterEnabled && validateFrontmatter) {
       const validated = getValidatedFrontmatter(parsed, source, validateFrontmatter, {
         filePath,
@@ -207,19 +185,16 @@ export async function getPages<Frontmatter extends object = Record<string, unkno
     })
     const excerpt = extractExcerptFromHtml(rendered.html, parsed.frontmatter)
 
-    const logicalRoute = derived.route
-    const slug = derived.slug
-
-    const resolvedPath = resolvePageHref(logicalRoute, undefined, {
+    const resolvedPath = resolvePageHref(derived.physicalRoute, undefined, {
       rootPrefix: explicitBase ?? '/',
       cleanUrls,
-      indexRoutes,
     })
 
     out.push({
       path: resolvedPath,
-      route: logicalRoute as HrefStaticRoutePattern,
-      slug,
+      route: derived.route as HrefStaticRoutePattern,
+      slug: derived.slug,
+      ...(derived.locale !== undefined ? { locale: derived.locale as RegisteredLocale } : {}),
       frontmatter: parsed.frontmatter as Frontmatter,
       excerpt,
       headings: rendered.headings,

@@ -5,6 +5,7 @@ import { Parser } from 'htmlparser2'
 import MagicString from 'magic-string'
 import type { ContentTransformContext } from 'vite-plugin-vue-static'
 import { decodeHtmlEntities } from './render.js'
+import type { MarkdownI18nConfig } from './types.js'
 
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 const ROUTE_GROUP_RE = /^\(.+\)$/
@@ -40,16 +41,72 @@ function splitSuffix(url: string): { pathPart: string; suffix: string } {
   return { pathPart: url.slice(0, cut), suffix: url.slice(cut) }
 }
 
-function toLogicalRouteFromPagesFile(absFile: string, pagesRoot: string, ext: string): string {
-  const rel = path.relative(pagesRoot, absFile).replace(/\\/g, '/')
-  const rawSegments = rel.split('/').filter(Boolean)
-  const stripped = rawSegments.filter((seg) => !ROUTE_GROUP_RE.test(seg))
-  const last = stripped[stripped.length - 1]
-  if (!last) return '/'
-  const stem = last.slice(0, -ext.length)
-  const dirs = stripped.slice(0, -1)
-  if (stem === 'index') return dirs.length === 0 ? '/' : `/${dirs.join('/')}/`
-  return `/${[...dirs, stem].join('/')}`
+export type MarkdownRewriteContext = Pick<
+  ContentTransformContext,
+  | 'root'
+  | 'filePath'
+  | 'pagesRoot'
+  | 'rootPrefix'
+  | 'cleanUrls'
+  | 'resolveAssetUrl'
+  | 'resolvePublicAsset'
+  | 'resolveImageDimensions'
+>
+
+export interface DerivedMarkdownRoute {
+  /** Logical route pattern (route groups `(x)` and leading configured `<locale>/` stripped). */
+  route: string
+  /** Physical emitted route path (re-applies `<locale>/` when prefixed). */
+  physicalRoute: string
+  slug: string
+  locale?: string
+}
+
+/** Derive logical and physical routes, slug, and optional locale for a content file. */
+export function deriveMarkdownRoute(
+  filePath: string,
+  pagesRoot: string,
+  handledExts: readonly string[],
+  i18n?: MarkdownI18nConfig,
+): DerivedMarkdownRoute {
+  const rel = path.relative(pagesRoot, filePath).replace(/\\/g, '/')
+  const rawSegs = rel.split('/').filter((seg) => seg.length > 0)
+  const fileName = rawSegs[rawSegs.length - 1] ?? 'index.md'
+  const lowerName = fileName.toLowerCase()
+  const ext =
+    [...handledExts]
+      .sort((a, b) => b.length - a.length)
+      .find((e) => lowerName.endsWith(e.toLowerCase())) ?? '.md'
+  const slug = fileName.slice(0, -ext.length)
+  const rawDirSegs = rawSegs.slice(0, -1)
+  const formatRoute = (dirs: readonly string[]): string =>
+    slug === 'index'
+      ? dirs.length === 0
+        ? '/'
+        : `/${dirs.join('/')}/`
+      : `/${[...dirs, slug].join('/')}`
+
+  if (!i18n) {
+    const route = formatRoute(rawDirSegs.filter((seg) => !ROUTE_GROUP_RE.test(seg)))
+    return { route, physicalRoute: route, slug }
+  }
+
+  // Only a top-level physical `<locale>/` directory under `pagesRoot` is an explicit locale root
+  // (matching `vite-plugin` `pages.ts`); `(group)/<locale>/` stays in `defaultLocale`.
+  const hasLeadingLocale = rawDirSegs.length > 0 && i18n.locales.includes(rawDirSegs[0]!)
+  const locale = hasLeadingLocale ? rawDirSegs[0]! : i18n.defaultLocale
+  const logicalDirs = (hasLeadingLocale ? rawDirSegs.slice(1) : rawDirSegs).filter(
+    (seg) => !ROUTE_GROUP_RE.test(seg),
+  )
+  const route = formatRoute(logicalDirs)
+  const shouldPrefix = i18n.prefixDefaultLocale || locale !== i18n.defaultLocale
+  const physicalDirs = shouldPrefix ? [locale, ...logicalDirs] : logicalDirs
+  return {
+    route,
+    physicalRoute: formatRoute(physicalDirs),
+    slug,
+    locale,
+  }
 }
 
 function isRelativeOrRootLocal(url: string): boolean {
@@ -74,21 +131,12 @@ export interface MarkdownUrlResolvers {
 }
 
 export function createMarkdownUrlResolvers(params: {
-  ctx: Pick<
-    ContentTransformContext,
-    | 'root'
-    | 'filePath'
-    | 'pagesRoot'
-    | 'rootPrefix'
-    | 'cleanUrls'
-    | 'resolveAssetUrl'
-    | 'resolvePublicAsset'
-    | 'resolveImageDimensions'
-  >
+  ctx: MarkdownRewriteContext
   handledExts?: readonly string[]
+  i18n?: MarkdownI18nConfig
 }): MarkdownUrlResolvers {
-  const { ctx } = params
-  const handledExts = params.handledExts ?? ['.md']
+  const { ctx, i18n } = params
+  const handledExts = [...(params.handledExts ?? ['.md'])].sort((a, b) => b.length - a.length)
   const usedFiles: string[] = []
   const fileDir = path.dirname(ctx.filePath)
   const resolvedRoot = path.resolve(ctx.root)
@@ -137,8 +185,8 @@ export function createMarkdownUrlResolvers(params: {
       : path.resolve(fileDir, decoded)
     const relFromPages = path.relative(resolvedPagesRoot, targetAbs)
     if (relFromPages.startsWith('..') || path.isAbsolute(relFromPages)) return null
-    const logicalRoute = toLogicalRouteFromPagesFile(targetAbs, resolvedPagesRoot, matchedExt)
-    return resolvePageHref(`${logicalRoute}${suffix}`, undefined, {
+    const derived = deriveMarkdownRoute(targetAbs, resolvedPagesRoot, [matchedExt], i18n)
+    return resolvePageHref(`${derived.physicalRoute}${suffix}`, undefined, {
       rootPrefix: ctx.rootPrefix,
       cleanUrls: ctx.cleanUrls,
     })
@@ -225,26 +273,18 @@ export function extractExcerptFromHtml(html: string, frontmatter: Record<string,
 export function rewriteMarkdownHtmlAndExcerpt(params: {
   html: string
   frontmatter: Record<string, unknown>
-  ctx: Pick<
-    ContentTransformContext,
-    | 'root'
-    | 'filePath'
-    | 'pagesRoot'
-    | 'rootPrefix'
-    | 'cleanUrls'
-    | 'resolveAssetUrl'
-    | 'resolvePublicAsset'
-    | 'resolveImageDimensions'
-  >
+  ctx: MarkdownRewriteContext
   handledExts?: readonly string[]
+  i18n?: MarkdownI18nConfig
 }): { html: string; excerpt: string; usedFiles: string[] } {
-  const { html, frontmatter, ctx } = params
+  const { html, frontmatter, ctx, i18n } = params
   const handledExts = params.handledExts ?? ['.md']
   const s = new MagicString(html)
   const { usedFiles, resolveMediaUrl, resolveImageFilePath, resolveInternalDocHref } =
     createMarkdownUrlResolvers({
       ctx,
       handledExts,
+      ...(i18n ? { i18n } : {}),
     })
 
   let parserRef!: Parser

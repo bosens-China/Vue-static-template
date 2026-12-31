@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { ContentTransformContext } from 'vite-plugin-vue-static'
 import type { RenderWithComponentsResult } from '../components/render-sfc.js'
 import { normalizeHtmlPolicy } from '../render.js'
-import type { MarkdownExtensionOptions, MarkdownHighlightFn } from '../types.js'
+import type { MarkdownRewriteContext } from '../rewrite.js'
+import type { MarkdownExtensionOptions, MarkdownHighlightFn, MarkdownI18nConfig } from '../types.js'
 import {
   MAX_CACHEABLE_TEXT_LENGTH,
   cloneComponentsResult,
@@ -29,17 +29,7 @@ const MEDIA_REF_RES: readonly RegExp[] = [
 ]
 
 type AnyMapping = string | { component: string; props?: (...args: never[]) => unknown }
-type ComponentsCtx = Pick<
-  ContentTransformContext,
-  | 'root'
-  | 'filePath'
-  | 'pagesRoot'
-  | 'rootPrefix'
-  | 'cleanUrls'
-  | 'resolveAssetUrl'
-  | 'resolvePublicAsset'
-  | 'resolveImageDimensions'
->
+type ComponentsCtx = MarkdownRewriteContext
 
 /**
  * Memoize a pure highlighter per `(callback identity, lang, code)` so unchanged fenced blocks are never
@@ -91,7 +81,7 @@ function safeDecode(value: string): string {
 function collectMediaProbes(
   body: string,
   filePath: string,
-  resolvePublicAsset?: ContentTransformContext['resolvePublicAsset'],
+  resolvePublicAsset?: MarkdownRewriteContext['resolvePublicAsset'],
 ): AssetProbe[] | null {
   const dir = path.dirname(filePath)
   const seenLocal = new Set<string>()
@@ -177,6 +167,7 @@ export interface ComponentsCacheParams {
   frontmatter: Record<string, unknown>
   ctx: ComponentsCtx
   handledExts: readonly string[]
+  i18n?: MarkdownI18nConfig
 }
 
 /**
@@ -189,7 +180,7 @@ export async function getCachedComponentsRender(
   params: ComponentsCacheParams,
   compute: () => Promise<RenderWithComponentsResult>,
 ): Promise<RenderWithComponentsResult> {
-  const { body, options, frontmatter, ctx, handledExts } = params
+  const { body, options, frontmatter, ctx, handledExts, i18n } = params
   const store = getCacheStore()
   if (body.length > MAX_CACHEABLE_TEXT_LENGTH) {
     store.counters.componentsMisses++
@@ -197,6 +188,9 @@ export async function getCachedComponentsRender(
   }
   const highlight =
     options.highlight && typeof options.highlight === 'function' ? options.highlight : null
+  const i18nSig = i18n
+    ? `${i18n.defaultLocale}:${i18n.prefixDefaultLocale ? 1 : 0}:${i18n.locales.join(',')}`
+    : ''
   const key = [
     'c1',
     (options.gfm ?? true) ? 1 : 0,
@@ -206,6 +200,7 @@ export async function getCachedComponentsRender(
     recordSignature(options.components),
     recordSignature(options.containers),
     handledExts.join(','),
+    i18nSig,
     normalizeCachePath(ctx.root),
     normalizeCachePath(ctx.filePath),
     normalizeCachePath(ctx.pagesRoot),

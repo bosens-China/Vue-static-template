@@ -10,10 +10,15 @@ import {
   hasComponentOrContainerMapping,
   renderMarkdownWithComponents,
 } from './components/render-sfc.js'
-import { deriveMarkdownRoute, runWithMarkdownContext, setActiveMarkdownContext } from './content.js'
+import {
+  deriveMarkdownRoute,
+  getActiveMarkdownContext,
+  runWithMarkdownContext,
+  setActiveMarkdownContext,
+} from './content.js'
 import { isAsyncValidation } from './frontmatter.js'
 import { rewriteMarkdownHtmlAndExcerpt } from './rewrite.js'
-import type { MarkdownExtensionOptions } from './types.js'
+import type { MarkdownExtensionOptions, MarkdownI18nConfig } from './types.js'
 
 export { getPages } from './content.js'
 export type {
@@ -30,6 +35,7 @@ export type {
   MarkdownFrontmatterValidator,
   MarkdownHighlightFn,
   MarkdownHtmlPolicy,
+  MarkdownI18nConfig,
   MarkdownImgComponentContext,
   MarkdownLinkComponentContext,
   MarkdownPageEntry,
@@ -53,6 +59,11 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
     ...(options.cache !== undefined ? { cache: options.cache } : {}),
   }
   const validator = enableFrontmatter ? options.validateFrontmatter : undefined
+  let configuredI18n: MarkdownI18nConfig | undefined
+  const resolveActiveI18n = (root?: string): MarkdownI18nConfig | undefined => {
+    const active = getActiveMarkdownContext(root)
+    return active ? active.i18n : configuredI18n
+  }
 
   return {
     name: '@vue-static-template/markdown',
@@ -63,19 +74,27 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
       return dir ? [dir] : []
     },
     configure(ctx) {
+      configuredI18n = ctx.i18n
       setActiveMarkdownContext({ ...ctx, ...optionMeta })
     },
     runWithContext(ctx, fn) {
       return runWithMarkdownContext({ ...ctx, ...optionMeta }, fn)
     },
-    inspectPage({ filePath, source, pagesRoot }) {
+    inspectPage({ filePath, source, root, pagesRoot }) {
       let parsed = getCachedFrontmatter(source, filePath, enableFrontmatter)
       if (validator) {
         // Sync validators apply here so route/meta/layout see normalized data; async validators
         // are awaited in `transformPage` (their rejection is surfaced there, not swallowed twice).
+        const derived = deriveMarkdownRoute(
+          filePath,
+          pagesRoot,
+          extensions,
+          resolveActiveI18n(root),
+        )
         const validated = getValidatedFrontmatter(parsed, source, validator, {
           filePath,
-          ...deriveMarkdownRoute(filePath, pagesRoot, extensions),
+          route: derived.route,
+          slug: derived.slug,
         })
         if (isAsyncValidation(validated)) validated.catch(() => undefined)
         else parsed = validated
@@ -87,20 +106,24 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
       }
     },
     async transformPage(ctx) {
+      const activeI18n = resolveActiveI18n(ctx.root)
       return runWithMarkdownContext(
         {
           root: ctx.root,
           pagesDir: ctx.pagesRoot,
           cleanUrls: ctx.cleanUrls,
           explicitBase: ctx.explicitBase,
+          ...(activeI18n ? { i18n: activeI18n } : {}),
           ...optionMeta,
         },
         async () => {
           let parsed = getCachedFrontmatter(ctx.source, ctx.filePath, enableFrontmatter)
           if (validator) {
+            const derived = deriveMarkdownRoute(ctx.filePath, ctx.pagesRoot, extensions, activeI18n)
             parsed = await getValidatedFrontmatter(parsed, ctx.source, validator, {
               filePath: ctx.filePath,
-              ...deriveMarkdownRoute(ctx.filePath, ctx.pagesRoot, extensions),
+              route: derived.route,
+              slug: derived.slug,
             })
           }
           const diskCacheDir = resolveDiskCacheDir(options.cache, ctx.root)
@@ -111,6 +134,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
               frontmatter: parsed.frontmatter,
               ctx,
               handledExts: extensions,
+              ...(activeI18n ? { i18n: activeI18n } : {}),
             }
             const rendered = await getCachedComponentsRender(componentsParams, () =>
               renderMarkdownWithComponents(componentsParams),
@@ -143,6 +167,7 @@ export function markdown(options: MarkdownExtensionOptions = {}): ContentExtensi
             frontmatter: parsed.frontmatter,
             ctx,
             handledExts: extensions,
+            ...(activeI18n ? { i18n: activeI18n } : {}),
           })
           const meta =
             parsed.meta?.title || !rendered.firstH1Title
