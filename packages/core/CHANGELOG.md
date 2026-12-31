@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.24.0...core-v0.25.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **core,create-vue-static:** 同步诊断文档链接至 /framework/ 并更新脚手架切面棱晶图标 ([50adccb](https://github.com/bosens-China/Vue-static-template/commit/50adccb3b4bec72fc48b9a7b5590b5379087e025))
+
 ## [0.24.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.23.0...core-v0.24.0) (2026-12-31)
 
 
