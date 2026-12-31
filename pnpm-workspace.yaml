@@ -1,6 +1,6 @@
 packages:
   - 'packages/*'
-  - 'site'
+  - 'sites/*'
 
 allowBuilds:
   simple-git-hooks: true

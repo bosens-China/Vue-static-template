@@ -1,0 +1,252 @@
+/* Bento grid bands: 3 product cards & 4 ecosystem package cards */
+.vh-band {
+  padding: 28px var(--pad) 32px;
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
+}
+.vh-band-eco {
+  padding-top: 24px;
+  padding-bottom: 40px;
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+.vh-band-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.vh-band-label {
+  font: 600 0.75rem / 1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.vh-products {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.vh-card {
+  --card-acc: var(--acc);
+  --card-acc-bg: var(--acc-soft);
+  --card-acc-bd: var(--acc-rule);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 22px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: light-dark(0 1px 2px rgba(10, 10, 10, 0.03), 0 1px 2px rgba(0, 0, 0, 0.24));
+  transition:
+    transform 180ms var(--ease),
+    border-color 180ms var(--ease),
+    background-color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+  &:hover {
+    transform: translateY(-2px);
+    border-color: var(--card-acc-bd);
+    background: var(--surface);
+    box-shadow: light-dark(
+      0 10px 24px -12px rgba(10, 10, 10, 0.12),
+      0 12px 28px -12px rgba(0, 0, 0, 0.5)
+    );
+  }
+  &:hover .vh-card-title-link,
+  &:hover .vh-card-arrow {
+    color: var(--card-acc);
+  }
+  &:hover .vh-card-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+.vh-card[data-tone='framework'] {
+  --card-acc: light-dark(#059669, #34d399);
+  --card-acc-bg: light-dark(rgba(5, 150, 105, 0.1), rgba(52, 211, 153, 0.14));
+  --card-acc-bd: light-dark(rgba(5, 150, 105, 0.28), rgba(52, 211, 153, 0.34));
+}
+.vh-card[data-tone='lulu'] {
+  --card-acc: light-dark(#2a80eb, #60a5fa);
+  --card-acc-bg: light-dark(rgba(42, 128, 235, 0.1), rgba(96, 165, 250, 0.14));
+  --card-acc-bd: light-dark(rgba(42, 128, 235, 0.28), rgba(96, 165, 250, 0.34));
+}
+.vh-card[data-tone='hooks'] {
+  --card-acc: light-dark(#0d9488, #2dd4bf);
+  --card-acc-bg: light-dark(rgba(13, 148, 136, 0.1), rgba(45, 212, 191, 0.14));
+  --card-acc-bd: light-dark(rgba(13, 148, 136, 0.28), rgba(45, 212, 191, 0.34));
+}
+.vh-card-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vh-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vh-card-badge {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--card-acc-bg);
+  color: var(--card-acc);
+  border: 1px solid var(--card-acc-bd);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vh-metric {
+  padding: 4px 10px;
+  border: 1px solid var(--card-acc-bd);
+  border-radius: 999px;
+  background: var(--card-acc-bg);
+  font: 550 0.72rem / 1 var(--mono);
+  color: var(--card-acc);
+  white-space: nowrap;
+}
+.vh-card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vh-card-title-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font: 700 1.25rem / 1.25 var(--sans);
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.vh-card-pkg {
+  font: 500 0.75rem / 1.3 var(--mono);
+  color: var(--ink-3);
+}
+.vh-card-arrow {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  transition:
+    transform 180ms var(--ease),
+    color 180ms var(--ease);
+}
+.vh-card-desc {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.vh-sublinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.vh-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  font: 500 0.78rem / 1.3 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+  &:hover {
+    color: var(--card-acc);
+    border-color: var(--card-acc-bd);
+    background: var(--card-acc-bg);
+  }
+}
+.vh-ecosystem {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.vh-eco-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: light-dark(0 1px 2px rgba(10, 10, 10, 0.025), 0 1px 2px rgba(0, 0, 0, 0.2));
+  transition:
+    transform 180ms var(--ease),
+    border-color 180ms var(--ease),
+    background-color 180ms var(--ease),
+    box-shadow 180ms var(--ease);
+  &:hover {
+    transform: translateY(-2px);
+    border-color: var(--acc-rule);
+    background: var(--surface);
+    box-shadow: light-dark(
+      0 8px 20px -12px rgba(10, 10, 10, 0.1),
+      0 10px 24px -12px rgba(0, 0, 0, 0.45)
+    );
+  }
+  &:hover .vh-eco-name,
+  &:hover .vh-eco-arrow {
+    color: var(--acc);
+  }
+  &:hover .vh-eco-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+.vh-eco-scope {
+  font: 500 0.7rem / 1.2 var(--mono);
+  color: var(--ink-3);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vh-eco-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vh-eco-name {
+  font: 650 0.9rem / 1.3 var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vh-eco-arrow {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  transition:
+    transform 180ms var(--ease),
+    color 180ms var(--ease);
+}
+.vh-eco-desc {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+@media (max-width: 960px) {
+  .vh-ecosystem {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .vh-products {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .vh-chip {
+    min-height: 32px;
+    padding: 5px 11px;
+  }
+  .vh-ecosystem {
+    grid-template-columns: 1fr;
+  }
+}

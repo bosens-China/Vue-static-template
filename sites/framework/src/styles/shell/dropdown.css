@@ -1,0 +1,106 @@
+/* Pure CSS Ecosystem dropdown (0 B JS) */
+.fw-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fw-chevron {
+  transition: transform 0.16s ease;
+}
+
+.fw-dropdown-bridge {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  padding-top: 8px;
+  z-index: 50;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0.16s ease;
+}
+
+.fw-dropdown:hover .fw-dropdown-bridge,
+.fw-dropdown:focus-within .fw-dropdown-bridge {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.fw-dropdown:hover .fw-chevron,
+.fw-dropdown:focus-within .fw-chevron {
+  transform: rotate(180deg);
+}
+
+.fw-dropdown-menu {
+  width: 248px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--fw-border);
+  background: var(--fw-elevated);
+  box-shadow: var(--fw-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-dropdown-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background 0.14s;
+
+  &:hover {
+    background: var(--fw-surface-2);
+  }
+
+  &.is-current {
+    background: var(--fw-accent-soft);
+  }
+}
+
+.fw-dropdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fw-dropdown-name {
+  font-size: 0.84375rem;
+  font-weight: 600;
+  color: var(--fw-ink);
+}
+
+.fw-dropdown-item.is-current .fw-dropdown-name {
+  color: var(--fw-accent);
+}
+
+.fw-dropdown-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--fw-accent-soft);
+  border: 1px solid var(--fw-accent-border);
+  color: var(--fw-accent);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fw-dropdown-ext {
+  color: var(--fw-ink-muted);
+}
+
+.fw-dropdown-desc {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--fw-ink-muted);
+}

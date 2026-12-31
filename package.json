@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "pnpm -r --filter \"./packages/*\" build",
-    "build:site": "pnpm --filter site build",
+    "build:site": "node scripts/build-sites.mjs",
+    "preview:site": "vite preview --outDir sites/dist",
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",

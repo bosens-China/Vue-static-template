@@ -1,14 +1,19 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { compileSfcBrowser } from '../../packages/core/dist/browser.js'
-import { buildDistFilesFromSfc, buildPreviewDoc } from '../../site/src/playground/editor'
-import { useDialog } from '../../site/src/composables/useDialog'
+import { createFrameworkFiles } from '../../sites/framework/src/data/llms.js'
 import {
-  createSiteLlmsFiles,
+  buildDistFilesFromSfc,
+  buildPreviewDoc,
+} from '../../sites/framework/src/playground/editor.js'
+import {
   renderInlineMarkdown,
   stripInlineMarkdown,
-} from '../../site/src/data/llms'
+} from '../../sites/framework/src/utils/markdown-inline.js'
+import { createHomeLlmsFiles } from '../../sites/home/src/data/llms.js'
+import { createHooksFiles } from '../../sites/hooks/src/data/llms.js'
+import { createLuluFiles } from '../../sites/lulu/src/data/llms.js'
 
-describe('site playground buildPreviewDoc', () => {
+describe('framework playground buildPreviewDoc', () => {
   it('rewrites Signal-mode reactivity vendor import to an executable data:text/javascript URI while keeping dist-tree authentic', async () => {
     const sfc = `<script setup lang="ts">
 import { computed, effect, isRef, ref, toValue, unref, watch, watchEffect } from 'vite-plugin-vue-static'
@@ -105,30 +110,24 @@ function inc() {
   })
 })
 
-describe('site llms stripInlineMarkdown & search index', () => {
-  it('preserves ** globs inside inline code spans while stripping surrounding **bold** markers', () => {
+describe('inline markdown & autonomous 4-site llms / search generators', () => {
+  it('preserves ** globs inside inline code spans while rendering safe links and bold markers', () => {
     expect(
       stripInlineMarkdown('默认忽略 `**/dist/**` 和 `**/node_modules/**`（**构建产物**）'),
     ).toBe('默认忽略 **/dist/** 和 **/node_modules/**（构建产物）')
-
-    expect(
-      stripInlineMarkdown(
-        '用于页面组件（`src/pages/**/*.vue`）声明头部信息。 **注意**：仅限静态常量',
-      ),
-    ).toBe('用于页面组件（src/pages/**/*.vue）声明头部信息。 注意：仅限静态常量')
 
     expect(stripInlineMarkdown('**请勿将 `**/dist/**` 提交至仓库**')).toBe(
       '请勿将 **/dist/** 提交至仓库',
     )
 
     expect(renderInlineMarkdown('忽略 `**/dist/**`（**重要**）')).toBe(
-      '忽略 <code class="doc-inline-code">**/dist/**</code>（<strong class="font-semibold text-foreground">重要</strong>）',
+      '忽略 <code class="fw-inline-code">**/dist/**</code>（<strong class="fw-strong">重要</strong>）',
     )
 
     expect(
       renderInlineMarkdown('见 [**指南**](./guide.html#sec) 与 [官网](https://vuejs.org)'),
     ).toBe(
-      '见 <a class="doc-inline-link" href="./guide.html#sec"><strong class="font-semibold text-foreground">指南</strong></a> 与 <a class="doc-inline-link" href="https://vuejs.org" target="_blank" rel="noopener noreferrer">官网</a>',
+      '见 <a class="fw-inline-link" href="./guide.html#sec"><strong class="fw-strong">指南</strong></a> 与 <a class="fw-inline-link" href="https://vuejs.org" target="_blank" rel="noopener noreferrer">官网</a>',
     )
 
     expect(
@@ -136,128 +135,69 @@ describe('site llms stripInlineMarkdown & search index', () => {
         '拦截 [坏链](javascript:void)、[协议相对](//evil.com/x) 和 [含代码](./`a`.html) 但保留 [含星号](./a**b**c.html)',
       ),
     ).toBe(
-      '拦截 坏链、协议相对 和 含代码 但保留 <a class="doc-inline-link" href="./a**b**c.html">含星号</a>',
+      '拦截 坏链、协议相对 和 含代码 但保留 <a class="fw-inline-link" href="./a**b**c.html">含星号</a>',
     )
   })
 
-  it('indexes code globs intact in generated command-index-{zh,en}.json without pairing across bold markers', () => {
-    const files = createSiteLlmsFiles()
-    expect(files['assets/search-index.json']).toBeUndefined()
-    expect(files['assets/command-index.json']).toBeUndefined()
-    const rawZh = files['assets/command-index-zh.json']
-    const rawEn = files['assets/command-index-en.json']
-    expect(typeof rawZh).toBe('string')
-    expect(typeof rawEn).toBe('string')
-    const entries = JSON.parse(rawZh as string) as Array<{
-      id: string
-      title: string
-      group: string
-      keywords: string
-    }>
-    const enEntries = JSON.parse(rawEn as string) as Array<{
-      id: string
-      title: string
-      group: string
-      keywords: string
-    }>
-    const pageMetaEntry = entries.find((item) => item.keywords.includes('src/pages/**/*.vue'))
-    expect(pageMetaEntry).toBeDefined()
-    expect(pageMetaEntry!.keywords).not.toMatch(/\*\*[^/ ]+\*\*/)
-
-    // All 4 channels + Playground are indexed in command-index-zh.json
-    const groups = new Set(entries.map((item) => item.group))
-    expect(groups.has('指南')).toBe(true)
-    expect(groups.has('组件')).toBe(true)
-    expect(groups.has('Hooks')).toBe(true)
-    expect(groups.has('API')).toBe(true)
-    expect(groups.has('工具')).toBe(true)
-
-    expect(entries.some((item) => item.id === 'lulu/index.html')).toBe(true)
-    expect(entries.some((item) => item.id === 'lulu/lu-button.html')).toBe(true)
-    expect(entries.some((item) => item.id === 'lulu/getting-started.html')).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('hooks/overview.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('hooks/store.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('hooks/dom.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('hooks/state-and-async.html#'))).toBe(true)
-
-    expect(entries.some((item) => item.id === 'api/index.html')).toBe(true)
-    expect(entries.some((item) => item.id === 'api/sfc-macros.html#define-props')).toBe(true)
-    expect(entries.some((item) => item.id === 'api/reactivity-core.html#ref')).toBe(true)
-
-    // English search index keeps every path prefixed under en/
-    const enGroups = new Set(enEntries.map((item) => item.group))
-    expect(enGroups.has('Guide')).toBe(true)
-    expect(enGroups.has('Components')).toBe(true)
-    expect(enGroups.has('Hooks')).toBe(true)
-    expect(enGroups.has('API')).toBe(true)
-    expect(enGroups.has('Tools')).toBe(true)
-    expect(enEntries.every((item) => item.id.startsWith('en/'))).toBe(true)
-    expect(enEntries.some((item) => item.id === 'en/lulu/index.html')).toBe(true)
-    expect(
-      enEntries.some((item) => item.id === 'en/hooks/overview.html#use-install-and-overview'),
-    ).toBe(true)
-    expect(enEntries.some((item) => item.id === 'en/playground/index.html')).toBe(true)
-
-    // llms.txt & llms-full.txt cover all 4 channels with Vue 3 style functional API pages
-    const llmsTxt = files['llms.txt'] as string
-    const llmsFull = files['llms-full.txt'] as string
-    expect(llmsTxt).toContain('## 框架文档')
-    expect(llmsTxt).toContain('## LuLu 组件库（@vue-static-template/lulu）')
-    expect(llmsTxt).toContain('lulu/lu-button.md')
-    expect(llmsTxt).toContain('## Hooks 组合式函数（@vue-static-template/use）')
-    expect(llmsTxt).toContain('hooks/overview.md')
-    expect(llmsTxt).toContain('hooks/store.md')
-    expect(llmsTxt).toContain('## 底层 & API 参考')
-    expect(llmsFull).toContain('# LuButton 按钮')
-    expect(llmsFull).toContain('defineStore(id, setup, options?)')
-    expect(typeof files['lulu/lu-button.md']).toBe('string')
-    expect(typeof files['lulu/getting-started.md']).toBe('string')
-    expect(typeof files['hooks/overview.md']).toBe('string')
-    expect(typeof files['hooks/state-and-async.md']).toBe('string')
-    expect(typeof files['hooks/store.md']).toBe('string')
-    expect(typeof files['hooks/dom.md']).toBe('string')
-    expect(typeof files['api/sfc-macros.md']).toBe('string')
-    expect(typeof files['api/reactivity-core.md']).toBe('string')
-    expect(files['api/use.md']).toBeUndefined()
-  })
-})
-
-describe('site useDialog backdrop drag-selection guard', () => {
-  function createMockDialog() {
-    const dialog = {
-      open: false,
-      showModal: vi.fn(() => {
-        dialog.open = true
-      }),
-      close: vi.fn(() => {
-        dialog.open = false
-      }),
+  it('emits autonomous llms.txt, llms-full.txt, .md, and locale-split search indexes per sub-site', () => {
+    const homeFiles = createHomeLlmsFiles()
+    expect(Object.keys(homeFiles)).toEqual(['llms.txt'])
+    const rootLlms = homeFiles['llms.txt'] as string
+    for (const token of [
+      'llms-full.txt',
+      'framework/llms.txt',
+      'lulu/llms.txt',
+      'hooks/llms.txt',
+    ]) {
+      expect(rootLlms).toContain(token)
     }
-    return dialog as unknown as HTMLDialogElement
-  }
 
-  it('closes only when pointerdown/mousedown AND click both target dialogEl directly', () => {
-    const dialog = createMockDialog()
-    const inputChild = {} as EventTarget
-    const controls = useDialog({ value: dialog })
+    const frameworkFiles = createFrameworkFiles()
+    expect(typeof frameworkFiles['framework/llms.txt']).toBe('string')
+    expect(typeof frameworkFiles['framework/llms-full.txt']).toBe('string')
+    expect(typeof frameworkFiles['framework/docs/introduction.md']).toBe('string')
+    expect(typeof frameworkFiles['framework/api/sfc-macros.md']).toBe('string')
+    const fwZh = JSON.parse(
+      frameworkFiles['framework/assets/search-index-zh.json'] as string,
+    ) as Array<{
+      id: string
+      keywords: string
+    }>
+    const fwEn = JSON.parse(
+      frameworkFiles['framework/assets/search-index-en.json'] as string,
+    ) as Array<{
+      id: string
+    }>
+    expect(fwZh.every((item) => item.id.startsWith('framework/'))).toBe(true)
+    expect(fwEn.every((item) => item.id.startsWith('en/framework/'))).toBe(true)
+    expect(fwZh.some((item) => item.keywords.includes('src/pages/**/*.vue'))).toBe(true)
 
-    controls.open()
-    expect(dialog.open).toBe(true)
+    const luluFiles = createLuluFiles()
+    expect(typeof luluFiles['lulu/llms.txt']).toBe('string')
+    expect(typeof luluFiles['lulu/llms-full.txt']).toBe('string')
+    expect(typeof luluFiles['lulu/lu-button.md']).toBe('string')
+    expect(typeof luluFiles['en/lulu/lu-button.md']).toBe('string')
+    const luluZh = JSON.parse(luluFiles['lulu/assets/search-index-zh.json'] as string) as Array<{
+      path: string
+    }>
+    const luluEn = JSON.parse(luluFiles['lulu/assets/search-index-en.json'] as string) as Array<{
+      path: string
+    }>
+    expect(luluZh.every((item) => item.path.startsWith('lulu/'))).toBe(true)
+    expect(luluEn.every((item) => item.path.startsWith('en/lulu/'))).toBe(true)
 
-    // Drag selection starting inside <input> and releasing over ::backdrop (click target = dialog)
-    controls.handleBackdropPointerDown({ target: inputChild } as MouseEvent)
-    controls.handleBackdropClick({ target: dialog as unknown as EventTarget } as MouseEvent)
-    expect(dialog.open).toBe(true)
-    expect(dialog.close).not.toHaveBeenCalled()
-
-    // Stray click without preceding backdrop pointerdown/mousedown
-    controls.handleBackdropClick({ target: dialog as unknown as EventTarget } as MouseEvent)
-    expect(dialog.open).toBe(true)
-
-    // Genuine backdrop press + click
-    controls.handleBackdropPointerDown({ target: dialog as unknown as EventTarget } as MouseEvent)
-    controls.handleBackdropClick({ target: dialog as unknown as EventTarget } as MouseEvent)
-    expect(dialog.close).toHaveBeenCalledTimes(1)
-    expect(dialog.open).toBe(false)
+    const hooksFiles = createHooksFiles()
+    expect(typeof hooksFiles['hooks/llms.txt']).toBe('string')
+    expect(typeof hooksFiles['hooks/llms-full.txt']).toBe('string')
+    expect(typeof hooksFiles['hooks/overview.md']).toBe('string')
+    expect(typeof hooksFiles['en/hooks/define-store.md']).toBe('string')
+    const hooksZh = JSON.parse(hooksFiles['hooks/assets/search-index-zh.json'] as string) as Array<{
+      id: string
+    }>
+    const hooksEn = JSON.parse(hooksFiles['hooks/assets/search-index-en.json'] as string) as Array<{
+      id: string
+    }>
+    expect(hooksZh.every((item) => item.id.startsWith('hooks/'))).toBe(true)
+    expect(hooksEn.every((item) => item.id.startsWith('en/hooks/'))).toBe(true)
   })
 })

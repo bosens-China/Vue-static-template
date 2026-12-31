@@ -1,0 +1,122 @@
+.hk-eco {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hk-eco-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hk-ink2);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 140ms var(--hk-ease),
+    background 140ms var(--hk-ease);
+}
+
+.hk-eco:hover .hk-eco-trigger,
+.hk-eco:focus-within .hk-eco-trigger {
+  color: var(--hk-ink);
+  background: var(--hk-wash);
+}
+
+.hk-eco-chevron {
+  transition: transform 160ms var(--hk-ease);
+}
+
+.hk-eco:hover .hk-eco-chevron,
+.hk-eco:focus-within .hk-eco-chevron {
+  transform: rotate(180deg);
+}
+
+.hk-eco-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  padding-top: 8px;
+  min-width: 224px;
+  z-index: 60;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 140ms var(--hk-ease),
+    transform 140ms var(--hk-ease),
+    visibility 140ms var(--hk-ease);
+}
+
+.hk-eco:hover .hk-eco-menu,
+.hk-eco:focus-within .hk-eco-menu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.hk-eco-card {
+  padding: 6px;
+  border: 1px solid var(--hk-rule2);
+  border-radius: 12px;
+  background: var(--hk-bg-elevated);
+  box-shadow:
+    0 12px 32px rgba(15, 23, 42, 0.08),
+    0 2px 8px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html.dark .hk-eco-card,
+html[data-theme='dark'] .hk-eco-card {
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.42),
+    0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.hk-eco-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  color: var(--hk-ink2);
+  transition:
+    color 120ms var(--hk-ease),
+    background 120ms var(--hk-ease);
+}
+
+.hk-eco-item:hover {
+  color: var(--hk-ink);
+  background: var(--hk-wash);
+}
+
+.hk-eco-item.is-current {
+  color: var(--hk-acc);
+  background: var(--hk-acc-wash);
+  font-weight: 600;
+}
+
+.hk-eco-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--hk-acc-border);
+  background: var(--hk-bg-elevated);
+  color: var(--hk-acc);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

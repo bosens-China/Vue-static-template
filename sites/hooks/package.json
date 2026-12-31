@@ -1,0 +1,20 @@
+{
+  "name": "@site/hooks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit --runExternalCode"
+  },
+  "devDependencies": {
+    "@vue-static-template/core": "workspace:*",
+    "@vue-static-template/use": "workspace:*",
+    "shiki": "^3.2.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-vue-static": "workspace:*"
+  }
+}

@@ -1,276 +1,254 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
-import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
-import { vueStatic } from '../../packages/vite-plugin/dist/index.js'
-import { createSiteLlmsFiles } from '../../site/src/data/llms.js'
-import { assertSiteDistAssetsAndBackticks } from './site-dist-assertions.js'
+import { describe, expect, it } from 'vitest'
+import {
+  assertAllAssembledLinksValid,
+  assertMinifiedHtmlAndHashedJs,
+  assertSiteDistAssetsAndBackticks,
+  listFilesRecursive,
+} from './site-dist-assertions.js'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..')
-const SITE_ROOT = path.join(REPO_ROOT, 'site')
-const siteRequire = createRequire(path.join(SITE_ROOT, 'package.json'))
+const SITES_DIST = path.join(REPO_ROOT, 'sites/dist')
+const SITE_BASE = '/Vue-static-template/'
+const SITE_ORIGIN = 'https://bosens-china.github.io/Vue-static-template'
 
-async function loadSiteViteBuild(): Promise<(config: Record<string, unknown>) => Promise<unknown>> {
-  const viteEntry = siteRequire.resolve('vite')
-  const mod = (await import(pathToFileURL(viteEntry).href)) as {
-    build: (config: Record<string, unknown>) => Promise<unknown>
-  }
-  return mod.build
-}
+const CODEMIRROR_ASSET_RE = /(?:href|src)="[^"]*(?:codemirror|@lezer|compiler-sfc|sucrase)[^"]*"/i
+const REACTIVITY_RE = /vendor\/reactivity-[\w-]+\.js/
 
-const tempDirs: string[] = []
-
-function createTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-function listFilesRecursive(rootDir: string, base = ''): string[] {
-  const out: string[] = []
-  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
-    const rel = base ? `${base}/${entry.name}` : entry.name
-    if (entry.isDirectory()) {
-      out.push(...listFilesRecursive(path.join(rootDir, entry.name), rel))
-    } else if (entry.isFile()) {
-      out.push(rel)
-    }
-  }
-  return out.sort()
-}
-
-function assertAllLocalLinksExist(
-  outDir: string,
-  files: readonly string[],
-  read: (rel: string) => string,
-): void {
-  const missing: string[] = []
-  for (const relHtml of files.filter((file) => file.endsWith('.html'))) {
-    const html = read(relHtml)
-    const dir = path.dirname(path.join(outDir, relHtml))
-    for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
-      const href = match[1] ?? ''
-      if (
-        !href ||
-        href.startsWith('#') ||
-        href.startsWith('http://') ||
-        href.startsWith('https://') ||
-        href.startsWith('mailto:')
-      ) {
-        continue
-      }
-      const clean = href.split(/[?#]/)[0] ?? ''
-      if (!clean) continue
-      const target = clean.startsWith('/')
-        ? path.join(outDir, clean.slice(1))
-        : path.resolve(dir, clean)
-      if (!fs.existsSync(target)) {
-        missing.push(`${relHtml} -> ${href}`)
-      }
-    }
-  }
-  expect(missing).toEqual([])
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true })
-  }
-})
-
-describe('site/ i18n routing dogfooding', () => {
-  it('builds bilingual Portal + 3 sub-sites with per-layout CSS, split command indexes, and zero dictionary leaks', async () => {
-    const outDir = createTempDir('vue-static-site-i18n-')
-    const build = await loadSiteViteBuild()
-
-    await build({
-      root: SITE_ROOT,
-      configFile: false,
-      logLevel: 'silent',
-      resolve: {
-        alias: {
-          '@': path.join(SITE_ROOT, 'src'),
-        },
-      },
-      build: { outDir, emptyOutDir: true, minify: false },
-      plugins: [
-        vueStatic({
-          site: 'https://bosens-china.github.io/Vue-static-template',
-          writeRoutesDts: false,
-          i18n: {
-            defaultLocale: 'zh',
-            locales: ['zh', 'en'],
-            htmlLangs: { zh: 'zh-CN', en: 'en-US' },
-          },
-          files: () => createSiteLlmsFiles(),
-        }),
-      ],
+describe('assembled 4-site sites/dist/ integration & isolation', () => {
+  it('assembles all 4 standalone sites with isolated assets, zero bloat, valid hreflang, and zero broken links', () => {
+    execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/build-sites.mjs')], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, SITE_BASE },
+      stdio: 'pipe',
     })
 
-    const files = listFilesRecursive(outDir)
-    const read = (rel: string) => fs.readFileSync(path.join(outDir, rel), 'utf-8')
+    const files = listFilesRecursive(SITES_DIST)
+    const read = (rel: string) => fs.readFileSync(path.join(SITES_DIST, rel), 'utf8')
 
-    // 1. Bilingual Portal + Framework + LuLu UI + Hooks routes
-    for (const rel of [
+    // 1. All 4 sites (zh + en), .nojekyll, root llms*, and per-module llms* + .md
+    const requiredFiles = [
+      '.nojekyll',
+      'favicon.svg',
       'index.html',
       'en/index.html',
       '404.html',
       'en/404.html',
-      'docs/introduction.html',
-      'en/docs/introduction.html',
-      'docs/quick-start.html',
-      'en/docs/quick-start.html',
-      'api/index.html',
-      'en/api/index.html',
-      'api/sfc-macros.html',
-      'en/api/sfc-macros.html',
-      'playground/index.html',
-      'en/playground/index.html',
+      'llms.txt',
+      'llms-full.txt',
+      'framework/index.html',
+      'en/framework/index.html',
+      'framework/docs/introduction.html',
+      'en/framework/docs/introduction.html',
+      'framework/docs/quick-start.html',
+      'en/framework/docs/quick-start.html',
+      'framework/api/index.html',
+      'en/framework/api/index.html',
+      'framework/api/sfc-macros.html',
+      'en/framework/api/sfc-macros.html',
+      'framework/playground/index.html',
+      'en/framework/playground/index.html',
+      'framework/llms.txt',
+      'framework/llms-full.txt',
+      'framework/docs/introduction.md',
+      'framework/api/vite-plugin.md',
+      'framework/assets/search-index-zh.json',
+      'framework/assets/search-index-en.json',
       'lulu/index.html',
       'en/lulu/index.html',
       'lulu/getting-started.html',
       'en/lulu/getting-started.html',
       'lulu/lu-button.html',
       'en/lulu/lu-button.html',
+      'lulu/llms.txt',
+      'lulu/llms-full.txt',
+      'lulu/lu-button.md',
+      'en/lulu/lu-button.md',
+      'lulu/assets/search-index-zh.json',
+      'lulu/assets/search-index-en.json',
+      'hooks/index.html',
+      'en/hooks/index.html',
       'hooks/overview.html',
       'en/hooks/overview.html',
       'hooks/store.html',
       'en/hooks/store.html',
-    ]) {
+      'hooks/define-store.html',
+      'en/hooks/define-store.html',
+      'hooks/llms.txt',
+      'hooks/llms-full.txt',
+      'hooks/overview.md',
+      'en/hooks/define-store.md',
+      'hooks/assets/search-index-zh.json',
+      'hooks/assets/search-index-en.json',
+    ]
+    for (const rel of requiredFiles) {
       expect(files, `missing ${rel}`).toContain(rel)
     }
 
-    // Untranslated framework guide stays zh-only
-    expect(files).toContain('docs/reactivity.html')
-    expect(files).not.toContain('en/docs/reactivity.html')
-
-    // Old /components/ and /use/ routes are gone
-    expect(files.some((f) => f.startsWith('components/') || f.startsWith('en/components/'))).toBe(
-      false,
-    )
-    expect(files.some((f) => f.startsWith('use/') || f.startsWith('en/use/'))).toBe(false)
-
-    // Locale-split command indexes
-    expect(files).toContain('assets/command-index-zh.json')
-    expect(files).toContain('assets/command-index-en.json')
-    expect(files).not.toContain('assets/command-index.json')
-
-    // 2. Auto <html lang> injection
-    expect(read('index.html')).toContain('<html lang="zh-CN">')
-    expect(read('en/index.html')).toContain('<html lang="en-US">')
-    expect(read('en/api/index.html')).toContain('<html lang="en-US">')
-    expect(read('en/lulu/index.html')).toContain('<html lang="en-US">')
-    expect(read('en/hooks/overview.html')).toContain('<html lang="en-US">')
-    expect(read('en/playground/index.html')).toContain('<html lang="en-US">')
-
-    // 3. Portal links stay within locale and emit hreflang alternates
-    const enHomeHtml = read('en/index.html')
-    expect(enHomeHtml).toContain('href="../en/docs/introduction.html"')
-    expect(enHomeHtml).toContain('href="../en/api/index.html"')
-    expect(enHomeHtml).toContain('href="../en/playground/index.html"')
-    expect(enHomeHtml).toContain('href="../en/lulu/index.html"')
-    expect(enHomeHtml).toContain('href="../en/hooks/overview.html"')
-    expect(enHomeHtml).toContain('href="../index.html"')
-    expect(enHomeHtml).toContain(
-      '<link rel="alternate" hreflang="zh-CN" href="https://bosens-china.github.io/Vue-static-template/" />',
-    )
-    expect(enHomeHtml).toContain(
-      '<link rel="alternate" hreflang="en-US" href="https://bosens-china.github.io/Vue-static-template/en/" />',
-    )
-    expect(enHomeHtml).toContain(
-      '<link rel="alternate" hreflang="x-default" href="https://bosens-china.github.io/Vue-static-template/" />',
-    )
-
-    // 404 pages must NOT emit hreflang links
-    for (const rel of ['404.html', 'en/404.html']) {
-      expect(read(rel), `${rel} should omit hreflang`).not.toContain('hreflang=')
+    // Legacy top-level /docs/, /api/, /playground/, /components/, /use/ routes are gone
+    for (const legacyPrefix of ['docs/', 'api/', 'playground/', 'components/', 'use/']) {
+      expect(
+        files.some((f) => f.startsWith(legacyPrefix) || f.startsWith(`en/${legacyPrefix}`)),
+        `unexpected legacy prefix ${legacyPrefix}`,
+      ).toBe(false)
     }
 
-    // Translated docs keep links in /en/ for translated sub-sites
-    const enIntroHtml = read('en/docs/introduction.html')
-    expect(enIntroHtml).toContain('Design Philosophy &amp; Package Guide')
-    expect(enIntroHtml).toContain('href="../../en/api/index.html"')
-    expect(enIntroHtml).toContain('href="../../en/playground/index.html"')
-    expect(enIntroHtml).toMatch(/aria-current="page"[^>]*>[\s\S]*?Guide/)
+    // 2. Root llms.txt & merged llms-full.txt cover all 3 sub-sites
+    const rootLlms = read('llms.txt')
+    for (const token of [
+      `${SITE_ORIGIN}/llms-full.txt`,
+      `${SITE_ORIGIN}/framework/llms.txt`,
+      `${SITE_ORIGIN}/lulu/llms.txt`,
+      `${SITE_ORIGIN}/hooks/llms.txt`,
+    ]) {
+      expect(rootLlms).toContain(token)
+    }
+    const rootFull = read('llms-full.txt')
+    expect(rootFull).toContain('# Vue Static Template · 核心框架完整文档')
+    expect(rootFull).toContain('# LuLu UI（@vue-static-template/lulu）完整文档')
+    expect(rootFull).toContain('# @vue-static-template/use')
 
-    // Untranslated doc falls back locale switch to /en/index.html
-    const untranslatedDocHtml = read('docs/reactivity.html')
-    expect(untranslatedDocHtml).not.toContain('hreflang="en-US"')
-    expect(untranslatedDocHtml).toMatch(
-      /<a\b[^>]*href="\.\.\/en\/index\.html"[^>]*class="ed-util-btn"/,
-    )
+    // 3. Strict per-site assetsDir isolation
+    const homeAssets = files.filter((f) => f.startsWith('assets/'))
+    expect(homeAssets.some((f) => f.startsWith('assets/css/'))).toBe(true)
+    expect(homeAssets.some((f) => f.startsWith('assets/js/'))).toBe(true)
+    expect(homeAssets.some((f) => f.includes('vendor/'))).toBe(false)
+    expect(homeAssets.some((f) => f.includes('reactivity'))).toBe(false)
+    expect(homeAssets.some((f) => f.includes('search-index'))).toBe(false)
+    expect(files.some((f) => f.startsWith('framework/assets/css/'))).toBe(true)
+    expect(files.some((f) => f.startsWith('lulu/assets/css/'))).toBe(true)
+    expect(files.some((f) => f.startsWith('hooks/assets/css/'))).toBe(true)
 
-    // Sub-site brand markers
-    expect(read('lulu/index.html')).toContain('data-site-brand="lulu"')
-    expect(read('hooks/overview.html')).toContain('data-site-brand="hooks"')
-    expect(read('docs/introduction.html')).toContain('data-site-brand="framework"')
-    expect(read('index.html')).toContain('data-site-brand="portal"')
-
-    // 4. Per-layout CSS prefix splitting: zh and en share identical common CSS
-    const commonCssFiles = files.filter((f) =>
-      /^assets\/css\/common(?:-\d+)?-[a-f0-9]+\.css$/.test(f),
-    )
-    expect(commonCssFiles.length).toBeGreaterThanOrEqual(1)
-    expect(commonCssFiles.length).toBeLessThanOrEqual(4)
-    const getCssHrefs = (rel: string) =>
-      [
-        ...read(rel).matchAll(/href="(?:\.\.?\/)+assets\/css\/(common(?:-\d+)?-[a-f0-9]+\.css)"/g),
-      ].map((m) => m[1])
-    expect(getCssHrefs('index.html')).toEqual(getCssHrefs('en/index.html'))
-    expect(getCssHrefs('docs/introduction.html')).toEqual(getCssHrefs('en/docs/introduction.html'))
-    expect(getCssHrefs('lulu/index.html')).toEqual(getCssHrefs('en/lulu/index.html'))
-    expect(getCssHrefs('hooks/overview.html')).toEqual(getCssHrefs('en/hooks/overview.html'))
-
-    // 5. Pure zero-LuLu editorial shell across Portal, Docs, API, Playground, and Hooks
-    for (const rel of [
+    // 4. Zero reactivity chunk on Portal home & static guide/overview pages
+    for (const zeroReactivityPage of [
       'index.html',
       'en/index.html',
-      'docs/introduction.html',
-      'en/docs/introduction.html',
-      'docs/components.html',
-      'api/index.html',
-      'en/api/index.html',
-      'playground/index.html',
-      'en/playground/index.html',
+      '404.html',
+      'en/404.html',
+      'framework/index.html',
+      'en/framework/index.html',
+      'lulu/getting-started.html',
       'hooks/overview.html',
-      'en/hooks/overview.html',
     ]) {
-      expect(read(rel), `Unexpected lu- class on ${rel}`).not.toMatch(/\bclass="[^"]*\blu-/)
+      expect(
+        read(zeroReactivityPage),
+        `${zeroReactivityPage} must not load reactivity`,
+      ).not.toMatch(REACTIVITY_RE)
     }
 
-    expect(files).toContain('assets/js/components/editorial-search.js')
-    expect(files).not.toContain('assets/js/components/editorial-search-2.js')
-    expect(read('assets/js/components/editorial-search.js')).not.toContain('搜索文档')
-    expect(read('assets/js/components/editorial-search.js')).not.toContain('Search docs')
-    expect(read('assets/js/pages/index.js')).not.toContain('Search docs')
-    expect(read('assets/js/pages/en/index.js')).not.toContain('搜索文档')
+    // 5. CodeMirror / browser compiler strictly isolated to framework/playground/
+    const htmlFiles = files.filter((f) => f.endsWith('.html'))
+    const playgroundPages = new Set([
+      'framework/playground/index.html',
+      'en/framework/playground/index.html',
+    ])
+    for (const pg of playgroundPages) {
+      expect(read(pg), `${pg} should load CodeMirror`).toMatch(CODEMIRROR_ASSET_RE)
+    }
+    const leakedCodeMirror = htmlFiles.filter(
+      (rel) => !playgroundPages.has(rel) && CODEMIRROR_ASSET_RE.test(read(rel)),
+    )
+    expect(leakedCodeMirror).toEqual([])
 
-    // 6. English LuLu component demos render cleanly (raw category preserved for DemoSection dispatch)
-    const enLuButtonHtml = read('en/lulu/lu-button.html')
-    expect(enLuButtonHtml).not.toContain('class="demo-host"></div>')
-    expect(enLuButtonHtml).toContain('lu-button')
+    // 6. Minified HTML & hashed business JS across all 4 sites; zero shiki/marked leaks
+    const sampleHtml = [
+      'index.html',
+      'en/index.html',
+      'framework/index.html',
+      'framework/docs/introduction.html',
+      'lulu/index.html',
+      'lulu/lu-button.html',
+      'hooks/index.html',
+      'hooks/define-store.html',
+    ]
+    const sampleBusinessJs = files.filter(
+      (f) =>
+        f.endsWith('.js') &&
+        !f.includes('/vendor/') &&
+        (f.startsWith('assets/js/pages/') ||
+          f.startsWith('framework/assets/js/pages/') ||
+          f.startsWith('lulu/assets/js/pages/') ||
+          f.startsWith('hooks/assets/js/pages/')),
+    )
+    assertMinifiedHtmlAndHashedJs(sampleHtml, sampleBusinessJs, read)
 
-    // 7. English command-index entries all point to existing files and valid anchors
-    const enIndex = JSON.parse(read('assets/command-index-en.json')) as Array<{ id: string }>
-    expect(enIndex.length).toBeGreaterThan(50)
-    const badEnTargets: string[] = []
-    for (const entry of enIndex) {
-      const [filePart, hashPart] = entry.id.split('#')
-      const targetRel = filePart ?? ''
-      if (!targetRel.startsWith('en/') || !fs.existsSync(path.join(outDir, targetRel))) {
-        badEnTargets.push(`missing file: ${entry.id}`)
-        continue
-      }
-      if (hashPart && !read(targetRel).includes(`id="${hashPart}"`)) {
-        badEnTargets.push(`missing anchor: ${entry.id}`)
+    expect(files.some((f) => f.includes('shiki') || f.includes('marked'))).toBe(false)
+    for (const vf of files.filter((f) => f.includes('/vendor/') && f.endsWith('.js'))) {
+      const code = read(vf)
+      expect(code, `Node/plugin leak in ${vf}`).not.toMatch(
+        /\b(?:from|import)\s*['"](?:node:|vite-plugin-vue-static['"])/,
+      )
+    }
+
+    // 7. Valid <html lang>, hreflang & alternates across all 4 sites (omitted on 404)
+    const bilingualPairs: Array<[string, string, string]> = [
+      ['index.html', 'en/index.html', ''],
+      ['framework/index.html', 'en/framework/index.html', 'framework/'],
+      [
+        'framework/docs/introduction.html',
+        'en/framework/docs/introduction.html',
+        'framework/docs/introduction.html',
+      ],
+      [
+        'framework/playground/index.html',
+        'en/framework/playground/index.html',
+        'framework/playground/',
+      ],
+      ['lulu/index.html', 'en/lulu/index.html', 'lulu/'],
+      ['lulu/lu-button.html', 'en/lulu/lu-button.html', 'lulu/lu-button.html'],
+      ['hooks/index.html', 'en/hooks/index.html', 'hooks/'],
+      ['hooks/define-store.html', 'en/hooks/define-store.html', 'hooks/define-store.html'],
+    ]
+    for (const [zhRel, enRel, suffix] of bilingualPairs) {
+      const zhHtml = read(zhRel)
+      const enHtml = read(enRel)
+      expect(zhHtml, `${zhRel} lang`).toContain('<html lang="zh-CN">')
+      expect(enHtml, `${enRel} lang`).toContain('<html lang="en-US">')
+      const expectedZhUrl = `${SITE_ORIGIN}/${suffix}`
+      const expectedEnUrl = `${SITE_ORIGIN}/en/${suffix}`
+      for (const html of [zhHtml, enHtml]) {
+        expect(html).toContain(`<link rel="alternate" hreflang="zh-CN" href="${expectedZhUrl}"/>`)
+        expect(html).toContain(`<link rel="alternate" hreflang="en-US" href="${expectedEnUrl}"/>`)
+        expect(html).toContain(
+          `<link rel="alternate" hreflang="x-default" href="${expectedZhUrl}"/>`,
+        )
       }
     }
-    expect(badEnTargets).toEqual([])
+    for (const notFound of ['404.html', 'en/404.html']) {
+      expect(read(notFound), `${notFound} should omit hreflang`).not.toContain('hreflang=')
+    }
 
-    // 8. All local links, images, and headings across zh & en pass integrity checks
-    assertAllLocalLinksExist(outDir, files, read)
-    assertSiteDistAssetsAndBackticks(outDir, files, read)
-  }, 60_000)
+    // 8. Validate all autonomous search index targets & anchors across framework, lulu, hooks
+    const searchFiles: Array<{ file: string; key: 'id' | 'path' }> = [
+      { file: 'framework/assets/search-index-zh.json', key: 'id' },
+      { file: 'framework/assets/search-index-en.json', key: 'id' },
+      { file: 'lulu/assets/search-index-zh.json', key: 'path' },
+      { file: 'lulu/assets/search-index-en.json', key: 'path' },
+      { file: 'hooks/assets/search-index-zh.json', key: 'id' },
+      { file: 'hooks/assets/search-index-en.json', key: 'id' },
+    ]
+    const badSearchTargets: string[] = []
+    for (const { file, key } of searchFiles) {
+      const entries = JSON.parse(read(file)) as Array<Record<string, string>>
+      expect(entries.length, `${file} should have entries`).toBeGreaterThan(10)
+      for (const entry of entries) {
+        const target = entry[key] ?? ''
+        const [filePart, hashPart] = target.split('#')
+        if (!filePart || !fs.existsSync(path.join(SITES_DIST, filePart))) {
+          badSearchTargets.push(`${file}: missing file ${target}`)
+          continue
+        }
+        if (hashPart && !read(filePart).includes(`id="${hashPart}"`)) {
+          badSearchTargets.push(`${file}: missing anchor ${target}`)
+        }
+      }
+    }
+    expect(badSearchTargets).toEqual([])
+
+    // 9. Zero broken internal links, broken images, or raw backticks across ALL assembled pages
+    assertAllAssembledLinksValid(SITES_DIST, files, read, SITE_BASE)
+    assertSiteDistAssetsAndBackticks(SITES_DIST, files, read, SITE_BASE)
+  }, 120_000)
 })

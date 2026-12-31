@@ -62,15 +62,13 @@ jobs:
       - name: Build site for GitHub Pages
         env:
           SITE_BASE: /Vue-static-template/
-        run: |
-          pnpm build:site
-          touch site/dist/.nojekyll
+        run: pnpm build:site
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: sites/dist
 
   test-vite-plugin:
     runs-on: ubuntu-latest

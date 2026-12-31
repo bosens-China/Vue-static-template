@@ -1,0 +1,257 @@
+/* API Reference Index (/framework/api/) — Vue 3 clean multi-column dictionary */
+.fw-api-idx {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 28px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.fw-api-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 20px;
+}
+
+.fw-api-hero-copy {
+  max-width: 600px;
+}
+
+.fw-api-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: min(300px, 100%);
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--fw-border-strong);
+  background: var(--fw-bg);
+  color: var(--fw-ink-muted);
+  transition: border-color 0.15s;
+
+  &:focus-within {
+    border-color: var(--fw-accent);
+    color: var(--fw-accent);
+  }
+
+  & input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--fw-ink);
+    font-size: 0.84375rem;
+    outline: none;
+
+    &::placeholder {
+      color: var(--fw-ink-muted);
+    }
+  }
+}
+
+/* Minimal flat underline domain tabs */
+.fw-api-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  border-bottom: 1px solid var(--fw-border);
+  margin-bottom: 8px;
+}
+
+.fw-api-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 2px;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--fw-ink-muted);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+
+  &:hover {
+    color: var(--fw-ink);
+  }
+
+  &.is-active {
+    color: var(--fw-accent);
+    border-bottom-color: var(--fw-accent);
+    font-weight: 600;
+  }
+}
+
+.fw-api-tab-count {
+  font: 500 0.75rem / 1 var(--fw-mono);
+  color: var(--fw-ink-muted);
+}
+
+.fw-api-tab.is-active .fw-api-tab-count {
+  color: var(--fw-accent);
+}
+
+/* Open domain sections with 1px horizontal dividers */
+.fw-api-group {
+  padding: 28px 0 8px;
+  border-top: 1px solid var(--fw-border);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+.fw-api-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 20px;
+
+  & h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--fw-ink);
+  }
+}
+
+.fw-api-count {
+  font: 500 0.78rem / 1 var(--fw-mono);
+  color: var(--fw-ink-muted);
+}
+
+/* Balanced CSS multi-column layout — zero vertical blank voids */
+.fw-api-cats {
+  columns: 3 240px;
+  column-gap: 32px;
+}
+
+.fw-api-cat {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin-bottom: 28px;
+
+  & h3 {
+    margin: 0 0 10px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--fw-border);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--fw-ink-muted);
+  }
+}
+
+.fw-api-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-api-link {
+  display: block;
+  padding: 4px 0;
+  font: 500 0.875rem / 1.5 var(--fw-mono);
+  color: var(--fw-ink);
+  transition: color 0.14s;
+
+  &:hover {
+    color: var(--fw-accent);
+  }
+}
+
+.fw-api-empty {
+  margin-top: 24px;
+  padding: 40px 16px;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px dashed var(--fw-border-strong);
+  color: var(--fw-ink-muted);
+
+  & p {
+    margin: 0 0 6px;
+  }
+}
+
+.fw-api-ext-card {
+  margin-top: 24px;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--fw-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  & h2 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+    font-weight: 680;
+    color: var(--fw-ink);
+  }
+
+  & p {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--fw-ink-2);
+  }
+}
+
+.fw-api-ext-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--fw-border-strong);
+  background: var(--fw-surface);
+  color: var(--fw-ink);
+  font-size: 0.84375rem;
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+
+  &:hover {
+    border-color: var(--fw-accent);
+    color: var(--fw-accent);
+  }
+}
+
+@media (max-width: 960px) {
+  .fw-api-cats {
+    columns: 2 220px;
+    column-gap: 28px;
+  }
+}
+
+@media (max-width: 600px) {
+  .fw-api-idx {
+    padding: 28px 16px 64px;
+  }
+  .fw-api-cats {
+    columns: 1;
+  }
+  .fw-api-search {
+    width: 100%;
+  }
+}

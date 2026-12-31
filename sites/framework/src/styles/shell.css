@@ -1,0 +1,337 @@
+@import './shell/dropdown.css';
+@import './shell/sidebar.css';
+
+.fw-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fw-bg);
+}
+
+/* Sticky topbar */
+.fw-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--fw-header-h);
+  border-bottom: 1px solid var(--fw-border);
+  background: var(--fw-header-bg);
+  backdrop-filter: blur(12px);
+  view-transition-name: site-header;
+}
+
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(site-sidebar):not(:only-child),
+::view-transition-new(site-sidebar):not(:only-child) {
+  animation: none;
+}
+
+::view-transition-old(site-sidebar):only-child {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(site-sidebar):only-child {
+  animation: none;
+}
+
+.fw-header-in {
+  max-width: var(--fw-max-w);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fw-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fw-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--fw-ink);
+  white-space: nowrap;
+}
+
+.fw-brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--fw-acc-wash);
+  color: var(--fw-acc);
+  border: 1px solid var(--fw-acc-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fw-brand-accent {
+  color: var(--fw-accent);
+  font-weight: 600;
+}
+
+.fw-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fw-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.fw-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  color: var(--fw-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s;
+
+  &:hover {
+    color: var(--fw-ink);
+    background: var(--fw-surface-2);
+  }
+
+  &.is-active {
+    color: var(--fw-accent);
+    background: var(--fw-accent-soft);
+    font-weight: 600;
+  }
+}
+
+.fw-util-btn,
+.fw-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fw-ink-2);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s;
+
+  &:hover {
+    color: var(--fw-ink);
+    background: var(--fw-surface-2);
+  }
+}
+
+.fw-header-menu {
+  display: none;
+}
+
+/* Mobile sub-bar for sidebar pages */
+.fw-mobile-bar {
+  display: none;
+  position: sticky;
+  top: var(--fw-header-h);
+  z-index: 30;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--fw-border);
+  background: var(--fw-surface);
+}
+
+.fw-mobile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--fw-border);
+  background: var(--fw-bg);
+  color: var(--fw-ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fw-mobile-crumb {
+  font-size: 0.8125rem;
+  color: var(--fw-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 3-column reading shell */
+.fw-shell {
+  flex: 1;
+  width: 100%;
+  max-width: var(--fw-max-w);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: var(--fw-sidebar-w) minmax(0, 1fr);
+}
+
+.fw-sidebar {
+  position: sticky;
+  top: var(--fw-header-h);
+  max-height: calc(100vh - var(--fw-header-h));
+  align-self: start;
+  overflow-y: auto;
+  padding: 20px 16px 32px;
+  border-right: 1px solid var(--fw-rule);
+  background: var(--fw-bg);
+  view-transition-name: site-sidebar;
+}
+
+.fw-main {
+  min-width: 0;
+  padding: 32px 32px 64px;
+}
+
+.fw-main-full {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Footer */
+.fw-footer {
+  width: 100%;
+  border-top: 1px solid var(--fw-rule);
+  background: var(--fw-bg);
+}
+
+.fw-footer-in {
+  max-width: var(--fw-max-w);
+  margin: 0 auto;
+  padding: 18px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+  color: var(--fw-ink-muted);
+}
+
+.fw-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  & a:hover {
+    color: var(--fw-accent);
+  }
+}
+
+/* Mobile drawer */
+.fw-drawer-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+}
+
+.fw-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+.fw-drawer {
+  position: relative;
+  z-index: 1;
+  width: min(300px, 86vw);
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px 16px 32px;
+  background: var(--fw-bg);
+  border-right: 1px solid var(--fw-border);
+  box-shadow: var(--fw-shadow-md);
+}
+
+.fw-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--fw-border);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+@media (max-width: 1024px) {
+  .fw-nav {
+    display: none;
+  }
+  .fw-header-menu {
+    display: inline-flex;
+  }
+  .fw-mobile-bar {
+    display: flex;
+  }
+  .fw-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-sidebar {
+    display: none;
+    view-transition-name: none;
+  }
+  .fw-main {
+    padding: 24px 20px 56px;
+  }
+}
+
+@media (max-width: 640px) {
+  .fw-header-in {
+    padding: 0 14px;
+    gap: 10px;
+  }
+  .fw-header-right {
+    gap: 4px;
+  }
+  .fw-main {
+    padding: 20px 16px 48px;
+  }
+}
+
+@media (max-width: 520px) {
+  .fw-brand-sub {
+    display: none;
+  }
+}

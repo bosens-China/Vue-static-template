@@ -1,0 +1,309 @@
+/* LuLu UI Docs — Sticky Header, Ecosystem Hover Dropdown, 2-Column Doc Shell, Mobile Drawer & Footer */
+.lulu-site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--ui-page-bg, #ffffff);
+}
+
+.lulu-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--site-header-height);
+  border-bottom: 1px solid var(--site-border-subtle);
+  background: color-mix(in srgb, var(--ui-page-bg, #ffffff) 88%, transparent);
+  backdrop-filter: blur(12px);
+  view-transition-name: site-header;
+}
+
+.lulu-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 100%;
+}
+
+.lulu-header-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.lulu-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-heading, #1e2433);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  &:hover {
+    color: var(--ui-blue, #2a80eb);
+  }
+}
+
+.lulu-brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-blue, #2a80eb) 11%, transparent);
+  color: var(--ui-blue, #2a80eb);
+  border: 1px solid color-mix(in srgb, var(--ui-blue, #2a80eb) 26%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lulu-brand-sep {
+  color: var(--ui-dark-gray, #a2a9b6);
+  font-weight: 400;
+}
+
+.lulu-brand-mod {
+  color: var(--ui-blue, #2a80eb);
+  font-weight: 700;
+}
+
+.lulu-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.lulu-shell-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lulu-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lulu-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ui-dark, #4c5161);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+  &:hover {
+    color: var(--ui-heading, #1e2433);
+    background: var(--site-surface);
+  }
+  &.is-active {
+    color: var(--ui-blue, #2a80eb);
+    background: var(--site-accent-soft);
+    font-weight: 600;
+  }
+}
+
+/* Ecosystem dropdown styles live in @/styles/chrome/dropdown.css */
+
+.lulu-header-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--site-border-subtle);
+  flex-shrink: 0;
+}
+
+.lulu-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-dark, #4c5161);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+  &:hover {
+    color: var(--ui-heading, #1e2433);
+    background: var(--site-surface);
+    border-color: var(--site-border-subtle);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ui-blue, #2a80eb);
+    outline-offset: 1px;
+  }
+}
+
+.lulu-home-menu-btn {
+  display: none;
+}
+
+/* Mobile sticky sub-bar on doc pages (<= 1024px) */
+.lulu-mobile-bar {
+  display: none;
+  position: sticky;
+  top: var(--site-header-height);
+  z-index: 30;
+  border-bottom: 1px solid var(--site-border-subtle);
+  background: var(--site-surface);
+}
+
+.lulu-mobile-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+}
+
+.lulu-mobile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--site-border);
+  border-radius: 7px;
+  background: var(--ui-white, #ffffff);
+  color: var(--ui-heading, #1e2433);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lulu-mobile-crumb {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ui-gray, #767f90);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Full-width standalone homepage main area */
+.lulu-home-main {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* Doc 2-column shell (left sidebar + content area) */
+.lulu-body-shell {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.lulu-shell-grid {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+}
+
+.lulu-sidebar {
+  position: sticky;
+  top: var(--lulu-header-h);
+  max-height: calc(100vh - var(--lulu-header-h));
+  align-self: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 16px 36px 0;
+  background: var(--ui-page-bg, #ffffff);
+  border-right: 1px solid var(--site-border-subtle);
+  view-transition-name: site-sidebar;
+}
+
+/* Collapsible tree sidebar is rendered directly by 0 B JS <LuMenu variant="tree" collapsible /> */
+
+.lulu-main-area {
+  min-width: 0;
+  width: 100%;
+}
+
+/* Full-width Footer outside sidebar/main shell */
+.lulu-footer {
+  width: 100%;
+  border-top: 1px solid var(--site-border-subtle);
+  background: var(--ui-page-bg, #ffffff);
+  padding: 20px 0;
+  font-size: 0.8125rem;
+  color: var(--ui-gray, #767f90);
+}
+
+.lulu-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lulu-footer-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  & a {
+    text-decoration: none;
+    color: var(--ui-dark, #4c5161);
+    &:hover {
+      color: var(--ui-blue, #2a80eb);
+    }
+  }
+}
+
+@media (max-width: 1024px) {
+  .lulu-nav,
+  .lulu-header-divider,
+  .lulu-sidebar {
+    display: none;
+  }
+  .lulu-sidebar {
+    view-transition-name: none;
+  }
+  .lulu-mobile-bar {
+    display: block;
+  }
+  .lulu-home-menu-btn {
+    display: inline-flex;
+  }
+  .lulu-shell-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .lulu-brand {
+    font-size: 0.84375rem;
+    gap: 6px;
+  }
+  .lulu-header-right {
+    gap: 4px;
+  }
+}

@@ -1,0 +1,341 @@
+:root {
+  --fw-bg: #ffffff;
+  --fw-surface: #f8faf9;
+  --fw-surface-2: #f1f5f3;
+  --fw-elevated: #ffffff;
+  --fw-ink: #111827;
+  --fw-ink-2: #475569;
+  --fw-ink-muted: #64748b;
+  --fw-border: #e5e9e7;
+  --fw-rule: var(--fw-border);
+  --fw-border-strong: #d1d9d5;
+  --fw-accent: #059669;
+  --brand-accent: var(--fw-accent);
+  --fw-acc: var(--fw-accent);
+  --fw-accent-hover: #047857;
+  --fw-accent-ink: #ffffff;
+  --fw-accent-soft: #ecfdf5;
+  --fw-acc-wash: var(--fw-accent-soft);
+  --fw-accent-border: rgba(5, 150, 105, 0.28);
+  --fw-acc-border: var(--fw-accent-border);
+  --fw-warn: #b45309;
+  --fw-warn-soft: #fffbeb;
+  --fw-warn-border: rgba(180, 83, 9, 0.28);
+  --fw-danger: #dc2626;
+  --fw-danger-soft: #fef2f2;
+  --fw-danger-border: rgba(220, 38, 38, 0.28);
+  --fw-code-bg: #f8faf9;
+  --fw-code-bar: #f1f5f3;
+  --fw-inline-code-bg: rgba(127, 127, 127, 0.08);
+  --fw-header-bg: rgba(255, 255, 255, 0.88);
+  --fw-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --fw-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --fw-header-h: 60px;
+  --fw-max-w: 1440px;
+  --fw-sidebar-w: 260px;
+  --fw-toc-w: 208px;
+  --fw-sans:
+    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --fw-mono:
+    'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+  color-scheme: light;
+}
+
+html.dark {
+  --fw-bg: #141519;
+  --fw-surface: #1b1d23;
+  --fw-surface-2: #22252d;
+  --fw-elevated: #1e2027;
+  --fw-ink: #f3f4f6;
+  --fw-ink-2: #b4bcc8;
+  --fw-ink-muted: #848d9b;
+  --fw-border: #282b34;
+  --fw-border-strong: #373c48;
+  --fw-accent: #34d399;
+  --fw-accent-hover: #6ee7b7;
+  --fw-accent-ink: #052e23;
+  --fw-accent-soft: rgba(52, 211, 153, 0.12);
+  --fw-accent-border: rgba(52, 211, 153, 0.32);
+  --fw-warn: #fbbf24;
+  --fw-warn-soft: rgba(251, 191, 36, 0.1);
+  --fw-warn-border: rgba(251, 191, 36, 0.3);
+  --fw-danger: #f87171;
+  --fw-danger-soft: rgba(248, 113, 113, 0.1);
+  --fw-danger-border: rgba(248, 113, 113, 0.3);
+  --fw-code-bg: #181a20;
+  --fw-code-bar: #1f222a;
+  --fw-inline-code-bg: rgba(127, 127, 127, 0.12);
+  --fw-header-bg: rgba(20, 21, 25, 0.88);
+  --fw-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --fw-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-gutter: stable;
+  font-family: var(--fw-sans);
+  background: var(--fw-bg);
+  color: var(--fw-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  scroll-padding-top: calc(var(--fw-header-h) + 24px);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--fw-bg);
+  color: var(--fw-ink);
+  line-height: 1.65;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.fw-svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.fw-cat {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fw-accent);
+}
+
+.fw-h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.65rem, 2.8vw, 2.125rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+  color: var(--fw-ink);
+}
+
+.fw-lead {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.65;
+  color: var(--fw-ink-2);
+}
+
+.fw-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--fw-accent-border);
+  background: var(--fw-accent-soft);
+  color: var(--fw-accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Shiki dual-theme palette (GitHub Light / GitHub Dark) */
+.shiki {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font: 13px / 1.65 var(--fw-mono);
+  tab-size: 2;
+  color: #24292e;
+  background-color: transparent !important;
+}
+
+.shiki .sh-1 {
+  color: #d73a49;
+}
+.shiki .sh-2 {
+  color: #6f42c1;
+}
+.shiki .sh-3 {
+  color: #005cc5;
+}
+.shiki .sh-4 {
+  color: #032f62;
+}
+.shiki .sh-5 {
+  color: #22863a;
+}
+.shiki .sh-6 {
+  color: #e36209;
+}
+.shiki .sh-7 {
+  color: #6a737d;
+}
+.shiki .sh-8 {
+  color: #b31d28;
+  font-style: italic;
+}
+.shiki .sh-9 {
+  color: #032f62;
+}
+.shiki .sh-a {
+  color: #22863a;
+  font-weight: 700;
+}
+.shiki .sh-b {
+  color: #b31d28;
+}
+.shiki .sh-c {
+  color: #005cc5;
+  font-weight: 700;
+}
+.shiki .sh-d {
+  color: #24292e;
+  font-style: italic;
+}
+.shiki .sh-e {
+  color: #24292e;
+  font-weight: 700;
+}
+.shiki .sh-f {
+  color: #6a737d;
+  font-style: italic;
+}
+.shiki[style*='--shiki-light'],
+.shiki span[style*='--shiki-light'] {
+  color: var(--shiki-light);
+  background-color: transparent !important;
+}
+
+html.dark .shiki {
+  color: #e1e4e8;
+}
+html.dark .shiki .sh-1 {
+  color: #f97583;
+}
+html.dark .shiki .sh-2 {
+  color: #b392f0;
+}
+html.dark .shiki .sh-3 {
+  color: #79b8ff;
+}
+html.dark .shiki .sh-4 {
+  color: #9ecbff;
+}
+html.dark .shiki .sh-5 {
+  color: #85e89d;
+}
+html.dark .shiki .sh-6 {
+  color: #ffab70;
+}
+html.dark .shiki .sh-7 {
+  color: #6a737d;
+}
+html.dark .shiki .sh-8 {
+  color: #fdaeb7;
+}
+html.dark .shiki .sh-9 {
+  color: #dbedff;
+}
+html.dark .shiki .sh-a {
+  color: #85e89d;
+}
+html.dark .shiki .sh-b {
+  color: #fdaeb7;
+}
+html.dark .shiki .sh-c {
+  color: #79b8ff;
+}
+html.dark .shiki .sh-d {
+  color: #e1e4e8;
+}
+html.dark .shiki .sh-e {
+  color: #e1e4e8;
+}
+html.dark .shiki .sh-f {
+  color: #6a737d;
+}
+html.dark .shiki[style*='--shiki-dark'],
+html.dark .shiki span[style*='--shiki-dark'] {
+  color: var(--shiki-dark);
+  background-color: transparent !important;
+}
+
+/* Theme icon visibility */
+.fw-icon-sun {
+  display: none;
+}
+.fw-icon-moon {
+  display: inline-flex;
+}
+html.dark .fw-icon-sun {
+  display: inline-flex;
+}
+html.dark .fw-icon-moon {
+  display: none;
+}
+
+/* Global sleek thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.24) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.24);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+}
+
+.fw-sidebar,
+.fw-toc {
+  scrollbar-color: transparent transparent;
+}
+
+.fw-sidebar::-webkit-scrollbar-thumb,
+.fw-toc::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.fw-sidebar:hover,
+.fw-toc:hover {
+  scrollbar-color: rgba(128, 128, 128, 0.28) transparent;
+}
+
+.fw-sidebar:hover::-webkit-scrollbar-thumb,
+.fw-toc:hover::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+}
+
+.fw-sidebar:hover::-webkit-scrollbar-thumb:hover,
+.fw-toc:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+}

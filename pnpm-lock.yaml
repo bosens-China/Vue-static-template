@@ -255,7 +255,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1))
 
-  site:
+  sites/framework:
     dependencies:
       '@codemirror/commands':
         specifier: ^6.11.2
@@ -287,25 +287,73 @@ importers:
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
-      lodash-es:
-        specifier: ^4.17.21
-        version: 4.18.1
     devDependencies:
-      '@types/lodash-es':
-        specifier: ^4.17.12
-        version: 4.17.12
+      '@vue-static-template/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vue-static-template/use':
+        specifier: workspace:*
+        version: link:../../packages/use
+      shiki:
+        specifier: ^3.2.0
+        version: 3.23.0
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)
+      vite-plugin-vue-static:
+        specifier: workspace:*
+        version: link:../../packages/vite-plugin
+
+  sites/home:
+    devDependencies:
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)
+      vite-plugin-vue-static:
+        specifier: workspace:*
+        version: link:../../packages/vite-plugin
+
+  sites/hooks:
+    devDependencies:
+      '@vue-static-template/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@vue-static-template/use':
+        specifier: workspace:*
+        version: link:../../packages/use
+      shiki:
+        specifier: ^3.2.0
+        version: 3.23.0
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)
+      vite-plugin-vue-static:
+        specifier: workspace:*
+        version: link:../../packages/vite-plugin
+
+  sites/lulu:
+    devDependencies:
       '@types/markdown-it':
         specifier: ^14.2.0
         version: 14.2.0
       '@vue-static-template/core':
         specifier: workspace:*
-        version: link:../packages/core
+        version: link:../../packages/core
       '@vue-static-template/lulu':
         specifier: workspace:*
-        version: link:../packages/lulu
+        version: link:../../packages/lulu
       '@vue-static-template/use':
         specifier: workspace:*
-        version: link:../packages/use
+        version: link:../../packages/use
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
@@ -323,7 +371,7 @@ importers:
         version: 8.4.4(@types/node@22.20.8)(jiti@2.7.0)(yaml@2.9.1)
       vite-plugin-vue-static:
         specifier: workspace:*
-        version: link:../packages/vite-plugin
+        version: link:../../packages/vite-plugin
 
 packages:
 
@@ -1314,12 +1362,6 @@ packages:
   '@types/linkify-it@5.0.0':
     resolution: {integrity: sha512-sVDA58zAw4eWAffKOaQH5/5j3XeayukzDk+ewSsnv3p4yJEZHCCzMDiZM8e0OUrRvmpGZ85jf4yDHkHsgBNr9Q==}
 
-  '@types/lodash-es@4.17.12':
-    resolution: {integrity: sha512-0NgftHUcV4v34VhXm8QBSftKVXtbkBG3ViCjs6+eJ5a6y6Mi/jiFGPc1sC7QK+9BFhWrURE3EOggmWaSxL9OzQ==}
-
-  '@types/lodash@4.17.28':
-    resolution: {integrity: sha512-2iP9dTMtHQOGZq086o7CyIVz5h3hCS7xqG1dZg3hfbxqcB5/ZaFD+vOp9ebR8YlbCQr84OQjBiv/qgITjHSrYA==}
-
   '@types/markdown-it@14.2.0':
     resolution: {integrity: sha512-NoQ2yGlLWj4wpxMs+TYmRKk3thDrQ97agr7sFqfLsAlvoS8SNQuTrlObhFqG9iugdTtgOE9jpJ6FNM4ZGsa5xQ==}
 
@@ -2041,9 +2083,6 @@ packages:
   listr2@8.3.3:
     resolution: {integrity: sha512-LWzX2KsqcB1wqQ4AHgYb4RsDXauQiqhjLk+6hjbaeHG4zpjjVAB6wC/gz6X0l+Du1cN3pUB5ZlrvTbhGSNnUQQ==}
     engines: {node: '>=18.0.0'}
-
-  lodash-es@4.18.1:
-    resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
 
   log-update@6.1.0:
     resolution: {integrity: sha512-9ie8ItPR6tjY5uYJh8K/Zrv/RMZ5VOlOWvtZdEHYSTFKZfIBPQa9tOAEeAWhd+AnIneLJ22w5fjOYtoutpWq5w==}
@@ -3340,12 +3379,6 @@ snapshots:
 
   '@types/linkify-it@5.0.0': {}
 
-  '@types/lodash-es@4.17.12':
-    dependencies:
-      '@types/lodash': 4.17.28
-
-  '@types/lodash@4.17.28': {}
-
   '@types/markdown-it@14.2.0':
     dependencies:
       '@types/linkify-it': 5.0.0
@@ -4029,8 +4062,6 @@ snapshots:
       log-update: 6.1.0
       rfdc: 1.4.1
       wrap-ansi: 9.0.2
-
-  lodash-es@4.18.1: {}
 
   log-update@6.1.0:
     dependencies:

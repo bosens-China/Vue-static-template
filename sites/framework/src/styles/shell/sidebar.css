@@ -1,0 +1,153 @@
+/* Next.js / Vue / React-grade collapsible sidebar tree (0 B JS) */
+.fw-sb-group {
+  margin-top: 20px;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.fw-sb-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 6px;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--fw-ink);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s ease;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--fw-acc);
+  }
+}
+
+.fw-sb-chevron {
+  color: var(--fw-ink-muted);
+  opacity: 0.72;
+  transition:
+    transform 0.18s ease,
+    opacity 0.14s ease;
+}
+
+.fw-sb-summary:hover .fw-sb-chevron {
+  opacity: 1;
+}
+
+.fw-sb-group[open] > .fw-sb-summary .fw-sb-chevron {
+  transform: rotate(90deg);
+}
+
+.fw-sb-list {
+  margin: 6px 0 0 4px;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 1px solid var(--fw-rule);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-sb-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--fw-ink-2);
+  white-space: nowrap;
+  transition: color 0.14s ease;
+
+  &:hover {
+    color: var(--fw-ink);
+  }
+
+  &.is-active {
+    color: var(--fw-acc);
+    font-weight: 600;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: -13px;
+      top: 4px;
+      bottom: 4px;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--fw-acc);
+    }
+  }
+}
+
+.fw-sb-link-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mobile drawer flat utility groups */
+.fw-side-group {
+  margin-top: 20px;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.fw-side-title {
+  margin: 0 0 6px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fw-ink);
+}
+
+.fw-side-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fw-side-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--fw-ink-2);
+  transition:
+    color 0.14s ease,
+    background 0.14s ease;
+
+  &:hover {
+    color: var(--fw-ink);
+    background: var(--fw-surface-2);
+  }
+
+  &.is-active {
+    color: var(--fw-acc);
+    background: var(--fw-acc-wash);
+    font-weight: 600;
+  }
+}

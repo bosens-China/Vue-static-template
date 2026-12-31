@@ -1,0 +1,230 @@
+/* LuLu UI Docs — Base tokens, reset & theme bridge (built directly on @vue-static-template/lulu/tokens.css) */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --lulu-header-h: 60px;
+  --site-header-height: var(--lulu-header-h);
+  --ui-text: var(--ui-heading, #1e2433);
+  --site-surface: #f8fafc;
+  --site-surface-alt: #f1f5f9;
+  --site-border-subtle: var(--ui-light-border, #ededef);
+  --site-border: var(--ui-border, #d0d0d5);
+  --site-accent-soft: color-mix(in srgb, var(--ui-blue, #2a80eb) 10%, transparent);
+  --site-accent-border: color-mix(in srgb, var(--ui-blue, #2a80eb) 34%, transparent);
+  --site-dot-color: rgba(15, 23, 42, 0.085);
+}
+
+html.dark,
+[data-lu-theme='dark'] {
+  --ui-text: var(--ui-heading, #fafafa);
+  --site-surface: #111216;
+  --site-surface-alt: #181920;
+  --site-dot-color: rgba(255, 255, 255, 0.075);
+}
+
+/* Global sleek thin scrollbars (unified across all docs sites) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.24) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.24);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+}
+
+/* Sidebar & TOC scrollbars stay hidden until hovered */
+.lulu-sidebar,
+.lulu-toc {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.lulu-sidebar:hover,
+.lulu-toc:hover {
+  scrollbar-color: rgba(128, 128, 128, 0.28) transparent;
+}
+
+.lulu-sidebar::-webkit-scrollbar-thumb,
+.lulu-toc::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.lulu-sidebar:hover::-webkit-scrollbar-thumb,
+.lulu-toc:hover::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+}
+
+.lulu-sidebar::-webkit-scrollbar-thumb:hover,
+.lulu-toc::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+}
+
+html {
+  margin: 0;
+  padding: 0;
+  scrollbar-gutter: stable;
+  font-family: var(--ui-font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ui-dark, #4c5161);
+  background-color: var(--ui-page-bg, #ffffff);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(site-sidebar):not(:only-child),
+::view-transition-new(site-sidebar):not(:only-child) {
+  animation: none;
+}
+
+::view-transition-old(site-sidebar):only-child {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(site-sidebar):only-child {
+  animation: none;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--ui-page-bg, #ffffff);
+  color: var(--ui-dark, #4c5161);
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Theme icon visibility driven purely by html.dark */
+.lulu-icon-sun {
+  display: none;
+}
+.lulu-icon-moon {
+  display: inline-flex;
+}
+html.dark .lulu-icon-sun {
+  display: inline-flex;
+}
+html.dark .lulu-icon-moon {
+  display: none;
+}
+
+/* Shared demo-host spacing inside LuDemoBlock */
+.demo-host {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Compact Shiki dual-theme token classes (GitHub Light / Dark) */
+pre.shiki,
+code.shiki-inline {
+  --shiki-light: #24292e;
+  --shiki-dark: #e1e4e8;
+}
+
+:is(.lu-prose, .md-prose) code.shiki-inline {
+  color: var(--shiki-light);
+}
+
+html.dark :is(.lu-prose, .md-prose) code.shiki-inline,
+[data-lu-theme='dark'] :is(.lu-prose, .md-prose) code.shiki-inline {
+  color: var(--shiki-dark);
+}
+
+[data-lu-theme='light'] :is(.lu-prose, .md-prose) code.shiki-inline {
+  color: var(--shiki-light);
+}
+
+.sh-1 {
+  --shiki-light: #032f62;
+  --shiki-dark: #9ecbff;
+}
+
+.sh-2 {
+  --shiki-light: #005cc5;
+  --shiki-dark: #79b8ff;
+}
+
+.sh-3 {
+  --shiki-light: #6f42c1;
+  --shiki-dark: #b392f0;
+}
+
+.sh-4 {
+  --shiki-light: #22863a;
+  --shiki-dark: #85e89d;
+}
+
+.sh-5 {
+  --shiki-light: #d73a49;
+  --shiki-dark: #f97583;
+}
+
+.sh-6 {
+  --shiki-light: #e36209;
+  --shiki-dark: #ffab70;
+}
+
+.sh-7 {
+  --shiki-light: #6a737d;
+  --shiki-dark: #6a737d;
+}
+
+.sh-8 {
+  --shiki-light: #032f62;
+  --shiki-dark: #dbedff;
+}
+
+.sh-9 {
+  --shiki-light: #b31d28;
+  --shiki-dark: #fdaeb7;
+  font-style: italic;
+}
+
+.sh-10 {
+  --shiki-light: #b31d28;
+  --shiki-dark: #fdaeb7;
+}
+
+.sh-11 {
+  --shiki-light: #24292e;
+  --shiki-dark: #e1e4e8;
+  font-weight: bold;
+}
+
+.sh-12 {
+  --shiki-light: #24292e;
+  --shiki-dark: #e1e4e8;
+  font-style: italic;
+}

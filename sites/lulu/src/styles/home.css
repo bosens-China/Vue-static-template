@@ -1,0 +1,391 @@
+/* LuLu UI — Dedicated Standalone Homepage (/lulu/ & /en/lulu/) */
+.lulu-home,
+.lulu-home-hero-copy,
+.lulu-home-section-head,
+.lulu-showcase-controls,
+.lulu-showcase-copy,
+.lulu-showcase-stage,
+.lulu-pillar-card,
+.lulu-dir-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.lulu-home-hero {
+  position: relative;
+  padding: 56px 0 48px;
+  border-bottom: 1px solid var(--site-border-subtle);
+  background: radial-gradient(
+    ellipse 64% 62% at 74% 32%,
+    color-mix(in srgb, var(--ui-blue, #2a80eb) 10%, transparent),
+    transparent 72%
+  );
+}
+
+.lulu-home-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 40px;
+}
+
+.lulu-home-hero-copy {
+  align-items: flex-start;
+  text-align: left;
+  gap: 18px;
+  min-width: 0;
+}
+
+.lulu-home-hero-visual,
+.lulu-home-actions,
+.lulu-showcase-row,
+.lulu-dir-head,
+.lulu-dir-footer {
+  display: flex;
+  align-items: center;
+}
+
+.lulu-home-hero-visual {
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.lulu-home-eyebrow,
+.lulu-home-install,
+.lulu-home-copy-btn,
+.lulu-dir-chip,
+.lulu-dir-more {
+  display: inline-flex;
+  align-items: center;
+}
+
+.lulu-home-eyebrow {
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--site-accent-border);
+  border-radius: 999px;
+  background: var(--site-accent-soft);
+  font-family: var(--ui-font-mono);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--ui-blue, #2a80eb);
+}
+
+.lulu-home-h1,
+.lulu-home-h2,
+.lulu-showcase-title,
+.lulu-pillar-title,
+.lulu-dir-title {
+  margin: 0;
+  color: var(--ui-heading, #1e2433);
+}
+
+.lulu-home-sub,
+.lulu-showcase-desc,
+.lulu-pillar-body {
+  margin: 0;
+  color: var(--ui-gray, #767f90);
+}
+
+.lulu-home-h1 {
+  font-size: clamp(2rem, 4.4vw, 3.125rem);
+  font-weight: 800;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+.lulu-home-lead {
+  margin: 0;
+  max-width: 62ch;
+  font-size: clamp(0.96875rem, 1.4vw, 1.0625rem);
+  line-height: 1.65;
+  color: var(--ui-dark, #4c5161);
+}
+
+.lulu-home-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.lulu-home-install {
+  gap: 10px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--site-border);
+  border-radius: 10px;
+  background: var(--site-surface);
+  & code {
+    font-family: var(--ui-font-mono);
+    font-size: 0.84375rem;
+    color: var(--ui-heading, #1e2433);
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}
+
+.lulu-home-copy-btn {
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--site-border-subtle);
+  border-radius: 7px;
+  background: var(--ui-white, #ffffff);
+  color: var(--ui-dark, #4c5161);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 140ms ease;
+  &:hover {
+    border-color: var(--ui-blue, #2a80eb);
+    color: var(--ui-blue, #2a80eb);
+  }
+  &[data-copied='true'] {
+    border-color: var(--ui-green, #1cad70);
+    color: var(--ui-green, #1cad70);
+  }
+}
+
+html.dark .lulu-home-copy-btn {
+  background: var(--site-surface-alt);
+}
+
+/* Shared section spacing */
+.lulu-home-section {
+  padding: 48px 0;
+}
+
+.lulu-home-section + .lulu-home-section {
+  border-top: 1px solid var(--site-border-subtle);
+}
+
+.lulu-home-section-head {
+  gap: 6px;
+  margin-bottom: 24px;
+}
+
+.lulu-home-h2 {
+  font-size: clamp(1.375rem, 2.2vw, 1.625rem);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.lulu-home-sub {
+  font-size: 0.9375rem;
+}
+
+/* Live Interactive Showcase Band */
+.lulu-showcase-card {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  border: 1px solid var(--site-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ui-white, #ffffff);
+}
+
+html.dark .lulu-showcase-card,
+html.dark .lulu-dir-card {
+  background: var(--site-surface);
+}
+
+.lulu-showcase-controls {
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px;
+  border-right: 1px solid var(--site-border-subtle);
+  background: var(--site-surface);
+  & .lulu-preset-bar {
+    min-width: 0;
+  }
+}
+
+.lulu-showcase-copy {
+  gap: 8px;
+}
+
+.lulu-showcase-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.lulu-showcase-desc {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.lulu-showcase-stage {
+  justify-content: center;
+  gap: 18px;
+  padding: 28px;
+  background-color: var(--ui-page-bg, #ffffff);
+  background-image: radial-gradient(var(--site-dot-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.lulu-showcase-row {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.lulu-showcase-progress {
+  max-width: 440px;
+}
+
+/* 3 Value Pillars */
+.lulu-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lulu-pillar-card {
+  gap: 10px;
+  padding: 22px;
+  border: 1px solid var(--site-border-subtle);
+  border-radius: 12px;
+  background: var(--site-surface);
+}
+
+.lulu-pillar-tag {
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--site-accent-soft);
+  font-family: var(--ui-font-mono);
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--ui-blue, #2a80eb);
+}
+
+.lulu-pillar-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.lulu-pillar-body {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+/* 8-Category Quick Directory */
+.lulu-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
+  gap: 14px;
+}
+
+.lulu-dir-card {
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--ui-white, #ffffff);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+  &:hover {
+    border-color: var(--ui-blue, #2a80eb);
+    box-shadow: var(--ui-shadow-sm);
+  }
+}
+
+.lulu-dir-head {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lulu-dir-title {
+  font-size: 0.96875rem;
+  font-weight: 700;
+}
+
+.lulu-dir-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--site-border-subtle);
+  background: var(--site-surface);
+  font-family: var(--ui-font-mono);
+  font-size: 0.72rem;
+  color: var(--ui-gray, #767f90);
+}
+
+.lulu-dir-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lulu-dir-chip {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--site-border-subtle);
+  border-radius: 6px;
+  background: var(--site-surface);
+  font-family: var(--ui-font-mono);
+  font-size: 0.75rem;
+  color: var(--ui-dark, #4c5161);
+  text-decoration: none;
+  transition: border-color 120ms ease;
+  &:hover {
+    border-color: var(--ui-blue, #2a80eb);
+    color: var(--ui-blue, #2a80eb);
+  }
+}
+
+.lulu-dir-more {
+  margin-top: auto;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ui-blue, #2a80eb);
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.lulu-dir-footer {
+  justify-content: center;
+  margin-top: 28px;
+}
+
+@media (max-width: 960px) {
+  .lulu-home-hero-grid,
+  .lulu-showcase-card,
+  .lulu-pillars-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lulu-home-hero-grid {
+    gap: 32px;
+  }
+  .lulu-home-hero-copy {
+    align-items: center;
+    text-align: center;
+  }
+  .lulu-home-actions,
+  .lulu-home-hero-visual {
+    justify-content: center;
+  }
+  .lulu-showcase-controls {
+    border-right: 0;
+    border-bottom: 1px solid var(--site-border-subtle);
+  }
+}
+
+@media (max-width: 640px) {
+  .lulu-home-hero {
+    padding: 44px 0 36px;
+  }
+  .lulu-home-section {
+    padding: 36px 0;
+  }
+  .lulu-showcase-controls,
+  .lulu-showcase-stage {
+    padding: 20px;
+  }
+}
