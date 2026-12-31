@@ -19,6 +19,7 @@ import type {
   StaticFilesMap,
   VueStaticPluginOptions,
 } from '../types.js'
+import { createLayoutAssetPaths, DEFAULT_LAYOUT_PATHS } from './build/layout-paths.js'
 import { getPageEntryScripts, type PreparedBuildState } from './build/prepare-state.js'
 import { emitBundledSiteCss } from './css/bundle.js'
 import {
@@ -42,9 +43,9 @@ export {
   type PreparedBuildState,
 } from './build/prepare-state.js'
 
-export const UNO_CSS_FILE = 'assets/css/uno.css'
-export const TRANSITIONS_CSS_FILE = 'assets/css/transitions.css'
-export const VENDOR_JS_DIR = 'assets/js/vendor'
+export const UNO_CSS_FILE = DEFAULT_LAYOUT_PATHS.unoCssFile
+export const TRANSITIONS_CSS_FILE = DEFAULT_LAYOUT_PATHS.transitionsCssFile
+export const VENDOR_JS_DIR = DEFAULT_LAYOUT_PATHS.vendorJsDir
 
 export interface BundleEmitter {
   emitFile(asset: { type: 'asset'; fileName: string; source: string | Uint8Array }): void
@@ -110,6 +111,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
 
     const { routes, compiledList, sharedBatchScripts } = buildState
     const enableTransitions = shouldEnableTransitions(routes, navigation)
+    const layoutPaths = createLayoutAssetPaths(resolvedConfig.build?.assetsDir)
 
     const actualScriptByLogical = new Map<string, string>()
     const emittedScriptMap = new Map<string, string>()
@@ -124,9 +126,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
     for (const [key, item] of Object.entries(bundle)) {
       if (key === 'index.html' || item.type !== 'chunk') continue
       const facade = item.facadeModuleId ?? ''
-      const isBusinessChunk =
-        facade.startsWith(virtualPrefix) ||
-        /^assets\/js\/(?:pages|components|composables|utils|chunks)\//.test(key)
+      const isBusinessChunk = facade.startsWith(virtualPrefix) || layoutPaths.isBusinessJsChunk(key)
       if (
         facade === `${virtualPrefix}__empty__.js` ||
         (!isBusinessChunk && (facade.endsWith('index.html') || !(item.code ?? '').trim()))
@@ -168,7 +168,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       chunkTasks.push(
         (async () => {
           let code = item.code ?? ''
-          if (resolvedConfig.build.minify === false && key.startsWith(`${VENDOR_JS_DIR}/`)) {
+          if (resolvedConfig.build.minify === false && key.startsWith(layoutPaths.vendorJsPrefix)) {
             code = await minifyVendorChunk(key, code)
             item.code = code
           }
@@ -187,8 +187,8 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
       compiledList,
       businessScriptsForUno,
       enableTransitions,
-      unoFileName: UNO_CSS_FILE,
-      transitionsFileName: TRANSITIONS_CSS_FILE,
+      unoFileName: layoutPaths.unoCssFile,
+      transitionsFileName: layoutPaths.transitionsCssFile,
       formatOption,
       hashStrategy,
       resolveAssetUrl: params.resolveAssetUrl,
@@ -250,6 +250,7 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
           cache: storeScanCache,
         })
 
+        const shouldMinifyHtml = params.pluginOptions?.minifyHtml !== false
         const injected = injectIntoHtmlShell(sourceHtml, {
           bodyHtml: result.html,
           styleHrefs,
@@ -257,15 +258,14 @@ export async function emitSiteBundle(params: EmitSiteBundleParams): Promise<void
           scriptSrcs,
           headScripts,
           speculationRules: enableTransitions,
-          compact: params.pluginOptions?.minifyHtml === true,
+          compact: shouldMinifyHtml,
           meta: result.meta,
           resolveHeadHref: (assetPath) =>
             resolveAssetHref(normalizeShellAsset(assetPath), route.htmlFileName, explicitBase),
         })
-        const finalHtml =
-          params.pluginOptions?.minifyHtml === true
-            ? minifyHtml(injected)
-            : await formatCode(injected, 'html', formatOption)
+        const finalHtml = shouldMinifyHtml
+          ? minifyHtml(injected)
+          : await formatCode(injected, 'html', formatOption)
         return { htmlFileName: route.htmlFileName, finalHtml }
       }),
     )

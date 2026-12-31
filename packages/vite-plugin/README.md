@@ -2,9 +2,9 @@
 
 Vue Static Template 官方 **Vite 8** 插件（仅维护 Vite 8 主线，要求 `vite >= 8.4.0`），基于 [`@vue-static-template/core`](https://www.npmjs.com/package/@vue-static-template/core) 和 Vite 8（Rolldown、Oxc 和 Lightning CSS）将精简 Vue 3 SFC 编译为原生 HTML、CSS 和轻响应式 JS（Layout A：`assets/{css,js,images,fonts}/`）。
 
-HTML 和业务 JS（`assets/js/{pages,components,composables,utils}/`）默认保持轻量排版可读、纯静态页面输出 0 B JS；可安全擦除的局部标量交互保持 0 B 共享运行时，涉及 Object、Array、`Map`、`Set` 深层 `ref`、引用逃逸、`watch` 或外部 `useXxx` 组合式函数时自动切换单份惰性深层 `Proxy` 信号内核（Tree-shaking 后 `gzip` 约 3.7 KB）；全部 CSS 默认经 Lightning CSS 压缩（可设 `build.cssMinify: false` 展开）。如需脱离 Vite 在 Node.js 中编程式编译邮件或报表，请使用 [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)。
+生产构建默认开启全量内容哈希（`hash: 'all'`）与压缩（`minifyHtml: true`、Vite 8 原生 `build.minify` 和 Lightning CSS `build.cssMinify: true`），纯静态页面输出 0 B JS；可安全擦除的局部标量交互保持 0 B 共享运行时，涉及 Object、Array、`Map`、`Set` 深层 `ref`、引用逃逸、`watch` 或外部 `useXxx` 组合式函数时自动切换单份惰性深层 `Proxy` 信号内核（Tree-shaking 后 `gzip` 约 3.7 KB）。如需输出非压缩、零哈希的可读产物，可通过关闭 `build.minify` / `build.cssMinify` / `minifyHtml` 并设置 `hash: 'external' | 'none'` 切换。如需脱离 Vite 在 Node.js 中编程式编译邮件或报表，请使用 [`@vue-static-template/node`](https://www.npmjs.com/package/@vue-static-template/node)。
 
-快速上手：[文档指南](https://bosens-china.github.io/Vue-static-template/docs/quick-start.html) · API 参考：[`vite-plugin-vue-static`](https://bosens-china.github.io/Vue-static-template/api/vite-plugin.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/playground/index.html)
+快速上手：[文档指南](https://bosens-china.github.io/Vue-static-template/framework/docs/quick-start.html) · API 参考：[`vite-plugin-vue-static`](https://bosens-china.github.io/Vue-static-template/framework/api/vite-plugin.html) · 在线游乐场：[Playground](https://bosens-china.github.io/Vue-static-template/framework/playground/)
 
 ## 安装
 
@@ -29,12 +29,15 @@ export default defineConfig({
     },
   },
   build: {
-    // 全部 CSS 默认经 Vite 8 原生 Lightning CSS 压缩；如需展开可读 CSS，设为 false 即可
+    // 默认遵循 Vite 8 原生压缩；如需输出非压缩可读产物，取消下方注释：
+    // minify: false,
     // cssMinify: false,
   },
   plugins: [
     UnoCSS(),
     vueStatic({
+      // hash: 'external', // 默认 'all' 全量哈希；设为 'external' 或 'none' 输出可读文件名
+      // minifyHtml: false, // 默认 true 压缩生产 HTML；设为 false 输出排版可读 HTML
       // strictProps: true, // [param].paths.* 漏传必填 Props 时由告警升级为报错中止
       // strictStatic: ['minimal-*.html', 'blog/**'], // 设为 true 或路径列表时，产出客户端 <script> 即报 [STRICT_STATIC_VIOLATION]
       // reportStatic: true, // 构建期输出每页客户端 JS 与共享内核的组件归因摘要
@@ -57,7 +60,7 @@ export default defineConfig({
 - **Vite 8 原生管线**：遵循 `build.target`、`build.cssCodeSplit`、`build.cssMinify`、PostCSS、`unocss/vite` 和任意用户插件。默认 `cssCodeSplit: true` 下，多页站点按布局前缀分组提取 `assets/css/common-[hash].css` 并合并各页剩余样式至 `pages/<page>.css`，每页保持 1～2 个 `<link>`；支持 `<script setup>` 共享 CSS 导入及相对 `url(...)` 资源重写。
 - **零 VDOM 组件库与延迟水合**：遵循 Vite `resolve.alias`，支持 `node_modules` 中的零 VDOM `.vue` 源码组件库和 `.css` 样式包（不引入 `vue` 运行时，不兼容依赖 `h()`、生命周期或 `<Teleport>` 的传统运行时 Vue UI 库）。首屏外重组件支持 `defineAsyncComponent` 配合 `hydrateOn*` 按时机激活。
 - **归因报告与交付门禁**：`reportStatic: true` 追踪每页客户端 JS 与共享内核的组件归因链路；`strictStatic` 强制守护全站或指定页面 0 B 编译脚本；`strictProps: true` 在批量路由漏传必填 Props 时报错中止；`imageDimensions: true` 可选自动为本地静态 `<img>` 补齐整数 `width`/`height`（配按需开启的 `MISSING_IMAGE_DIMENSIONS` / `OVERSIZED_IMAGE_DIMENSIONS` 规则）；`timings: true`（或 `VUE_STATIC_TIMINGS=1`）输出构建阶段耗时。
-- **可读命名与分层哈希**：默认 `hash: 'external'` 为公共 CSS、`vendor/`、全局 CSS 和图片字体加内容哈希，HTML、页面 CSS 和业务 JS（`assets/js/{pages,components,composables,utils}/`）保持零哈希可读命名，方便后端或 JSP 模板维护。
+- **默认生产哈希与按需可读命名**：默认 `hash: 'all'` 对全部 CSS、JS 与媒体加内容哈希并压缩交付；需要后端或 JSP 模板直接维护时，可设 `hash: 'external' | 'none'` 配合 `minifyHtml: false` 与 `build: { minify: false, cssMinify: false }` 输出零哈希、1:1 分块（`assets/js/{pages,components,composables,utils}/`）的排版可读产物。
 - **开发热更新与诊断面板**：`vite dev` 支持分级缓存失效、纯 CSS 原地热更新（无 `full-reload`）和结构化 `checkSfc()` 错误遮罩层；内置零依赖编译面板 `/__vue-static/`（生产构建 0 B 注入），并提供 `vite-plugin-vue-static/oxlint` 规则拦截外部误导入编译期宏与 `vite-plugin-vue-static/tools` 编程式工具入口（`checkSite` 和 `inspectSite`）。
 - **TypeScript 7.1 Content Mapper**：内置 `typescript.contentMapper`，在 `tsconfig.json` 配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 后，无需安装 `vue` 或 Volar 即可用原生 `tsc --noEmit --runExternalCode` 检查 `.vue` 模板、外部零 VDOM `.vue` 组件库与泛型组件；保留磁盘上已有的 `.vue-static/routes.d.ts`，冷启动时在内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器 LSP 中实时更新。
 
@@ -74,7 +77,7 @@ export default defineConfig({
 
 ## 产物格式化（可选接入 Oxfmt）
 
-HTML 和业务 JS 默认由零依赖内置轻量排版器整理（`format: true`）。如需接入 Oxfmt 自定义产物风格，可按需安装 `oxfmt` 并传入 `format` 回调：
+关闭对应压缩选项（`minifyHtml: false`、`build: { minify: false, cssMinify: false }`）时，产物默认由零依赖内置轻量排版器整理（`format: true`）。如需接入 Oxfmt 自定义产物风格，可按需安装 `oxfmt` 并传入 `format` 回调：
 
 ```ts
 import { format as oxfmt } from 'oxfmt'

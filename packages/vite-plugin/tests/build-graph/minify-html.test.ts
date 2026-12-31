@@ -57,7 +57,17 @@ const devComment = '<!-- stripped comment -->'
 }
 
 describe('minifyHtml option in vite-plugin-vue-static', () => {
-  it('minifies build HTML safely (smaller output, intact pre/code/textarea/inline spacing, compact speculationrules)', async () => {
+  it('minifies build HTML by default safely and emits formatted HTML when minifyHtml: false', async () => {
+    const formattedRoot = createTempProject(createMinifyFixture())
+    await build({
+      root: formattedRoot,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [vueStatic({ minifyHtml: false })],
+    })
+    const formattedHtml = fs.readFileSync(path.join(formattedRoot, 'dist/index.html'), 'utf-8')
+    expect(formattedHtml).toContain('<script type="speculationrules">\n')
+
     const defaultRoot = createTempProject(createMinifyFixture())
     await build({
       root: defaultRoot,
@@ -65,21 +75,11 @@ describe('minifyHtml option in vite-plugin-vue-static', () => {
       logLevel: 'silent',
       plugins: [vueStatic()],
     })
-    const defaultHtml = fs.readFileSync(path.join(defaultRoot, 'dist/index.html'), 'utf-8')
-    expect(defaultHtml).toContain('<script type="speculationrules">\n')
-
-    const minifiedRoot = createTempProject(createMinifyFixture())
-    await build({
-      root: minifiedRoot,
-      configFile: false,
-      logLevel: 'silent',
-      plugins: [vueStatic({ minifyHtml: true })],
-    })
-    const minHtml = fs.readFileSync(path.join(minifiedRoot, 'dist/index.html'), 'utf-8')
+    const minHtml = fs.readFileSync(path.join(defaultRoot, 'dist/index.html'), 'utf-8')
 
     // Strictly smaller than formatted output
     expect(Buffer.byteLength(minHtml, 'utf-8')).toBeLessThan(
-      Buffer.byteLength(defaultHtml, 'utf-8'),
+      Buffer.byteLength(formattedHtml, 'utf-8'),
     )
 
     // Pre/code block preserved verbatim

@@ -67,7 +67,10 @@ function inc() {
 
     const distDir = path.join(root, 'dist')
     const outHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
-    const outJs = fs.readFileSync(path.join(distDir, 'assets/js/pages/index.js'), 'utf-8')
+    const pageJsDir = path.join(distDir, 'assets/js/pages')
+    const pageJsFile = fs.readdirSync(pageJsDir).find((f) => /^index-[\w-]+\.js$/.test(f))!
+    expect(pageJsFile).toBeDefined()
+    const outJs = fs.readFileSync(path.join(pageJsDir, pageJsFile), 'utf-8')
 
     expect(outHtml).toContain('<title>Explicit Vite Imports</title>')
     expect(outHtml).toContain('id="v-id-1"')

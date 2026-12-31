@@ -129,8 +129,8 @@ import LuTable from '@/components/LuTable.vue'
     await runBuild({
       root,
       resolve: { alias: { '@': path.join(root, 'src') } },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)
@@ -234,8 +234,8 @@ import AliasB from '~/components/AliasB.vue'
           { find: 'my-helpers', replacement: path.join(root, 'src/helpers') },
         ],
       },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)
@@ -320,8 +320,8 @@ import LuTable from '@/components/LuTable.vue'
     await runBuild({
       root,
       resolve: { alias: { '@': path.join(root, 'src') } },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)

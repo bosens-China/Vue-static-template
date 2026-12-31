@@ -2,6 +2,7 @@ import path from 'node:path'
 import type { Alias, UserConfig } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { AssetHashStrategy, BundleStrategy } from '../../types.js'
+import { DEFAULT_LAYOUT_PATHS, type LayoutAssetPaths } from '../build/layout-paths.js'
 import {
   resolveTransitiveLocalUtilChunk,
   resolveVendorChunkName,
@@ -26,38 +27,49 @@ export function resolveBundleStrategy(
   userMinify: NonNullable<UserConfig['build']>['minify'],
 ): ResolvedBundleStrategy {
   if (strategy === 'readable' || strategy === 'compact') return strategy
-  return userMinify ? 'compact' : 'readable'
+  return userMinify === false ? 'readable' : 'compact'
 }
 
 export interface CodeSplittingParams {
   bundleStrategy: ResolvedBundleStrategy
-  vendorJsDir: string
+  vendorJsDir?: string
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
   localModuleNameByPath: Map<string, string>
   getRootDir?: () => string | undefined
   getAliases?: () => readonly Alias[] | undefined
+  getLayoutPaths?: () => LayoutAssetPaths
 }
 
 export function createChunkFileNames(params: {
   bundleStrategy: ResolvedBundleStrategy
   hashStrategy: AssetHashStrategy
-  vendorJsDir: string
+  vendorJsDir?: string
+  getLayoutPaths?: () => LayoutAssetPaths
 }): NonNullable<RolldownOutput['chunkFileNames']> {
-  const { bundleStrategy, hashStrategy, vendorJsDir } = params
+  const { bundleStrategy, hashStrategy, getLayoutPaths } = params
   const entryPattern = hashStrategy === 'all' ? '[name]-[hash].js' : '[name].js'
   const hashSuffix = hashStrategy === 'none' ? '' : '-[hash]'
-  const vendorPattern = `${vendorJsDir}/[name]${hashSuffix}.js`
+  const resolveLayout = (): LayoutAssetPaths => getLayoutPaths?.() ?? DEFAULT_LAYOUT_PATHS
+  const resolveVendorDir = (): string =>
+    getLayoutPaths
+      ? getLayoutPaths().vendorJsDir
+      : (params.vendorJsDir ?? DEFAULT_LAYOUT_PATHS.vendorJsDir)
   if (bundleStrategy === 'compact') {
-    const vendorPrefix = `${vendorJsDir}/`
-    const sharedPattern = `assets/js/chunks/[name]${hashSuffix}.js`
     return (chunkInfo) => {
+      const layout = resolveLayout()
+      const vendorPrefix = `${resolveVendorDir()}/`
       if (chunkInfo.name.startsWith(vendorPrefix)) return `[name]${hashSuffix}.js`
-      if (chunkInfo.name.startsWith('assets/js/')) return entryPattern
-      return sharedPattern
+      if (chunkInfo.name.startsWith(layout.jsPrefix)) return entryPattern
+      return `${layout.jsChunksPrefix}[name]${hashSuffix}.js`
     }
   }
-  return (chunkInfo) => (chunkInfo.name.startsWith('assets/js/') ? entryPattern : vendorPattern)
+  return (chunkInfo) => {
+    const layout = resolveLayout()
+    return chunkInfo.name.startsWith(layout.jsPrefix)
+      ? entryPattern
+      : `${resolveVendorDir()}/[name]${hashSuffix}.js`
+  }
 }
 
 export function createCodeSplittingConfig(
@@ -65,13 +77,18 @@ export function createCodeSplittingConfig(
 ): NonNullable<RolldownOutput['codeSplitting']> {
   const {
     bundleStrategy,
-    vendorJsDir,
     virtualPrefix,
     knownVendorByPath,
     localModuleNameByPath,
     getRootDir,
     getAliases,
+    getLayoutPaths,
   } = params
+  const resolveLayout = (): LayoutAssetPaths => getLayoutPaths?.() ?? DEFAULT_LAYOUT_PATHS
+  const resolveVendorDir = (): string =>
+    getLayoutPaths
+      ? getLayoutPaths().vendorJsDir
+      : (params.vendorJsDir ?? DEFAULT_LAYOUT_PATHS.vendorJsDir)
 
   if (bundleStrategy === 'compact') {
     const resolveCompactVendor = (id: string): string | null =>
@@ -93,14 +110,15 @@ export function createCodeSplittingConfig(
           minSize: 0,
           includeDependenciesRecursively: false,
           name: (id) =>
-            isReactivityModuleId(id, knownVendorByPath) ? `${vendorJsDir}/reactivity` : null,
+            isReactivityModuleId(id, knownVendorByPath) ? `${resolveVendorDir()}/reactivity` : null,
         },
         {
           debugName: 'vue-static-dom',
           priority: 20,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (id) => (isDomRuntimeModuleId(id, knownVendorByPath) ? `${vendorJsDir}/dom` : null),
+          name: (id) =>
+            isDomRuntimeModuleId(id, knownVendorByPath) ? `${resolveVendorDir()}/dom` : null,
         },
         {
           debugName: 'vue-static-vendor',
@@ -109,7 +127,7 @@ export function createCodeSplittingConfig(
           includeDependenciesRecursively: false,
           name: (id) => {
             const vendorName = resolveCompactVendor(id)
-            return vendorName ? `${vendorJsDir}/${vendorName}` : null
+            return vendorName ? `${resolveVendorDir()}/${vendorName}` : null
           },
         },
         {
@@ -117,7 +135,7 @@ export function createCodeSplittingConfig(
           priority: 5,
           minSize: 0,
           includeDependenciesRecursively: false,
-          name: (id) => (resolveCompactVendor(id) ? `${vendorJsDir}/vendor-shared` : null),
+          name: (id) => (resolveCompactVendor(id) ? `${resolveVendorDir()}/vendor-shared` : null),
         },
       ],
     }
@@ -145,8 +163,8 @@ export function createCodeSplittingConfig(
         minSize: 0,
         includeDependenciesRecursively: false,
         name: (id) =>
-          id.startsWith(`${virtualPrefix}assets/js/components/`)
-            ? id.slice(virtualPrefix.length).replace(/\.js$/, '')
+          id.startsWith(`${virtualPrefix}${DEFAULT_LAYOUT_PATHS.jsComponentsPrefix}`)
+            ? resolveLayout().toOutputChunkName(id.slice(virtualPrefix.length).replace(/\.js$/, ''))
             : null,
       },
       {
@@ -157,11 +175,11 @@ export function createCodeSplittingConfig(
         name: (id) => {
           if (VITE_ASSET_QUERY_RE.test(id)) return null
           const cleanId = cleanModuleId(id)
-          return (
+          const logical =
             localModuleNameByPath.get(cleanId) ??
             localModuleNameByPath.get(normalizeFsPath(path.resolve(cleanId))) ??
             null
-          )
+          return logical ? resolveLayout().toOutputChunkName(logical) : null
         },
       },
       {
@@ -186,14 +204,16 @@ export function createCodeSplittingConfig(
         priority: 5,
         minSize: 0,
         includeDependenciesRecursively: false,
-        name: (id) =>
-          resolveTransitiveLocalUtilChunk(
+        name: (id) => {
+          const logical = resolveTransitiveLocalUtilChunk(
             id,
             virtualPrefix,
             localModuleNameByPath,
             getRootDir?.(),
             getAliases?.(),
-          ),
+          )
+          return logical ? resolveLayout().toOutputChunkName(logical) : null
+        },
       },
     ],
   }

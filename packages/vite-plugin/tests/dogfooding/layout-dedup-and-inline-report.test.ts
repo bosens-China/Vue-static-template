@@ -109,7 +109,8 @@ const navItems = catalog.map((item) => ({
       root,
       logLevel: 'warn',
       customLogger: logger,
-      plugins: [vueStatic()],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const compJsDir = path.join(root, 'dist', 'assets', 'js', 'components')

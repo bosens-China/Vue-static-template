@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { CompileDiagnostic } from '@vue-static-template/core'
 import { Parser } from 'htmlparser2'
+import { createLayoutAssetPaths } from '../assets/build/layout-paths.js'
 import { normalizeFsPath } from '../path-utils.js'
 import { isPathOnlyBase } from '../routing/seo.js'
 
@@ -85,8 +86,10 @@ export function checkPageStaticLinks(params: {
   entryFile: string
   explicitBase: string | null
   knownOutputs: ReadonlySet<string>
+  assetsDir?: string
 }): CompileDiagnostic[] {
   const { html, htmlFileName, entryFile, explicitBase, knownOutputs } = params
+  const assetsPrefix = createLayoutAssetPaths(params.assetsDir).assetsPrefix
   const diagnostics: CompileDiagnostic[] = []
   const seen = new Set<string>()
 
@@ -99,7 +102,7 @@ export function checkPageStaticLinks(params: {
     if (!rawUrl) return
     const normalized = normalizeTargetPath(rawUrl, htmlFileName, explicitBase)
     if (normalized === null) return
-    if (normalized.startsWith('assets/')) {
+    if (normalized.startsWith(assetsPrefix)) {
       if (knownOutputs.has(normalized)) return
       const key = `${code}:${rawUrl}`
       if (seen.has(key)) return

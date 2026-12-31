@@ -112,13 +112,12 @@ import LuPagination from '../components/LuPagination.vue'
     expect(primaryCss).toContain('.site-layout-main[data-v-site-layout]')
 
     // Page/batch CSS files under (site)/layout.vue do NOT duplicate tokens, prose, or layout CSS!
-    for (const pageCssRel of [
-      'assets/css/pages/index.css',
-      'assets/css/pages/guide-slug.css',
-      'assets/css/pages/components-slug.css',
-    ]) {
-      expect(files).toContain(pageCssRel)
-      const pageCss = read(outDir, pageCssRel)
+    for (const stem of ['index', 'guide-slug', 'components-slug']) {
+      const pageCssRel = files.find((f) =>
+        new RegExp(`^assets/css/pages/${stem}-[a-f0-9]{8}\\.css$`).test(f),
+      )
+      expect(pageCssRel, `missing ${stem} css`).toBeDefined()
+      const pageCss = read(outDir, pageCssRel!)
       expect(pageCss).not.toContain('--lu-token-0')
       expect(pageCss).not.toContain('.prose-rule-0')
       expect(pageCss).not.toContain('.site-layout-main')
@@ -128,8 +127,12 @@ import LuPagination from '../components/LuPagination.vue'
     expect(files.some((f) => /^assets\/css\/common-2(?:-[a-f0-9]{8})?\.css$/.test(f))).toBe(false)
     expect(read(outDir, 'minimal-button.html').match(/rel="stylesheet"/g)?.length).toBe(1)
     expect(read(outDir, 'minimal-pagination.html').match(/rel="stylesheet"/g)?.length).toBe(1)
-    expect(read(outDir, 'assets/css/pages/minimal-button.css')).toContain('--lu-token-0')
-    expect(read(outDir, 'assets/css/pages/minimal-button.css')).not.toContain('.prose-rule-0')
+    const minBtnCss = files.find((f) =>
+      /^assets\/css\/pages\/minimal-button-[a-f0-9]{8}\.css$/.test(f),
+    )!
+    expect(minBtnCss).toBeDefined()
+    expect(read(outDir, minBtnCss)).toContain('--lu-token-0')
+    expect(read(outDir, minBtnCss)).not.toContain('.prose-rule-0')
 
     // Every single built HTML page has strictly <= 2 stylesheet links
     const htmlFiles = files.filter((f) => f.endsWith('.html'))

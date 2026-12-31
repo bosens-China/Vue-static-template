@@ -100,8 +100,8 @@ const StaticBanner = defineAsyncComponent({
       root,
       configFile: false,
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(outDir)

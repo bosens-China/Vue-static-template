@@ -174,7 +174,7 @@ describe('inspectSite() MISSING_VUE_STATIC_PLUGIN enforcement', () => {
     expect(diag.code).toBe('MISSING_VUE_STATIC_PLUGIN')
     expect(diag.file).toContain('vite.config.ts')
     expect(diag.hint).toContain('plugins: [vueStatic()]')
-    expect(diag.docsUrl).toContain('/api/vite-plugin.html')
+    expect(diag.docsUrl).toContain('/framework/api/vite-plugin.html')
   })
 
   it('fails CLI `vue-static inspect` when no vite config exists, and allows configFile: false / pluginOptions bypass', async () => {

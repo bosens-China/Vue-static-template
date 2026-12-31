@@ -14,6 +14,7 @@ import { toCorePageI18nConfig } from '../routing/i18n-scan.js'
 import {
   buildPageAlternates,
   buildPageHreflangLinks,
+  isNotFoundRoute,
   resolveHtmlLang,
   resolveI18nOptions,
   type I18nSiteRoutesIndex,
@@ -78,11 +79,20 @@ export async function compileViteRoute(params: {
     buildAbsoluteUrl: (htmlFileName) =>
       buildAbsoluteRouteUrl(htmlFileName, options.site, routeBase),
   })
+  const defaultCanonical =
+    isNotFoundRoute(route) || route.pagePrefix.endsWith('/404')
+      ? undefined
+      : buildAbsoluteRouteUrl(route.htmlFileName, options.site, routeBase)
   const i18nMetaContext: I18nMetaContext | undefined =
-    resolvedI18n && route.locale
+    defaultCanonical || (resolvedI18n && route.locale)
       ? {
-          defaultLang: resolveHtmlLang(resolvedI18n, route.locale),
-          ...(hreflangLinks.length > 0 ? { hreflangLinks } : {}),
+          ...(defaultCanonical ? { defaultCanonical } : {}),
+          ...(resolvedI18n && route.locale
+            ? {
+                defaultLang: resolveHtmlLang(resolvedI18n, route.locale),
+                ...(hreflangLinks.length > 0 ? { hreflangLinks } : {}),
+              }
+            : {}),
         }
       : undefined
   const coreI18n = toCorePageI18nConfig(resolvedI18n, i18nSiteIndex)

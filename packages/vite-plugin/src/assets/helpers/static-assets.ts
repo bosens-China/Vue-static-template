@@ -8,6 +8,7 @@ import {
 import type { Alias, ResolvedConfig } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { AssetHashStrategy } from '../../types.js'
+import { DEFAULT_LAYOUT_PATHS } from '../build/layout-paths.js'
 import { applyContentHash, resolveLayoutAssetFileName } from '../post-process.js'
 
 export interface EmittedStaticAsset {
@@ -37,11 +38,12 @@ function allocateBuildAssetFileName(
   bytes: Uint8Array,
   hashStrategy: AssetHashStrategy,
   emittedStaticAssets: Map<string, EmittedStaticAsset>,
+  assetsDir?: string,
 ): string {
   const baseName = path.basename(absPath)
   const rawExt = path.extname(baseName)
   const rawStem = rawExt ? baseName.slice(0, -rawExt.length) : baseName
-  const layoutLogical = resolveLayoutAssetFileName({ name: baseName }, 'none')
+  const layoutLogical = resolveLayoutAssetFileName({ name: baseName }, 'none', true, assetsDir)
     .replace('[name]', rawStem)
     .replace('[extname]', rawExt)
   const hashed = hashStrategy === 'none' ? layoutLogical : applyContentHash(layoutLogical, bytes)
@@ -294,10 +296,10 @@ export function resolveTransitiveLocalUtilChunk(
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
     .toLowerCase()
-  let candidate = `assets/js/utils/${kebab || 'module'}`
+  let candidate = `${DEFAULT_LAYOUT_PATHS.jsUtilsPrefix}${kebab || 'module'}`
   let suffix = 2
   while (usedNames.has(candidate)) {
-    candidate = `assets/js/utils/${kebab || 'module'}-${suffix++}`
+    candidate = `${DEFAULT_LAYOUT_PATHS.jsUtilsPrefix}${kebab || 'module'}-${suffix++}`
   }
   localModuleNameByPath.set(resolved, candidate)
   return candidate
@@ -345,7 +347,13 @@ export function createViteAssetUrlResolver(
     const key = normalizeFsPath(absPath)
     let entry = emittedStaticAssets.get(key)
     if (!entry) {
-      const fileName = allocateBuildAssetFileName(absPath, bytes, hashStrategy, emittedStaticAssets)
+      const fileName = allocateBuildAssetFileName(
+        absPath,
+        bytes,
+        hashStrategy,
+        emittedStaticAssets,
+        resolvedConfig.build?.assetsDir,
+      )
       entry = { fileName, source: bytes }
       emittedStaticAssets.set(key, entry)
     }

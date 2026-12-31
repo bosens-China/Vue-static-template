@@ -1,12 +1,14 @@
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
-import type { CssSegment } from './segments.js'
+import { DEFAULT_LAYOUT_PATHS, type LayoutAssetPaths } from '../build/layout-paths.js'
+import { collectHoistableScopedSegments, type CssSegment } from './segments.js'
 
 export interface CommonPrefixGroup {
   logicalFileName: string
   segments: CssSegment[]
   memberPages: Set<string>
   prefixLength: number
+  hoistedSegmentIds?: ReadonlySet<string>
 }
 
 interface TrieNode {
@@ -54,15 +56,44 @@ function countDistinctEntries(
   return entries.size
 }
 
-function hasDeeperMultiEntryLayoutSubgroup(
+function countDistinctSeqKeys(
+  memberIndices: readonly number[],
+  fullSeqKeys: readonly string[],
+): number {
+  const keys = new Set<string>()
+  for (const idx of memberIndices) keys.add(fullSeqKeys[idx]!)
+  return keys.size
+}
+
+function isStrictPrefixOfSelected(
+  candidatePrefix: readonly CssSegment[],
+  selected: ReadonlyArray<{ segments: readonly CssSegment[] }>,
+): boolean {
+  const len = candidatePrefix.length
+  for (const group of selected) {
+    if (group.segments.length <= len) continue
+    let matches = true
+    for (let i = 0; i < len; i++) {
+      if (group.segments[i]!.id !== candidatePrefix[i]!.id) {
+        matches = false
+        break
+      }
+    }
+    if (matches) return true
+  }
+  return false
+}
+
+function hasDeeperMultiEntrySubgroup(
   compiledList: readonly CachedPageCompilation[],
   allSeqs: readonly CssSegment[][],
+  fullSeqKeys: readonly string[],
   globalLcp: number,
 ): boolean {
   const root: TrieNode = { depth: 0, segment: null, members: [], children: new Map() }
   for (let i = 0; i < compiledList.length; i++) {
-    if (compiledList[i]!.route.layouts.length === 0) continue
     const seq = allSeqs[i]!
+    if (seq.length === 0) continue
     let cur = root
     for (let d = 0; d < seq.length; d++) {
       const seg = seq[d]!
@@ -85,7 +116,8 @@ function hasDeeperMultiEntryLayoutSubgroup(
       nextAuthored &&
       node.members.length >= 2 &&
       node.members.length < compiledList.length &&
-      countDistinctEntries(node.members, compiledList) >= 2
+      countDistinctEntries(node.members, compiledList) >= 2 &&
+      countDistinctSeqKeys(node.members, fullSeqKeys) >= 2
     ) {
       return true
     }
@@ -98,11 +130,13 @@ function hasDeeperMultiEntryLayoutSubgroup(
   return checkNode(root, false)
 }
 
-function selectBestLayoutPrefixCandidate(
+function selectBestPrefixCandidate(
   unassigned: ReadonlySet<number>,
   compiledList: readonly CachedPageCompilation[],
   allSeqs: readonly CssSegment[][],
+  fullSeqKeys: readonly string[],
   segByteCache: ReadonlyMap<string, number>,
+  selected: ReadonlyArray<{ segments: readonly CssSegment[] }>,
 ): PrefixCandidate | null {
   const root: TrieNode = { depth: 0, segment: null, members: [], children: new Map() }
   for (const idx of unassigned) {
@@ -148,19 +182,34 @@ function selectBestLayoutPrefixCandidate(
       return
     }
 
+    const distinctFull = countDistinctSeqKeys(node.members, fullSeqKeys)
+    if (distinctFull < 2) return
+    if (selected.length > 0 && distinctFull <= 2) {
+      const allLayoutLess = node.members.every(
+        (idx) => compiledList[idx]!.route.layouts.length === 0,
+      )
+      if (
+        allLayoutLess &&
+        isStrictPrefixOfSelected(allSeqs[node.members[0]!]!.slice(0, node.depth), selected)
+      ) {
+        return
+      }
+    }
+
     let firstRouteKey = compiledList[node.members[0]!]!.route.htmlFileName
     for (let i = 1; i < node.members.length; i++) {
       const key = compiledList[node.members[i]!]!.route.htmlFileName
       if (key.localeCompare(firstRouteKey) < 0) firstRouteKey = key
     }
 
+    const copyMultiplier = distinctFull - 1
     const candidate: PrefixCandidate = {
       depth: node.depth,
       members: node.members,
       authoredBytes: curAuthored,
       totalBytes: curTotal,
-      authoredSavings: (node.members.length - 1) * curAuthored,
-      totalSavings: (node.members.length - 1) * curTotal,
+      authoredSavings: copyMultiplier * curAuthored,
+      totalSavings: copyMultiplier * curTotal,
       firstRouteKey,
     }
 
@@ -184,81 +233,155 @@ function selectBestLayoutPrefixCandidate(
   return best
 }
 
+function hoistSharedScopedComponentCss(
+  groups: CommonPrefixGroup[],
+  compiledList: readonly CachedPageCompilation[],
+  pageSegments: ReadonlyMap<string, CssSegment[]>,
+  layoutPaths: LayoutAssetPaths,
+): CommonPrefixGroup[] {
+  const sortedPages = [...compiledList].sort((a, b) =>
+    a.route.htmlFileName.localeCompare(b.route.htmlFileName),
+  )
+  const hoistabilityCache = new Map<string, boolean>()
+
+  if (groups.length === 0) {
+    const hoisted = collectHoistableScopedSegments(
+      sortedPages,
+      pageSegments,
+      0,
+      new Set(),
+      hoistabilityCache,
+    )
+    if (hoisted.length === 0) return groups
+    const hoistedIds = new Set(hoisted.map((s) => s.id))
+    const memberPages = new Set<string>()
+    for (const compiled of sortedPages) {
+      const segs = pageSegments.get(compiled.route.htmlFileName) ?? []
+      if (segs.some((s) => hoistedIds.has(s.id))) {
+        memberPages.add(compiled.route.htmlFileName)
+      }
+    }
+    if (memberPages.size < 2) return groups
+    return [
+      {
+        logicalFileName: layoutPaths.commonCssFile,
+        segments: hoisted,
+        memberPages,
+        prefixLength: 0,
+        hoistedSegmentIds: hoistedIds,
+      },
+    ]
+  }
+
+  return groups.map((group) => {
+    const groupPages = sortedPages.filter((c) => group.memberPages.has(c.route.htmlFileName))
+    const prefixIds = new Set(group.segments.map((s) => s.id))
+    const hoisted = collectHoistableScopedSegments(
+      groupPages,
+      pageSegments,
+      group.prefixLength,
+      prefixIds,
+      hoistabilityCache,
+    )
+    if (hoisted.length === 0) return group
+    return {
+      ...group,
+      segments: [...group.segments, ...hoisted],
+      hoistedSegmentIds: new Set(hoisted.map((s) => s.id)),
+    }
+  })
+}
+
 export function planCommonPrefixGroups(
   compiledList: readonly CachedPageCompilation[],
   pageSegments: ReadonlyMap<string, CssSegment[]>,
+  layoutPaths: LayoutAssetPaths = DEFAULT_LAYOUT_PATHS,
 ): CommonPrefixGroup[] {
   if (compiledList.length < 2) return []
 
   const allSeqs = compiledList.map((c) => pageSegments.get(c.route.htmlFileName) ?? [])
+  const fullSeqKeys = allSeqs.map((seq) => seq.map((s) => s.id).join('\0'))
   const globalLcp = computeCommonPrefixLength(allSeqs)
+  let groups: CommonPrefixGroup[]
 
-  if (!hasDeeperMultiEntryLayoutSubgroup(compiledList, allSeqs, globalLcp)) {
-    if (globalLcp === 0) return []
-    return [
-      {
-        logicalFileName: 'assets/css/common.css',
-        segments: allSeqs[0]!.slice(0, globalLcp),
-        memberPages: new Set(compiledList.map((c) => c.route.htmlFileName)),
-        prefixLength: globalLcp,
-      },
-    ]
-  }
-
-  const segByteCache = new Map<string, number>()
-  for (const seq of allSeqs) {
-    for (const seg of seq) {
-      if (!segByteCache.has(seg.id)) {
-        segByteCache.set(seg.id, Buffer.byteLength(seg.rawCode, 'utf-8'))
+  if (!hasDeeperMultiEntrySubgroup(compiledList, allSeqs, fullSeqKeys, globalLcp)) {
+    groups =
+      globalLcp === 0
+        ? []
+        : [
+            {
+              logicalFileName: layoutPaths.commonCssFile,
+              segments: allSeqs[0]!.slice(0, globalLcp),
+              memberPages: new Set(compiledList.map((c) => c.route.htmlFileName)),
+              prefixLength: globalLcp,
+            },
+          ]
+  } else {
+    const segByteCache = new Map<string, number>()
+    for (const seq of allSeqs) {
+      for (const seg of seq) {
+        if (!segByteCache.has(seg.id)) {
+          segByteCache.set(seg.id, Buffer.byteLength(seg.rawCode, 'utf-8'))
+        }
       }
     }
-  }
 
-  const unassigned = new Set<number>()
-  for (let i = 0; i < compiledList.length; i++) {
-    if (compiledList[i]!.route.layouts.length > 0 && allSeqs[i]!.length > 0) {
-      unassigned.add(i)
+    const unassigned = new Set<number>()
+    for (let i = 0; i < compiledList.length; i++) {
+      if (allSeqs[i]!.length > 0) unassigned.add(i)
+    }
+
+    const selected: Array<{
+      segments: CssSegment[]
+      memberPages: Set<string>
+      prefixLength: number
+    }> = []
+
+    while (unassigned.size >= 2) {
+      const best = selectBestPrefixCandidate(
+        unassigned,
+        compiledList,
+        allSeqs,
+        fullSeqKeys,
+        segByteCache,
+        selected,
+      )
+      if (!best) break
+      const firstMemberIdx = best.members[0]!
+      const memberPages = new Set<string>()
+      for (const idx of best.members) {
+        unassigned.delete(idx)
+        memberPages.add(compiledList[idx]!.route.htmlFileName)
+      }
+      selected.push({
+        segments: allSeqs[firstMemberIdx]!.slice(0, best.depth),
+        memberPages,
+        prefixLength: best.depth,
+      })
+    }
+
+    if (selected.length === 0) {
+      groups =
+        globalLcp === 0
+          ? []
+          : [
+              {
+                logicalFileName: layoutPaths.commonCssFile,
+                segments: allSeqs[0]!.slice(0, globalLcp),
+                memberPages: new Set(compiledList.map((c) => c.route.htmlFileName)),
+                prefixLength: globalLcp,
+              },
+            ]
+    } else {
+      groups = selected.map((group, idx) => ({
+        logicalFileName:
+          idx === 0 ? layoutPaths.commonCssFile : `${layoutPaths.cssPrefix}common-${idx + 1}.css`,
+        segments: group.segments,
+        memberPages: group.memberPages,
+        prefixLength: group.prefixLength,
+      }))
     }
   }
 
-  const selected: Array<{
-    segments: CssSegment[]
-    memberPages: Set<string>
-    prefixLength: number
-  }> = []
-
-  while (unassigned.size >= 2) {
-    const best = selectBestLayoutPrefixCandidate(unassigned, compiledList, allSeqs, segByteCache)
-    if (!best) break
-    const firstMemberIdx = best.members[0]!
-    const memberPages = new Set<string>()
-    for (const idx of best.members) {
-      unassigned.delete(idx)
-      memberPages.add(compiledList[idx]!.route.htmlFileName)
-    }
-    selected.push({
-      segments: allSeqs[firstMemberIdx]!.slice(0, best.depth),
-      memberPages,
-      prefixLength: best.depth,
-    })
-  }
-
-  if (selected.length === 0) {
-    if (globalLcp === 0) return []
-    return [
-      {
-        logicalFileName: 'assets/css/common.css',
-        segments: allSeqs[0]!.slice(0, globalLcp),
-        memberPages: new Set(compiledList.map((c) => c.route.htmlFileName)),
-        prefixLength: globalLcp,
-      },
-    ]
-  }
-
-  return selected.map((group, idx) => ({
-    logicalFileName: idx === 0 ? 'assets/css/common.css' : `assets/css/common-${idx + 1}.css`,
-    segments: group.segments,
-    memberPages: group.memberPages,
-    prefixLength: group.prefixLength,
-  }))
+  return hoistSharedScopedComponentCss(groups, compiledList, pageSegments, layoutPaths)
 }

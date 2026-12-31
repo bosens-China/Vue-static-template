@@ -204,7 +204,9 @@ import '@/styles/prose.css'
     expect(emittedFont).toBeDefined()
     expect(files.some((f) => f.includes('hero-'))).toBe(false)
 
-    const css = read(outDir, 'assets/css/pages/index.css')
+    const indexCss = files.find((f) => /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f))!
+    expect(indexCss).toBeDefined()
+    const css = read(outDir, indexCss)
     // External postcss.config.mjs plugin executed AND sub/fonts.css url('./demo.woff2') resolved relative to sub/
     expect(css).toContain('--from-external-postcss: 1')
     expect(css).toContain(`../../${emittedFont!.replace(/^assets\//, '')}`)
@@ -301,7 +303,9 @@ import '@/styles/main.css'
     const files = listFilesRecursive(outDir)
     const emittedFont = files.find((f) => /^assets\/fonts\/demo-[0-9a-f]{8}\.woff2$/.test(f))
     expect(emittedFont).toBeDefined()
-    const css = read(outDir, 'assets/css/pages/index.css')
+    const indexCss = files.find((f) => /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f))!
+    expect(indexCss).toBeDefined()
+    const css = read(outDir, indexCss)
     expect(css).toContain('--from-ancestor-postcss: 1')
     expect(css).toContain(`../../${emittedFont!.replace(/^assets\//, '')}`)
 

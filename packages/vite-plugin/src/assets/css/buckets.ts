@@ -1,4 +1,5 @@
 import type { CachedPageCompilation } from '../../types.js'
+import { createLayoutAssetPaths, type LayoutAssetPaths } from '../build/layout-paths.js'
 import { planCommonPrefixGroups } from './prefix-groups.js'
 import type { CssLayerKind, CssSegment } from './segments.js'
 
@@ -47,6 +48,7 @@ function allocateSequentialBucketName(
 function planSiteWideSingleCss(
   compiledList: readonly CachedPageCompilation[],
   pageSegments: ReadonlyMap<string, CssSegment[]>,
+  layoutPaths: LayoutAssetPaths,
 ): CssBundlePlan {
   const seen = new Set<string>()
   const merged: CssSegment[] = []
@@ -68,7 +70,7 @@ function planSiteWideSingleCss(
 
   for (const { route } of compiledList) pageBucketIndices.set(route.htmlFileName, [0])
   return {
-    buckets: [{ logicalFileName: 'assets/css/style.css', kind: 'style', segments: merged }],
+    buckets: [{ logicalFileName: layoutPaths.styleCssFile, kind: 'style', segments: merged }],
     pageBucketIndices,
   }
 }
@@ -77,10 +79,12 @@ export function planSiteCssBuckets(params: {
   compiledList: readonly CachedPageCompilation[]
   pageSegments: ReadonlyMap<string, CssSegment[]>
   cssCodeSplit: boolean
+  assetsDir?: string
 }): CssBundlePlan {
   const { compiledList, pageSegments, cssCodeSplit } = params
+  const layoutPaths = createLayoutAssetPaths(params.assetsDir)
   if (compiledList.length === 0) return { buckets: [], pageBucketIndices: new Map() }
-  if (!cssCodeSplit) return planSiteWideSingleCss(compiledList, pageSegments)
+  if (!cssCodeSplit) return planSiteWideSingleCss(compiledList, pageSegments, layoutPaths)
 
   const pageBucketIndices = new Map<string, number[]>()
   if (compiledList.length === 1) {
@@ -94,7 +98,7 @@ export function planSiteCssBuckets(params: {
     return {
       buckets: [
         {
-          logicalFileName: `assets/css/pages/${only.route.pagePrefix}.css`,
+          logicalFileName: `${layoutPaths.cssPagesPrefix}${only.route.pagePrefix}.css`,
           kind: 'page',
           segments: segs,
         },
@@ -103,10 +107,13 @@ export function planSiteCssBuckets(params: {
     }
   }
 
-  const commonGroups = planCommonPrefixGroups(compiledList, pageSegments)
+  const commonGroups = planCommonPrefixGroups(compiledList, pageSegments, layoutPaths)
   const buckets: CssBundleBucket[] = []
   const allocatedNames = new Set<string>()
-  const assignedCommonByPage = new Map<string, { bucketIdx: number; prefixLength: number }>()
+  const assignedCommonByPage = new Map<
+    string,
+    { bucketIdx: number; prefixLength: number; hoistedSegmentIds?: ReadonlySet<string> }
+  >()
 
   for (const group of commonGroups) {
     const bucketIdx = buckets.length
@@ -120,6 +127,7 @@ export function planSiteCssBuckets(params: {
       assignedCommonByPage.set(htmlFileName, {
         bucketIdx,
         prefixLength: group.prefixLength,
+        ...(group.hoistedSegmentIds ? { hoistedSegmentIds: group.hoistedSegmentIds } : {}),
       })
     }
   }
@@ -129,7 +137,9 @@ export function planSiteCssBuckets(params: {
     const assigned = assignedCommonByPage.get(compiled.route.htmlFileName)
     pageBucketIndices.set(compiled.route.htmlFileName, assigned ? [assigned.bucketIdx] : [])
     const prefixLen = assigned ? assigned.prefixLength : 0
-    const rem = (pageSegments.get(compiled.route.htmlFileName) ?? []).slice(prefixLen)
+    const hoistedIds = assigned?.hoistedSegmentIds
+    const rawRem = (pageSegments.get(compiled.route.htmlFileName) ?? []).slice(prefixLen)
+    const rem = hoistedIds ? rawRem.filter((seg) => !hoistedIds.has(seg.id)) : rawRem
     if (rem.length === 0) continue
     const key = rem.map((s) => s.id).join('\0')
     const existing = remainderGroups.get(key)
@@ -180,7 +190,7 @@ export function planSiteCssBuckets(params: {
 
   for (const group of singleGroups) {
     const route = group.members[0]!.route
-    const preferred = `assets/css/pages/${route.pagePrefix}.css`
+    const preferred = `${layoutPaths.cssPagesPrefix}${route.pagePrefix}.css`
     if (!allocatedNames.has(preferred)) {
       allocatedNames.add(preferred)
       registerBucket(
@@ -189,7 +199,7 @@ export function planSiteCssBuckets(params: {
       )
     } else {
       const logicalFileName = allocateSequentialBucketName(
-        `assets/css/pages/${route.pagePrefix}`,
+        `${layoutPaths.cssPagesPrefix}${route.pagePrefix}`,
         allocatedNames,
       )
       registerBucket(
@@ -209,7 +219,7 @@ export function planSiteCssBuckets(params: {
       (a, b) =>
         b.members.length - a.members.length || a.firstRouteKey.localeCompare(b.firstRouteKey),
     )
-    const preferredBase = `assets/css/pages/${batchSlug}.css`
+    const preferredBase = `${layoutPaths.cssPagesPrefix}${batchSlug}.css`
     groups.forEach((group, idx) => {
       if (idx === 0 && !allocatedNames.has(preferredBase)) {
         allocatedNames.add(preferredBase)
@@ -220,7 +230,7 @@ export function planSiteCssBuckets(params: {
         return
       }
       const logicalFileName = allocateSequentialBucketName(
-        `assets/css/pages/${batchSlug}`,
+        `${layoutPaths.cssPagesPrefix}${batchSlug}`,
         allocatedNames,
       )
       registerBucket(
@@ -240,14 +250,14 @@ export function planSiteCssBuckets(params: {
   )
   for (const group of crossEntryGroups) {
     const logicalFileName = allocateSequentialBucketName(
-      'assets/css/pages/shared',
+      `${layoutPaths.cssPagesPrefix}shared`,
       allocatedNames,
       true,
     )
     registerBucket(
       {
         logicalFileName,
-        disambiguationBase: 'assets/css/pages/shared.css',
+        disambiguationBase: `${layoutPaths.cssPagesPrefix}shared.css`,
         kind: 'page',
         segments: group.segments,
       },

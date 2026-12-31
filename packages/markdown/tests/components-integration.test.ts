@@ -137,11 +137,11 @@ const b = 2
     expect(htmlB).toContain('b.ts')
 
     // Both interactive pages should share a single component chunk for CodeCard.vue
-    const compJsDir = path.join(outDir, 'assets/js/components')
-    const compFiles = fs.existsSync(compJsDir)
-      ? fs.readdirSync(compJsDir).filter((f) => f.endsWith('.js'))
+    const chunksDir = path.join(outDir, 'assets/js/chunks')
+    const sharedFiles = fs.existsSync(chunksDir)
+      ? fs.readdirSync(chunksDir).filter((f) => f.endsWith('.js'))
       : []
-    expect(compFiles.length).toBe(1)
+    expect(sharedFiles.length).toBe(1)
   })
 
   it('compiles raw HTML wrapping mapped links without executing v-html or crashing on </template>', async () => {

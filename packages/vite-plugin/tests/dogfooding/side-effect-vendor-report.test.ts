@@ -184,7 +184,8 @@ function onClick() {
       root,
       logLevel: 'warn',
       customLogger: logger,
-      plugins: [vueStatic()],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const vendorDir = path.join(root, 'dist', 'assets', 'js', 'vendor')
@@ -302,7 +303,9 @@ function onClick() {
 
     const vendorDir = path.join(root, 'dist', 'assets', 'js', 'vendor')
     const vendorFiles = fs.readdirSync(vendorDir)
-    expect(vendorFiles.some((f) => f.startsWith('client-badge-'))).toBe(true)
+    expect(
+      vendorFiles.some((f) => f.startsWith('client-badge-') || f.startsWith('vendor-shared-')),
+    ).toBe(true)
 
     const sideEffectWarning = warnings.find((w) =>
       w.includes('Side-effect-only vendor import detected in client build output'),

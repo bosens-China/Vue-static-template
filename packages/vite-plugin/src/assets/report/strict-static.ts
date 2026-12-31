@@ -262,6 +262,7 @@ export function reportAndEnforceClientJs(params: {
     localModuleByFile: params.localModuleByFile,
     root: resolvedConfig.root,
     renderedHtmlPages: params.renderedHtmlPages,
+    assetsDir: resolvedConfig.build?.assetsDir,
   })
 
   if (reportStatic) {

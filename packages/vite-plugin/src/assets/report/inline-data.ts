@@ -2,6 +2,11 @@ import { VueStaticCompileError, enrichCompileDiagnostic } from '@vue-static-temp
 import { parseSync, type ResolvedConfig } from 'vite'
 import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
+import {
+  createLayoutAssetPaths,
+  DEFAULT_LAYOUT_PATHS,
+  type LayoutAssetPaths,
+} from '../build/layout-paths.js'
 import { reportSideEffectVendorWarnings } from './side-effect-vendor.js'
 
 export {
@@ -43,12 +48,6 @@ interface AstLikeNode {
   [key: string]: unknown
 }
 
-const BUSINESS_INLINE_PREFIXES = [
-  'assets/js/pages/',
-  'assets/js/components/',
-  'assets/js/utils/',
-  'assets/js/composables/',
-]
 const LITERAL_DATA_NODE_TYPES = new Set([
   'ArrayExpression',
   'ObjectExpression',
@@ -56,8 +55,8 @@ const LITERAL_DATA_NODE_TYPES = new Set([
   'TemplateLiteral',
 ])
 
-function isBusinessDataChunk(fileName: string): boolean {
-  return BUSINESS_INLINE_PREFIXES.some((prefix) => fileName.startsWith(prefix))
+function isBusinessDataChunk(fileName: string, layout: LayoutAssetPaths): boolean {
+  return layout.isBusinessJsChunk(fileName)
 }
 
 function byteLengthOfSlice(code: string, node: AstLikeNode): number {
@@ -190,6 +189,7 @@ export function analyzeBuildInlineData(params: {
   actualScriptByLogical: ReadonlyMap<string, string>
   compiledList: readonly CachedPageCompilation[]
   thresholdBytes?: number
+  assetsDir?: string
 }): BuildInlineDataAnalysis {
   const {
     emittedScriptMap,
@@ -197,10 +197,11 @@ export function analyzeBuildInlineData(params: {
     compiledList,
     thresholdBytes = DEFAULT_INLINE_DATA_WARN_BYTES,
   } = params
+  const layout = createLayoutAssetPaths(params.assetsDir)
 
   const largeChunks: LargeInlineDataChunkReport[] = []
   for (const [fileName, code] of emittedScriptMap) {
-    if (!isBusinessDataChunk(fileName)) continue
+    if (!isBusinessDataChunk(fileName, layout)) continue
     const totalBytes = Buffer.byteLength(code, 'utf-8')
     if (totalBytes < thresholdBytes) continue
 
@@ -223,10 +224,13 @@ export function analyzeBuildInlineData(params: {
   const variantsByBase = new Map<string, Set<string>>()
   for (const compiled of compiledList) {
     for (const script of compiled.result.scripts) {
-      if (!script.fileName.startsWith('assets/js/components/') || script.code.trim().length === 0) {
+      if (
+        !script.fileName.startsWith(DEFAULT_LAYOUT_PATHS.jsComponentsPrefix) ||
+        script.code.trim().length === 0
+      ) {
         continue
       }
-      const base = script.baseFileName ?? script.fileName
+      const base = layout.toOutputPath(script.baseFileName ?? script.fileName)
       const emitted = actualScriptByLogical.get(script.fileName) ?? script.fileName
       if (!emittedScriptMap.has(emitted)) continue
       let set = variantsByBase.get(base)
@@ -295,7 +299,10 @@ export function reportBuildInlineDataWarnings(params: {
 }): void {
   const severity = resolveDiagnosticSeverity('LARGE_INLINE_DATA', 'warn', params.pluginOptions)
   if (severity !== 'off') {
-    const analysis = analyzeBuildInlineData(params)
+    const analysis = analyzeBuildInlineData({
+      ...params,
+      assetsDir: params.resolvedConfig.build?.assetsDir,
+    })
     const message = formatInlineDataWarningMessage(analysis)
     if (message) {
       const targetFile =

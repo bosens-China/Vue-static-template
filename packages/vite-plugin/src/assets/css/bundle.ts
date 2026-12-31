@@ -186,6 +186,7 @@ export async function emitBundledSiteCss(
     compiledList,
     pageSegments,
     cssCodeSplit: resolvedConfig.build.cssCodeSplit !== false,
+    assetsDir: resolvedConfig.build?.assetsDir,
   })
 
   const preprocessCache = new Map<string, Promise<string>>()

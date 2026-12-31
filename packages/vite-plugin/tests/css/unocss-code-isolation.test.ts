@@ -6,7 +6,7 @@ import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
 import { stripCodeBodiesForHtml } from '../../src/assets/unocss.js'
 import { vueStatic } from '../../src/index.js'
-import { createTempTracker } from '../helpers.js'
+import { createTempTracker, listFilesRecursive } from '../helpers.js'
 
 const { createTempDir, createTempProject, cleanup } = createTempTracker()
 const read = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel), 'utf-8')
@@ -88,7 +88,11 @@ function toggle() {
       plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic({ navigation: false })],
     })
 
-    const pageCss = read(outDir, 'assets/css/pages/index.css')
+    const pageCssFile = listFilesRecursive(outDir).find((f) =>
+      /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f),
+    )!
+    expect(pageCssFile).toBeDefined()
+    const pageCss = read(outDir, pageCssFile)
     expect(pageCss).toContain('.max-w-3xl')
     expect(pageCss).toContain('.bg-slate-900')
     expect(pageCss).toContain('.font-mono')

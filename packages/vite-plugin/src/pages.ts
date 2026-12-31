@@ -9,6 +9,7 @@ import {
   loadPathsEntriesForLocales,
   substituteRouteParams,
 } from './assets/paths-loader.js'
+import { DEFAULT_LAYOUT_PATHS } from './assets/build/layout-paths.js'
 import { buildExtensionMap, findContentExtension } from './extensions/index.js'
 import { normalizeFsPath } from './path-utils.js'
 import type { ModuleLoader } from './resolver.js'
@@ -205,7 +206,7 @@ async function walkPagesDir(
     const batchSlug = deriveBatchSlug(
       explicitLocale ? [explicitLocale, ...rawSegments] : rawSegments,
     )
-    const sharedStyleFileName = `assets/css/components/${batchSlug}.css`
+    const sharedStyleFileName = `${DEFAULT_LAYOUT_PATHS.cssComponentsPrefix}${batchSlug}.css`
     let localeBatches: Awaited<ReturnType<typeof loadPathsEntriesForLocales>>
     try {
       localeBatches = await loadPathsEntriesForLocales({

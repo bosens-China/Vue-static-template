@@ -1,9 +1,10 @@
 import path from 'node:path'
 import type { CachedPageCompilation } from '../../types.js'
+import { DEFAULT_LAYOUT_PATHS } from '../build/layout-paths.js'
 import { rewriteStaticModuleSources } from '../post-process.js'
 import { viteCompilerRuntime } from './site-session.js'
 
-const COMP_JS_PREFIX = 'assets/js/components/'
+const COMP_JS_PREFIX = DEFAULT_LAYOUT_PATHS.jsComponentsPrefix
 
 function rewriteCodeWithRemaps(
   code: string,

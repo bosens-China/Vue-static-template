@@ -35,8 +35,9 @@ import Hero from '../components/Hero.vue'
 
     const landingFiles = listFilesRecursive(landingOut)
     const cssFiles = landingFiles.filter((f) => f.endsWith('.css'))
-    expect(cssFiles).toEqual(['assets/css/pages/landing.css'])
-    const landingCss = read(landingOut, 'assets/css/pages/landing.css')
+    expect(cssFiles).toHaveLength(1)
+    expect(cssFiles[0]).toMatch(/^assets\/css\/pages\/landing-[a-f0-9]{8}\.css$/)
+    const landingCss = read(landingOut, cssFiles[0]!)
     expect(landingCss).toContain('.p-4')
     expect(landingCss).toContain('.hero[data-v-hero]')
     expect(landingCss).toContain('.landing[data-v-landing]')
@@ -95,9 +96,14 @@ import NavBar from '../components/NavBar.vue'
     expect(commonCss).toContain('.nav[data-v-nav-bar]')
     expect(commonCss).not.toContain('.editor-only')
 
-    expect(files).not.toContain('assets/css/pages/index.css')
-    expect(files).toContain('assets/css/pages/playground.css')
-    const playCss = read(outDir, 'assets/css/pages/playground.css')
+    expect(files.some((f) => /^assets\/css\/pages\/index(?:-[a-f0-9]{8})?\.css$/.test(f))).toBe(
+      false,
+    )
+    const playCssFile = files.find((f) =>
+      /^assets\/css\/pages\/playground-[a-f0-9]{8}\.css$/.test(f),
+    )
+    expect(playCssFile).toBeDefined()
+    const playCss = read(outDir, playCssFile!)
     expect(playCss).toContain('.editor-only')
     expect(playCss).toContain('.play[data-v-playground]')
     expect(playCss).not.toContain('.shell[data-v-layout]')
@@ -191,7 +197,10 @@ import '../styles/vendor-fonts.css'
       build: { outDir: rawOut, emptyOutDir: true, cssMinify: false },
       plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
     })
-    const rawCss = read(rawOut, 'assets/css/pages/index.css')
+    const rawCssFile = listFilesRecursive(rawOut).find((f) =>
+      /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f),
+    )!
+    const rawCss = read(rawOut, rawCssFile)
     expect(rawCss).not.toContain('@charset')
     expect(
       rawCss
@@ -209,7 +218,10 @@ import '../styles/vendor-fonts.css'
       build: { outDir: minOut, emptyOutDir: true, cssMinify: true },
       plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()],
     })
-    const minCss = read(minOut, 'assets/css/pages/index.css')
+    const minCssFile = listFilesRecursive(minOut).find((f) =>
+      /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f),
+    )!
+    const minCss = read(minOut, minCssFile)
     expect(minCss).not.toContain('@charset')
     expect(
       minCss.startsWith(

@@ -66,7 +66,7 @@ describe('P0-1: MISSING_VUE_STATIC_PLUGIN enforcement in checkSite and CLI', () 
     expect(diag.severity).toBe('error')
     expect(diag.file).toBe(path.join(root, 'vite.config.ts'))
     expect(diag.hint).toContain('plugins: [vueStatic()]')
-    expect(diag.docsUrl).toContain('/api/vite-plugin.html')
+    expect(diag.docsUrl).toContain('/framework/api/vite-plugin.html')
   })
 
   it('fails checkSite() pointing at existing vite.config.mjs when vueStatic() is omitted', async () => {

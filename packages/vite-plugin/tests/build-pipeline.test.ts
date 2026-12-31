@@ -12,6 +12,7 @@ import { createTempTracker, listFilesRecursive } from './helpers.js'
 
 const { createTempDir, createTempProject, cleanup } = createTempTracker()
 const read = (dir: string, rel: string) => fs.readFileSync(path.join(dir, rel), 'utf-8')
+const findFile = (dir: string, re: RegExp) => listFilesRecursive(dir).find((f) => re.test(f))
 const runBuild = (config: Parameters<typeof build>[0]) =>
   build({ configFile: false, logLevel: 'silent', ...config })
 
@@ -75,12 +76,15 @@ function handleClick() {
       plugins: [vueStatic(), customBannerTransform],
     })
 
-    const es2018Js = read(es2018Out, 'assets/js/pages/index.js')
+    const es2018Js = read(es2018Out, findFile(es2018Out, /^assets\/js\/pages\/index-[\w-]+\.js$/)!)
     expect(es2018Js).not.toContain('??=')
     expect(es2018Js).not.toContain('?.')
     expect(es2018Js).toContain('transformed-by-vite-plugin')
 
-    const es2018Css = read(es2018Out, 'assets/css/pages/index.css')
+    const es2018Css = read(
+      es2018Out,
+      findFile(es2018Out, /^assets\/css\/pages\/index-[\w-]+\.css$/)!,
+    )
     expect(es2018Css).toContain('-webkit-backdrop-filter:blur(8px)')
     expect(es2018Css).toContain('backdrop-filter:blur(8px)')
     expect(es2018Css).toContain('--postcss-ran:1')
@@ -91,12 +95,15 @@ function handleClick() {
       build: { outDir: defaultOut, emptyOutDir: true },
       plugins: [vueStatic()],
     })
-    const defaultJs = read(defaultOut, 'assets/js/pages/index.js')
+    const defaultJs = read(
+      defaultOut,
+      findFile(defaultOut, /^assets\/js\/pages\/index-[\w-]+\.js$/)!,
+    )
     expect(defaultJs).toContain('??=')
     expect(defaultJs).toContain('?.')
   })
 
-  it('leaves build.target untouched for Vite 8 defaults and sets minify: false for readable business JS', () => {
+  it('leaves build.target and build.minify untouched for Vite 8 defaults and enables cssMinify by default', () => {
     const defaultPlugin = vueStatic()
     const configHook = defaultPlugin.config
     expect(typeof configHook).toBe('function')
@@ -107,7 +114,7 @@ function handleClick() {
         {},
         { command: 'build', mode: 'production' },
       ) as { build?: Record<string, unknown> }
-      expect(defaultResult.build?.minify).toBe(false)
+      expect(defaultResult.build?.minify).toBeUndefined()
       expect(defaultResult.build?.cssMinify).toBe(true)
       expect(defaultResult.build?.target).toBeUndefined()
 
@@ -168,9 +175,7 @@ function handleClick() {
 
   it('strips <pre> inner code bodies during UnoCSS HTML extraction while keeping <pre class="...">', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="zh-CN"><head><title>UnoCSS Pre Strip</title></head><body></body></html>
-`,
+      'index.html': `<!doctype html><html lang="zh-CN"><head><title>UnoCSS Pre Strip</title></head><body></body></html>`,
       'src/pages/snippets/[slug].paths.json': JSON.stringify([
         {
           params: { slug: 'demo' },
@@ -181,20 +186,17 @@ function handleClick() {
           meta: { title: 'Code Snippet' },
         },
       ]),
-      'src/pages/snippets/[slug].vue': `<script setup lang="ts">
-const { codeHtml } = defineProps<{ codeHtml: string }>()
-</script>
-<template>
-  <main class="p-6"><div v-html="codeHtml"></div></main>
-</template>
-`,
+      'src/pages/snippets/[slug].vue': `<script setup lang="ts">\nconst { codeHtml } = defineProps<{ codeHtml: string }>()\n</script>\n<template><main class="p-6"><div v-html="codeHtml"></div></main></template>`,
     })
 
     await runBuild({ root, plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic()] })
 
-    const pageCssFile = 'assets/css/pages/snippets/demo.css'
-    expect(listFilesRecursive(path.join(root, 'dist'))).toContain(pageCssFile)
-    const unoCss = read(path.join(root, 'dist'), pageCssFile)
+    const pageCssFile = findFile(
+      path.join(root, 'dist'),
+      /^assets\/css\/pages\/snippets\/demo-[a-f0-9]+\.css$/,
+    )
+    expect(pageCssFile).toBeDefined()
+    const unoCss = read(path.join(root, 'dist'), pageCssFile!)
     expect(unoCss).toContain('.bg-slate-900')
     expect(unoCss).toContain('.text-slate-100')
     expect(unoCss).not.toContain('.bg-fuchsia-950')
@@ -203,50 +205,37 @@ const { codeHtml } = defineProps<{ codeHtml: string }>()
 
   it('supports layered hash strategies (external/all/none) and preserves Vite-processed global CSS across nested pages', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="stylesheet" href="./src/global.css" />
-    <title>CSS & Hash</title>
-  </head>
-  <body></body>
-</html>
-`,
+      'index.html': `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8" /><link rel="stylesheet" href="./src/global.css" /><title>CSS & Hash</title></head><body></body></html>`,
       'src/global.css': `:root { --brand: #10b981; }\nbody { color: var(--brand); }\n`,
-      'src/pages/layout.vue': `<template>
-  <div class="shell flex"><slot /></div>
-</template>
-<style scoped>
-.shell { min-height: 100vh; }
-</style>
-`,
-      'src/pages/index.vue': `<script setup lang="ts">
-const count = ref(0)
-function inc() { count.value++ }
-</script>
-<template>
-  <button class="hero flex bg-purple-700" @click="inc">{{ count }}</button>
-</template>
-<style scoped>
-.hero { background: crimson; }
-</style>
-`,
-      'src/pages/docs/guide.vue': `<template>
-  <section class="flex">Guide</section>
-</template>
-`,
+      'src/pages/layout.vue': `<template><div class="shell flex"><slot /></div></template><style scoped>.shell { min-height: 100vh; }</style>`,
+      'src/pages/index.vue': `<script setup lang="ts">\nconst count = ref(0)\nfunction inc() { count.value++ }\n</script>\n<template><button class="hero flex bg-purple-700" @click="inc">{{ count }}</button></template>\n<style scoped>.hero { background: crimson; }</style>`,
+      'src/pages/docs/guide.vue': `<template><section class="flex">Guide</section></template>`,
     })
 
     const externalOut = createTempDir('vst-hash-ext-')
     const allOut = createTempDir('vst-hash-all-')
     const noneOut = createTempDir('vst-hash-none-')
 
-    // 1. Default hash: 'external'
+    // 1. Default hash: 'all' — all CSS and JS hashed and minified by default
     await runBuild({
       root,
-      build: { outDir: externalOut, emptyOutDir: true },
+      build: { outDir: allOut, emptyOutDir: true },
       plugins: [UnoCSS({ presets: [presetWind3()], safelist: ['bg-amber-500'] }), vueStatic()],
+    })
+    const hashedPageJs = findFile(allOut, /^assets\/js\/pages\/index-[\w-]+\.js$/)
+    expect(hashedPageJs).toBeDefined()
+    expect(findFile(allOut, /^assets\/css\/common-[a-f0-9]+\.css$/)).toBeDefined()
+    expect(findFile(allOut, /^assets\/css\/pages\/index-[a-f0-9]+\.css$/)).toBeDefined()
+    expect(read(allOut, hashedPageJs!).trim()).not.toContain('\n')
+
+    // 2. hash: 'external' + build.minify: false — shared/global CSS hashed, page CSS & JS readable
+    await runBuild({
+      root,
+      build: { outDir: externalOut, emptyOutDir: true, minify: false },
+      plugins: [
+        UnoCSS({ presets: [presetWind3()], safelist: ['bg-amber-500'] }),
+        vueStatic({ hash: 'external', minifyHtml: false }),
+      ],
     })
     const extFiles = listFilesRecursive(externalOut)
     const extCommon = extFiles.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
@@ -255,6 +244,7 @@ function inc() { count.value++ }
     expect(extGlobal).toBeDefined()
     expect(extFiles).toContain('assets/css/pages/index.css')
     expect(extFiles).toContain('assets/js/pages/index.js')
+    expect(read(externalOut, 'assets/js/pages/index.js')).toContain('function inc()')
     expect(extFiles.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
     expect(extFiles).not.toContain('assets/css/pages/docs/guide.css')
 
@@ -280,26 +270,14 @@ function inc() { count.value++ }
     expect(nestedHtml).not.toContain('./src/global.css')
     expect(nestedHtml).not.toContain('pages/docs/guide.css')
 
-    // 2. hash: 'all' — user JS and page CSS also hashed while remaining readable
+    // 3. hash: 'none' + build.minify: false — no hashes on generated CSS/JS
     await runBuild({
       root,
-      build: { outDir: allOut, emptyOutDir: true },
-      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic({ hash: 'all' })],
-    })
-    const allFiles = listFilesRecursive(allOut)
-    const hashedPageJs = allFiles.find((f) => /^assets\/js\/pages\/index-[\w-]+\.js$/.test(f))
-    const hashedCommonCss = allFiles.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
-    const hashedPageCss = allFiles.find((f) => /^assets\/css\/pages\/index-[a-f0-9]+\.css$/.test(f))
-    expect(hashedPageJs).toBeDefined()
-    expect(hashedCommonCss).toBeDefined()
-    expect(hashedPageCss).toBeDefined()
-    expect(read(allOut, hashedPageJs!)).toContain('function inc()')
-
-    // 3. hash: 'none' — no hashes on generated CSS/JS
-    await runBuild({
-      root,
-      build: { outDir: noneOut, emptyOutDir: true },
-      plugins: [UnoCSS({ presets: [presetWind3()] }), vueStatic({ hash: 'none' })],
+      build: { outDir: noneOut, emptyOutDir: true, minify: false },
+      plugins: [
+        UnoCSS({ presets: [presetWind3()] }),
+        vueStatic({ hash: 'none', minifyHtml: false }),
+      ],
     })
     const noneFiles = listFilesRecursive(noneOut)
     expect(noneFiles).toContain('assets/css/common.css')
@@ -369,17 +347,18 @@ function inc() { count.value++ }
     await buildWith(minOut)
     await buildWith(rawOut, false)
 
-    const findCss = (dir: string, re: RegExp) => listFilesRecursive(dir).find((f) => re.test(f))!
+    const minPageCss = findFile(minOut, /^assets\/css\/pages\/index-[a-f0-9]+\.css$/)!
+    const rawPageCss = findFile(rawOut, /^assets\/css\/pages\/index-[a-f0-9]+\.css$/)!
     const pairs: Array<[string, string]> = [
       [
-        findCss(minOut, /^assets\/css\/index-[\w-]+\.css$/),
-        findCss(rawOut, /^assets\/css\/index-[\w-]+\.css$/),
+        findFile(minOut, /^assets\/css\/index-[\w-]+\.css$/)!,
+        findFile(rawOut, /^assets\/css\/index-[\w-]+\.css$/)!,
       ],
       [
-        findCss(minOut, /^assets\/css\/common-[a-f0-9]+\.css$/),
-        findCss(rawOut, /^assets\/css\/common-[a-f0-9]+\.css$/),
+        findFile(minOut, /^assets\/css\/common-[a-f0-9]+\.css$/)!,
+        findFile(rawOut, /^assets\/css\/common-[a-f0-9]+\.css$/)!,
       ],
-      ['assets/css/pages/index.css', 'assets/css/pages/index.css'],
+      [minPageCss, rawPageCss],
     ]
     for (const [minFile, rawFile] of pairs) {
       const minCss = read(minOut, minFile)
@@ -388,8 +367,8 @@ function inc() { count.value++ }
       expect(rawCss, rawFile).toContain('\n  ')
       expect(minCss.length, minFile).toBeLessThan(rawCss.length)
     }
-    expect(read(minOut, 'assets/css/pages/index.css')).toContain('color:#fff')
-    expect(read(rawOut, 'assets/css/pages/index.css')).toContain('color: #ffffff;')
+    expect(read(minOut, minPageCss)).toContain('color:#fff')
+    expect(read(rawOut, rawPageCss)).toContain('color: #ffffff;')
     expect(read(rawOut, pairs[1]![1])).toContain('/* --- uno.css --- */')
     expect(read(rawOut, pairs[1]![1])).toContain('/* --- transitions.css --- */')
     expect(read(minOut, pairs[1]![0])).toContain('animation-duration:.12s')

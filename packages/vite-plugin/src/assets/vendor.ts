@@ -11,6 +11,11 @@ import type {
   CachedPageCompilation,
   VendorBindings,
 } from '../types.js'
+import {
+  createLayoutAssetPaths,
+  DEFAULT_LAYOUT_PATHS,
+  type LayoutAssetPaths,
+} from './build/layout-paths.js'
 import { resolveLayoutAssetFileName, rewriteStaticModuleSources } from './post-process.js'
 import {
   createChunkFileNames,
@@ -229,7 +234,9 @@ export function invalidateDevVendorModules(
   )
   for (const fileName of defaultFiles) {
     if (prevDefaults.has(fileName)) continue
-    const mod = server.moduleGraph.getModuleById(`${virtualPrefix}assets/js/vendor/${fileName}`)
+    const mod = server.moduleGraph.getModuleById(
+      `${virtualPrefix}${DEFAULT_LAYOUT_PATHS.vendorJsPrefix}${fileName}`,
+    )
     if (mod) server.moduleGraph.invalidateModule(mod)
   }
 }
@@ -238,16 +245,19 @@ export function createBuildRolldownConfig(params: {
   userConfig: UserConfig
   hashStrategy: AssetHashStrategy
   bundleStrategy?: BundleStrategy
-  vendorJsDir: string
+  vendorJsDir?: string
   virtualPrefix: string
   knownVendorByPath: ReadonlyMap<string, string>
   localModuleNameByPath: Map<string, string>
   isCssCodeSplit?: () => boolean
   getRootDir?: () => string | undefined
   getAliases?: () => readonly Alias[] | undefined
+  getLayoutPaths?: () => LayoutAssetPaths
 }): UserConfig {
   const { userConfig, hashStrategy, vendorJsDir, virtualPrefix, knownVendorByPath } = params
   const { localModuleNameByPath, isCssCodeSplit, getRootDir, getAliases } = params
+  const fallbackLayout = createLayoutAssetPaths(userConfig.build?.assetsDir)
+  const resolveLayout = params.getLayoutPaths ?? (() => fallbackLayout)
   const resolvedStrategy = resolveBundleStrategy(params.bundleStrategy, userConfig.build?.minify)
   const existingOutput = userConfig.build?.rolldownOptions?.output
   const userOut = existingOutput && !Array.isArray(existingOutput) ? existingOutput : undefined
@@ -261,7 +271,12 @@ export function createBuildRolldownConfig(params: {
   if (userOut?.assetFileNames === undefined) {
     const checkCssCodeSplit = isCssCodeSplit ?? (() => userConfig.build?.cssCodeSplit !== false)
     output.assetFileNames = (assetInfo) =>
-      resolveLayoutAssetFileName(assetInfo, hashStrategy, checkCssCodeSplit())
+      resolveLayoutAssetFileName(
+        assetInfo,
+        hashStrategy,
+        checkCssCodeSplit(),
+        resolveLayout().assetsDir,
+      )
   }
   if (userOut?.entryFileNames === undefined) output.entryFileNames = entryPattern
   if (userOut?.chunkFileNames === undefined) {
@@ -269,6 +284,7 @@ export function createBuildRolldownConfig(params: {
       bundleStrategy: resolvedStrategy,
       hashStrategy,
       vendorJsDir,
+      getLayoutPaths: resolveLayout,
     })
   }
   if (userOut?.codeSplitting === undefined) {
@@ -280,6 +296,7 @@ export function createBuildRolldownConfig(params: {
       localModuleNameByPath,
       getRootDir,
       getAliases,
+      getLayoutPaths: resolveLayout,
     })
   }
 
@@ -293,7 +310,6 @@ export function createBuildRolldownConfig(params: {
 
   return {
     build: {
-      minify: userConfig.build?.minify ?? false,
       cssMinify: userConfig.build?.cssMinify ?? true,
       rolldownOptions: {
         ...(input !== undefined ? { input } : {}),

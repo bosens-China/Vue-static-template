@@ -88,7 +88,8 @@ import BasicB from '../components/b/Basic.vue'
     await build({
       root: dir,
       logLevel: 'silent',
-      plugins: [vueStatic()],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const compJsDir = path.join(dir, 'dist/assets/js/components')
@@ -222,7 +223,8 @@ import LuList from '../components/LuList.vue'
       configFile: false,
       logLevel: 'info',
       customLogger: logger,
-      plugins: [vueStatic({ reportStatic: true, strictStatic: ['static.html'] })],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external', reportStatic: true, strictStatic: ['static.html'] })],
     })
 
     const vendorDir = path.join(dir, 'dist/assets/js/vendor')
@@ -295,7 +297,8 @@ import BoxB from '../components/BoxB.vue'
       root: multiDir,
       configFile: false,
       logLevel: 'silent',
-      plugins: [vueStatic()],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const vendorDir = path.join(multiDir, 'dist/assets/js/vendor')
@@ -324,7 +327,8 @@ function toggle() { on.value = !on.value }
       root: singleDir,
       configFile: false,
       logLevel: 'silent',
-      plugins: [vueStatic()],
+      build: { minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
     const singleVendorDir = path.join(singleDir, 'dist/assets/js/vendor')
     const singleDomChunks = fs.existsSync(singleVendorDir)

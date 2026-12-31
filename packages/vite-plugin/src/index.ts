@@ -2,12 +2,11 @@ import path from 'node:path'
 import { COMPILE_TIME_ONLY_SYMBOLS } from '@vue-static-template/core'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
-  emitSiteBundle,
-  prepareBuildState,
-  TRANSITIONS_CSS_FILE,
-  UNO_CSS_FILE,
-  VENDOR_JS_DIR,
-} from './assets/build-bundle.js'
+  createLayoutAssetPaths,
+  DEFAULT_LAYOUT_PATHS,
+  type LayoutAssetPaths,
+} from './assets/build/layout-paths.js'
+import { emitSiteBundle, prepareBuildState } from './assets/build-bundle.js'
 import { handleDevHotUpdate, type HmrStagingContext } from './assets/helpers/dev-css.js'
 import { attachDevFileWatchers } from './dev/hmr.js'
 import { createSiteCompileSession } from './assets/helpers/site-session.js'
@@ -40,22 +39,23 @@ import {
 import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from './types.js'
 
 const DEV_PREFIX = '/__vue-static/'
-const DEV_UNO_PATH = `${DEV_PREFIX}${UNO_CSS_FILE}`
-const DEV_TRANSITIONS_PATH = `${DEV_PREFIX}${TRANSITIONS_CSS_FILE}`
+const DEV_UNO_PATH = `${DEV_PREFIX}${DEFAULT_LAYOUT_PATHS.unoCssFile}`
+const DEV_TRANSITIONS_PATH = `${DEV_PREFIX}${DEFAULT_LAYOUT_PATHS.transitionsCssFile}`
 const VIRTUAL_PREFIX = '\0vue-static:'
-const VENDOR_PREFIX = `${VENDOR_JS_DIR}/`
+const VENDOR_PREFIX = DEFAULT_LAYOUT_PATHS.vendorJsPrefix
 const COMPILE_ONLY_MACRO_FILTER_RE = new RegExp(`(?:${[...COMPILE_TIME_ONLY_SYMBOLS].join('|')})`)
 
 export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
   const resolvedI18n = resolveI18nOptions(options.i18n)
   const formatOption = options.format ?? true
-  const hashStrategy = options.hash ?? 'external'
+  const hashStrategy = options.hash ?? 'all'
   const pagesDirOption = options.pagesDir ?? 'src/pages'
   const cleanUrls = options.cleanUrls ?? false
   const timings = createTimingRecorder(options.timings === true || isTimingsEnvEnabled())
 
   let resolvedConfig: ResolvedConfig
   let resolvedCssCodeSplit: boolean | undefined
+  let layoutPaths: LayoutAssetPaths = DEFAULT_LAYOUT_PATHS
   let explicitBase: string | null = null
   let indexRoutes: Set<string> = new Set()
   let devServer: ViteDevServer | undefined
@@ -159,6 +159,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
     config(userConfig, env) {
       explicitBase = normalizeExplicitBase(userConfig.base)
+      layoutPaths = createLayoutAssetPaths(userConfig.build?.assetsDir)
       const optimizeDeps = createOptimizeDepsConfig(userConfig)
       const appType = userConfig.appType ?? 'mpa'
       if (env.command !== 'build') return { appType, optimizeDeps }
@@ -167,13 +168,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           userConfig,
           hashStrategy,
           bundleStrategy: options.bundleStrategy ?? 'auto',
-          vendorJsDir: VENDOR_JS_DIR,
           virtualPrefix: VIRTUAL_PREFIX,
           knownVendorByPath: session.knownVendorByPath,
           localModuleNameByPath: session.localModuleNameByPath,
           isCssCodeSplit: () => (resolvedCssCodeSplit ?? userConfig.build?.cssCodeSplit) !== false,
           getRootDir: () => resolvedConfig?.root,
           getAliases: () => resolvedConfig?.resolve.alias,
+          getLayoutPaths: () => layoutPaths,
         }),
         appType,
         optimizeDeps,
@@ -183,6 +184,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
     configResolved(config) {
       resolvedConfig = config
       resolvedCssCodeSplit = config.build.cssCodeSplit
+      layoutPaths = createLayoutAssetPaths(config.build?.assetsDir)
       session.configure(config.root)
       syncRoutes()
     },
@@ -217,7 +219,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           this.emitFile({
             type: 'chunk',
             id: `${VIRTUAL_PREFIX}${fileName}`,
-            name: fileName.replace(/\.js$/, ''),
+            name: layoutPaths.toOutputChunkName(fileName.replace(/\.js$/, '')),
           })
         }
       } catch (err) {
@@ -385,9 +387,6 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 }
 export default vueStatic
 export type { BuildTimingsSummary, PhaseTiming } from './types.js'
-/** Reactivity primitives (also exported from `vite-plugin-vue-static/reactivity`). */
 export * from './reactivity/index.js'
-/** Programmatic site inspection (prefer `vite-plugin-vue-static/tools` for tooling code). */
 export * from './dev/devtools/index.js'
-/** Core macros, option types, and programmatic tooling (prefer `vite-plugin-vue-static/tools` for `checkSite`/`inspectSite`). */
 export * from './diagnostics/public-api.js'

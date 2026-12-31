@@ -84,8 +84,8 @@ describe('cross-directory same-basename component CSS & scope deduplication (V04
       root,
       configFile: false,
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true, cssMinify: false },
-      plugins: [vueStatic()],
+      build: { outDir, emptyOutDir: true, cssMinify: false, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(outDir)
@@ -154,15 +154,17 @@ import AlphaBasic from '../components/alpha/basic.vue'
       root,
       configFile: false,
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true, cssMinify: false },
-      plugins: [vueStatic()],
+      build: { outDir, emptyOutDir: true, cssMinify: false, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(outDir)
     assertValidStaticLinks(files, (rel) => read(outDir, rel))
 
-    expect(files).toContain('assets/css/pages/index.css')
-    expect(files).toContain('assets/css/pages/reversed.css')
+    const commonCssFile = files.find((f) => /^assets\/css\/common-[a-f0-9]{8}\.css$/.test(f))
+    expect(commonCssFile).toBeDefined()
+    expect(files).not.toContain('assets/css/pages/index.css')
+    expect(files).not.toContain('assets/css/pages/reversed.css')
 
     const indexHtml = read(outDir, 'index.html')
     const reversedHtml = read(outDir, 'reversed.html')
@@ -177,8 +179,11 @@ import AlphaBasic from '../components/alpha/basic.vue'
     expect(alphaScopeIndex).not.toBe(betaScopeIndex)
     expect(alphaScopeReversed).toBe(alphaScopeIndex)
     expect(betaScopeReversed).toBe(betaScopeIndex)
-    expect(read(outDir, 'assets/css/pages/index.css')).toContain(`[${alphaScopeIndex}]`)
-    expect(read(outDir, 'assets/css/pages/reversed.css')).toContain(`[${betaScopeReversed}]`)
+    const commonCss = read(outDir, commonCssFile!)
+    expect(commonCss).toContain(`[${alphaScopeIndex}]`)
+    expect(commonCss).toContain(`[${betaScopeReversed}]`)
+    expect(indexHtml).toContain(commonCssFile!)
+    expect(reversedHtml).toContain(commonCssFile!)
   })
 
   it('serves distinct non-colliding virtual CSS in vite dev mode regardless of page visit order', async () => {

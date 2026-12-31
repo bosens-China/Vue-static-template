@@ -121,7 +121,7 @@ export const noExternalCompileMacroRule: OxlintRuleModule = {
       description:
         'Disallow runtime imports of Vue Static Template compile-time-only macros in non-.vue modules and passing href.locale as a value.',
       recommended: true,
-      url: 'https://bosens-china.github.io/Vue-static-template/api/reactivity-utilities.html#imports-and-client-types',
+      url: 'https://bosens-china.github.io/Vue-static-template/framework/api/reactivity-utilities.html#imports-and-client-types',
     },
     schema: [],
     messages: {

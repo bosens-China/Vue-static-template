@@ -167,7 +167,7 @@ const { title } = defineProps<{ title: string }>()
     await runBuild({
       root,
       build: { outDir, emptyOutDir: true },
-      plugins: [vueStatic({ navigation: false })],
+      plugins: [vueStatic({ hash: 'external', navigation: false })],
     })
 
     const files = listFilesRecursive(outDir)
@@ -239,8 +239,10 @@ const { title } = defineProps<{ title: string }>()
 
     const files = listFilesRecursive(outDir)
     const emittedSvg = files.find((f) => f.startsWith('assets/images/dot-') && f.endsWith('.svg'))
+    const indexCss = files.find((f) => /^assets\/css\/pages\/index-[a-f0-9]{8}\.css$/.test(f))
     expect(emittedSvg).toBeTruthy()
-    const css = read(outDir, 'assets/css/pages/index.css')
+    expect(indexCss).toBeTruthy()
+    const css = read(outDir, indexCss!)
     expect(css).toContain(`../../images/${emittedSvg!.slice('assets/images/'.length)}`)
     expect(css).not.toContain('../assets/dot.svg')
   })

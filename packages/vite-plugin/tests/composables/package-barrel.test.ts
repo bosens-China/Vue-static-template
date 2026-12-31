@@ -73,7 +73,13 @@ const { open, toggle } = useDialog()
     path.join(root, 'node_modules/@vue-static-template/core'),
     process.platform === 'win32' ? 'junction' : 'dir',
   )
-  await build({ root, configFile: false, logLevel: 'silent', plugins: [vueStatic()] })
+  await build({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    build: { minify: false },
+    plugins: [vueStatic()],
+  })
 
   const dist = path.join(root, 'dist')
   const files = listFilesRecursive(dist)

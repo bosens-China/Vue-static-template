@@ -30,6 +30,7 @@ function siteAlreadyIncludesSubpath(normalizedSite: string, baseSubpath: string)
 
 export interface I18nMetaContext {
   defaultLang?: string
+  defaultCanonical?: string
   hreflangLinks?: readonly Record<string, string>[]
 }
 
@@ -95,12 +96,32 @@ export function applySiteMetaDefaults(
           : title
   }
   const links = mergeDeduplicatedLinks(meta?.links, i18nContext?.hreflangLinks)
+  const hasExplicitCanonicalLink = (links ?? []).some(
+    (link) =>
+      typeof link.rel === 'string' &&
+      link.rel.toLowerCase().split(/\s+/).filter(Boolean).includes('canonical'),
+  )
+  const canonical =
+    meta?.canonical !== undefined
+      ? meta.canonical
+      : hasExplicitCanonicalLink
+        ? undefined
+        : i18nContext?.defaultCanonical
 
-  if (!meta && lang === undefined && title === undefined && links === undefined) return undefined
+  if (
+    !meta &&
+    lang === undefined &&
+    title === undefined &&
+    links === undefined &&
+    canonical === undefined
+  ) {
+    return undefined
+  }
   return {
     ...meta,
     ...(lang !== undefined ? { lang } : {}),
     ...(title !== undefined ? { title } : {}),
+    ...(canonical !== undefined ? { canonical } : {}),
     ...(links !== undefined ? { links } : {}),
   }
 }

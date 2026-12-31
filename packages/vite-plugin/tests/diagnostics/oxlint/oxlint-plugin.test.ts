@@ -3,11 +3,18 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { noExternalCompileMacroRule } from '../../../src/oxlint/index.js'
 
 const OXLINT_JS = path.resolve(import.meta.dirname, '../../../../../node_modules/oxlint/bin/oxlint')
 const PLUGIN_DIST = path.resolve(import.meta.dirname, '../../../dist/oxlint.js')
 
 describe('vite-plugin-vue-static/oxlint JS plugin', () => {
+  it('points rule docs URL to the canonical /framework/api/ path', () => {
+    expect(noExternalCompileMacroRule.meta.docs.url).toBe(
+      'https://bosens-china.github.io/Vue-static-template/framework/api/reactivity-utilities.html#imports-and-client-types',
+    )
+  })
+
   it('flags runtime compile-time macro imports in non-.vue TS modules via Oxlint jsPlugins', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vst-oxlint-'))
     try {

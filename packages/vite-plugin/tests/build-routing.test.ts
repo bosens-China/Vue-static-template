@@ -341,9 +341,10 @@ const { title } = defineProps<{ title: string }>()
 
     const files = listFilesRecursive(outDir)
     expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
-    expect(files).toContain('assets/css/pages/index.css')
+    const indexCssFile = files.find((f) => /^assets\/css\/pages\/index-[a-f0-9]+\.css$/.test(f))
+    expect(indexCssFile).toBeDefined()
     expect(files).toContain('items/hello.html')
-    const indexCss = fs.readFileSync(path.join(outDir, 'assets/css/pages/index.css'), 'utf-8')
+    const indexCss = fs.readFileSync(path.join(outDir, indexCssFile!), 'utf-8')
     expect(indexCss).toContain('.local-badge[data-v-local-badge]')
     expect(indexCss).toContain('.pkg-card[data-v-card]')
 

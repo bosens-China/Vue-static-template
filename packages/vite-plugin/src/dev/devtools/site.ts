@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { VueStaticCompileError } from '@vue-static-template/core'
 import { resolveConfig } from 'vite'
+import { DEFAULT_LAYOUT_PATHS } from '../../assets/build/layout-paths.js'
 import { createSiteCompileSession } from '../../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../../assets/helpers/static-assets.js'
 import { createImageDimensionResolverOptions } from '../../assets/report/media/image-dimension-diagnostics.js'
@@ -87,7 +88,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
   const session = createSiteCompileSession({
     virtualPrefix: '\0vue-static:',
     devPrefix: '/__vue-static/',
-    vendorPrefix: 'assets/js/vendor/',
+    vendorPrefix: DEFAULT_LAYOUT_PATHS.vendorJsPrefix,
   })
   session.configure(resolvedConfig.root)
   const loadModule = (filePath: string) =>
@@ -102,7 +103,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
     loadModule,
     resolveAssetUrl: createViteAssetUrlResolver({
       resolvedConfig,
-      hashStrategy: pluginOptions.hash ?? 'external',
+      hashStrategy: pluginOptions.hash ?? 'all',
       emittedStaticAssets: session.emittedStaticAssets,
     }),
     ...createImageDimensionResolverOptions({

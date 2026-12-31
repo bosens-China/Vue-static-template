@@ -55,8 +55,8 @@ const { slug } = defineProps<{ slug: string }>()
     await build({
       root,
       logLevel: 'silent',
-      plugins: [vueStatic({ format: false })],
-      build: { outDir: dist, emptyOutDir: true, cssMinify: false },
+      plugins: [vueStatic({ format: false, hash: 'external' })],
+      build: { outDir: dist, emptyOutDir: true, cssMinify: false, minify: false },
     })
 
     const files = listFilesRecursive(dist)

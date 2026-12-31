@@ -4,6 +4,11 @@ import { FRAMEWORK_MACRO_SOURCES } from '@vue-static-template/core'
 import { Parser } from 'htmlparser2'
 import { parseSync } from 'vite'
 import { normalizeFsPath } from '../../path-utils.js'
+import {
+  createLayoutAssetPaths,
+  DEFAULT_LAYOUT_PATHS,
+  type LayoutAssetPaths,
+} from '../build/layout-paths.js'
 import { stripVitePreloadHelper } from './audit/vite-preload.js'
 
 export interface VueSourceHints {
@@ -24,19 +29,17 @@ export interface InspectedChunk {
   isForwardingOnly: boolean
 }
 
-const REACTIVITY_VENDOR_RE = /^assets\/js\/vendor\/reactivity(?:-[^/]+)?\.js$/
-const DOM_VENDOR_RE = /^assets\/js\/vendor\/dom(?:-[^/]+)?\.js$/
 const JS_SCRIPT_MIME_RE = /^(?:text|application)\/(?:x-)?(?:java|ecma|j|live)script(?:\d\.\d)?$/
-const ADD_LISTENER_RE = /\.addEventListener\(\s*['"]([^'"]+)['"]/g
+const ADD_LISTENER_RE = /\.addEventListener\(\s*['"`]([^'"`]+)['"`]/g
 const OWN_CLIENT_STMT_RE =
   /\b(?:console|window|globalThis|fetch|setTimeout|setInterval|requestAnimationFrame)\b|\.addEventListener\(|data-vst-id|createComment\(/
 
-export function isReactivityVendorChunk(fileName: string): boolean {
-  return REACTIVITY_VENDOR_RE.test(fileName.replace(/\\/g, '/'))
+export function isReactivityVendorChunk(fileName: string, assetsDir?: string): boolean {
+  return createLayoutAssetPaths(assetsDir).isReactivityVendorChunk(fileName)
 }
 
-export function isDomVendorChunk(fileName: string): boolean {
-  return DOM_VENDOR_RE.test(fileName.replace(/\\/g, '/'))
+export function isDomVendorChunk(fileName: string, assetsDir?: string): boolean {
+  return createLayoutAssetPaths(assetsDir).isDomVendorChunk(fileName)
 }
 
 function isComposableIdentifier(name: string): boolean {
@@ -160,10 +163,14 @@ function inspectVueSource(absFile: string, cache: Map<string, VueSourceHints>): 
   return hints
 }
 
-function isComponentChunkFile(fileName: string, componentChunks?: ReadonlySet<string>): boolean {
+function isComponentChunkFile(
+  fileName: string,
+  componentChunks: ReadonlySet<string> | undefined,
+  layout: LayoutAssetPaths = DEFAULT_LAYOUT_PATHS,
+): boolean {
   return (
-    fileName.startsWith('assets/js/components/') ||
-    (fileName.startsWith('assets/js/chunks/') && Boolean(componentChunks?.has(fileName)))
+    fileName.startsWith(layout.jsComponentsPrefix) ||
+    (fileName.startsWith(layout.jsChunksPrefix) && Boolean(componentChunks?.has(fileName)))
   )
 }
 
@@ -171,12 +178,14 @@ function collectOwnNonComponentDeps(
   startChunk: string,
   directImports: readonly string[],
   chunkImportsByFile: ReadonlyMap<string, readonly string[]>,
-  componentChunks?: ReadonlySet<string>,
+  componentChunks: ReadonlySet<string> | undefined,
+  layout: LayoutAssetPaths = DEFAULT_LAYOUT_PATHS,
 ): Set<string> {
   const visited = new Set<string>([startChunk])
   const out = new Set<string>()
   const queue = directImports.filter(
-    (dep) => !isComponentChunkFile(dep, componentChunks) && !dep.startsWith('assets/js/pages/'),
+    (dep) =>
+      !isComponentChunkFile(dep, componentChunks, layout) && !dep.startsWith(layout.jsPagesPrefix),
   )
   while (queue.length > 0) {
     const cur = queue.shift()!
@@ -184,7 +193,8 @@ function collectOwnNonComponentDeps(
     visited.add(cur)
     out.add(cur)
     for (const next of chunkImportsByFile.get(cur) ?? []) {
-      if (!visited.has(next) && !isComponentChunkFile(next, componentChunks)) queue.push(next)
+      if (!visited.has(next) && !isComponentChunkFile(next, componentChunks, layout))
+        queue.push(next)
     }
   }
   return out
@@ -204,16 +214,11 @@ export function inspectEmittedVueChunk(params: {
   localSourceByChunk: ReadonlyMap<string, string>
   componentChunks?: ReadonlySet<string>
   vueCache: Map<string, VueSourceHints>
+  assetsDir?: string
 }): InspectedChunk {
-  const {
-    chunkFileName,
-    code,
-    absVueFile,
-    chunkImportsByFile,
-    localSourceByChunk,
-    componentChunks,
-    vueCache,
-  } = params
+  const { chunkFileName, code, absVueFile, chunkImportsByFile, localSourceByChunk } = params
+  const { componentChunks, vueCache } = params
+  const layout = createLayoutAssetPaths(params.assetsDir)
   const parsed = parseSync(chunkFileName, code, {
     lang: 'ts',
     sourceType: 'module',
@@ -249,9 +254,9 @@ export function inspectEmittedVueChunk(params: {
         .filter((e) => !e.isType)
         .map((e) => e.importName.name ?? e.localName.value)
       if (
-        target.startsWith('assets/js/composables/') ||
-        (target.startsWith('assets/js/chunks/') &&
-          !isComponentChunkFile(target, componentChunks) &&
+        target.startsWith(layout.jsComposablesPrefix) ||
+        (target.startsWith(layout.jsChunksPrefix) &&
+          !isComponentChunkFile(target, componentChunks, layout) &&
           localSourceByChunk.has(target))
       ) {
         const srcLabel = localSourceByChunk.get(target)
@@ -264,13 +269,13 @@ export function inspectEmittedVueChunk(params: {
               : names
         const fnText = fnNames.length > 0 ? fnNames.map((n) => `\`${n}\``).join(', ') : target
         composableReasons.push(`external composable ${fnText}${srcLabel ? ` (${srcLabel})` : ''}`)
-      } else if (isReactivityVendorChunk(target)) {
+      } else if (layout.isReactivityVendorChunk(target)) {
         for (const n of names) importedReactivitySymbols.add(n)
-      } else if (isDomVendorChunk(target)) {
+      } else if (layout.isDomVendorChunk(target)) {
         vendorReasons.push(
           names.includes('reconcileKeyed') ? 'keyed `v-for` runtime' : 'shared DOM helpers',
         )
-      } else if (target.startsWith('assets/js/vendor/')) {
+      } else if (target.startsWith(layout.vendorJsPrefix)) {
         const hookNames = names.filter(isComposableIdentifier)
         if (hookNames.length > 0) {
           composableReasons.push(
@@ -279,24 +284,29 @@ export function inspectEmittedVueChunk(params: {
         } else {
           vendorReasons.push(`vendor import (${target})`)
         }
-      } else if (target.startsWith('assets/js/utils/')) {
+      } else if (target.startsWith(layout.jsUtilsPrefix)) {
         utilReasons.push(`client utility (${localSourceByChunk.get(target) ?? target})`)
       }
     }
   }
 
   const directDeps = chunkImportsByFile.get(chunkFileName) ?? scannedDeps
-  const childCompChunks = directDeps.filter((dep) => isComponentChunkFile(dep, componentChunks))
+  const childCompChunks = directDeps.filter((dep) =>
+    isComponentChunkFile(dep, componentChunks, layout),
+  )
   const ownNonCompDeps = collectOwnNonComponentDeps(
     chunkFileName,
     directDeps,
     chunkImportsByFile,
     componentChunks,
+    layout,
   )
-  const pullsReactivityRuntime = [...ownNonCompDeps].some(isReactivityVendorChunk)
+  const pullsReactivityRuntime = [...ownNonCompDeps].some((dep) =>
+    layout.isReactivityVendorChunk(dep),
+  )
 
   for (const dep of directDeps) {
-    if (dep.startsWith('assets/js/composables/') && composableReasons.length === 0) {
+    if (dep.startsWith(layout.jsComposablesPrefix) && composableReasons.length === 0) {
       const srcLabel = localSourceByChunk.get(dep)
       const fnNames = [...hints.composables]
       const fnText = fnNames.length > 0 ? fnNames.map((n) => `\`${n}\``).join(', ') : dep
@@ -320,34 +330,35 @@ export function inspectEmittedVueChunk(params: {
   const reasons: string[] = [...composableReasons]
   if (
     importedReactivitySymbols.has('watchEffect') ||
-    (hints.hasWatchEffect && /\bwatchEffect\s*\(/.test(bodyCode))
+    (hints.hasWatchEffect && (pullsReactivityRuntime || /\bwatchEffect\s*\(/.test(bodyCode)))
   ) {
     reasons.push('`watchEffect`')
   }
   if (
-    (importedReactivitySymbols.has('watch') && hints.hasWatch) ||
-    (hints.hasWatch && !importedReactivitySymbols.has('watch') && /\bwatch\s*\(/.test(bodyCode))
+    hints.hasWatch &&
+    (importedReactivitySymbols.has('watch') ||
+      pullsReactivityRuntime ||
+      /\bwatch\s*\(/.test(bodyCode))
   ) {
     reasons.push('`watch`')
   }
   for (const api of ['shallowRef', 'nextTick', 'isRef', 'unref', 'toValue'] as const) {
-    if (importedReactivitySymbols.has(api) && hints.frameworkApis.has(api)) {
+    if (
+      hints.frameworkApis.has(api) &&
+      (importedReactivitySymbols.has(api) || pullsReactivityRuntime)
+    ) {
       reasons.push(`\`${api}\``)
     }
   }
 
   if (pullsReactivityRuntime) {
-    if (
-      (importedReactivitySymbols.has('ref') || importedReactivitySymbols.has('computed')) &&
-      (hints.hasRef || hints.hasComputed)
-    ) {
+    if (hints.hasRef || hints.hasComputed) {
       const prefix = reasons.length === 0 ? 'non-erased reactive state' : 'reactive state'
       reasons.push(`${prefix} (${formatStateLabel(hints)})`)
     }
   } else if (
     (hints.hasRef || hints.hasComputed) &&
-    (/\blet\s+[A-Za-z_$]/.test(bodyCode) ||
-      /\bfunction\s+(?:update|renderIf|renderList)/.test(bodyCode))
+    (/\b(?:let|var)\s+[A-Za-z_$]/.test(bodyCode) || /\bfunction\s+[A-Za-z_$]/.test(bodyCode))
   ) {
     reasons.push(`local reactive state (${formatStateLabel(hints)})`)
   }

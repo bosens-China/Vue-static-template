@@ -3,6 +3,7 @@ import path from 'node:path'
 import { minify, type Alias } from 'vite'
 import { normalizeFsPath } from '../path-utils.js'
 import type { AssetHashStrategy, CachedPageCompilation } from '../types.js'
+import { createLayoutAssetPaths, DEFAULT_LAYOUT_PATHS } from './build/layout-paths.js'
 import { viteCompilerRuntime } from './helpers/site-session.js'
 import { registerExternalModuleVendorChunk } from './helpers/static-assets.js'
 
@@ -28,15 +29,15 @@ export async function minifyVendorChunk(fileName: string, code: string): Promise
 }
 
 function allocateBatchScriptName(batchSlug: string, allocatedNames: Set<string>): string {
-  const base = `assets/js/pages/${batchSlug}.js`
+  const base = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${batchSlug}.js`
   if (!allocatedNames.has(base)) {
     allocatedNames.add(base)
     return base
   }
   let suffix = 2
-  let candidate = `assets/js/pages/${batchSlug}-${suffix}.js`
+  let candidate = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${batchSlug}-${suffix}.js`
   while (allocatedNames.has(candidate)) {
-    candidate = `assets/js/pages/${batchSlug}-${++suffix}.js`
+    candidate = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${batchSlug}-${++suffix}.js`
   }
   allocatedNames.add(candidate)
   return candidate
@@ -79,14 +80,14 @@ export function deduplicateBatchEntryScripts(
     const batchSlug = group[0]?.route.batchSlug
     if (!batchSlug) continue
 
-    const canonicalTarget = `assets/js/pages/${batchSlug}.js`
+    const canonicalTarget = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${batchSlug}.js`
     const buckets = new Map<
       string,
       Array<{ item: CachedPageCompilation; origName: string; origCode: string }>
     >()
 
     for (const item of group) {
-      const origName = `assets/js/pages/${item.route.pagePrefix}.js`
+      const origName = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${item.route.pagePrefix}.js`
       let hasEntry = false
       for (const script of item.result.scripts) {
         if (script.code.trim().length === 0) continue
@@ -149,21 +150,25 @@ export function deduplicateBatchEntryScripts(
 
 export function resolveLayoutAssetFileName(
   assetInfo: { names?: string[]; name?: string },
-  hashStrategy: AssetHashStrategy = 'external',
+  hashStrategy: AssetHashStrategy = 'all',
   cssCodeSplit = true,
+  assetsDir?: string,
 ): string {
+  const layout = createLayoutAssetPaths(assetsDir)
   const firstName = assetInfo.names?.[0] ?? assetInfo.name ?? ''
   const suffix = hashStrategy === 'none' ? '[name][extname]' : '[name]-[hash][extname]'
-  if (IMAGE_EXT_RE.test(firstName)) return `assets/images/${suffix}`
-  if (FONT_EXT_RE.test(firstName)) return `assets/fonts/${suffix}`
+  if (IMAGE_EXT_RE.test(firstName)) return `${layout.imagesPrefix}${suffix}`
+  if (FONT_EXT_RE.test(firstName)) return `${layout.fontsPrefix}${suffix}`
   if (CSS_EXT_RE.test(firstName)) {
     const posixBase = path.posix.basename(normalizeFsPath(firstName)).toLowerCase()
     if (!cssCodeSplit && posixBase === 'style.css') {
-      return hashStrategy === 'none' ? 'assets/css/global.css' : 'assets/css/global-[hash][extname]'
+      return hashStrategy === 'none'
+        ? `${layout.cssPrefix}global.css`
+        : `${layout.cssPrefix}global-[hash][extname]`
     }
-    return `assets/css/${suffix}`
+    return `${layout.cssPrefix}${suffix}`
   }
-  return `assets/${suffix}`
+  return `${layout.assetsPrefix}${suffix}`
 }
 
 function formatModuleSpecifier(specifier: string, originalRaw: string): string {

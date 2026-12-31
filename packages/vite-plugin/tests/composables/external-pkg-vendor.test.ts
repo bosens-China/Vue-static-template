@@ -133,8 +133,8 @@ function runLocal() {
       root,
       configFile: false,
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true },
-      plugins: [vueStatic({ navigation: false })],
+      build: { outDir, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ navigation: false, hash: 'external' })],
     })
 
     const files = listFilesRecursive(outDir)

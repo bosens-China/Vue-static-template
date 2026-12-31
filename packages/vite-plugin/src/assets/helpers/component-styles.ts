@@ -1,5 +1,6 @@
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation, PageRoute } from '../../types.js'
+import { DEFAULT_LAYOUT_PATHS } from '../build/layout-paths.js'
 import { DEFAULT_BUILD_CONCURRENCY, mapWithConcurrency } from '../dep-graph/concurrency.js'
 
 export interface StyleAssetEntry {
@@ -7,7 +8,7 @@ export interface StyleAssetEntry {
   sourceFile?: string
 }
 
-const SHARED_CSS_PREFIX = 'assets/css/shared/'
+const SHARED_CSS_PREFIX = DEFAULT_LAYOUT_PATHS.cssSharedPrefix
 
 function canReuseByRawCode(existing: StyleAssetEntry, incoming: StyleAssetEntry): boolean {
   if (existing.code !== incoming.code) return false
@@ -142,7 +143,7 @@ export function resolveDevComponentStyleVariants(
 
   for (const entry of cachedPages) {
     if (entry.route.htmlFileName === compiled.route.htmlFileName) continue
-    const entryPageCss = `assets/css/pages/${entry.route.pagePrefix}.css`
+    const entryPageCss = `${DEFAULT_LAYOUT_PATHS.cssPagesPrefix}${entry.route.pagePrefix}.css`
     for (const style of entry.result.styles) {
       if (style.code.trim().length === 0 || style.fileName === entryPageCss) continue
       if (!stylesByFile.has(style.fileName)) {
@@ -164,7 +165,7 @@ export function resolveDevComponentStyleVariants(
     }
   }
 
-  const pageCssFile = `assets/css/pages/${compiled.route.pagePrefix}.css`
+  const pageCssFile = `${DEFAULT_LAYOUT_PATHS.cssPagesPrefix}${compiled.route.pagePrefix}.css`
   let remapped = false
   const updatedStyles = compiled.result.styles.map((style) => {
     if (style.code.trim().length === 0 || style.fileName === pageCssFile) return style

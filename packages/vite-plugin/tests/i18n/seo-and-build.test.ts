@@ -115,10 +115,12 @@ definePageMeta({ title })
     await runBuild({
       root,
       base: '/docs-site/',
+      build: { minify: false },
       resolve: { alias: { 'vite-plugin-vue-static': pluginDistEntry } },
       plugins: [
         vueStatic({
           site: 'https://example.com',
+          hash: 'external',
           metaDefaults: { lang: 'ja' },
           i18n: {
             defaultLocale: 'zh',

@@ -7,6 +7,7 @@ import {
 import { parseSync, type ResolvedConfig } from 'vite'
 import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import type { VueStaticPluginOptions } from '../../types.js'
+import { createLayoutAssetPaths, type LayoutAssetPaths } from '../build/layout-paths.js'
 
 export interface SideEffectVendorImportHit {
   importerFileName: string
@@ -19,30 +20,25 @@ export interface SideEffectVendorSourceLookup {
   localModuleByFile?: ReadonlyMap<string, string>
   actualScriptByLogical?: ReadonlyMap<string, string>
   root?: string
+  assetsDir?: string
 }
 
-const BUSINESS_SCRIPT_PREFIXES = [
-  'assets/js/pages/',
-  'assets/js/components/',
-  'assets/js/composables/',
-  'assets/js/utils/',
-]
-
-const VENDOR_SCRIPT_PREFIX = 'assets/js/vendor/'
-
-function isBusinessScriptChunk(fileName: string): boolean {
-  const normalized = fileName.replace(/\\/g, '/')
-  return BUSINESS_SCRIPT_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+function isBusinessScriptChunk(fileName: string, layout: LayoutAssetPaths): boolean {
+  return layout.isBusinessJsChunk(fileName)
 }
 
-function resolveVendorImportTarget(importerFileName: string, specifier: string): string | null {
+function resolveVendorImportTarget(
+  importerFileName: string,
+  specifier: string,
+  layout: LayoutAssetPaths,
+): string | null {
   const cleanSpecifier = specifier.split(/[?#]/)[0] ?? specifier
   if (!cleanSpecifier.startsWith('./') && !cleanSpecifier.startsWith('../')) {
     return null
   }
   const importerDir = path.posix.dirname(importerFileName.replace(/\\/g, '/'))
   const resolved = path.posix.normalize(path.posix.join(importerDir, cleanSpecifier))
-  return resolved.startsWith(VENDOR_SCRIPT_PREFIX) ? resolved : null
+  return resolved.startsWith(layout.vendorJsPrefix) ? resolved : null
 }
 
 function formatKb(bytes: number): string {
@@ -54,6 +50,7 @@ export function analyzeSideEffectVendorImports(
   chunkImportsByFile?: ReadonlyMap<string, readonly string[]>,
   sourceLookup?: SideEffectVendorSourceLookup,
 ): SideEffectVendorImportHit[] {
+  const layout = createLayoutAssetPaths(sourceLookup?.assetsDir)
   const hits: SideEffectVendorImportHit[] = []
   const logicalByActual = new Map<string, string>()
   if (sourceLookup?.actualScriptByLogical) {
@@ -74,11 +71,11 @@ export function analyzeSideEffectVendorImports(
   }
 
   for (const [importerFileName, code] of emittedScriptMap) {
-    if (!isBusinessScriptChunk(importerFileName)) continue
+    if (!isBusinessScriptChunk(importerFileName, layout)) continue
     if (
       chunkImportsByFile &&
       !(chunkImportsByFile.get(importerFileName) ?? []).some((dep) =>
-        dep.startsWith(VENDOR_SCRIPT_PREFIX),
+        dep.startsWith(layout.vendorJsPrefix),
       )
     ) {
       continue
@@ -96,7 +93,7 @@ export function analyzeSideEffectVendorImports(
     for (const imp of extractOxcModuleMetadata(code, parsed.module).imports) {
       if (!imp.isSideEffectOnly) continue
 
-      const vendorFileName = resolveVendorImportTarget(importerFileName, imp.source)
+      const vendorFileName = resolveVendorImportTarget(importerFileName, imp.source, layout)
       if (!vendorFileName || seenVendors.has(vendorFileName)) continue
       seenVendors.add(vendorFileName)
 
@@ -160,6 +157,7 @@ export function reportSideEffectVendorWarnings(params: {
     localModuleByFile: params.localModuleByFile,
     actualScriptByLogical: params.actualScriptByLogical,
     root: params.resolvedConfig.root,
+    assetsDir: params.resolvedConfig.build?.assetsDir,
   })
   const message = formatSideEffectVendorWarningMessage(hits)
   if (message) {

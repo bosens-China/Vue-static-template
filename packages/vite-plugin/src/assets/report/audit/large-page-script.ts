@@ -9,21 +9,16 @@ import {
 import type { ResolvedConfig } from 'vite'
 import { resolveDiagnosticSeverity } from '../../../diagnostics/index.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../../types.js'
+import {
+  createLayoutAssetPaths,
+  DEFAULT_LAYOUT_PATHS,
+  type LayoutAssetPaths,
+} from '../../build/layout-paths.js'
 import { measureTransitiveLocalModules, type ParsedLocalModuleInfo } from './local-module-size.js'
 
 export type { ParsedLocalModuleInfo }
 
 export const DEFAULT_LARGE_PAGE_SCRIPT_BYTES = 48 * 1024
-
-const BUSINESS_SCRIPT_PREFIXES = [
-  'assets/js/pages/',
-  'assets/js/components/',
-  'assets/js/composables/',
-  'assets/js/utils/',
-  'assets/js/chunks/',
-]
-
-const PAGE_DATA_SCRIPT_PREFIXES = ['assets/js/pages/', 'assets/js/composables/', 'assets/js/utils/']
 
 export interface PageScriptContributor {
   fileName: string
@@ -44,14 +39,9 @@ export function resolveLargePageScriptThreshold(options?: VueStaticPluginOptions
     : DEFAULT_LARGE_PAGE_SCRIPT_BYTES
 }
 
-function isBusinessScriptFile(fileName: string): boolean {
+function isPageOrLocalDataScript(fileName: string, layout: LayoutAssetPaths): boolean {
   const normalized = fileName.replace(/\\/g, '/')
-  return BUSINESS_SCRIPT_PREFIXES.some((prefix) => normalized.startsWith(prefix))
-}
-
-function isPageOrLocalDataScript(fileName: string): boolean {
-  const normalized = fileName.replace(/\\/g, '/')
-  return PAGE_DATA_SCRIPT_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  return layout.pageDataJsPrefixes.some((prefix) => normalized.startsWith(prefix))
 }
 
 function formatKb(bytes: number): string {
@@ -66,7 +56,7 @@ function resolvePageEntryLogicalScripts(
   if (sharedEntry) return [sharedEntry]
   const nonEmpty = scripts.filter((s) => s.code.trim().length > 0)
   if (nonEmpty.length === 0) return []
-  const pageEntry = `assets/js/pages/${pagePrefix}.js`
+  const pageEntry = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${pagePrefix}.js`
   if (nonEmpty.some((s) => s.fileName === pageEntry)) return [pageEntry]
   return nonEmpty.map((s) => s.fileName)
 }
@@ -97,6 +87,7 @@ export function collectBuildLargePageScriptHits(params: {
   emittedScriptMap: ReadonlyMap<string, string>
   chunkImportsByFile: ReadonlyMap<string, readonly string[]>
   thresholdBytes: number
+  assetsDir?: string
 }): LargePageScriptHit[] {
   const {
     compiledList,
@@ -106,6 +97,7 @@ export function collectBuildLargePageScriptHits(params: {
     chunkImportsByFile,
     thresholdBytes,
   } = params
+  const layout = createLayoutAssetPaths(params.assetsDir)
 
   const bytesByFile = new Map<string, number>()
   const getBytes = (fileName: string): number => {
@@ -140,15 +132,15 @@ export function collectBuildLargePageScriptHits(params: {
     let totalBytes = 0
     while (queue.length > 0) {
       const file = queue.shift()!
-      if (isBusinessScriptFile(file)) {
+      if (layout.isBusinessJsChunk(file)) {
         const bytes = getBytes(file)
-        if (bytes > 0 && (isPageOrLocalDataScript(file) || bytes > thresholdBytes)) {
+        if (bytes > 0 && (isPageOrLocalDataScript(file, layout) || bytes > thresholdBytes)) {
           totalBytes += bytes
           contributors.push({ fileName: file, bytes })
         }
       }
       for (const imp of chunkImportsByFile.get(file) ?? []) {
-        if (!visited.has(imp) && isBusinessScriptFile(imp)) {
+        if (!visited.has(imp) && layout.isBusinessJsChunk(imp)) {
           visited.add(imp)
           queue.push(imp)
         }
@@ -184,7 +176,11 @@ export function reportLargePageScripts(params: {
   const severity = resolveDiagnosticSeverity('LARGE_PAGE_SCRIPT', 'warn', pluginOptions)
   if (severity === 'off') return
   const thresholdBytes = resolveLargePageScriptThreshold(pluginOptions)
-  const hits = collectBuildLargePageScriptHits({ ...params, thresholdBytes })
+  const hits = collectBuildLargePageScriptHits({
+    ...params,
+    thresholdBytes,
+    assetsDir: resolvedConfig.build?.assetsDir,
+  })
   if (hits.length === 0) return
 
   const diagnostics = hits.map((hit) =>
@@ -220,7 +216,7 @@ export function checkCompiledPageLargeScript(params: {
   for (const script of scripts) {
     if (!script.code.trim()) continue
     const bytes = Buffer.byteLength(script.code, 'utf-8')
-    if (isPageOrLocalDataScript(script.fileName) || bytes > thresholdBytes) {
+    if (isPageOrLocalDataScript(script.fileName, DEFAULT_LAYOUT_PATHS) || bytes > thresholdBytes) {
       totalBytes += bytes
       contributors.push({ fileName: script.fileName, bytes })
     }

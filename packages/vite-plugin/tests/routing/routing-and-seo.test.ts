@@ -120,9 +120,9 @@ definePageMeta({
     expect(helloHtml).toContain('data-meta-title="Hello Post - My Blog"')
     expect(helloHtml).toContain('data-meta-lang="zh-CN"')
     expect(helloHtml).toContain(
-      '<link rel="canonical" href="https://example.com/site/blog/hello/" />',
+      '<link rel="canonical" href="https://example.com/site/blog/hello/"/>',
     )
-    expect(helloHtml).toContain('<link rel="alternate" hreflang="en" href="/en/blog/" />')
+    expect(helloHtml).toContain('<link rel="alternate" hreflang="en" href="/en/blog/"/>')
     expect(helloHtml).toContain('class="active"')
 
     const routesDts = read(root, '.vue-static/routes.d.ts')

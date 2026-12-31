@@ -325,8 +325,8 @@ describe('reactivity runtime singleton across dev optimizeDeps and production bu
       configFile: false,
       logLevel: 'silent',
       resolve: { alias: aliases },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic({ format: false })],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ format: false, hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)

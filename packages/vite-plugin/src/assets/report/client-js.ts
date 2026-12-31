@@ -2,12 +2,12 @@ import path from 'node:path'
 import type { CompiledAsset, OwnerStackFrame } from '@vue-static-template/core'
 import { normalizeFsPath } from '../../path-utils.js'
 import type { CachedPageCompilation } from '../../types.js'
+import { createLayoutAssetPaths, DEFAULT_LAYOUT_PATHS } from '../build/layout-paths.js'
 import { getPageEntryScripts } from '../build-bundle.js'
 import { collectTransitiveJsPreloads } from '../post-process.js'
 import {
   findExecutableHtmlScripts,
   inspectEmittedVueChunk,
-  isReactivityVendorChunk,
   type InspectedChunk,
   type VueSourceHints,
 } from './chunk-reasons.js'
@@ -129,6 +129,7 @@ export function analyzeSiteClientJs(params: {
   localModuleByFile: ReadonlyMap<string, string>
   root: string
   renderedHtmlPages?: ReadonlyArray<{ htmlFileName: string; finalHtml: string }>
+  assetsDir?: string
 }): SiteClientJsAnalysis {
   const {
     compiledList,
@@ -139,7 +140,9 @@ export function analyzeSiteClientJs(params: {
     chunkImportsByFile,
     localModuleByFile,
     root,
+    assetsDir,
   } = params
+  const layout = createLayoutAssetPaths(assetsDir)
 
   const localSourceByChunk = new Map<string, string>()
   for (const [logical, absSource] of localModuleByFile) {
@@ -151,7 +154,11 @@ export function analyzeSiteClientJs(params: {
   const componentChunks = new Set<string>()
   for (const { result } of compiledList) {
     for (const script of result.scripts) {
-      if (!script.sourceFile || !script.fileName.startsWith('assets/js/components/')) continue
+      if (
+        !script.sourceFile ||
+        !script.fileName.startsWith(DEFAULT_LAYOUT_PATHS.jsComponentsPrefix)
+      )
+        continue
       const actual = actualScriptByLogical.get(script.fileName) ?? script.fileName
       compAbsSourceByChunk.set(actual, script.sourceFile)
       componentChunks.add(actual)
@@ -172,6 +179,7 @@ export function analyzeSiteClientJs(params: {
         localSourceByChunk,
         componentChunks,
         vueCache,
+        assetsDir,
       })
       chunkCache.set(key, res)
     }
@@ -194,7 +202,7 @@ export function analyzeSiteClientJs(params: {
       chunkImportsByFile,
     )
     const allChunks = [...entryScripts, ...preloadScripts]
-    const reactivityChunks = allChunks.filter(isReactivityVendorChunk)
+    const reactivityChunks = allChunks.filter((f) => layout.isReactivityVendorChunk(f))
     const totalJsBytes = allChunks.reduce(
       (sum, f) => sum + Buffer.byteLength(emittedScriptMap.get(f) ?? '', 'utf-8'),
       0,
@@ -264,7 +272,7 @@ export function analyzeSiteClientJs(params: {
     }
 
     for (const entryChunk of entryScripts) {
-      const entryAbs = entryChunk.startsWith('assets/js/components/')
+      const entryAbs = entryChunk.startsWith(layout.jsComponentsPrefix)
         ? compAbsSourceByChunk.get(entryChunk)
         : route.entryFile
       const initialPrefix =

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { CompileDiagnostic } from '@vue-static-template/core'
 import type { ResolvedConfig } from 'vite'
+import { DEFAULT_LAYOUT_PATHS } from '../assets/build/layout-paths.js'
 import { createSiteCompileSession } from '../assets/helpers/site-session.js'
 import { createViteAssetUrlResolver } from '../assets/helpers/static-assets.js'
 import {
@@ -67,7 +68,7 @@ export async function runFullSiteCheck(params: FullCheckParams): Promise<number 
   const session = createSiteCompileSession({
     virtualPrefix: '\0vue-static:',
     devPrefix: '/__vue-static/',
-    vendorPrefix: 'assets/js/vendor/',
+    vendorPrefix: DEFAULT_LAYOUT_PATHS.vendorJsPrefix,
   })
   session.configure(resolvedConfig.root)
   const loadModule = (filePath: string) =>
@@ -76,7 +77,7 @@ export async function runFullSiteCheck(params: FullCheckParams): Promise<number 
     )
   const baseResolveAssetUrl = createViteAssetUrlResolver({
     resolvedConfig,
-    hashStrategy: pluginOptions.hash ?? 'external',
+    hashStrategy: pluginOptions.hash ?? 'all',
     emittedStaticAssets: session.emittedStaticAssets,
   })
   const resolver = createStaticDataResolver({
@@ -245,6 +246,7 @@ export async function runFullSiteCheck(params: FullCheckParams): Promise<number 
         entryFile: page.entryFile,
         explicitBase,
         knownOutputs,
+        assetsDir: resolvedConfig.build?.assetsDir,
       })) {
         pushDiag(linkDiag, 'error')
       }

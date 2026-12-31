@@ -89,8 +89,8 @@ function add() {
           '@': path.join(root, 'src'),
         },
       },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)
@@ -169,8 +169,8 @@ const { label } = useState()
     await runBuild({
       root,
       resolve: { alias: aliases },
-      build: { outDir: dist, emptyOutDir: true },
-      plugins: [vueStatic()],
+      build: { outDir: dist, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external' })],
     })
 
     const files = listFilesRecursive(dist)

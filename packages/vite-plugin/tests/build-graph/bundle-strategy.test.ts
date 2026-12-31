@@ -117,8 +117,12 @@ describe('bundleStrategy: readable vs compact', () => {
     expect(compactJs.length).toBeLessThan(readableJs.length)
 
     // 3. Single-page components are inlined into their page entries
-    const docAEntry = fs.readFileSync(path.join(compactDist, 'assets/js/pages/doc-a.js'), 'utf-8')
-    const docBEntry = fs.readFileSync(path.join(compactDist, 'assets/js/pages/doc-b.js'), 'utf-8')
+    const docAFile = compactJs.find((f) => /^assets\/js\/pages\/doc-a-[\w-]+\.js$/.test(f))!
+    const docBFile = compactJs.find((f) => /^assets\/js\/pages\/doc-b-[\w-]+\.js$/.test(f))!
+    expect(docAFile).toBeDefined()
+    expect(docBFile).toBeDefined()
+    const docAEntry = fs.readFileSync(path.join(compactDist, docAFile), 'utf-8')
+    const docBEntry = fs.readFileSync(path.join(compactDist, docBFile), 'utf-8')
     expect(docAEntry).toContain('counter-a-t-1')
     expect(docBEntry).toContain('counter-b-t-1')
     expect(docAEntry).not.toContain('counter-b-t-1')
@@ -206,7 +210,9 @@ function draw() { label.value = renderChartLabel(42) }
     const vendorChunk = jsFiles.find((f) => /^assets\/js\/vendor\/mock-chart-lib-/.test(f))
     expect(vendorChunk).toBeDefined()
 
-    const pageEntry = fs.readFileSync(path.join(distDir, 'assets/js/pages/chart.js'), 'utf-8')
+    const chartEntry = jsFiles.find((f) => /^assets\/js\/pages\/chart-[\w-]+\.js$/.test(f))!
+    expect(chartEntry).toBeDefined()
+    const pageEntry = fs.readFileSync(path.join(distDir, chartEntry), 'utf-8')
     expect(pageEntry).toContain('mock-chart-lib-')
     expect(pageEntry).not.toContain('series_79_label_payload')
 
@@ -214,7 +220,7 @@ function draw() { label.value = renderChartLabel(42) }
     expect(staticHtml).not.toContain('<script')
   }, 30_000)
 
-  it('defaults to bundleStrategy: auto (readable without build.minify, compact when build.minify is enabled)', async () => {
+  it('defaults to bundleStrategy: auto (compact by default with Vite minify, readable when build.minify is false)', async () => {
     const defaultRoot = createTempProject(createMultiPageFixture())
     await build({
       root: defaultRoot,
@@ -222,28 +228,28 @@ function draw() { label.value = renderChartLabel(42) }
       logLevel: 'silent',
       plugins: [vueStatic({ navigation: false })],
     })
-    const defaultJs = listFilesRecursive(path.join(defaultRoot, 'dist')).filter((f) =>
-      f.endsWith('.js'),
-    )
-    expect(defaultJs.some((f) => f.startsWith('assets/js/components/counter-a'))).toBe(true)
-    expect(defaultJs.some((f) => f.startsWith('assets/js/composables/'))).toBe(true)
-
-    const minifiedRoot = createTempProject(createMultiPageFixture())
-    await build({
-      root: minifiedRoot,
-      configFile: false,
-      logLevel: 'silent',
-      build: { minify: true },
-      plugins: [vueStatic({ navigation: false })],
-    })
-    const minifiedDist = path.join(minifiedRoot, 'dist')
-    const minifiedJs = listFilesRecursive(minifiedDist).filter((f) => f.endsWith('.js'))
-    expect(minifiedJs.filter((f) => f.startsWith('assets/js/components/'))).toEqual([])
-    expect(minifiedJs.filter((f) => f.startsWith('assets/js/composables/'))).toEqual([])
-    expect(minifiedJs.filter((f) => f.startsWith('assets/js/chunks/')).length).toBe(1)
-    expect(fs.readFileSync(path.join(minifiedDist, 'pure-static.html'), 'utf-8')).not.toContain(
+    const defaultDist = path.join(defaultRoot, 'dist')
+    const defaultJs = listFilesRecursive(defaultDist).filter((f) => f.endsWith('.js'))
+    expect(defaultJs.filter((f) => f.startsWith('assets/js/components/'))).toEqual([])
+    expect(defaultJs.filter((f) => f.startsWith('assets/js/composables/'))).toEqual([])
+    expect(defaultJs.filter((f) => f.startsWith('assets/js/chunks/')).length).toBe(1)
+    expect(fs.readFileSync(path.join(defaultDist, 'pure-static.html'), 'utf-8')).not.toContain(
       '<script',
     )
+
+    const readableRoot = createTempProject(createMultiPageFixture())
+    await build({
+      root: readableRoot,
+      configFile: false,
+      logLevel: 'silent',
+      build: { minify: false },
+      plugins: [vueStatic({ navigation: false })],
+    })
+    const readableJs = listFilesRecursive(path.join(readableRoot, 'dist')).filter((f) =>
+      f.endsWith('.js'),
+    )
+    expect(readableJs.some((f) => f.startsWith('assets/js/components/counter-a'))).toBe(true)
+    expect(readableJs.some((f) => f.startsWith('assets/js/composables/'))).toBe(true)
   }, 30_000)
 
   it('routes <1 KB npm vendor sub-dependencies to vendor-shared so vendor chunks never import from ../pages/', async () => {
@@ -291,10 +297,11 @@ function run() { out.value = bigVendor.format('ok') }
       expect(code, `vendor chunk ${vf} must not import from ../pages/`).not.toMatch(/\.\.\/pages\//)
     }
 
-    const pageEntry = fs.readFileSync(
-      path.join(distDir, 'assets/js/pages/playground/index.js'),
-      'utf-8',
-    )
+    const playgroundEntry = listFilesRecursive(distDir).find((f) =>
+      /^assets\/js\/pages\/playground\/index-[\w-]+\.js$/.test(f),
+    )!
+    expect(playgroundEntry).toBeDefined()
+    const pageEntry = fs.readFileSync(path.join(distDir, playgroundEntry), 'utf-8')
     expect(pageEntry).not.toContain('paint')
   }, 30_000)
 })

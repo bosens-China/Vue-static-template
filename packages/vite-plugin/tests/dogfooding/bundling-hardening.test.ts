@@ -69,8 +69,8 @@ function incShop() { s.value++ }
       root,
       configFile: false,
       logLevel: 'silent',
-      build: { outDir, emptyOutDir: true },
-      plugins: [vueStatic({ navigation: false })],
+      build: { outDir, emptyOutDir: true, minify: false },
+      plugins: [vueStatic({ hash: 'external', navigation: false })],
     })
 
     const files = listFilesRecursive(outDir)

@@ -80,17 +80,18 @@ definePageMeta({
 
     expect(files.filter((f) => f.endsWith('.js'))).toEqual([])
     expect(files.some((f) => /^assets\/css\/(?:transitions|uno|components\/)/.test(f))).toBe(false)
+    const indexCssFile = files.find((f) => /^assets\/css\/pages\/index-[a-f0-9]+\.css$/.test(f))
     expect(files).toContain('index.html')
-    expect(files).toContain('assets/css/pages/index.css')
+    expect(indexCssFile).toBeDefined()
 
-    const pageCss = readFile(distDir, 'assets/css/pages/index.css')
+    const pageCss = readFile(distDir, indexCssFile!)
     expect(pageCss).toContain('.badge-card[data-v-badge-card]')
     expect(pageCss).toContain('.max-w-3xl')
 
     const html = readFile(distDir, 'index.html')
     expect(html).toContain('<html lang="zh-CN">')
     expect(html).toContain('<title>Pure Static Page</title>')
-    expect(html).toContain('./assets/css/pages/index.css')
+    expect(html).toContain(`./${indexCssFile}`)
     expect(html.match(/rel="stylesheet"/g)?.length).toBe(1)
     expect(html).not.toContain('<script')
     expect(html).not.toContain('modulepreload')
@@ -274,10 +275,11 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
 
-    expect(files).toContain('assets/css/pages/docs-slug.css')
-    expect(files).not.toContain('assets/css/components/docs-slug.css')
-    expect(files).not.toContain('assets/css/pages/docs/alpha.css')
-    expect(files).not.toContain('assets/css/pages/docs/beta.css')
+    const docsSlugCss = files.find((f) => /^assets\/css\/pages\/docs-slug-[a-f0-9]+\.css$/.test(f))
+    expect(docsSlugCss).toBeDefined()
+    expect(files.some((f) => f.startsWith('assets/css/components/docs-slug'))).toBe(false)
+    expect(files.some((f) => f.startsWith('assets/css/pages/docs/alpha'))).toBe(false)
+    expect(files.some((f) => f.startsWith('assets/css/pages/docs/beta'))).toBe(false)
 
     const indexHtml = readFile(distDir, 'index.html')
     expect(indexHtml).toContain('data-prefix="./"')
@@ -286,7 +288,7 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
 
     const alphaHtml = readFile(distDir, 'docs/alpha.html')
     expect(alphaHtml).toContain('data-prefix="../"')
-    expect(alphaHtml).toContain('../assets/css/pages/docs-slug.css')
+    expect(alphaHtml).toContain(`../${docsSlugCss}`)
     expect(alphaHtml).toMatch(/(?:\[slug\]|%5Bslug%5D)\.paths\.ts/)
 
     expect(readFile(distDir, 'a/b/deep.html')).toContain('data-prefix="../../"')
@@ -298,16 +300,12 @@ const { title, sourceUrl = '' } = defineProps<{ title: string; sourceUrl?: strin
 
   it('auto-enables View Transitions + Speculation Rules for multi-page sites (even without layout) and omits them when navigation is false', async () => {
     const root = createTempProject({
-      'index.html': `<!doctype html>
-<html lang="en"><head><title>Prerender Test</title></head><body></body></html>
-`,
+      'index.html': `<!doctype html><html lang="en"><head><title>Prerender Test</title></head><body></body></html>`,
       'src/pages/index.vue': `<template><main><a href="./about.html">About</a></main></template>`,
       'src/pages/about.vue': `<template><main>About</main></template>`,
     })
-
     const enabledOut = createTempDir('vst-spec-on-')
     const disabledOut = createTempDir('vst-spec-off-')
-
     await runBuild(root, { outDir: enabledOut })
 
     const enabledFiles = listFilesRecursive(enabledOut)
@@ -371,15 +369,17 @@ function touch() {
     await runBuild(root)
     const distDir = path.join(root, 'dist')
     const files = listFilesRecursive(distDir)
-    const vendorFile = files.find((f) => /^assets\/js\/vendor\/side-effect-pkg-[\w-]+\.js$/.test(f))
-    expect(vendorFile).toBeDefined()
-    expect(readFile(distDir, vendorFile!)).toContain('__SIDE_EFFECT_RAN__')
-    const pageJs = readFile(distDir, 'assets/js/pages/index.js')
-    expect(pageJs).toContain(`"../vendor/${path.posix.basename(vendorFile!)}"`)
-    expect(pageJs).toContain("import '../vendor/fake-string.js'")
-    expect(readFile(distDir, 'index.html')).toContain(
-      `<link rel="modulepreload" href="./${vendorFile}" />`,
+    const vendorFile = files.find((f) =>
+      /^assets\/js\/vendor\/(?:side-effect-pkg|vendor-shared)-[\w-]+\.js$/.test(f),
     )
+    const pageJsFile = files.find((f) => /^assets\/js\/pages\/index-[\w-]+\.js$/.test(f))
+    expect(vendorFile).toBeDefined()
+    expect(pageJsFile).toBeDefined()
+    expect(readFile(distDir, vendorFile!)).toContain('__SIDE_EFFECT_RAN__')
+    const pageJs = readFile(distDir, pageJsFile!)
+    expect(pageJs).toContain(`../vendor/${path.posix.basename(vendorFile!)}`)
+    expect(pageJs).toContain("import '../vendor/fake-string.js'")
+    expect(readFile(distDir, 'index.html')).toContain(`rel="modulepreload" href="./${vendorFile}"`)
 
     const sample = `// import '../vendor/ignored.js'\nimport '../../vendor/side-effect-pkg.js'\nimport {\n  a,\n} from '../../components/shared.js'\nconst s = "import './not-rebased.js'"\n`
     const bare = rewriteVendorImportsToBare(sample, ['side-effect-pkg'])

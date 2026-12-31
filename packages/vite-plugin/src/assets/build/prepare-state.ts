@@ -23,6 +23,7 @@ import { deduplicateComponentScriptVariants } from '../helpers/component-variant
 import { collectDeduplicatedLocalModules, deduplicateBatchEntryScripts } from '../post-process.js'
 import type { TimingRecorder } from '../timings/index.js'
 import { rewriteVendorImportsToBare } from '../vendor.js'
+import { DEFAULT_LAYOUT_PATHS } from './layout-paths.js'
 
 export interface PreparedBuildState {
   routes: PageRoute[]
@@ -38,7 +39,7 @@ export interface PreparedBuildState {
 export function getPageEntryScripts(scripts: CompiledAsset[], pagePrefix: string): string[] {
   const nonEmpty = scripts.filter((s) => s.code.trim().length > 0)
   if (nonEmpty.length === 0) return []
-  const pageEntry = `assets/js/pages/${pagePrefix}.js`
+  const pageEntry = `${DEFAULT_LAYOUT_PATHS.jsPagesPrefix}${pagePrefix}.js`
   if (nonEmpty.some((s) => s.fileName === pageEntry)) return [pageEntry]
   return nonEmpty.map((s) => s.fileName)
 }

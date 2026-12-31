@@ -137,13 +137,13 @@ export interface StaticFileEntry {
 export interface VueStaticPluginOptions {
   /** Directory containing page .vue files and optional .ts static endpoints. Defaults to 'src/pages'. */
   pagesDir?: string
-  /** Format emitted HTML and business JS with the built-in lightweight formatter (`true`), disable (`false`), or pass a custom formatter callback. Defaults to `true`. Note: production CSS is minified by Vite 8 Lightning CSS by default (`build.cssMinify: true`); set `build: { cssMinify: false }` to format emitted CSS with `format`. */
+  /** Format emitted HTML, business JS, and CSS when minification is disabled (`true` for built-in lightweight formatter, `false` to disable, or a custom formatter callback). Defaults to `true`. Applies when `minifyHtml: false`, `build: { minify: false }`, or `build: { cssMinify: false }`. */
   format?: FormatOption
-  /** Asset filename hashing strategy: `'external'` (default: hash shared `common`/`style` CSS, global CSS, vendor JS, and media while keeping page CSS and business JS clean), `'all'` (also hash page CSS and business JS), or `'none'`. */
+  /** Asset filename hashing strategy: `'all'` (default: hash all generated CSS, JS, and media assets), `'external'` (hash shared `common`/`style` CSS, global CSS, vendor JS, and media while keeping page CSS and business JS readable), or `'none'` (no content hashes on generated assets). */
   hash?: AssetHashStrategy
   /**
    * Client JS chunking strategy during `vite build`:
-   * - `'auto'` (default): resolves to `'compact'` when Vite `build.minify` is enabled (e.g. `build: { minify: true }`), and `'readable'` otherwise.
+   * - `'auto'` (default): resolves to `'compact'` when Vite `build.minify` is enabled (the default), and `'readable'` when `build: { minify: false }`.
    * - `'readable'`: preserves 1-to-1 readable component/composable/util chunks (`assets/js/components/*`, `assets/js/composables/*`, `assets/js/utils/*`).
    * - `'compact'`: lets Rolldown consolidate sub-KB single-page component/composable glue into page entries and coalesce multi-page shared modules into `assets/js/chunks/*` while preserving 0 B JS static pages and shared `reactivity`/`dom` vendor chunks.
    */
@@ -151,7 +151,7 @@ export interface VueStaticPluginOptions {
   /**
    * Minify emitted HTML during `vite build` with the built-in zero-dependency safe HTML minifier
    * (preserves `<pre>`, `<code>`, `<textarea>`, `<script>`, `<style>`, SVG text, attribute values, and inline spacing).
-   * Dev server output remains unminified. Defaults to `false`.
+   * Dev server output remains unminified. Defaults to `true`; set `false` to emit formatted readable HTML.
    */
   minifyHtml?: boolean
   /** Progressive multi-page transitions (`@view-transition`) and Speculation Rules. Defaults to auto-enabled when the site has more than 1 page. */
