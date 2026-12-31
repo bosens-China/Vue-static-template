@@ -281,10 +281,12 @@ function handleClick() {}
     ])
   })
 
-  it('reports zero errors and zero warnings across all site/src/**/*.vue files', () => {
-    const siteSrcDir = path.resolve(import.meta.dirname, '../../../../../site/src')
-    const vueFiles = collectVueFiles(siteSrcDir)
-    expect(vueFiles.length).toBeGreaterThan(0)
+  it('reports zero errors and zero warnings across all sites/*/src/**/*.vue files', () => {
+    const sitesRoot = path.resolve(import.meta.dirname, '../../../../../sites')
+    const vueFiles = ['home', 'framework', 'lulu', 'hooks'].flatMap((site) =>
+      collectVueFiles(path.join(sitesRoot, site, 'src')),
+    )
+    expect(vueFiles.length).toBeGreaterThan(40)
 
     const failures: Array<{ file: string; errors: unknown[]; warnings: unknown[] }> = []
     for (const file of vueFiles) {
@@ -292,7 +294,7 @@ function handleClick() {}
       const res = checkSfc(source, { filename: file })
       if (res.errors.length > 0 || res.warnings.length > 0) {
         failures.push({
-          file: path.relative(siteSrcDir, file),
+          file: path.relative(sitesRoot, file),
           errors: res.errors.map((e) => `${e.code}:${e.line} ${e.message}`),
           warnings: res.warnings.map((w) => `${w.code}:${w.line} ${w.message}`),
         })

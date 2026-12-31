@@ -152,9 +152,25 @@ dist/
   <body></body>
 </html>
 `,
-    'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0f172a" />
-  <path d="M14 17L32 48L50 17H41L32 33L23 17Z" fill="#10b981" />
+    'public/favicon.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="vst-v-outer" x1="11" y1="16" x2="53" y2="52.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+  <rect
+    x="2"
+    y="2"
+    width="60"
+    height="60"
+    rx="14"
+    fill="#09090b"
+    stroke="#27272a"
+    stroke-width="1.5"
+  />
+  <path d="M11 16H22.5L32 33.8L41.5 16H53L32 52.4L11 16Z" fill="url(#vst-v-outer)" />
+  <path d="M24.5 16H39.5L32 30.1L24.5 16Z" fill="#6ee7b7" />
 </svg>
 `,
     'AGENTS.md': `# ${ctx.packageName} — Vue Static Template Guardrails

@@ -99,7 +99,7 @@ function inc() {
     expect(checkSfc(okDestructure, { filename: 'OkUsePage.vue' }).ok).toBe(true)
   })
 
-  it('uses real site documentation slugs in DIAGNOSTIC_CATALOG', () => {
+  it('uses canonical /framework/ site documentation slugs in DIAGNOSTIC_CATALOG', () => {
     const obsolete = [
       '/docs/sfc-syntax.html',
       '/docs/routing-and-data.html',
@@ -108,6 +108,7 @@ function inc() {
     ]
     for (const entry of Object.values(DIAGNOSTIC_CATALOG)) {
       expect(obsolete).not.toContain(entry.docsPath)
+      expect(entry.docsPath).toMatch(/^\/framework\/(?:docs|api)\//)
     }
     expect(DIAGNOSTIC_CATALOG.INVALID_PAGE_META!.hint).toContain('canonical')
     expect(DIAGNOSTIC_CATALOG.INVALID_PAGE_META!.hint).toContain('links')

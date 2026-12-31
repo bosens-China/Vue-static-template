@@ -169,7 +169,7 @@ const url = href.locale('en', '/about')
 
     expect(DIAGNOSTIC_CATALOG.STATIC_LANG_ON_MULTILOCALE_PAGE?.hint).toBeTruthy()
     expect(DIAGNOSTIC_CATALOG.STATIC_LANG_ON_MULTILOCALE_PAGE?.docsPath).toBe(
-      '/api/page-macros.html#define-page-meta',
+      '/framework/api/page-macros.html#define-page-meta',
     )
     expect(DIAGNOSTIC_CATALOG.INVALID_HREF_USAGE?.hint).toContain('const { locale } = href')
     expect(DIAGNOSTIC_CATALOG.INVALID_HREF_USAGE?.hint).toContain('href(route, params?)')
