@@ -99,7 +99,7 @@ export function usePageTitle(title: MaybeRefOrGetter<string>) {
 }`,
         },
       ],
-      seeAlso: [{ label: 'Hooks · @vue-static-template/use', path: 'use/overview.html' }],
+      seeAlso: [{ label: 'Hooks · @vue-static-template/use', path: 'hooks/overview.html' }],
     },
     {
       id: 'effect',

@@ -12,6 +12,7 @@ export const vitePluginOptionsApiPage: ApiPageDoc = {
       id: 'vue-static',
       name: 'vueStatic(options?)',
       badge: 'Vite 8 Plugin',
+      keywords: 'i18n locales htmlLangs hreflang',
       summary:
         '创建并注册 Vue Static Template 的 Vite 8 插件实例，直接复用 Rolldown、Oxc 和 Lightning CSS 主流程。',
       signature: {
@@ -34,6 +35,14 @@ export interface VueStaticMetaDefaults {
   titleTemplate?: string | ((title: string) => string)
 }
 
+export interface VueStaticI18nOptions {
+  defaultLocale: string
+  locales: readonly string[]
+  prefixDefaultLocale?: boolean
+  htmlLangs?: Partial<Record<string, string>>
+  hreflang?: boolean
+}
+
 export interface VueStaticPluginOptions {
   pagesDir?: string
   format?: FormatOption
@@ -45,6 +54,7 @@ export interface VueStaticPluginOptions {
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
   site?: string
   metaDefaults?: VueStaticMetaDefaults
+  i18n?: VueStaticI18nOptions
   writeRoutesDts?: boolean
   extensions?: readonly ContentExtension[]
   strictProps?: boolean
@@ -125,6 +135,11 @@ export interface VueStaticPluginOptions {
               '`metaDefaults?`',
               '`VueStaticMetaDefaults`',
               '全站默认 `<html lang>` 与 `titleTemplate`（支持 `"%s - My Site"` 或回调函数）',
+            ],
+            [
+              '`i18n?`',
+              '`VueStaticI18nOptions`',
+              '启用构建期多语言路由（`defaultLocale`、`locales`、`prefixDefaultLocale`、`htmlLangs` 和 `hreflang`），自动注入 `<html lang>`、`<link rel="alternate" hreflang>` 并收窄 `.vue-static/routes.d.ts` 语言联合类型',
             ],
             [
               '`writeRoutesDts?`',

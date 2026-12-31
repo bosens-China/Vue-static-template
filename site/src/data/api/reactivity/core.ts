@@ -168,7 +168,7 @@ watch(query, (next, _prev, onCleanup) => {
       seeAlso: [
         { label: 'watchEffect()', path: 'api/reactivity-core.html#watch-effect' },
         { label: 'onWatcherCleanup()', path: 'api/reactivity-core.html#on-watcher-cleanup' },
-        { label: 'Hooks · useAsyncAction', path: 'use/state-and-async.html' },
+        { label: 'Hooks · useAsyncAction', path: 'hooks/state-and-async.html' },
       ],
     },
     {
@@ -203,7 +203,7 @@ const stop = watchEffect(() => {
       ],
       seeAlso: [
         { label: 'watch()', path: 'api/reactivity-core.html#watch' },
-        { label: 'Hooks · useElementEffect', path: 'use/dom.html' },
+        { label: 'Hooks · useElementEffect', path: 'hooks/dom.html' },
       ],
     },
     {

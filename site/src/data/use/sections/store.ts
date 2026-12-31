@@ -161,6 +161,7 @@ export const useCartStore = defineStore(
       },
     ],
     tip: {
+      variant: 'warning',
       title: '命名约定与静态检测提示',
       body: '导出的 Store 调用函数请遵循 useXxx 命名规范（如 useThemeStore），编译器才能在 .vue 中按浏览器组合式函数处理。使用 htmlAttrs 自动防闪烁注入时，请将 id、persist、key 和 htmlAttrs 写为静态字面量，便于 vite-plugin-vue-static 在构建期静态识别。',
     },

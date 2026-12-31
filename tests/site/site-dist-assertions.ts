@@ -72,11 +72,11 @@ export function assertSiteDistAssetsAndBackticks(
     }
 
     for (const match of cleaned.matchAll(
-      /<a\b[^>]*class=(["'])[^"']*\blu-toc-link\b[^"']*\1[^>]*>([\s\S]*?)<\/a>/gi,
+      /<a\b[^>]*class=(["'])[^"']*\b(?:lu|ed)-toc-link\b[^"']*\1[^>]*>([\s\S]*?)<\/a>/gi,
     )) {
       const text = decodeHtmlEntities((match[2] ?? '').replace(/<[^>]+>/g, '')).trim()
       if (text.includes('`')) {
-        backtickViolations.push(`${relHtml} .lu-toc-link: ${text}`)
+        backtickViolations.push(`${relHtml} .toc-link: ${text}`)
       }
     }
   }

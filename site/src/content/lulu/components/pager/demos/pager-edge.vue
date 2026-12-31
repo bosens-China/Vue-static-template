@@ -5,6 +5,6 @@ import LuPager from '@vue-static-template/lulu/LuPager.vue'
 <template>
   <LuPager
     :prev="null"
-    :next="{ title: '按需打包策略', href: '../docs/best-practices.html', label: '继续阅读' }"
+    :next="{ title: '按需打包策略', href: '../docs/quick-start.html', label: '继续阅读' }"
   />
 </template>

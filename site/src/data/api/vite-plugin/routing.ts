@@ -12,6 +12,7 @@ export const routingAndEndpointsApiPage: ApiPageDoc = {
       id: 'define-paths',
       name: 'definePaths<Props, Params>(loader)',
       badge: '类型安全路由',
+      keywords: 'i18n locale PagePathsContext',
       summary:
         '为 `[param].paths.ts` 提供类型安全包装，使批量路由的 `params`、`props` 与目标 `[param].vue` 共享类型校验。',
       signature: {
@@ -36,18 +37,23 @@ export const routingAndEndpointsApiPage: ApiPageDoc = {
   meta?: PageMeta
 }
 
+type PagePathsContext = HasRegisteredLocales extends true
+  ? { readonly locale: RegisteredLocale }
+  : { readonly locale?: RegisteredLocale }
+
 type PagePathsLoader<
   Props extends object = Record<string, unknown>,
   Params extends { readonly [K in keyof Params]: string | number } = Record<string, string>,
 > =
   | readonly TypedDynamicPagePathEntry<Props, Params>[]
-  | (() =>
+  | ((ctx: PagePathsContext) =>
       | readonly TypedDynamicPagePathEntry<Props, Params>[]
       | Promise<readonly TypedDynamicPagePathEntry<Props, Params>[]>)`,
       },
       details: [
         '`Props` 泛型约束为 `extends object`，可直接传入普通 TS `interface` 并与对应 `[param].vue` 的 `defineProps<Props>()` 共享。',
         '支持直接传入静态条目数组，或传入同步/异步加载函数（通过 Vite 8 单实例 `ModuleRunner` 在 Node.js 中执行，不落盘临时文件）。',
+        '启用 `vueStatic({ i18n })` 后，加载函数按语言分别调用并接收 `{ locale }` 上下文（如 `definePaths(async ({ locale }) => ...)`）；未翻译语言返回 `[]` 即可跳过。',
         '可在加载函数中调用 `shiki`、`marked` 等任意 Node.js 内容库，且不会泄漏至浏览器产物。',
       ],
       examples: [

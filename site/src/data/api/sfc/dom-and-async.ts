@@ -51,7 +51,7 @@ function openDialog() {
         },
       ],
       seeAlso: [
-        { label: 'Hooks · useElementEffect 第三方库挂载', path: 'use/dom.html' },
+        { label: 'Hooks · useElementEffect 第三方库挂载', path: 'hooks/dom.html' },
         {
           label: '指南 · 表单 v-model 和模板引用',
           path: 'docs/reactivity.html#forms-and-template-refs',

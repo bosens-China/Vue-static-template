@@ -12,8 +12,9 @@ export const pageMacrosApiPage: ApiPageDoc = {
       id: 'define-page-meta',
       name: 'definePageMeta(meta)',
       badge: '编译期专用宏 · 0 B',
+      keywords: 'i18n locales seo head lang canonical',
       summary:
-        '在页面组件（`src/pages/**/*.vue`）中声明静态 HTML 头部元数据，构建期自动提取并擦除。',
+        '在页面组件（`src/pages/**/*.vue`）中声明静态 HTML 头部元数据与单页多语言范围，构建期自动提取并擦除。',
       signature: {
         lang: 'ts',
         title: '类型签名',
@@ -29,13 +30,15 @@ export const pageMacrosApiPage: ApiPageDoc = {
   canonical?: string
   meta?: Record<string, string>
   links?: ReadonlyArray<Record<string, string>>
+  locales?: false | readonly RegisteredLocale[]
 }`,
       },
       details: [
         '必须传入静态对象字面量（不支持展开运算符或计算属性名）。',
         '字段值支持字符串字面量、构建期可静态求值的常量、入口 props 以及模板字符串。',
+        "`locales` 仅接受静态字面量 `false` 或语言代码字面量数组（如 `['zh']`），用于退出多语言或限定生成子集，且禁止在 `layout.vue` 中声明。",
         '引用 `ref`/`computed`、浏览器运行时全局对象（如 `window`/`document`）或求值结果非字符串时抛出 `INVALID_PAGE_META`。',
-        '对于批量路由页，同目录 `.paths.ts` 返回的 `meta` 会合并覆盖组件内的静态声明；未声明的字段按插件 `metaDefaults` 兜底。',
+        '对于批量路由页，同目录 `.paths.ts` 返回的 `meta` 会合并覆盖组件内的静态声明；未声明的字段按插件 `i18n.htmlLangs` 和 `metaDefaults` 兜底。',
       ],
       tables: [
         {
@@ -43,7 +46,11 @@ export const pageMacrosApiPage: ApiPageDoc = {
           rows: [
             ['`title?`', '`string`', '替换 `<title>`，并同步注入祖先 `layout.vue` 的 `pageTitle`'],
             ['`description?`', '`string`', '写入 `<meta name="description" content="...">`'],
-            ['`lang?`', '`string`', '设置 `<html lang="...">` 属性'],
+            [
+              '`lang?`',
+              '`string`',
+              '设置 `<html lang="...">` 属性（已配 `i18n.htmlLangs` 时可省略）',
+            ],
             ['`canonical?`', '`string`', '生成 `<link rel="canonical" href="...">`'],
             [
               '`meta?`',
@@ -54,6 +61,11 @@ export const pageMacrosApiPage: ApiPageDoc = {
               '`links?`',
               '`ReadonlyArray<Record<string, string>>`',
               '生成自定义 `<link>`（如 `alternate`、`hreflang`）',
+            ],
+            [
+              '`locales?`',
+              '`false | readonly RegisteredLocale[]`',
+              '单页退出多语言（`false`）或限定生成的语言子集；仅静态字面量，禁用于 `layout.vue`',
             ],
           ],
         },
@@ -89,8 +101,9 @@ definePageMeta({
       id: 'use-page',
       name: 'usePage<Frontmatter>()',
       badge: '编译期专用宏 · 0 B',
+      keywords: 'i18n locale locales defaultLocale alternates pathname params',
       summary:
-        '读取当前页面在构建期解析的完整上下文，包含路由路径、动态参数、Frontmatter 和 Markdown 标题列表。',
+        '读取当前页面在构建期解析的完整上下文，包含路由路径、动态参数、多语言信息、Frontmatter 和 Markdown 标题列表。',
       signature: {
         lang: 'ts',
         title: '类型签名',
@@ -114,6 +127,11 @@ definePageMeta({
   meta?: PageMeta
   frontmatter: Frontmatter
   headings: readonly PageHeading[]
+  // 启用 vueStatic({ i18n }) 后自动收窄为非可选的 RegisteredLocale 字段
+  locale?: RegisteredLocale
+  locales?: readonly RegisteredLocale[]
+  defaultLocale?: RegisteredLocale
+  alternates?: Partial<Record<RegisteredLocale, string>>
 }
 
 // @vue-static-template/core 规范名称为 PageHeading；
@@ -125,8 +143,8 @@ interface PageHeading {
 }`,
       },
       details: [
-        '仅允许在 `<script setup lang="ts">` 顶层以 `const page = usePage()` 形式无参声明，不支持直接解构（`const { pathname } = usePage()` 会触发 `INVALID_USE_PAGE`）。',
-        '泛型约束为 `extends object`，可直接传入普通 TS `interface`。',
+        '仅允许在 `<script setup lang="ts">` 顶层无参调用，支持整体赋值（`const page = usePage()`）和单层对象解构（如 `const { locale, pathname } = usePage()`）；不支持嵌套解构、剩余属性（`...rest`）或直接将返回值传入其他函数（否则触发 `INVALID_USE_PAGE`）。',
+        '泛型约束为 `extends object`，可直接传入普通 TS `interface`；配置 `vueStatic({ i18n })` 后，`locale`、`locales`、`defaultLocale` 和 `alternates` 自动收窄为确定存在的类型。',
         '访问不存在的键会在编译期报 `UNKNOWN_PAGE_PROPERTY`；纯静态页面保持 0 B JS，交互组件中仅序列化实际访问到的键。',
         '`page.headings` 在 `layout.vue` 中同样可用，便于构建期 0 B 渲染 Markdown 文章目录。',
       ],
@@ -146,6 +164,16 @@ interface PageHeading {
               '`meta`',
               '`PageMeta | undefined`',
               '合并 `definePageMeta`、`.paths` 和 `metaDefaults` 后的元数据',
+            ],
+            [
+              '`locale` / `locales` / `defaultLocale`',
+              '`RegisteredLocale` / `readonly RegisteredLocale[]`',
+              '启用 `i18n` 时的当前语言、已配置语言列表与默认语言（单语站点为可选）',
+            ],
+            [
+              '`alternates`',
+              '`Partial<Record<RegisteredLocale, string>>`',
+              '当前页面实际存在的各语言版本相对链接映射，可直接用于语言切换器',
             ],
             ['`frontmatter`', '`Frontmatter`', '内容扩展（如 Markdown）注入的 Frontmatter 对象'],
             [
@@ -191,36 +219,47 @@ const toc = page.headings.filter((h) => h.depth <= 3)
       id: 'href',
       name: 'href(route, params?)',
       badge: '编译期专用宏',
-      summary: '结合当前页面的 `rootPrefix` 和 `cleanUrls` 解析类型安全的站内链接。',
+      keywords: 'i18n href.locale singleLocaleRoutes locales',
+      summary: '结合当前页面的 `rootPrefix`、`cleanUrls` 和 `i18n` 解析类型安全的站内链接。',
       signature: {
         lang: 'ts',
         title: '类型签名',
-        content: `function href(
-  route: HrefRoutePattern,
-  params?: Record<string, string | number>,
-): string`,
+        content: `interface HrefFunction {
+  <R extends HrefRoutePattern>(route: R, ...params: HrefParamsTuple<R>): string
+  locale<R extends HrefRoutePattern>(
+    targetLocale: RegisteredLocale,
+    route: R,
+    ...params: HrefParamsTuple<R>
+  ): string
+}
+
+declare const href: HrefFunction`,
       },
       details: [
         '静态参数调用在编译期直接折叠为字符串字面量（0 B JS）；仅当 `params` 依赖运行时响应式值时才按需注入轻量浏览器辅助函数。',
         "零参数静态路由只需传入 1 个参数（如 `href('/')`、`href('/about')`）；动态路由需传入匹配的 `params` 对象（如 `href('/docs/[slug]', { slug: 'syntax' })`）。",
-        '路由签名由 `.vue-static/routes.d.ts` 通过 `declare global` 增强 `VueStaticRouteRegistry` 自动提供，拼写错误在 `tsc` 阶段直接报错。',
+        '启用 `i18n` 后，`href()` 自动为目标路由补齐当前语言前缀；若目标路由声明了 `locales: false` 或仅在单一语言中存在（如单语频道页），会自动回退到实际存在的路径而不误加当前语言前缀。',
+        "`href.locale(targetLocale, route, params?)` 用于显式生成指向指定语言的站内链接（如语言切换器在目标页缺失翻译时兜底跳转 `href.locale(nextLocale, '/')`）。",
+        '路由与语言签名由 `.vue-static/routes.d.ts` 通过 `declare global` 增强 `VueStaticRouteRegistry` 自动提供，拼写错误在 `tsc` 阶段直接报错。',
         '编译期专用宏，禁止在非 `.vue` 的 `.ts`/`.js` 模块中直接做运行时导入。',
       ],
       examples: [
         {
           lang: 'vue',
-          title: '静态与动态路由链接',
+          title: '静态、动态与跨语言路由链接',
           content: `<script setup lang="ts">
 import { href } from 'vite-plugin-vue-static'
 
 const homeHref = href('/')
 const docHref = href('/docs/[slug]', { slug: 'quick-start' })
+const enHomeHref = href.locale('en', '/')
 </script>
 
 <template>
   <nav>
     <a :href="homeHref">首页</a>
     <a :href="docHref">快速上手</a>
+    <a :href="enHomeHref">English</a>
   </nav>
 </template>`,
         },

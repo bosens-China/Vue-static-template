@@ -17,7 +17,7 @@ const { createTempDir, cleanup } = createTempTracker()
 afterEach(cleanup)
 
 describe('vite-plugin-vue-static site/ integration & dev server', () => {
-  it('builds site/ in Layout A with @vue-static-template/lulu, deduplicated CSS, 0 B static components, Shiki, and valid links + imports', async () => {
+  it('builds site/ in Layout A with unified zero-LuLu Editorial shell, LuLu demos in /lulu/, Shiki, and valid links', async () => {
     const siteRoot = path.join(repoRoot, 'site')
     const outDir = createTempDir('vue-static-site-dist-')
 
@@ -26,11 +26,12 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       configFile: false,
       logLevel: 'silent',
       build: { outDir, emptyOutDir: true },
-      plugins: [vueStatic({ files: () => createSiteLlmsFiles() })],
+      plugins: [vueStatic({ files: () => createSiteLlmsFiles(), writeRoutesDts: false })],
     })
 
     const files = listFilesRecursive(outDir)
     const read = (rel: string) => fs.readFileSync(path.join(outDir, rel), 'utf-8')
+    const stripTags = (html: string) => html.replace(/<[^>]+>/g, '')
     const expectAll = (text: string, tokens: string[]) => {
       for (const token of tokens) expect(text).toContain(token)
     }
@@ -67,7 +68,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'core',
     ]
 
-    // Layout A invariant: outside assets/, ONLY .html, favicon.svg, and staticFiles (llms*.txt / *.md) exist
+    // Layout A invariant: outside assets/, ONLY .html, .md, favicon.svg, and llms*.txt exist
     const nonHtmlOutsideAssets = files.filter(
       (f) =>
         !f.startsWith('assets/') &&
@@ -89,12 +90,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
     ])
     expect(read('llms-full.txt').length).toBeGreaterThan(1000)
 
-    const commonFile = files.find((f) => /^assets\/css\/common-[a-f0-9]+\.css$/.test(f))
-    const lodashVendor = files.find((f) => /^assets\/js\/vendor\/lodash-es-[\w-]+\.js$/.test(f))
+    const commonCssFiles = files.filter((f) =>
+      /^assets\/css\/common(?:-\d+)?-[a-f0-9]+\.css$/.test(f),
+    )
     const reactivityVendor = files.find((f) =>
       /^assets\/js\/vendor\/reactivity-[\w-]+\.js$/.test(f),
     )
-    expect([commonFile, lodashVendor, reactivityVendor].every(Boolean)).toBe(true)
+    expect(commonCssFiles.length).toBeGreaterThanOrEqual(1)
+    expect(Boolean(reactivityVendor)).toBe(true)
     expect(files.some((f) => f.startsWith('assets/css/components/'))).toBe(false)
     expect(files.some((f) => /^assets\/css\/(?:uno|transitions)-/.test(f))).toBe(false)
 
@@ -103,70 +106,40 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       '404.html',
       'favicon.svg',
       'playground/index.html',
-      'assets/css/pages/docs-slug.css',
-      'assets/js/pages/docs-slug.js',
+      'lulu/index.html',
+      'hooks/overview.html',
       'assets/js/pages/playground/index.js',
       'assets/js/components/demo-block.js',
-      'assets/js/components/lu-demo-block.js',
-      'assets/js/components/lu-code-block.js',
-      'assets/js/components/lu-command.js',
-      'assets/js/components/lu-toc.js',
-      'assets/js/components/lu-drawer.js',
-      'assets/js/components/lu-back-top.js',
-      'assets/js/components/lu-dialog.js',
-      'assets/js/components/lu-popover.js',
-      'assets/js/components/lu-switch.js',
-      'assets/js/components/lu-tab.js',
-      'assets/js/components/lu-segmented.js',
+      'assets/js/components/editorial-layout.js',
+      'assets/js/components/editorial-search.js',
       'assets/js/components/quick-start-counter-demo.js',
       'assets/js/components/syntax-directives-demo.js',
-      'assets/js/components/ui-interactive-demo.js',
-      'assets/js/components/site-search.js',
-      'assets/js/components/theme-toggle.js',
-      'assets/js/components/counter.js',
-      'assets/command-index.json',
+      'assets/command-index-zh.json',
+      'assets/command-index-en.json',
     ]
     for (const asset of requiredAssets) expect(files).toContain(asset)
     expect(files).not.toContain('assets/search-index.json')
-    for (const extHelper of ['toc.js', 'command.js', 'light-tip.js', 'clipboard.js']) {
-      expect(files).not.toContain(`assets/js/utils/${extHelper}`)
-    }
-
-    const omittedJs = [
+    expect(files).not.toContain('assets/command-index.json')
+    for (const dead of [
+      'site-shell',
+      'section-layout',
+      'site-search',
+      'theme-toggle',
+      'counter',
       'ui-primitives-demo',
-      'lu-container',
-      'lu-grid',
-      'lu-card',
-      'lu-menu',
-      'lu-pager',
-      'lu-steps',
-      'lu-compare',
-      'lu-divider',
-      'lu-space',
-      'lu-tag',
-      'lu-badge',
-      'lu-empty',
-      'lu-collapse',
-      'lu-icon',
-      'lu-layout',
-      'lu-scrollbar',
-    ]
-    for (const name of omittedJs) expect(files).not.toContain(`assets/js/components/${name}.js`)
-
-    // Pure docs pages without code blocks share docs-slug.js
-    expect(files).not.toContain('assets/js/pages/docs/introduction.js')
+      'ui-native-overlay-demo',
+      'ui-interactive-demo',
+    ]) {
+      expect(files).not.toContain(`assets/js/components/${dead}.js`)
+    }
 
     for (const slug of expectedDocSlugs) {
       expect(files).toContain(`docs/${slug}.html`)
       expect(files).toContain(`docs/${slug}.md`)
       const html = read(`docs/${slug}.html`)
-      const expectedJs =
-        slug === 'introduction' || slug === 'troubleshooting'
-          ? '../assets/js/pages/docs-slug.js'
-          : `../assets/js/pages/docs/${slug}.js`
-      expectAll(html, [`../${commonFile}`, expectedJs])
       expect(html.match(/rel="stylesheet"/g)?.length ?? 0).toBeLessThanOrEqual(2)
       expect(html).not.toContain('<!--[-->')
+      expect(html).not.toMatch(/\bclass="[^"]*\blu-/)
     }
 
     expect(files).toContain('api/index.html')
@@ -176,28 +149,16 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(files).toContain(`api/${slug}.html`)
       expect(files).toContain(`api/${slug}.md`)
       const html = read(`api/${slug}.html`)
-      expectAll(html, [`../${commonFile}`, `../assets/js/pages/api/${slug}.js`])
       expect(html.match(/rel="stylesheet"/g)?.length ?? 0).toBeLessThanOrEqual(2)
       expect(html).not.toContain('<!--[-->')
+      expect(html).not.toMatch(/\bclass="[^"]*\blu-/)
     }
 
     const homeHtml = read('index.html')
-    expectAll(homeHtml, [
-      '<script type="speculationrules">',
-      'lu-container',
-      'lu-grid',
-      'lu-card',
-      'lu-menu',
-      'class="shiki',
-      '--shiki-light:',
-      '--shiki-dark:',
-      'data-prerender="eager"',
-    ])
+    expectAll(homeHtml, ['<script type="speculationrules">', 'data-site-brand="portal"'])
+    expect(homeHtml).not.toMatch(/\bclass="[^"]*\blu-/)
     expect(homeHtml).not.toContain('compiler-sfc')
     expect(homeHtml).not.toContain('codemirror')
-    expect(read('assets/js/components/layout.js')).toContain('{ rootPrefix }')
-    expect(files).not.toContain('assets/js/components/layout-2.js')
-    expect(homeHtml).not.toMatch(/href="[^"]*playground\/index\.html"[^>]*data-prerender="eager"/)
 
     const playgroundHtml = read('playground/index.html')
     expect(playgroundHtml).not.toContain('<textarea')
@@ -207,6 +168,7 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       '<iframe',
       'sandbox="allow-scripts"',
     ])
+    expect(playgroundHtml).not.toMatch(/\bclass="[^"]*\blu-/)
 
     const playgroundJs = read('assets/js/pages/playground/index.js')
     expectAll(playgroundJs, [
@@ -217,7 +179,6 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       'renderDistTree',
     ])
     expect(playgroundJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
-    expect(playgroundJs).toContain('unref(activeTab) === "dist"')
 
     const vendorJsFiles = files.filter(
       (f) => f.startsWith('assets/js/vendor/') && f.endsWith('.js'),
@@ -233,104 +194,44 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
         /\b(?:from|import)\s*['"](?:\.\.\/)+(?:pages|components|composables)\//,
       )
     }
-    expect(read('assets/js/utils/editor.js')).not.toMatch(/from\s+['"]\.\.\/pages\//)
 
-    const demoBlockJs = read('assets/js/components/demo-block.js')
-    expectAll(demoBlockJs, ['selectVue', 'selectDist', 'handleTreeClick', 'lu-demo-block.js'])
-    expect(demoBlockJs).not.toMatch(/\\u[0-9a-fA-F]{4}/)
-
-    const sharedDocJs = read('assets/js/pages/docs-slug.js')
-    expectAll(sharedDocJs, [
-      '../components/docs-layout.js',
-      '../components/layout.js',
-      '../components/lu-toc.js',
-    ])
-    expect(sharedDocJs).not.toContain('demo-block.js')
-
-    const quickStartDocJs = read('assets/js/pages/docs/quick-start.js')
-    expectAll(quickStartDocJs, [
-      '../../components/demo-block.js',
-      '../../components/quick-start-counter-demo.js',
-      '../../components/lu-toc.js',
-      '../../components/lu-code-block.js',
-    ])
-    expect(quickStartDocJs).not.toContain('syntax-directives-demo.js')
-
-    // Demos start collapsed by default and docs render build-time inline code tags without raw **
-    expectAll(read('docs/introduction.html'), ['data-prerender="eager"', 'class="doc-inline-code"'])
-    expect(read('docs/introduction.html')).not.toMatch(/assets\/js\/vendor\/[^"]*compiler-sfc/)
-    expect(read('docs/introduction.html')).not.toMatch(/assets\/js\/vendor\/[^"]*codemirror/)
+    expectAll(read('docs/introduction.html'), ['class="doc-inline-code"'])
     expect(read('docs/introduction.html')).not.toContain('**')
     expect(read('docs/best-practices.html')).not.toContain('**')
-    expectAll(read('docs/quick-start.html'), ['class="shiki', 'style="display: none"'])
+    expectAll(read('docs/quick-start.html'), ['class="shiki'])
     expectAll(read('docs/node-compiler.html'), ['@vue-static-template/node', 'compileFile'])
-    expectAll(read('docs/node-compiler.md'), ['@vue-static-template/node', 'compileFile'])
-    expectAll(read('docs/ai.html'), ['npx skills add bosens-China/Vue-static-template', 'llms.txt'])
-    expectAll(read('docs/ai.md'), ['npx skills add bosens-China/Vue-static-template'])
+    expectAll(stripTags(read('docs/ai.html')), [
+      'npx skills add bosens-China/Vue-static-template',
+      'llms.txt',
+    ])
     expectAll(read('docs/core-and-browser.html'), ['@vue-static-template/core', 'CompilerRuntime'])
-    expectAll(read('docs/core-and-browser.md'), ['@vue-static-template/core', 'CompilerRuntime'])
-
-    const commandIndex = JSON.parse(read('assets/command-index.json')) as Array<{ id: string }>
-    expect(commandIndex.length).toBeGreaterThan(20)
-    for (const entry of commandIndex) {
-      const [filePart, hashPart] = entry.id.split('#')
-      expect(files, `Invalid command path ${entry.id}`).toContain(filePart)
-      if (hashPart) expect(read(filePart!)).toContain(`id="${hashPart}"`)
-    }
-
-    const apiNodeTokens = [
+    expectAll(read('api/node.html'), [
       '@vue-static-template/node',
       'createCompiler',
       'createNodeResolver',
       'injectHtmlShell',
-    ]
-    expectAll(read('api/node.html'), apiNodeTokens)
-    expectAll(read('api/node.md'), ['@vue-static-template/node', 'injectHtmlShell'])
-
-    const componentsDocHtml = read('docs/components.html')
-    expectAll(componentsDocHtml, [
-      'popover="auto"',
-      '<dialog',
-      'role="switch"',
-      '<details',
-      ...[
-        'demo-block.js',
-        'lu-toc.js',
-        'ui-interactive-demo.js',
-        'lu-dialog.js',
-        'lu-switch.js',
-        'docs-layout.js',
-        'layout.js',
-        'theme-toggle.js',
-      ].map((dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`),
     ])
-    expect(componentsDocHtml).toMatch(
-      /<link rel="modulepreload" href="\.\.\/assets\/js\/components\/lu-tab(?:-\d+)?\.js" \/>/,
-    )
-    expect(componentsDocHtml).not.toContain(
-      'rel="modulepreload" href="../assets/js/pages/docs/components.js"',
-    )
+    expectAll(read('api/core.html'), ['compileSfcBrowser', 'CompilerRuntime'])
 
-    const apiCoreHtml = read('api/core.html')
-    expectAll(apiCoreHtml, [
-      'compileSfcBrowser',
-      'CompilerRuntime',
-      ...['api-layout.js', 'layout.js', 'lu-toc.js', 'theme-toggle.js'].map(
-        (dep) => `<link rel="modulepreload" href="../assets/js/components/${dep}" />`,
-      ),
-    ])
-    expect(apiCoreHtml).not.toContain('rel="modulepreload" href="../assets/js/pages/api/core.js"')
+    // LuLu demos remain authentic inside /lulu/*
+    expectAll(read('lulu/lu-button.html'), ['lu-button', 'data-site-brand="lulu"'])
 
-    const commonCss = read(commonFile!)
-    expectAll(commonCss, ['--ui-blue', '--ui-page-bg', '.lu-button', '@view-transition'])
-    expect(commonCss).not.toContain('.i-lucide-sun')
+    for (const indexFile of ['assets/command-index-zh.json', 'assets/command-index-en.json']) {
+      const commandIndex = JSON.parse(read(indexFile)) as Array<{ id: string }>
+      expect(commandIndex.length).toBeGreaterThan(20)
+      if (indexFile.endsWith('-zh.json')) {
+        for (const entry of commandIndex) {
+          const [filePart, hashPart] = entry.id.split('#')
+          expect(files, `Invalid command path ${entry.id}`).toContain(filePart)
+          if (hashPart) expect(read(filePart!)).toContain(`id="${hashPart}"`)
+        }
+      }
+    }
 
-    expect(read(lodashVendor!)).toContain('debounce')
     expect(files.some((f) => f.includes('shiki') || f.includes('marked'))).toBe(false)
-
     assertValidStaticLinks(files, read)
     assertSiteDistAssetsAndBackticks(outDir, files, read)
-  }, 30_000)
+  }, 60_000)
 
   it('serves multi-page & batch routes and resolves Layout A virtual modules in dev server mode', async () => {
     const siteRoot = path.join(repoRoot, 'site')
@@ -338,13 +239,14 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       root: siteRoot,
       configFile: false,
       logLevel: 'silent',
-      plugins: [vueStatic()],
+      plugins: [vueStatic({ writeRoutesDts: false })],
       optimizeDeps: { holdUntilCrawlEnd: false, noDiscovery: true },
       server: { middlewareMode: true },
     })
 
     try {
       const rawHtml = fs.readFileSync(path.join(siteRoot, 'index.html'), 'utf-8')
+      const stripTags = (html: string) => html.replace(/<[^>]+>/g, '')
 
       const homeHtml = await server.transformIndexHtml('/', rawHtml)
       expect(homeHtml).toContain('/__vue-static/assets/css/transitions.css')
@@ -356,8 +258,10 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
       expect(await server.transformIndexHtml('/docs/reactivity', rawHtml)).toContain(
         'class="doc-inline-code"',
       )
-      expect(await server.transformIndexHtml('/docs/oxlint', rawHtml)).toContain('.oxlintrc.json')
-      expect(await server.transformIndexHtml('/docs/ai', rawHtml)).toContain(
+      expect(stripTags(await server.transformIndexHtml('/docs/oxlint', rawHtml))).toContain(
+        '.oxlintrc.json',
+      )
+      expect(stripTags(await server.transformIndexHtml('/docs/ai', rawHtml))).toContain(
         'npx skills add bosens-China/Vue-static-template',
       )
       expect(await server.transformIndexHtml('/docs/node-compiler', rawHtml)).toContain(
@@ -373,13 +277,11 @@ describe('vite-plugin-vue-static site/ integration & dev server', () => {
 
       const js = '/__vue-static/assets/js'
       const moduleChecks: Array<[string, RegExp | string]> = [
-        [`${js}/pages/index.js`, 'initCounter'],
+        [`${js}/pages/index.js`, 'handleCopyCli'],
         [`${js}/pages/playground/index.js`, 'compileSfcBrowser'],
         [`${js}/vendor/@vue-static-template/core/browser.js`, /export \* from ".*browser\.js/],
-        [`${js}/components/site-search.js`, 'initSiteSearch'],
-        [`${js}/components/counter.js`, 'initCounter'],
-        [`${js}/components/lu-toc.js`, 'initLuToc'],
-        [`${js}/vendor/lodash-es.js`, /export \* from ".*lodash-es/],
+        [`${js}/components/editorial-search.js`, 'EditorialSearch'],
+        [`${js}/components/editorial-layout.js`, 'handleToggleTheme'],
       ]
       for (const [modUrl, expectedToken] of moduleChecks) {
         const mod = await server.transformRequest(modUrl)

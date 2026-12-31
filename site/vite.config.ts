@@ -26,6 +26,12 @@ export default defineConfig({
   plugins: [
     injectColorModeInitScript(),
     vueStatic({
+      site: 'https://bosens-china.github.io/Vue-static-template',
+      i18n: {
+        defaultLocale: 'zh',
+        locales: ['zh', 'en'],
+        htmlLangs: { zh: 'zh-CN', en: 'en-US' },
+      },
       minifyHtml: true,
       files: () => createSiteLlmsFiles(),
     }),

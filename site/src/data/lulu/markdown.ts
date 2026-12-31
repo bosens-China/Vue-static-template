@@ -11,6 +11,7 @@ interface PendingFenceBlock {
 export interface MarkdownRenderOptions {
   readonly slugger?: (raw: string, fallback?: string) => string
   readonly toc?: TocItem[]
+  readonly locale?: 'zh' | 'en'
 }
 
 export function createSlugger(): (raw: string, fallback?: string) => string {
@@ -171,9 +172,14 @@ export async function renderMarkdownHtml(
     const highlighted = await Promise.all(
       pendingBlocks.map((block) => highlightCode(block.code, block.lang)),
     )
+    const isEn = options.locale === 'en'
+    const copyAria = isEn ? 'Copy code' : '复制代码'
+    const copyIdle = isEn ? 'Copy' : '复制'
+    const copyDone = isEn ? 'Copied' : '已复制'
+    const copyFail = isEn ? 'Failed' : '复制失败'
     html = html.replace(/<!--LULU_FENCE_(\d+)-->/g, (_match, rawIdx: string) => {
       const codeHtml = highlighted[Number(rawIdx)] ?? ''
-      return `<div class="md-code-wrap"><button type="button" class="md-code-copy" data-md-copy="true" aria-label="复制代码">${MD_COPY_ICON_SVG}${MD_CHECK_ICON_SVG}<span class="md-code-copy-label">复制</span></button>${codeHtml}</div>`
+      return `<div class="md-code-wrap"><button type="button" class="md-code-copy" data-md-copy="true" data-copy-idle="${copyIdle}" data-copy-done="${copyDone}" data-copy-fail="${copyFail}" aria-label="${copyAria}">${MD_COPY_ICON_SVG}${MD_CHECK_ICON_SVG}<span class="md-code-copy-label">${copyIdle}</span></button>${codeHtml}</div>`
     })
   }
 

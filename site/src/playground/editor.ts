@@ -53,10 +53,11 @@ export function buildPreviewDoc(html: string, css: string, js: string, isDark: b
   return `<!doctype html><html lang="zh-CN"${isDark ? ' class="dark"' : ''}><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><style>${PREVIEW_BASE_CSS}</style>${styleBlock}<script>${PREVIEW_THEME_SYNC_SCRIPT}${SCRIPT_CLOSE}</head><body>${html}${scriptBlock}</body></html>`
 }
 
-export function formatJsSize(text: string): string {
+export function formatJsSize(text: string, isEn = false): string {
   const bytes = new TextEncoder().encode(text).length
   if (bytes === 0) return '0 B JS'
-  return bytes < 1024 ? `轻量 JS ${bytes} B` : `轻量 JS ${(bytes / 1024).toFixed(1)} kB`
+  const label = isEn ? 'Light JS' : '轻量 JS'
+  return bytes < 1024 ? `${label} ${bytes} B` : `${label} ${(bytes / 1024).toFixed(1)} kB`
 }
 
 export interface FormattedCompileError {

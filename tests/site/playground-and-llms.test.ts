@@ -140,12 +140,21 @@ describe('site llms stripInlineMarkdown & search index', () => {
     )
   })
 
-  it('indexes code globs intact in generated command-index.json without pairing across bold markers', () => {
+  it('indexes code globs intact in generated command-index-{zh,en}.json without pairing across bold markers', () => {
     const files = createSiteLlmsFiles()
     expect(files['assets/search-index.json']).toBeUndefined()
-    const rawIndex = files['assets/command-index.json']
-    expect(typeof rawIndex).toBe('string')
-    const entries = JSON.parse(rawIndex as string) as Array<{
+    expect(files['assets/command-index.json']).toBeUndefined()
+    const rawZh = files['assets/command-index-zh.json']
+    const rawEn = files['assets/command-index-en.json']
+    expect(typeof rawZh).toBe('string')
+    expect(typeof rawEn).toBe('string')
+    const entries = JSON.parse(rawZh as string) as Array<{
+      id: string
+      title: string
+      group: string
+      keywords: string
+    }>
+    const enEntries = JSON.parse(rawEn as string) as Array<{
       id: string
       title: string
       group: string
@@ -155,7 +164,7 @@ describe('site llms stripInlineMarkdown & search index', () => {
     expect(pageMetaEntry).toBeDefined()
     expect(pageMetaEntry!.keywords).not.toMatch(/\*\*[^/ ]+\*\*/)
 
-    // All 4 channels + Playground are indexed in command-index.json
+    // All 4 channels + Playground are indexed in command-index-zh.json
     const groups = new Set(entries.map((item) => item.group))
     expect(groups.has('指南')).toBe(true)
     expect(groups.has('组件')).toBe(true)
@@ -163,36 +172,50 @@ describe('site llms stripInlineMarkdown & search index', () => {
     expect(groups.has('API')).toBe(true)
     expect(groups.has('工具')).toBe(true)
 
-    expect(entries.some((item) => item.id === 'components/index.html')).toBe(true)
-    expect(entries.some((item) => item.id === 'components/lu-button.html')).toBe(true)
-    expect(entries.some((item) => item.id === 'components/getting-started.html')).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('use/overview.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('use/store.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('use/dom.html#'))).toBe(true)
-    expect(entries.some((item) => item.id.startsWith('use/state-and-async.html#'))).toBe(true)
+    expect(entries.some((item) => item.id === 'lulu/index.html')).toBe(true)
+    expect(entries.some((item) => item.id === 'lulu/lu-button.html')).toBe(true)
+    expect(entries.some((item) => item.id === 'lulu/getting-started.html')).toBe(true)
+    expect(entries.some((item) => item.id.startsWith('hooks/overview.html#'))).toBe(true)
+    expect(entries.some((item) => item.id.startsWith('hooks/store.html#'))).toBe(true)
+    expect(entries.some((item) => item.id.startsWith('hooks/dom.html#'))).toBe(true)
+    expect(entries.some((item) => item.id.startsWith('hooks/state-and-async.html#'))).toBe(true)
 
     expect(entries.some((item) => item.id === 'api/index.html')).toBe(true)
     expect(entries.some((item) => item.id === 'api/sfc-macros.html#define-props')).toBe(true)
     expect(entries.some((item) => item.id === 'api/reactivity-core.html#ref')).toBe(true)
+
+    // English search index keeps every path prefixed under en/
+    const enGroups = new Set(enEntries.map((item) => item.group))
+    expect(enGroups.has('Guide')).toBe(true)
+    expect(enGroups.has('Components')).toBe(true)
+    expect(enGroups.has('Hooks')).toBe(true)
+    expect(enGroups.has('API')).toBe(true)
+    expect(enGroups.has('Tools')).toBe(true)
+    expect(enEntries.every((item) => item.id.startsWith('en/'))).toBe(true)
+    expect(enEntries.some((item) => item.id === 'en/lulu/index.html')).toBe(true)
+    expect(
+      enEntries.some((item) => item.id === 'en/hooks/overview.html#use-install-and-overview'),
+    ).toBe(true)
+    expect(enEntries.some((item) => item.id === 'en/playground/index.html')).toBe(true)
 
     // llms.txt & llms-full.txt cover all 4 channels with Vue 3 style functional API pages
     const llmsTxt = files['llms.txt'] as string
     const llmsFull = files['llms-full.txt'] as string
     expect(llmsTxt).toContain('## 框架文档')
     expect(llmsTxt).toContain('## LuLu 组件库（@vue-static-template/lulu）')
-    expect(llmsTxt).toContain('components/lu-button.md')
+    expect(llmsTxt).toContain('lulu/lu-button.md')
     expect(llmsTxt).toContain('## Hooks 组合式函数（@vue-static-template/use）')
-    expect(llmsTxt).toContain('use/overview.md')
-    expect(llmsTxt).toContain('use/store.md')
+    expect(llmsTxt).toContain('hooks/overview.md')
+    expect(llmsTxt).toContain('hooks/store.md')
     expect(llmsTxt).toContain('## 底层 & API 参考')
     expect(llmsFull).toContain('# LuButton 按钮')
     expect(llmsFull).toContain('defineStore(id, setup, options?)')
-    expect(typeof files['components/lu-button.md']).toBe('string')
-    expect(typeof files['components/getting-started.md']).toBe('string')
-    expect(typeof files['use/overview.md']).toBe('string')
-    expect(typeof files['use/state-and-async.md']).toBe('string')
-    expect(typeof files['use/store.md']).toBe('string')
-    expect(typeof files['use/dom.md']).toBe('string')
+    expect(typeof files['lulu/lu-button.md']).toBe('string')
+    expect(typeof files['lulu/getting-started.md']).toBe('string')
+    expect(typeof files['hooks/overview.md']).toBe('string')
+    expect(typeof files['hooks/state-and-async.md']).toBe('string')
+    expect(typeof files['hooks/store.md']).toBe('string')
+    expect(typeof files['hooks/dom.md']).toBe('string')
     expect(typeof files['api/sfc-macros.md']).toBe('string')
     expect(typeof files['api/reactivity-core.md']).toBe('string')
     expect(files['api/use.md']).toBeUndefined()

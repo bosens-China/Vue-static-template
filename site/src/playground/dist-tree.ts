@@ -225,9 +225,12 @@ export function buildDistTreeNodes(files: DistOutputFile[]): DistTreeNode[] {
   return nodes
 }
 
-export function formatDistSummary(files: DistOutputFile[]): string {
+export function formatDistSummary(files: DistOutputFile[], isEn = false): string {
   const hasJs = files.some((f) => f.lang === 'js')
-  return hasJs ? `${files.length} 个文件` : `${files.length} 个文件 · 0 B JS`
+  const label = isEn
+    ? `${files.length} ${files.length === 1 ? 'file' : 'files'}`
+    : `${files.length} 个文件`
+  return hasJs ? label : `${label} · 0 B JS`
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'

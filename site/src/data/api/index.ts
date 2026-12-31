@@ -81,7 +81,7 @@ function buildApiIndexGroups(): ApiIndexGroup[] {
             name: compactSymbolLabel(sec.heading),
             ...(sec.badge ? { badge: sec.badge } : {}),
             summary,
-            path: `use/${entry.slug}.html#${sec.id}`,
+            path: `hooks/${entry.slug}.html#${sec.id}`,
             keywords:
               `${sec.heading} ${entry.title} @vue-static-template/use hooks ${summary}`.toLowerCase(),
           }

@@ -4,7 +4,7 @@
 
 静态组件于构建期擦除为 0 B JS，交互组件按需编译为细粒度原生 DOM 绑定，无需运行时虚拟 DOM 或原子化 CSS 框架。
 
-- 在线文档：https://bosens-china.github.io/Vue-static-template/components/
+- 在线文档：https://bosens-china.github.io/Vue-static-template/lulu/
 
 ## 安装
 

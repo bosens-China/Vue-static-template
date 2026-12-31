@@ -6,7 +6,7 @@ category: 导航
 order: 21
 tier: 纯静态 · 0 B JS
 importPath: '@vue-static-template/lulu/LuPager.vue'
-usageCode: '<LuPager :prev="{ title: ''快速开始'', href: ''/docs/quick-start.html'' }" :next="{ title: ''主题定制'', href: ''/components/theming.html'' }" />'
+usageCode: '<LuPager :prev="{ title: ''快速开始'', href: ''/docs/quick-start.html'' }" :next="{ title: ''主题定制'', href: ''/lulu/theming.html'' }" />'
 summary: '零 JS「上一篇 / 下一篇」双栏翻页卡片，桌面双栏手机单栏，默认给下一篇挂载 data-prerender="eager" 适配预渲染。'
 ---
 

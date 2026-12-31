@@ -17,7 +17,7 @@ const archive = [
   {
     time: '2026-10-12',
     title: '从 Markdown Frontmatter 到全站静态检索',
-    href: '../docs/static-search.html',
+    href: '../docs/introduction.html',
   },
 ]
 </script>

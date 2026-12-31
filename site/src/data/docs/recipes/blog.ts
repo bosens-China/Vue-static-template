@@ -8,33 +8,31 @@ export const blogRecipeDocs: DocEntry[] = [
     slug: 'recipe-blog',
     group: '实用 Recipes',
     badgeClass: BADGE,
-    title: '博客目录、上一篇/下一篇与分页',
+    title: '博客目录、上下篇与分页',
     summary:
-      '用 usePage().headings 在布局里渲染文章目录，用 getPages() 在数据模块中排序文章，一份数据同时驱动上下篇导航和 [page] 分页。',
+      '用一份 src/data/posts.ts 排序文章，搭配 usePage().headings 与 [page] 批量路由实现 0 B JS 博客导航。',
     sections: [
       {
         id: 'recipe-blog-overview',
-        heading: '一份文章数据驱动所有页面',
+        heading: '场景目标',
         paragraphs: [
-          '博客类需求的共同点是：先在构建期把文章元信息查出来排好序，再让各处按需取用。推荐只维护一个 `src/data/posts.ts`，目录、上下篇、列表页和分页都从它出发，不要在多个组件里各自调用 `getPages()`。',
+          '集中在一个数据模块里查询并排序文章，同时驱动文章目录、上一篇/下一篇和分页列表，避免多处重复调用 `getPages()`（完整 API 见 [Markdown 扩展](../api/markdown.html)）。',
         ],
         table: {
-          headers: ['需求', '推荐 API', '数据来源'],
+          headers: ['需求', '推荐 API', '说明'],
           rows: [
-            [
-              '文章目录（TOC）',
-              '`usePage().headings`',
-              '当前 `.md` 页，构建期提取 `depth`、`text` 和 `id`',
-            ],
-            ['上一篇/下一篇', '`getPages()` 加数组下标', '`src/data/posts.ts` 排序后的列表'],
-            ['列表页与分页', '`[page].vue` 加 `.paths.ts`', '同一份 `posts` 切片'],
+            ['文章目录', '`usePage().headings`', '当前 `.md` 页构建期提取 `depth`、`text`、`id`'],
+            ['上一篇/下一篇', '`getPages()` + 下标', '在 `posts` 排序列表中取前后项'],
+            ['分页列表', '`[page].vue` + `.paths.ts`', '按 `PAGE_SIZE` 切片静态输出'],
           ],
         },
       },
       {
         id: 'recipe-posts-data',
-        heading: '1. 文章数据模块',
-        paragraphs: [],
+        heading: '1. 统一文章数据模块',
+        paragraphs: [
+          '在 `src/data/posts.ts` 集中导出排序后的文章列表与路由类型，如需校验坏数据见 [Frontmatter 校验](./recipe-frontmatter.html)。',
+        ],
         code: {
           lang: 'ts',
           title: 'src/data/posts.ts',
@@ -54,85 +52,46 @@ export const posts = pages
   .sort((a, b) => b.frontmatter.date.localeCompare(a.frontmatter.date))
 
 export const PAGE_SIZE = 10
-
 export type PostRoute = (typeof posts)[number]['route']`,
         },
-        tip: {
-          title: '想要在这里就拦住坏数据？',
-          body: '在 `markdown({ validateFrontmatter })` 里统一校验后，`getPages()` 与页面渲染拿到的是同一份数据，类型可直接用 Zod 或 Valibot 推导（详见 [Frontmatter 校验](./recipe-frontmatter.html)）。',
-          variant: 'default',
-        },
       },
       {
-        id: 'recipe-toc',
-        heading: '2. 文章目录：usePage().headings',
-        badge: '0 B JS',
+        id: 'recipe-toc-and-pager',
+        heading: '2. 布局渲染目录与上下篇',
         paragraphs: [
-          '`headings` 是 `{ depth, text, id }` 的只读数组，没有标题的页面为 `[]`。在 `src/pages/blog/layout.vue` 里过滤出你要展示的层级即可，整段目录在构建期展开为普通 `<a href="#id">`，页面不增加任何 JS。',
+          '`headings` 与 `posts` 均可在构建期展开成纯 HTML，整个博客阅读框架保持 **0 B JS**。',
         ],
         code: {
           lang: 'vue',
-          title: 'src/pages/blog/layout.vue（目录部分）',
-          content: `<script setup lang="ts">
-import { usePage } from 'vite-plugin-vue-static'
-
-const page = usePage()
-const toc = page.headings.filter((heading) => heading.depth >= 2 && heading.depth <= 3)
-</script>
-
-<template>
-  <article>
-    <slot />
-  </article>
-  <nav v-if="toc.length > 0" aria-label="本文目录">
-    <a
-      v-for="heading in toc"
-      :key="heading.id"
-      :href="'#' + heading.id"
-      :data-depth="heading.depth"
-    >
-      {{ heading.text }}
-    </a>
-  </nav>
-</template>`,
-        },
-      },
-      {
-        id: 'recipe-prev-next',
-        heading: '3. 上一篇/下一篇',
-        paragraphs: [
-          '在同一个布局里用当前路径在 `posts` 中找下标，前后各取一项。`entry.route` 已带 `HrefStaticRoutePattern` 类型，可以直接交给 `href()`。',
-        ],
-        code: {
-          lang: 'vue',
-          title: 'src/pages/blog/layout.vue（上下篇部分）',
+          title: 'src/pages/blog/layout.vue',
           content: `<script setup lang="ts">
 import { href, usePage } from 'vite-plugin-vue-static'
 import { posts } from '@/data/posts'
 
 const page = usePage()
+const toc = page.headings.filter((h) => h.depth >= 2 && h.depth <= 3)
 const index = posts.findIndex((post) => post.route === page.pathname)
 const newer = index > 0 ? posts[index - 1] : undefined
 const older = index >= 0 ? posts[index + 1] : undefined
 </script>
 
 <template>
+  <article><slot /></article>
+  <nav v-if="toc.length > 0" aria-label="本文目录">
+    <a v-for="h in toc" :key="h.id" :href="'#' + h.id">{{ h.text }}</a>
+  </nav>
   <nav aria-label="文章导航">
     <a v-if="newer" :href="href(newer.route)" rel="prev">← {{ newer.frontmatter.title }}</a>
     <a v-if="older" :href="href(older.route)" rel="next">{{ older.frontmatter.title }} →</a>
   </nav>
 </template>`,
         },
-        tip: {
-          title: '路径对不上时先打印',
-          body: '.md 页面的 page.pathname 与 getPages() 返回的 route 使用同一套路由形态。若你自定义了目录结构后找不到下标，先在布局里临时输出 {{ page.pathname }} 对照 posts 中的 route。',
-        },
       },
       {
         id: 'recipe-pagination',
-        heading: '4. 分页：[page].vue 加 .paths.ts',
+        heading: '3. 分页批量路由',
         paragraphs: [
-          '分页就是批量路由：把 `posts` 按 `PAGE_SIZE` 切片，每一页作为一条 `{ params, props }`。列表组件只接收当前页的文章，页数和相邻页链接都是静态 props。',
+          '把 `posts` 按 `PAGE_SIZE` 切片作为 `.paths.ts` 的静态 `props`；对应模板 `[page].vue` 只接收当前页精简字段即可。',
         ],
         codes: [
           {
@@ -149,22 +108,19 @@ interface Props {
 
 export default definePaths<Props, { page: string }>(() => {
   const total = Math.max(1, Math.ceil(posts.length / PAGE_SIZE))
-  return Array.from({ length: total }, (_, i) => {
-    const slice = posts.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE)
-    return {
-      params: { page: String(i + 1) },
-      props: {
-        items: slice.map((post) => ({
-          route: post.route,
-          title: post.frontmatter.title,
-          date: post.frontmatter.date,
-        })),
-        current: i + 1,
-        total,
-      },
-      meta: { title: '文章列表，第 ' + (i + 1) + ' 页' },
-    }
-  })
+  return Array.from({ length: total }, (_, i) => ({
+    params: { page: String(i + 1) },
+    props: {
+      items: posts.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE).map((p) => ({
+        route: p.route,
+        title: p.frontmatter.title,
+        date: p.frontmatter.date,
+      })),
+      current: i + 1,
+      total,
+    },
+    meta: { title: '文章列表，第 ' + (i + 1) + ' 页' },
+  }))
 })`,
           },
           {
@@ -199,10 +155,16 @@ const nextHref = current < total ? href('/blog/page/[page]', { page: String(curr
 </template>`,
           },
         ],
-        tip: {
-          title: '给 props 瘦身',
-          body: '组件初始 props 超过 16 KB 会触发构建告警。分页 props 只放列表页需要的 route、title 和 date，不要把整份 frontmatter 或 excerpt 带进去。',
-        },
+      },
+      {
+        id: 'recipe-blog-pitfalls',
+        heading: '避坑要点',
+        paragraphs: [],
+        bullets: [
+          '**只传列表页必需字段**：分页 `props` 仅保留 `route`、`title`、`date`，不要塞入整篇正文或完整 frontmatter，以免超过 16 KB 内联告警。',
+          '**路径对不上时先核对 `page.pathname`**：自定义目录结构后，临时打印 `{{ page.pathname }}` 与 `posts` 中的 `route` 比对。',
+          '**单一数据源**：分类、RSS 与搜索端点也应直接复用 `src/data/posts.ts`，避免过滤规则漂移。',
+        ],
       },
     ],
   },

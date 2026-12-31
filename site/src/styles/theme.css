@@ -1,4 +1,4 @@
-/* Vue Static Template — Brand overrides on top of @vue-static-template/lulu/tokens.css */
+/* Vue Static Template — Brand & Sub-site Theme Overrides on top of @vue-static-template/lulu/tokens.css */
 
 :root,
 [data-lu-theme='light'] {
@@ -9,6 +9,11 @@
   --ui-list-hover: #ecfdf5;
   --ui-list-selected: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
   --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+
+  /* Named ecosystem brand tokens (used by Portal Hub & cross-site markers) */
+  --brand-emerald: #047857;
+  --brand-lulu: #1d4ed8;
+  --brand-hooks: #b45309;
 
   /* Modern crisp geometry & layout tokens */
   --ui-radius: 6px;
@@ -38,6 +43,11 @@ html.dark,
   --ui-list-selected: color-mix(in srgb, var(--ui-blue) 16%, var(--ui-white));
   --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 42%, transparent);
 
+  /* Named ecosystem brand tokens (dark optical compensation) */
+  --brand-emerald: #34d399;
+  --brand-lulu: #60a5fa;
+  --brand-hooks: #fbbf24;
+
   --vst-soft-bg: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
   --vst-soft-border: color-mix(in srgb, var(--ui-blue) 32%, transparent);
   --vst-info-bg: rgba(14, 165, 233, 0.12);
@@ -51,7 +61,51 @@ html.dark,
   --vst-danger-fg: #fca5a5;
 }
 
-/* Ensure crisp dark-on-emerald contrast for primary solid buttons in dark mode (~9.2:1) */
+/* Sub-site brand: LuLu UI — Architectural Cobalt Blue (light >= 6.7:1, dark >= 8.4:1) */
+[data-site-brand='lulu'] {
+  --ui-blue: #1d4ed8;
+  --ui-dark-blue: #1e40af;
+  --ui-list-hover: #eff6ff;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+  --vst-soft-bg: color-mix(in srgb, var(--ui-blue) 8%, var(--ui-page-bg));
+  --vst-soft-border: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+}
+
+html.dark [data-site-brand='lulu'],
+[data-lu-theme='dark'] [data-site-brand='lulu'] {
+  --ui-blue: #60a5fa;
+  --ui-dark-blue: #93c5fd;
+  --ui-list-hover: #131c2e;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 16%, var(--ui-white));
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 42%, transparent);
+  --vst-soft-bg: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
+  --vst-soft-border: color-mix(in srgb, var(--ui-blue) 32%, transparent);
+}
+
+/* Sub-site brand: Hooks — Deep Amber (light >= 5.0:1, dark >= 12.1:1) */
+[data-site-brand='hooks'] {
+  --ui-blue: #b45309;
+  --ui-dark-blue: #92400e;
+  --ui-list-hover: #fffbeb;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+  --vst-soft-bg: color-mix(in srgb, var(--ui-blue) 8%, var(--ui-page-bg));
+  --vst-soft-border: color-mix(in srgb, var(--ui-blue) 28%, transparent);
+}
+
+html.dark [data-site-brand='hooks'],
+[data-lu-theme='dark'] [data-site-brand='hooks'] {
+  --ui-blue: #fbbf24;
+  --ui-dark-blue: #fcd34d;
+  --ui-list-hover: #211a0e;
+  --ui-list-selected: color-mix(in srgb, var(--ui-blue) 16%, var(--ui-white));
+  --ui-focus-ring: color-mix(in srgb, var(--ui-blue) 42%, transparent);
+  --vst-soft-bg: color-mix(in srgb, var(--ui-blue) 12%, var(--ui-white));
+  --vst-soft-border: color-mix(in srgb, var(--ui-blue) 32%, transparent);
+}
+
+/* Crisp dark-mode primary solid button & tag contrast per brand */
 html.dark .lu-button--primary,
 [data-lu-theme='dark'] .lu-button--primary {
   color: #052e23;
@@ -66,6 +120,30 @@ html.dark .lu-button--primary:hover:not(:disabled, [aria-disabled='true']),
 html.dark .lu-tag--primary.lu-tag--solid,
 [data-lu-theme='dark'] .lu-tag--primary.lu-tag--solid {
   color: #052e23;
+}
+
+html.dark [data-site-brand='lulu'] .lu-button--primary,
+[data-lu-theme='dark'] [data-site-brand='lulu'] .lu-button--primary,
+html.dark [data-site-brand='lulu'] .lu-button--primary:hover:not(:disabled, [aria-disabled='true']),
+[data-lu-theme='dark']
+  [data-site-brand='lulu']
+  .lu-button--primary:hover:not(:disabled, [aria-disabled='true']),
+html.dark [data-site-brand='lulu'] .lu-tag--primary.lu-tag--solid,
+[data-lu-theme='dark'] [data-site-brand='lulu'] .lu-tag--primary.lu-tag--solid {
+  color: #0b1936;
+}
+
+html.dark [data-site-brand='hooks'] .lu-button--primary,
+[data-lu-theme='dark'] [data-site-brand='hooks'] .lu-button--primary,
+html.dark
+  [data-site-brand='hooks']
+  .lu-button--primary:hover:not(:disabled, [aria-disabled='true']),
+[data-lu-theme='dark']
+  [data-site-brand='hooks']
+  .lu-button--primary:hover:not(:disabled, [aria-disabled='true']),
+html.dark [data-site-brand='hooks'] .lu-tag--primary.lu-tag--solid,
+[data-lu-theme='dark'] [data-site-brand='hooks'] .lu-tag--primary.lu-tag--solid {
+  color: #1c1203;
 }
 
 *,

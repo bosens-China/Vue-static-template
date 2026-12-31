@@ -8,7 +8,7 @@ const groups = [
       { label: '简介与安装', href: './getting-started.html', icon: 'book-open' as const },
       {
         label: '按需打包策略',
-        href: '../docs/best-practices.html',
+        href: '../docs/quick-start.html',
         icon: 'zap' as const,
         badge: '0 B',
       },
@@ -35,7 +35,7 @@ const groups = [
     <LuMenu
       mode="vertical"
       :groups="groups"
-      active-href="../docs/best-practices.html"
+      active-href="../docs/quick-start.html"
       aria-label="文档侧边菜单"
     />
   </div>

@@ -8,14 +8,13 @@ export const typescriptDocs: DocEntry[] = [
       'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
     title: 'TypeScript 和编辑器支持',
     summary:
-      '配置 TypeScript 7.1 Content Mapper、client.d.ts、显式导入、可选 unplugin-auto-import 和 tsconfig.json，零 vue 依赖让静态 SFC、外部组件库和 .paths.ts 具备原生类型检查与编辑器提示。',
+      '通过 TypeScript 7.1 Content Mapper 与 client.d.ts，零 vue 依赖实现 .vue 模板、外部组件库和 href() 路由的原生类型检查。',
     sections: [
       {
-        id: 'client-types',
-        heading: '客户端类型声明（src/env.d.ts）和显式导入',
+        id: 'tsconfig',
+        heading: '配置模板（TypeScript 7.1 Content Mapper）',
         paragraphs: [
-          '4 个 Vue 3 原生宏（`defineProps`、`defineEmits`、`defineSlots` 和 `defineModel`）保持全局免导入。在 `src/env.d.ts` 中加入一行 `client` 引用后，即使未安装 `vue`，编辑器与 `tsc` 也能识别全局宏及 `*.vue`、`*.css`、`?raw`/`?url`/`?inline` 和静态资源类型。',
-          "其余轻响应式原语与编译期专用宏由三层主包导出，在 `<script setup lang=\"ts\">` 中显式导入即可获得完整推导（详见 [导入来源与 client.d.ts](../api/reactivity-utilities.html#imports-and-client-types)）。项目不劫持 `'vue'` 包：`.vue` 内从 `'vue'` 导入运行时符号触发 `UNSUPPORTED_VUE_IMPORT`（纯 `import type` 允许）。",
+          '在 `src/env.d.ts` 加入一行客户端类型引用，并在 `tsconfig.json` 顶层声明 `contentMappers` 与 `.vue-static/**/*.d.ts`。无需安装 `vue` 或 Volar，原生 `tsc` 即可检查 `.vue` `<script setup>`、`<template>` 表达式、泛型组件与 `href()` 路由。',
         ],
         codes: [
           {
@@ -24,91 +23,15 @@ export const typescriptDocs: DocEntry[] = [
             content: '/// <reference types="vite-plugin-vue-static/client" />',
           },
           {
-            lang: 'vue',
-            title: '在 .vue 中显式导入原语和宏（4 个 Vue 原生宏免导入）',
-            content: `<script setup lang="ts">
-import { computed, definePageMeta, ref } from 'vite-plugin-vue-static'
-
-definePageMeta({ title: '计数器' })
-
-const { start = 0 } = defineProps<{ start?: number }>()
-const count = ref(start)
-const double = computed(() => count.value * 2)
-</script>`,
-          },
-        ],
-        tip: {
-          title: '脱离 Vite 时的类型入口',
-          body: '仅安装 @vue-static-template/node 时，在 env.d.ts 中写 /// <reference types="@vue-static-template/node/client" />；仅安装 @vue-static-template/core 时，写 /// <reference types="@vue-static-template/core/client" />，并从对应包导入响应式原语与编译期宏。',
-        },
-      },
-      {
-        id: 'auto-import',
-        heading: '可选：配合 unplugin-auto-import 自动导入',
-        paragraphs: [
-          '编译器在 `.vue` 文件内原生识别未导入的响应式原语和编译期宏。如果团队偏好省略导入语句，可以按需安装 `unplugin-auto-import` 自动生成全局类型声明。',
-          "在 `vite.config.ts` 中配置 `imports` 映射和 `dts: 'src/auto-imports.d.ts'`，即可在免手写导入的同时保留完整的 Volar 和 `tsc` 类型提示。",
-        ],
-        codes: [
-          {
-            lang: 'bash',
-            title: '安装 unplugin-auto-import',
-            content: 'pnpm add -D unplugin-auto-import',
-          },
-          {
-            lang: 'ts',
-            title: 'vite.config.ts',
-            content: `import AutoImport from 'unplugin-auto-import/vite'
-import UnoCSS from 'unocss/vite'
-import { defineConfig } from 'vite'
-import { vueStatic } from 'vite-plugin-vue-static'
-
-export default defineConfig({
-  plugins: [
-    AutoImport({
-      imports: [
-        {
-          'vite-plugin-vue-static': [
-            'ref', 'shallowRef', 'computed', 'watch', 'watchEffect',
-            'onWatcherCleanup', 'effect', 'nextTick', 'isRef', 'unref', 'toValue',
-            'useTemplateRef', 'useId', 'usePage', 'href', 'definePageMeta',
-            'defineAsyncComponent', 'hydrateOnVisible', 'hydrateOnIdle',
-            'hydrateOnInteraction', 'hydrateOnMediaQuery',
-          ],
-        },
-      ],
-      dts: 'src/auto-imports.d.ts',
-    }),
-    UnoCSS(),
-    vueStatic(),
-  ],
-})`,
-          },
-        ],
-        tip: {
-          title: '不要把 Vue 原生全局宏写进 imports',
-          body: 'defineProps、defineEmits、defineSlots 和 defineModel 是 Vue 3 原生全局宏，Volar、Oxlint 和 client.d.ts 已直接识别，不需要放入 unplugin-auto-import 清单。',
-        },
-      },
-      {
-        id: 'tsconfig',
-        heading: '推荐的 tsconfig.json 配置（TypeScript 7.1 Content Mapper）',
-        paragraphs: [
-          '采用与 Vite 8 一致的 `Bundler` 解析模式，开启 `strict`、`resolveJsonModule` 和 `allowImportingTsExtensions`，并在顶层配置 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]` 与 `.vue-static/**/*.d.ts`。',
-          '接入 Content Mapper 后，无需 `vue` 或 Volar，运行原生 `tsc --noEmit --runExternalCode` 即可获得 `.vue` 模板、泛型组件、外部零 VDOM 组件库（如 `@vue-static-template/lulu`）与 `href()` 路由的全量类型检查。生成的 `.vue-static/routes.d.ts` 还会自动注入 `vite-plugin-vue-static/client` 引用，避免 CSS 副作用导入触发 `TS2882`。',
-        ],
-        code: {
-          lang: 'json',
-          title: 'tsconfig.json',
-          content: `{
+            lang: 'json',
+            title: 'tsconfig.json',
+            content: `{
   "compilerOptions": {
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "paths": {
-      "@/*": ["./src/*"]
-    },
+    "paths": { "@/*": ["./src/*"] },
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -119,42 +42,25 @@ export default defineConfig({
   "contentMappers": [{ "package": "vite-plugin-vue-static" }],
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", ".vue-static/**/*.d.ts"]
 }`,
+          },
+        ],
+        tip: {
+          variant: 'default',
+          title: '脱离 Vite 时的类型入口',
+          body: '仅安装 `@vue-static-template/node` 或 `@vue-static-template/core` 时，分别引用 `@vue-static-template/node/client` 或 `@vue-static-template/core/client`。详见 [导入来源与 client.d.ts](../api/reactivity-utilities.html#imports-and-client-types)。',
         },
       },
       {
         id: 'typecheck-and-paths',
-        heading: '类型检查、--runExternalCode 说明和旧项目升级',
+        heading: '常用命令与 --runExternalCode 说明',
         paragraphs: [
-          'Content Mapper 是 TypeScript 7.1 原生支持的内容映射协议：当 `tsc` 或编辑器读取 `.vue` 文件时，会将其交给项目本地安装的 `vite-plugin-vue-static` 实时映射为带源码位置映射的虚拟 TypeScript，从而在零 `vue` 和 Volar 依赖下完成 `.ts`、`.paths.ts`、`.vue` `<script setup>` 与 `<template>` 表达式、泛型组件以及外部 `node_modules` `.vue` 组件库（如 `@vue-static-template/lulu`）的全量类型检查。',
-          '为什么命令里带 `--runExternalCode`？出于安全边界，TypeScript 7.1 默认不会自动执行 `tsconfig.json` 中声明的第三方映射器代码；`--runExternalCode` 是官方的显式安全授权开关，仅在受信任的仓库中使用，用于允许 `tsc` 运行当前项目已配置的本地 `vite-plugin-vue-static` Content Mapper。',
-          '日常开发和 CI 中无需手动记忆该参数：将 `tsc --noEmit --runExternalCode` 写入 `package.json` 的 `typecheck` 脚本后，平时直接运行 `pnpm typecheck` 或 `pnpm verify`（脚手架已默认配好）即可。Content Mapper 会保留磁盘上已有的 `.vue-static/routes.d.ts`；在冷启动尚无该文件时于内存中自动注入 `VueStaticInferredRouteMap`，并在 `tsc --watch` 与编辑器中随路由文件增删实时更新。',
-          '编写批量静态路由文件时，推荐使用 `definePaths()` 包装默认导出（也可传入 `Props` 和 `Params` 泛型），约束 `params`、`props` 和 `meta` 字段结构。',
-        ],
-        steps: [
-          {
-            title: '升级 TypeScript 与插件版本',
-            badge: '升级第 1 步',
-            description:
-              '将开发依赖中的 `typescript` 升级至 `>= 7.1`（`pnpm add -D typescript@^7.1`），并确保 `vite-plugin-vue-static` 为最新主线版本。',
-          },
-          {
-            title: '在 tsconfig.json 中启用 contentMappers',
-            badge: '升级第 2 步',
-            description:
-              '在 `tsconfig.json` 顶层添加 `"contentMappers": [{ "package": "vite-plugin-vue-static" }]`，并确认 `include` 包含 `src/**/*.vue` 和 `.vue-static/**/*.d.ts`。',
-          },
-          {
-            title: '切换脚本并清理旧依赖',
-            badge: '升级第 3 步',
-            description:
-              '将 `package.json` 中的 `typecheck` 脚本改为 `tsc --noEmit --runExternalCode`（日常执行 `pnpm typecheck` 或 `pnpm verify`），随后移除不再需要的 `vue-tsc`、`vue` 开发类型依赖及旧版 `vue-static typecheck` 调用。',
-          },
+          '出于安全边界，TypeScript 7.1 默认不会自动执行 `tsconfig.json` 声明的第三方映射器；`--runExternalCode` 用于在受信任仓库中授权运行本地 `vite-plugin-vue-static` Content Mapper。把它收口到 `package.json` 脚本后，日常只需执行 `pnpm typecheck` 或 `pnpm verify`。',
+          '批量静态路由统一用 `definePaths()` 包装默认导出，获得 `params`、`props` 与 `meta` 的完整类型检查。冷启动尚未生成 `.vue-static/routes.d.ts` 时，Content Mapper 会在内存中自动注入路由推导映射。',
         ],
         codes: [
           {
             lang: 'json',
-            title:
-              'package.json：把 --runExternalCode 收口到脚本，日常只跑 pnpm typecheck / verify',
+            title: 'package.json',
             content: `{
   "scripts": {
     "typecheck": "tsc --noEmit --runExternalCode",
@@ -164,7 +70,7 @@ export default defineConfig({
           },
           {
             lang: 'ts',
-            title: 'src/pages/docs/[slug].paths.ts：使用 definePaths() 包装',
+            title: 'src/pages/docs/[slug].paths.ts',
             content: `import { definePaths } from 'vite-plugin-vue-static'
 import { docArticles } from '@/data/docs'
 
@@ -177,55 +83,29 @@ export default definePaths(() =>
 )`,
           },
         ],
-        tip: {
-          title: '安全边界提醒',
-          body: '--runExternalCode 只应在受信任的本地项目或自有 CI 中使用；切勿在未审查来源的第三方仓库中盲目开启该参数。',
-        },
       },
       {
-        id: 'optional-vue-tsc',
-        heading: '可选回退：在旧版 Volar / TS 5 环境接入 vue-tsc',
+        id: 'auto-import-and-troubleshooting',
+        heading: '可选自动导入与常见排错',
         paragraphs: [
-          '使用 TypeScript 7.1 Content Mapper 时无需安装 `vue` 或 Volar。若团队仍在旧版 Volar（TS 5）环境中并希望使用 `vue-tsc`，可在 `devDependencies` 补充类型依赖，并注意以下三点：',
+          '4 个 Vue 3 原生宏（`defineProps`、`defineEmits`、`defineSlots`、`defineModel`）保持全局免导入；其余原语推荐从 `vite-plugin-vue-static` 显式导入，偏好省略导入时也可接入 `unplugin-auto-import`（不要把 4 个原生宏写入清单）。',
         ],
-        bullets: [
-          '同时安装 `vue`（或 `@vue/runtime-dom` 并配置 `vueCompilerOptions.lib`），否则 `vue-tsc` 会把模板上下文静默退化为 `any`。',
-          '通过 `tsconfig.json` `paths` 锁定单份 `@vue/reactivity`，避免两份 `RefSymbol` 导致模板中 `ref` 自动解包失效。',
-          '在 `.vscode/settings.json` 中排除 `^vue$` 与 `^@vue/` 自动导入，防止编辑器误推荐从 `vue` 导入。',
-        ],
-        codes: [
-          {
-            lang: 'bash',
-            title: '按需安装开发期类型依赖（不会进入 dist 生产产物）',
-            content: 'pnpm add -D vue-tsc vue @vue/reactivity',
-          },
-          {
-            lang: 'json',
-            title: 'tsconfig.json（锁定单份 @vue/reactivity）',
-            content: `{
-  "compilerOptions": {
-    "paths": {
-      "@vue/reactivity": ["./node_modules/@vue/reactivity"]
-    }
-  }
-}`,
-          },
-          {
-            lang: 'json',
-            title: '.vscode/settings.json（防止自动导入推荐 vue）',
-            content: `{
-  "typescript.preferences.autoImportSpecifierExcludeRegexes": ["^vue$", "^@vue/"],
-  "typescript.preferences.autoImportFileExcludePatterns": [
-    "**/node_modules/vue/**",
-    "**/node_modules/.pnpm/vue@*/**",
-    "**/node_modules/.pnpm/@vue+*/**"
-  ]
-}`,
-          },
-        ],
-        tip: {
-          title: '仅作用于开发期类型检查',
-          body: '上述依赖仅参与 vue-tsc 检查，不会进入最终静态产物；.vue 中仍禁止从 vue 导入运行时符号（vue-static check 会在编译前直接拦截）。',
+        table: {
+          headers: ['常见问题', '原因与处理'],
+          rows: [
+            [
+              '`UNSUPPORTED_VUE_IMPORT`',
+              '`.vue` 内禁止从 `vue` 导入运行时符号（仅允许 `import type`），改为从 `vite-plugin-vue-static` 导入',
+            ],
+            [
+              'CSS 副作用导入报 `TS2882`',
+              '确认 `src/env.d.ts` 包含 `vite-plugin-vue-static/client`，且 `tsconfig.json` `include` 含 `.vue-static/**/*.d.ts`',
+            ],
+            [
+              '旧版 TS 5 / Volar 团队使用 `vue-tsc`',
+              '在 `devDependencies` 安装 `vue-tsc`、`vue`、`@vue/reactivity` 并锁定单份 `@vue/reactivity`，同时在 `.vscode/settings.json` 排除 `^vue$` 自动导入',
+            ],
+          ],
         },
       },
     ],
@@ -239,41 +119,30 @@ export const formattingDocs: DocEntry[] = [
     badgeClass:
       'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
     title: '代码格式化',
-    summary:
-      '分清源码格式化（Oxfmt）和构建产物排版（format 选项）两件事：开箱即用零依赖内置排版，也支持按需接入 Oxfmt 或自定义格式化回调。',
+    summary: '区分源码格式化（Oxfmt）与构建产物排版（format 选项），毫秒级统一仓库与交付产物风格。',
     sections: [
       {
         id: 'source-formatting',
-        heading: '源码格式化（Oxfmt 和提交钩子）',
+        heading: '源码格式化与产物排版分工',
         paragraphs: [
-          '开发阶段对 `.vue`、`.ts`、`.css`、`.json` 和 `.md` 源码的格式化，推荐使用与 Vite 8 / Oxc 同源的 Rust 原生 **Oxfmt**；配合 `simple-git-hooks` 和 `lint-staged` 可在提交前毫秒级整理本次改动的源码。',
+          '开发阶段推荐使用与 Vite 8 同源的 Rust 原生 **Oxfmt** 整理 `src/` 源码；构建输出的 `dist/` HTML 与业务 JS 默认由零依赖内置轻量排版器处理（`format: true`），二者互不干扰。',
         ],
-        compare: {
-          left: {
-            title: '源码格式化（开发与提交期）',
-            badge: 'Oxfmt',
-            tone: 'positive',
-            items: [
-              '作用对象：`src/` 下的 `.vue`、`.ts`、`.css`、`.json` 和 `.md` 源码。',
-              '运行方式：编辑器保存自动格式化 + `oxfmt --check .` 提交前校验。',
+        table: {
+          headers: ['阶段', '工具 / 选项', '作用范围'],
+          rows: [
+            [
+              '开发与提交期',
+              'Oxfmt（`.oxfmtrc.json`）',
+              '`src/` 下的 `.vue`、`.ts`、`.css`、`.json` 与 `.md`',
             ],
-          },
-          right: {
-            title: '构建产物排版（构建期输出）',
-            badge: 'format 选项',
-            tone: 'positive',
-            items: [
-              '作用对象：`dist/` 中的 HTML 和业务 JS（默认内置零依赖轻量排版器）。',
-              '定制方式：设为 `false` 关闭，或传入回调接入 Oxfmt 或自定义格式化器。',
+            [
+              '构建输出期',
+              '`vueStatic({ format })`',
+              '`dist/` 中的 HTML 与业务 JS（CSS 默认由 Lightning CSS 压缩）',
             ],
-          },
+          ],
         },
         codes: [
-          {
-            lang: 'bash',
-            title: '安装 Oxfmt',
-            content: 'pnpm add -D oxfmt',
-          },
           {
             lang: 'json',
             title: '.oxfmtrc.json',
@@ -287,49 +156,34 @@ export const formattingDocs: DocEntry[] = [
           },
           {
             lang: 'bash',
-            title: '检查或格式化全仓源码',
-            content: `pnpm exec oxfmt --check .
+            title: 'commands',
+            content: `pnpm add -D oxfmt
+pnpm exec oxfmt --check .
 pnpm exec oxfmt --write .`,
           },
         ],
       },
       {
         id: 'output-formatting',
-        heading: '构建产物排版（内置轻量排版器）',
+        heading: '构建产物 format 选项与自定义回调',
         paragraphs: [
-          '不同于源码格式化，构建产物（`dist/` 中的 HTML 和业务 JS）默认由内置的**零依赖轻量排版器**处理（`format: true`）。',
-          '内置排版器按 2 空格整理 HTML 缩进，并原样保护 `<pre>`、`<script>` 和 `<style>` 内部内容；业务 JS 保留源码风格和注释。Node.js 和浏览器端入口共用同一套实现，输出保持一致。',
-          '如果更追求极限构建速度、不需要对产物排版，可以将 `format` 设为 `false`。',
+          '内置排版器按 2 空格整理 HTML 并原样保留 `<pre>`、`<script>` 与 `<style>` 内容；Node.js 与浏览器端入口共用同一实现。如需让 `dist/` 严格匹配仓库规则，可在 `format` 回调中接入 `oxfmt`。',
         ],
         table: {
-          headers: ['format 取值', '行为说明', '适用场景'],
+          headers: ['format 取值', '行为说明'],
           rows: [
+            ['`true`（默认）', '零依赖内置轻量排版器整理 HTML 与展开态业务 JS'],
+            ['`false`', '跳过产物排版，追求最快构建速度'],
             [
-              'true（默认）',
-              '使用零依赖内置轻量排版器整理 HTML 和业务 JS（以及 build.cssMinify: false 时带来源分段注释的 CSS）',
-              '绝大多数站点交付和可读源码审查',
-            ],
-            ['false', '跳过产物排版，原样输出', '纯内部预览或下游自带格式化流水线'],
-            [
-              '(code, parser) => string | Promise<string>',
-              "把每份产物交给自定义回调处理（parser 为 'html' | 'css' | 'js'）",
-              '团队要求产物严格符合 Oxfmt 或自定义风格规则',
+              '`(code, parser) => string | Promise<string>`',
+              "自定义排版回调（`parser` 为 `'html' | 'css' | 'js'`）",
             ],
           ],
         },
-      },
-      {
-        id: 'custom-formatter',
-        heading: '通过 format 回调接入 Oxfmt',
-        paragraphs: [
-          '产物默认由零依赖内置轻量排版器整理（`format: true`）。如果交付规范要求 `dist/` 产物与仓库代码风格完全一致，推荐在 `format` 回调中接入 Rust 实现的 `oxfmt`。',
-          '业务 JS（含组件初始 props）默认因 `build.minify: false` 保持展开可读，需要压缩整份业务 JS 时可配置 `build: { minify: true }`。全部 CSS 默认经 Lightning CSS 压缩（`build.cssMinify: true`），设为 `false` 时才以展开形式输出。',
-        ],
-        codes: [
-          {
-            lang: 'ts',
-            title: 'vite.config.ts：用 Oxfmt 高速格式化构建产物',
-            content: `import { format as oxfmt } from 'oxfmt'
+        code: {
+          lang: 'ts',
+          title: 'vite.config.ts',
+          content: `import { format as oxfmt } from 'oxfmt'
 import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
 
@@ -346,8 +200,7 @@ export default defineConfig({
     }),
   ],
 })`,
-          },
-        ],
+        },
       },
     ],
   },

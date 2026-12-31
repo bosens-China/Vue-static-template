@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vite-plugin-vue-static'
-import LuDemoBlock from '@vue-static-template/lulu/LuDemoBlock.vue'
-import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
-import LuScrollbar from '@vue-static-template/lulu/LuScrollbar.vue'
+import './editorial/demo-block.css'
+import { computed, ref, usePage, useTemplateRef } from 'vite-plugin-vue-static'
 import type { DistOutputFile, DistTreeNode } from '@/playground/dist-tree'
 
 const {
@@ -14,7 +12,6 @@ const {
   outputFiles = [],
   treeNodes = [],
   distSummary = '',
-  badge = '',
   defaultExpanded = false,
 } = defineProps<{
   title: string
@@ -29,20 +26,43 @@ const {
   defaultExpanded?: boolean
 }>()
 
+const page = usePage()
+const isEn = page.locale === 'en'
+
 const hasOutputFiles = outputFiles.length > 0
 const hasCopyableCode = Boolean(code || highlightedCode)
+const initialFile = outputFiles.some((f) => f.path === 'index.html')
+  ? 'index.html'
+  : (outputFiles[0]?.path ?? 'index.html')
 
+const expanded = ref(defaultExpanded)
+const copied = ref(false)
 const activeTab = ref('vue')
-const activeFile = ref('index.html')
+const activeFile = ref('')
+const vuePanelHost = useTemplateRef<HTMLDivElement>('vuePanelHost')
 const distTreeHost = useTemplateRef<HTMLElement>('distTreeHost')
 const distPanelsHost = useTemplateRef<HTMLDivElement>('distPanelsHost')
 
+let copyTimer: number | undefined
+
+function getCurrentFile(): string {
+  if (activeFile.value) return activeFile.value
+  const marked = distTreeHost.value?.querySelector<HTMLButtonElement>('button[data-file].is-active')
+    ?.dataset.file
+  const first =
+    distTreeHost.value?.querySelector<HTMLButtonElement>('button[data-file]')?.dataset.file
+  return marked || first || 'index.html'
+}
+
 const activeHeaderPath = computed(() =>
-  activeTab.value === 'vue' ? sourceName : `dist/${activeFile.value}`,
+  activeTab.value === 'vue' ? sourceName : `dist/${getCurrentFile()}`,
+)
+const toggleLabel = computed(() =>
+  expanded.value ? (isEn ? 'Hide' : '收起') : isEn ? 'Code' : '源码',
 )
 
 function syncActiveFile() {
-  const current = activeFile.value
+  const current = getCurrentFile()
   const buttons = distTreeHost.value?.querySelectorAll<HTMLButtonElement>('button[data-file]') ?? []
   for (const btn of buttons) {
     const isActive = btn.dataset.file === current
@@ -53,6 +73,11 @@ function syncActiveFile() {
   for (const panel of panels) {
     panel.style.display = panel.dataset.panel === current ? '' : 'none'
   }
+}
+
+function toggleExpanded() {
+  expanded.value = !expanded.value
+  if (expanded.value && activeTab.value === 'dist') syncActiveFile()
 }
 
 function selectVue() {
@@ -67,319 +92,217 @@ function selectDist() {
 function handleTreeClick(event: Event) {
   const target = event.target
   if (!(target instanceof Element)) return
-  const button = target.closest<HTMLButtonElement>('button[data-file]')
-  const filePath = button?.dataset.file
+  const filePath = target.closest<HTMLButtonElement>('button[data-file]')?.dataset.file
   if (!filePath) return
   activeFile.value = filePath
   syncActiveFile()
 }
+
+async function handleCopy() {
+  let targetPanel: Element | null | undefined = vuePanelHost.value
+  if (activeTab.value === 'dist') {
+    const current = getCurrentFile()
+    const panels = distPanelsHost.value?.querySelectorAll<HTMLElement>('[data-panel]') ?? []
+    targetPanel = Array.from(panels).find((el) => el.dataset.panel === current)
+  }
+  const text = targetPanel?.querySelector('pre code, pre')?.textContent ?? ''
+  if (!text || typeof navigator === 'undefined' || !navigator.clipboard) return
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    return
+  }
+  copied.value = true
+  if (copyTimer !== undefined) window.clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => {
+    copied.value = false
+    copyTimer = undefined
+  }, 1600)
+}
 </script>
 
 <template>
-  <LuDemoBlock
-    :title="title"
-    :description="description"
-    :badge="badge"
-    :copyable="hasCopyableCode"
-    code="1"
-    :defaultExpanded="defaultExpanded"
-  >
-    <slot />
-
-    <template #actions>
-      <div v-if="hasOutputFiles" class="demo-tabs" role="tablist" aria-label="源码与产物视图">
+  <section class="edb">
+    <header class="edb-head">
+      <div class="edb-head-copy">
+        <h3 class="edb-title">{{ title }}</h3>
+        <p v-if="description" class="edb-desc">{{ description }}</p>
+      </div>
+      <div v-if="hasCopyableCode" class="edb-head-actions">
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'vue' ? 'true' : 'false'"
-          class="demo-tab-btn"
-          :class="activeTab === 'vue' ? 'is-active' : ''"
-          @click="selectVue"
+          class="edb-toggle"
+          :class="expanded ? 'is-open' : undefined"
+          :aria-expanded="expanded"
+          @click="toggleExpanded"
         >
-          Vue 源码
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" />
+          </svg>
+          <span>{{ toggleLabel }}</span>
         </button>
         <button
           type="button"
-          role="tab"
-          :aria-selected="activeTab === 'dist' ? 'true' : 'false'"
-          class="demo-tab-btn"
-          :class="activeTab === 'dist' ? 'is-active' : ''"
-          @click="selectDist"
+          class="edb-icon-btn"
+          :class="copied ? 'is-ok' : undefined"
+          :aria-label="copied ? (isEn ? 'Copied' : '已复制') : isEn ? 'Copy code' : '复制代码'"
+          @click="handleCopy"
         >
-          <span>dist/ 产物</span>
-          <span v-if="distSummary" class="demo-tab-chip">{{ distSummary }}</span>
+          <svg
+            v-if="!copied"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          <svg
+            v-else
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
         </button>
       </div>
-      <span v-else class="demo-file-label">{{ sourceName }}</span>
-    </template>
+    </header>
 
-    <template #code>
-      <div v-if="hasOutputFiles" class="demo-code-meta">{{ activeHeaderPath }}</div>
-      <div v-show="activeTab === 'vue'" role="tabpanel">
-        <LuScrollbar axis="x" overscroll="auto">
-          <div v-if="highlightedCode" class="demo-shiki-wrap" v-html="highlightedCode"></div>
-          <pre v-else class="demo-raw-code"><code>{{ code }}</code></pre>
-        </LuScrollbar>
+    <div class="edb-preview" :class="expanded ? 'has-code' : undefined">
+      <slot />
+    </div>
+
+    <div v-if="hasCopyableCode" v-show="expanded" class="edb-drawer">
+      <div class="edb-bar">
+        <div
+          v-if="hasOutputFiles"
+          class="edb-tabs"
+          role="tablist"
+          :aria-label="isEn ? 'Source and output views' : '源码与产物视图'"
+        >
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'vue' ? 'true' : 'false'"
+            class="edb-tab"
+            :class="activeTab === 'vue' ? 'is-active' : undefined"
+            @click="selectVue"
+          >
+            {{ isEn ? 'Vue Source' : 'Vue 源码' }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="activeTab === 'dist' ? 'true' : 'false'"
+            class="edb-tab"
+            :class="activeTab === 'dist' ? 'is-active' : undefined"
+            @click="selectDist"
+          >
+            <span>{{ isEn ? 'dist/ Output' : 'dist/ 产物' }}</span>
+            <span v-if="distSummary" class="edb-summary">{{ distSummary }}</span>
+          </button>
+        </div>
+        <span v-else class="edb-path">{{ sourceName }}</span>
+        <span v-if="hasOutputFiles" class="edb-path">{{ activeHeaderPath }}</span>
       </div>
 
-      <div v-if="hasOutputFiles" v-show="activeTab === 'dist'" role="tabpanel" class="demo-dist">
+      <div v-show="activeTab === 'vue'" ref="vuePanelHost" role="tabpanel" class="edb-well">
+        <div v-if="highlightedCode" class="edb-shiki" v-html="highlightedCode"></div>
+        <pre v-else class="edb-raw"><code>{{ code }}</code></pre>
+      </div>
+
+      <div v-if="hasOutputFiles" v-show="activeTab === 'dist'" role="tabpanel" class="edb-dist">
         <aside
           ref="distTreeHost"
-          aria-label="产物文件目录"
-          class="demo-dist-tree"
+          :aria-label="isEn ? 'Output file tree' : '产物文件目录'"
+          class="edb-tree"
           @click="handleTreeClick"
         >
           <template v-for="node in treeNodes">
             <div
               v-if="node.kind === 'folder'"
-              class="demo-tree-folder"
+              class="edb-folder"
               :style="`padding-left: ${node.depth * 12 + 8}px`"
             >
-              <span class="demo-tree-glyph" aria-hidden="true">
-                <LuIcon name="folder" :size="13" />
-              </span>
-              <span class="demo-tree-name">{{ node.name }}</span>
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
+                />
+              </svg>
+              <span class="edb-name">{{ node.name }}</span>
             </div>
             <button
               v-else
               type="button"
               :data-file="node.filePath"
-              class="demo-tree-file"
-              :class="node.filePath === 'index.html' ? 'is-active' : ''"
+              class="edb-file"
+              :class="node.filePath === initialFile ? 'is-active' : undefined"
               :style="`padding-left: ${node.depth * 12 + 8}px`"
-              :aria-current="node.filePath === 'index.html' ? 'true' : 'false'"
+              :aria-current="node.filePath === initialFile ? 'true' : 'false'"
             >
-              <span class="demo-tree-file-left">
-                <span class="demo-tree-glyph" aria-hidden="true">
-                  <LuIcon v-if="node.lang === 'html'" name="code" :size="13" />
-                  <LuIcon v-else-if="node.lang === 'css'" name="palette" :size="13" />
-                  <LuIcon v-else name="file-text" :size="13" />
-                </span>
-                <span class="demo-tree-name">{{ node.name }}</span>
+              <span class="edb-file-left">
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  aria-hidden="true"
+                >
+                  <path v-if="node.lang === 'html'" d="m8 9-4 3 4 3m8-6 4 3-4 3m-3-8-2 10" />
+                  <path v-else d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                </svg>
+                <span class="edb-name">{{ node.name }}</span>
               </span>
-              <span class="demo-tree-size">{{ node.sizeText }}</span>
+              <span class="edb-size">{{ node.sizeText }}</span>
             </button>
           </template>
         </aside>
 
-        <div ref="distPanelsHost" class="demo-dist-panels">
+        <div ref="distPanelsHost" class="edb-panels">
           <div
             v-for="file in outputFiles"
             :data-panel="file.path"
-            :style="file.path === 'index.html' ? undefined : 'display: none'"
+            :style="file.path === initialFile ? undefined : 'display: none'"
+            class="edb-well"
           >
-            <LuScrollbar axis="x" overscroll="auto">
-              <div
-                v-if="file.highlightedHtml"
-                class="demo-shiki-wrap"
-                v-html="file.highlightedHtml"
-              ></div>
-              <pre v-else class="demo-raw-code"><code>{{ file.code }}</code></pre>
-            </LuScrollbar>
+            <div v-if="file.highlightedHtml" class="edb-shiki" v-html="file.highlightedHtml"></div>
+            <pre v-else class="edb-raw"><code>{{ file.code }}</code></pre>
           </div>
         </div>
       </div>
-    </template>
-  </LuDemoBlock>
+    </div>
+  </section>
 </template>
-
-<style scoped>
-.demo-tabs {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.demo-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius, 6px);
-  background: transparent;
-  color: var(--ui-gray, #767f90);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
-
-  &:hover {
-    color: var(--ui-heading, #1e2433);
-    background-color: var(--ui-light, #f7f9fa);
-  }
-
-  &.is-active {
-    background-color: var(--ui-list-selected);
-    border-color: color-mix(in srgb, var(--ui-blue) 32%, transparent);
-    color: var(--ui-blue);
-    font-weight: 600;
-  }
-}
-
-.demo-tab-chip {
-  padding: 2px 6px;
-  border-radius: 999px;
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 11px;
-  background-color: color-mix(in srgb, var(--ui-blue) 12%, transparent);
-  color: var(--ui-blue);
-}
-
-.demo-file-label {
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 12px;
-  color: var(--ui-gray, #767f90);
-}
-
-.demo-code-meta {
-  padding: 6px 18px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
-  background-color: color-mix(in srgb, var(--ui-light, #f7f9fa) 60%, transparent);
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 11px;
-  color: var(--ui-gray, #767f90);
-}
-
-.demo-shiki-wrap {
-  width: max-content;
-  min-width: 100%;
-}
-
-.demo-shiki-wrap :deep(pre.shiki) {
-  margin: 0;
-  padding: 14px 18px 16px;
-  background: transparent !important;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  line-height: 1.65;
-  overflow: visible;
-}
-
-.demo-shiki-wrap :deep(pre.shiki code) {
-  font-family: inherit;
-}
-
-.demo-raw-code {
-  margin: 0;
-  width: max-content;
-  min-width: 100%;
-  padding: 14px 18px 16px;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--ui-dark, #4c5161);
-}
-
-.demo-raw-code code {
-  font-family: inherit;
-}
-
-.demo-dist {
-  display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
-}
-
-.demo-dist-tree {
-  padding: 8px;
-  border-right: 1px solid var(--ui-light-border, #ededef);
-  background-color: color-mix(in srgb, var(--ui-light, #f7f9fa) 70%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-x: auto;
-}
-
-.demo-tree-folder {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px 4px 0;
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 12px;
-  color: var(--ui-gray, #767f90);
-  user-select: none;
-}
-
-.demo-tree-file {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px 6px 0;
-  border: 1px solid transparent;
-  border-radius: var(--ui-radius, 6px);
-  background: transparent;
-  color: var(--ui-gray, #767f90);
-  font-family: var(--ui-font-mono, monospace);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    background-color: var(--ui-list-hover);
-    color: var(--ui-heading, #1e2433);
-  }
-
-  &.is-active {
-    background-color: var(--ui-list-selected);
-    border-color: color-mix(in srgb, var(--ui-blue) 35%, transparent);
-    color: var(--ui-blue);
-    font-weight: 600;
-  }
-}
-
-.demo-tree-file-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.demo-tree-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 14px;
-  color: var(--ui-blue);
-  opacity: 0.85;
-}
-
-.demo-tree-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.demo-tree-size {
-  flex-shrink: 0;
-  font-size: 11px;
-  opacity: 0.78;
-}
-
-.demo-dist-panels {
-  min-width: 0;
-  overflow: hidden;
-}
-
-@media (max-width: 768px) {
-  .demo-dist {
-    grid-template-columns: 1fr;
-  }
-
-  .demo-dist-tree {
-    border-right: 0;
-    border-bottom: 1px solid var(--ui-light-border, #ededef);
-  }
-}
-</style>

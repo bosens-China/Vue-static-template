@@ -42,17 +42,20 @@ export async function handleMdCodeCopyClick(event: Event): Promise<void> {
   }
   const ok = await copyTextToClipboard(codeText)
   const label = btn.querySelector('.md-code-copy-label')
+  const idleText = btn.dataset.copyIdle || '复制'
+  const doneText = btn.dataset.copyDone || '已复制'
+  const failText = btn.dataset.copyFail || '复制失败'
   if (ok) {
     delete btn.dataset.copyFailed
     btn.dataset.copied = 'true'
     if (label) {
-      label.textContent = '已复制'
+      label.textContent = doneText
     }
   } else {
     delete btn.dataset.copied
     btn.dataset.copyFailed = 'true'
     if (label) {
-      label.textContent = '复制失败'
+      label.textContent = failText
     }
   }
   const prevTimer = Number(btn.dataset.timerId || 0)
@@ -63,7 +66,7 @@ export async function handleMdCodeCopyClick(event: Event): Promise<void> {
     delete btn.dataset.copied
     delete btn.dataset.copyFailed
     if (label) {
-      label.textContent = '复制'
+      label.textContent = idleText
     }
     delete btn.dataset.timerId
   }, 1500)

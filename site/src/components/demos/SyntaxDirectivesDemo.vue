@@ -1,8 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef } from 'vite-plugin-vue-static'
-import LuAlert from '@vue-static-template/lulu/LuAlert.vue'
-import LuButton from '@vue-static-template/lulu/LuButton.vue'
-import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
 
 const inputId = useId()
 const draftInput = useTemplateRef('draftInput')
@@ -35,123 +32,164 @@ function toggleDetail() {
 </script>
 
 <template>
-  <div class="syntax-demo">
-    <div class="syntax-row">
-      <label :for="inputId" class="syntax-label">新增条目：</label>
+  <div class="sx-demo">
+    <div class="sx-row">
+      <label :for="inputId" class="sx-label">新增条目：</label>
       <input
         :id="inputId"
         ref="draftInput"
         v-model="draft"
         type="text"
         placeholder="输入内容后添加"
-        class="syntax-input"
+        class="sx-input"
       />
-      <LuSpace size="sm">
-        <LuButton size="sm" variant="primary" @click="addItem">添加</LuButton>
-        <LuButton size="sm" @click="focusInput">聚焦输入框</LuButton>
-      </LuSpace>
+      <div class="sx-btns">
+        <button type="button" class="sx-btn is-primary" @click="addItem">添加</button>
+        <button type="button" class="sx-btn" @click="focusInput">聚焦输入框</button>
+      </div>
     </div>
 
-    <p class="syntax-summary">{{ summary }}</p>
+    <p class="sx-summary">{{ summary }}</p>
 
-    <ul class="syntax-list">
+    <ul class="sx-list">
       <li v-for="item in items">{{ item }}</li>
     </ul>
 
-    <div class="syntax-toggles">
-      <LuButton size="sm" @click="toggleHint">切换 v-show 提示</LuButton>
-      <LuButton size="sm" @click="toggleDetail">切换动态 v-if 面板</LuButton>
+    <div class="sx-toggles">
+      <button type="button" class="sx-btn" @click="toggleHint">切换 v-show 提示</button>
+      <button type="button" class="sx-btn" @click="toggleDetail">切换动态 v-if 面板</button>
     </div>
 
-    <div v-show="showHint">
-      <LuAlert variant="info" description="v-show 通过 element.style.display 切换显示与隐藏。" />
+    <div v-show="showHint" class="sx-tip">
+      v-show 通过 <code>element.style.display</code> 切换显示与隐藏。
     </div>
 
-    <div v-if="showDetail" class="syntax-panel syntax-panel--open">
+    <div v-if="showDetail" class="sx-panel is-open">
       动态 v-if 分支已挂载：点击后按需切换 DOM 节点。
     </div>
-    <div v-else class="syntax-panel">
+    <div v-else class="sx-panel">
       动态 v-if 当前处于折叠状态（该初始分支在编译期直接写入 HTML）。
     </div>
   </div>
 </template>
 
 <style scoped>
-.syntax-demo {
+.sx-demo {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.syntax-row {
+.sx-row,
+.sx-btns,
+.sx-toggles {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.syntax-label {
-  font-size: 13.5px;
+.sx-label {
+  font-size: 0.84375rem;
   font-weight: 500;
-  color: var(--ui-heading, #1e2433);
+  color: var(--ink);
 }
 
-.syntax-input {
+.sx-input {
   flex: 1 1 180px;
   max-width: 280px;
   height: 32px;
-  padding: 0 10px;
-  border-radius: var(--ui-radius, 6px);
-  border: 1px solid var(--ui-border, #d0d0d5);
-  background-color: var(--ui-page-bg, #ffffff);
-  color: var(--ui-heading, #1e2433);
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--rule2);
+  background: var(--surface-elevated, var(--bg));
+  color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 
   &:focus {
-    outline: none;
-    border-color: var(--ui-blue);
-    box-shadow: 0 0 0 3px var(--ui-focus-ring);
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
+    border-color: var(--acc);
   }
 }
 
-.syntax-summary {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ui-blue);
+.sx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--rule2);
+  background: var(--surface-elevated, var(--bg));
+  color: var(--ink);
+  font: 500 0.8125rem / 1 var(--sans);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--ink3);
+    background: var(--wash-hover, var(--surface));
+  }
+
+  &.is-primary {
+    border-color: var(--acc);
+    background: var(--acc);
+    color: var(--acc-ink);
+  }
 }
 
-.syntax-list {
+.sx-summary {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--acc);
+  font-variant-numeric: tabular-nums;
+}
+
+.sx-list {
   margin: 0;
   padding-left: 20px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13.5px;
-  color: var(--ui-dark, #4c5161);
+  font-size: 0.84375rem;
+  color: var(--ink2);
 }
 
-.syntax-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+.sx-toggles {
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
 }
 
-.syntax-panel {
-  padding: 10px 12px;
-  border-radius: var(--ui-radius, 6px);
-  border: 1px solid var(--ui-border, #d0d0d5);
-  background-color: var(--ui-light, #f7f9fa);
-  font-size: 12.5px;
-  color: var(--ui-gray, #767f90);
+.sx-tip {
+  padding: 10px 14px;
+  border-left: 2px solid var(--acc);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  color: var(--ink2);
 }
 
-.syntax-panel--open {
-  border-color: var(--vst-soft-border);
-  background-color: var(--vst-soft-bg);
-  color: var(--ui-heading, #1e2433);
+.sx-tip code {
+  padding: 0.1em 0.38em;
+  border-radius: 4px;
+  background: var(--code-inline, var(--wash));
+  font: 0.85em / 1.4 var(--mono);
+  color: var(--ink);
+}
+
+.sx-panel {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--rule2);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  color: var(--ink2);
+
+  &.is-open {
+    border-color: var(--acc-border, var(--rule2));
+    background: var(--acc-wash, var(--surface));
+    color: var(--ink);
+  }
 }
 </style>

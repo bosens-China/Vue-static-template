@@ -6,146 +6,93 @@ export const buildAndPerfDocs: DocEntry[] = [
     group: '开发指南',
     badgeClass:
       'bg-violet-50 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800',
-    title: 'Vite 8 构建、静态资源和内容库',
+    title: 'Vite 8 构建、产物结构与静态端点',
     summary:
-      '掌握相对路径和 base、多页渐进过渡、分层内容哈希、vendor 拆包、bundleStrategy（auto/readable/compact）与 minifyHtml 生产压缩、Vite 8 native configLoader + files() 静态端点、静态资源导入（?raw、?url 和 ?inline），以及在 .paths.ts 中自由搭配 Node.js 内容库。',
+      '理解 Layout A 产物分层、哈希与排版心智模型、Vite 8 原生配置加载与 files() 端点，以及构建期体积门禁。',
     sections: [
       {
-        id: 'vite8-native-pipeline',
-        heading: 'Vite 8.4+ 版本策略与原生能力',
+        id: 'layout-a-output',
+        heading: 'Layout A 产物目录结构',
         paragraphs: [
-          '`vite-plugin-vue-static` 仅维护 **Vite 8** 主线（`peerDependencies: { "vite": "^8.4.0" }`，兼容 `8.4+`、`8.5+` 等后续 8.x 版本），不保留面向旧版 Vite 的兼容兜底代码。',
-          '对齐 Vite 8.4+ 基线后，插件直接复用 6 项原生能力，避免在 JS 层重复解析模块图或重复启停编译服务：',
+          '插件仅维护 **Vite 8.4+** 主线，直接复用 Rolldown `codeSplitting`、Oxc `parseSync`/`minify`、Environment API 单实例 `ModuleRunner` 与 Lightning CSS。',
+          '生产构建输出规整的 Layout A 结构：HTML 留在对应路由路径，样式、脚本与静态资源统一归入 `assets/`，双击本地打开或部署至子路径（通过 `base`）均可直接运行。',
         ],
-        table: {
-          headers: ['Vite 8 原生能力', '实际承担的构建环节'],
-          rows: [
-            [
-              'Rolldown `output.codeSplitting.groups` 和 `OutputChunk.imports`',
-              '拆分 `vendor` 并在 `generateBundle` 零二次解析生成 `<link rel="modulepreload">` 与裸副作用 `vendor` 预筛选',
-            ],
-            [
-              'Vite 顶层原生 Oxc `parseSync` 和 `minify`',
-              '无 reviver 快速解析 AST 与 `res.module` / `res.errors` 元数据，并压缩第三方 `vendor` 产物',
-            ],
-            [
-              'Rolldown 原生 Hook Filters',
-              '`load` 和 `transform` 通过 `filter: { id }` 在 Rust 侧短路过滤无关模块',
-            ],
-            [
-              '`OutputChunk.viteMetadata.importedCss`',
-              '收集外部 `.ts` 模块和第三方 `vendor` 导入的 CSS 并按需并入对应页面',
-            ],
-            [
-              'Environment API 单实例 `ModuleRunner`',
-              '开发和构建期复用 `RunnableDevEnvironment.runner.import`，共享加载 `.paths.ts`、`.ts` 静态端点和静态数据模块',
-            ],
-            [
-              '`preprocessCSS` 和 Lightning CSS',
-              '统一复用 `build.cssMinify`、`build.cssTarget` 和 `css.lightningcss`',
-            ],
-          ],
+        code: {
+          lang: 'text',
+          title: 'dist/ 产物分层',
+          content: `dist/
+├── index.html                        # 纯静态页零 <script>、零水合注释
+├── docs/
+│   └── introduction.html
+├── llms.txt                          # 通过 files() 产出的虚拟文件
+└── assets/
+    ├── css/
+    │   ├── common-[hash].css         # 多页共享布局公共前缀
+    │   └── pages/docs-slug.css       # 页面/批量路由剩余样式
+    ├── js/
+    │   ├── pages/                    # 页面入口脚本（纯静态页不生成）
+    │   ├── components/               # 跨页共享交互组件（或 compact 下的 chunks/）
+    │   ├── composables/              # 外部 useXxx 组合式函数
+    │   └── vendor/                   # 压缩带哈希的第三方浏览器依赖
+    └── images/                       # 按内容哈希去重的静态资源`,
         },
-      },
-      {
-        id: 'paths-and-base',
-        heading: '相对路径和 Vite base',
-        paragraphs: [
-          '默认构建会按页面目录深度自动计算相对路径：首页使用 `./assets/...`，子目录 `docs/syntax.html` 使用 `../assets/...`。构建产物本地双击打开或部署到任意子目录都能直接运行。',
-          "如果在 `vite.config.ts` 中显式配置了 `base`（例如 `'/Vue-static-template/'`），全部资源链接和 `rootPrefix` 会统一切换为基于 `base` 的路径。",
-        ],
-      },
-      {
-        id: 'page-transitions',
-        heading: '多页渐进过渡（navigation）',
-        paragraphs: [
-          '多页站点（`routes.length > 1`）默认开启 `navigation`。构建时会自动生成 `120 ms` 的 `@view-transition` 样式并合入站点外部 CSS（如多页 `common-[hash].css` 或全站 `style-[hash].css`），同时注入 `Speculation Rules`，兼顾严格 CSP，也不会在每个 HTML 里重复内联 `<style>`。',
-          '单页站点会自动关闭 `navigation`，零额外开销；多页站点也可以传入 `navigation: false` 显式关闭。',
-        ],
       },
       {
         id: 'hash-and-bundling',
-        heading: '分层哈希、vendor 拆包和 build.target',
+        heading: '哈希、压缩与排版心智模型',
         paragraphs: [
-          '业务 JS 和第三方依赖统一交给 Vite 8（Rolldown 和 Oxc）处理。浏览器实际用到的 npm 包（如 `lodash-es` 和 `@floating-ui/dom`）会自动 Tree-shaking、压缩并拆入 `assets/js/vendor/<pkg>-[hash].js`；兼容目标复用 Vite 原生 `build.target`（默认 `baseline-widely-available`）。',
-          "业务脚本输出在 `assets/js/{pages,components,composables,utils}/`。默认 `bundleStrategy: 'auto'` 跟随 `build.minify` 自动切换：`build.minify: false` 时分文件保持可读；开启 `build.minify: true` 时切换为 `'compact'` 合并单页内亚 KB 胶水块（纯静态页仍保持 0 B JS）。需要压缩 HTML 时可开启 `minifyHtml: true`（自动保护 `<pre>`、`<code>`、`<textarea>`、`<script>` 与 `<style>`）。",
-          "在默认 `hash: 'external'` 与 `hash: 'none'` 下，业务 CSS 和 JS 全程零十六进制哈希：跨页共享样式依次命名为 `shared.css`、`shared-2.css`，同名组件按相对目录前缀消歧（如 `order-card.js` 与 `user-card.js`），多变体使用顺序编号（`<comp>-2.js`），便于直接对接 JSP 或后端模板。",
-          '`vite dev` 支持分级缓存失效（改 `.vue`/`.css` 不重跑 `.paths.ts`）和纯 CSS 原地热更新。访问 `/__vue-static/` 面板可查看每页的编译档位与擦除回退原因；传入 `vueStatic({ timings: true })` 或设置 `VUE_STATIC_TIMINGS=1` 可打印各构建阶段耗时（完整选项见 [vueStatic() API](../api/vite-plugin.html#vue-static)）。',
+          '所有打包策略围绕一个原则：**外部共享资源利于强缓存，业务源码默认保持可读**。需要全量压缩或自定义选项时，完整参数表见 [vueStatic() API](../api/vite-plugin.html#vue-static)。',
         ],
         table: {
-          headers: [
-            'hash 选项',
-            '跨页公共与外部产物（common、style、vendor、全局 CSS、图片和字体）',
-            '页面级入口与业务 JS（pages/<page>.css 与 js/{pages,components,composables,utils}/）',
-          ],
+          headers: ['维度', '默认行为', '何时调整'],
           rows: [
             [
-              "'external'（默认）",
-              '带内容哈希，利于 CDN 强缓存',
-              '保持确定性可读名（`shared.css`、`shared-2.css`、`<dir>-<comp>.js`、`<comp>-2.js`，零十六进制哈希，便于 JSP/后端对接；单页如需 CSS 强缓存可设 `all` 或 `build.cssCodeSplit: false`）',
+              '`hash`',
+              "`'external'`：仅 `common`、`vendor` 和图片字体带哈希，业务 CSS/JS 保持确定性可读名（零十六进制哈希）",
+              "全站强缓存设 `'all'`；完全无哈希设 `'none'`",
             ],
             [
-              "'all'",
-              '带内容哈希',
-              '全部带内容哈希（业务 JS 默认可读，可配 `build.minify: true` 压缩）',
+              '`build.cssCodeSplit`',
+              '`true`：单页 1 份，多页按布局提取 `common` + `pages/<page>.css`（每页 1～2 个 `<link>`）',
+              '需要唯一 `style-[hash].css` 时设 `false`',
             ],
-            ["'none'", '不带哈希', '不带哈希'],
+            [
+              '`build.minify` / `bundleStrategy`',
+              "可读优先（`minify: false` + `bundleStrategy: 'auto'`），`minify: true` 时自动切换 `'compact'` 合并亚 KB 胶水块",
+              '生产追求更少请求与更小体积时开启 `build.minify: true`',
+            ],
+            [
+              '`format` / `minifyHtml`',
+              'HTML 与业务 JS 经内置轻量排版保持缩进可读（`minifyHtml: false`）',
+              '生产压缩 HTML 时设 `minifyHtml: true`（自动保护 `<pre>`、`<code>` 与 `<script>`）',
+            ],
           ],
         },
-        code: {
-          lang: 'ts',
-          title: 'vite.config.ts：生产紧凑打包（compact + minifyHtml）与分层哈希',
-          content: `import UnoCSS from 'unocss/vite'
-import { defineConfig } from 'vite'
-import { vueStatic } from 'vite-plugin-vue-static'
-
-export default defineConfig({
-  build: {
-    target: 'es2020',
-    // minify: true, // 生产压缩整份业务 JS
-    // cssCodeSplit: false,
-  },
-  plugins: [
-    UnoCSS(),
-    vueStatic({
-      hash: 'external', // 可选 'all' | 'none'
-      bundleStrategy: 'auto', // 默认 'auto'（build.minify: true 时自动切换为 'compact'）；可显式设 'readable' | 'compact'
-      minifyHtml: true, // 默认 false；生产安全压缩 HTML（dev 仍保持可读）
-    }),
-  ],
-})`,
-        },
-        tip: {
-          title: '构建期依赖与浏览器工具分模块存放',
-          body: '不要在同一个 .ts 文件中同时导出依赖 marked、shiki 等构建期包的函数与浏览器运行期函数，否则打包器会因副作用保守原则保留裸副作用导入并将构建期包拖进 assets/js/vendor/。请将两类函数拆至独立 .ts 文件，vite build 末段也会自动检测并告警此类裸副作用 vendor 导入。',
-        },
+        bullets: [
+          '多页站点（`routes.length > 1`）默认开启 `navigation`，自动注入 `120 ms` `@view-transition` 与 `Speculation Rules`；单页站点自动关闭。',
+          '访问开发期内置面板 `/__vue-static/` 可查看每页 JS 体积与响应式档位；设置 `VUE_STATIC_TIMINGS=1` 可打印各构建阶段耗时。',
+        ],
       },
       {
         id: 'script-css-and-static-assets',
-        heading: '静态资源导入（?raw、?url 和 ?inline）',
+        heading: '静态资源导入',
         paragraphs: [
-          '`<script setup lang="ts">` 支持导入图片、字体等静态资源，以及 Vite 常用的 `?raw`、`?url` 和 `?inline` 后缀。生产构建遵循 Vite `assetsInlineLimit`，按 Layout A 输出带哈希且按字节内容去重的静态资源，并依页面深度生成相对路径或 `base` 路径；纯静态页面仍保持 **0 B JS**。',
-          '跨页共享的外部 CSS 可直接在 `<script setup lang="ts">` 中写副作用导入 `import \'@/styles/prose.css\'`（详见 [CSS、UnoCSS 和样式导入](./css-and-unocss.html)）。若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等浏览器运行时特性，请移入独立 `.ts` 工具模块交由 Vite 8 打包。',
+          '`<script setup lang="ts">` 原生支持导入图片、字体及 `?raw`、`?url`、`?inline` 后缀，遵循 Vite `assetsInlineLimit` 与内容哈希去重；纯静态页面仍保持 **0 B JS**。',
+          '若需使用 `?worker`、`.wasm?init` 或 `virtual:*` 等运行时特性，请移入独立 `.ts` 模块交由 Vite 8 打包。图片处理与防 CLS 详见 [图片处理、防 CLS 和按需转码](./recipe-images.html)。',
         ],
-        tip: {
-          title: '静态资源体积告警与零 CLS 尺寸补齐',
-          body: '超过 500 KB 的图片资源会触发 `LARGE_IMAGE_ASSET` 告警（`largeImageThreshold` 可调）。开启 `imageDimensions: true` 可自动为本地静态 `<img>` 补齐整数 `width` / `height`；如需 WebP/AVIF 转码或响应式 `srcset`，见 [图片处理、防 CLS 和按需转码](./recipe-images.html)。',
-        },
         code: {
           lang: 'vue',
-          title: '在 <script setup> 中导入图片、Data URI、URL 和源码文本（0 B JS）',
+          title: 'src/pages/about.vue',
           content: `<script setup lang="ts">
 import '@/styles/prose.css'
 import heroImg from '@/assets/hero.png'
-import iconDataUri from '@/assets/icon.svg?inline'
 import manualUrl from '@/docs/manual.pdf?url'
 import demoCode from '@/components/Demo.vue?raw'
 </script>
 
 <template>
-  <article class="prose">
+  <article>
     <img :src="heroImg" alt="Hero" />
-    <img :src="iconDataUri" alt="Icon" />
     <a :href="manualUrl">下载 PDF</a>
     <pre><code>{{ demoCode }}</code></pre>
   </article>
@@ -154,25 +101,24 @@ import demoCode from '@/components/Demo.vue?raw'
       },
       {
         id: 'vite8-config-loader-and-files',
-        heading: 'Vite 8 原生配置加载（configLoader: native）与 files() 静态端点',
+        heading: 'Vite 8 原生配置加载与 files() 静态端点',
         paragraphs: [
-          "Vite 8 在 Node.js 22+ 下默认原生加载 `vite.config.ts`（`configLoader: native`）。配置文件中导入本地 `.ts` 模块需显式写出 `.ts` 后缀，导入 JSON 需带 `with { type: 'json' }`，并在 `tsconfig.json` 中开启 `allowImportingTsExtensions` 与 `resolveJsonModule`。",
-          '对于全站级纯静态数据端点（如 `assets/search-index.json`、`rss.xml`、`robots.txt`、`llms.txt`），推荐统一放在 `vueStatic({ files })` 回调中集中产出：构建时自动写入 `dist/`，开发期自动按文件扩展名设置 `Content-Type`，零额外客户端脚本泄漏。',
+          "Vite 8 在 Node.js 22+ 下默认原生加载 `vite.config.ts`（`configLoader: native`）：导入本地 `.ts` 需显式写出 `.ts` 后缀，导入 JSON 需附带 `with { type: 'json' }`。",
+          '全站级静态端点（如 `llms.txt`、`rss.xml`、`robots.txt` 与搜索索引 JSON）推荐统一在 `vueStatic({ files })` 中生成，开发期自动按扩展名设置 `Content-Type`，零客户端脚本泄漏。',
         ],
         code: {
           lang: 'ts',
-          title: 'vite.config.ts：对齐 Vite 8 native configLoader 并用 files() 生成静态端点',
+          title: 'vite.config.ts',
           content: `import { defineConfig } from 'vite'
 import { vueStatic } from 'vite-plugin-vue-static'
-// Vite 8 configLoader: native 约定：本地 .ts 显式带后缀，JSON 带 import attributes
 import siteMeta from './src/data/site-meta.json' with { type: 'json' }
-import { buildRssXml, buildSearchIndexJson } from './src/data/static-endpoints.ts'
+import { buildLlmsTxt, buildSearchIndexJson } from './src/data/static-endpoints.ts'
 
 export default defineConfig({
   plugins: [
     vueStatic({
       files: () => ({
-        'rss.xml': buildRssXml(siteMeta),
+        'llms.txt': buildLlmsTxt(siteMeta),
         'assets/search-index.json': buildSearchIndexJson(),
       }),
     }),
@@ -181,27 +127,35 @@ export default defineConfig({
         },
       },
       {
-        id: 'compile-time-shiki-markdown',
-        heading: '在 .paths.ts 中搭配 Shiki 和 Markdown 库',
+        id: 'build-diagnostics-and-gates',
+        heading: '构建期体检与静态门禁',
         paragraphs: [
-          '`vite-plugin-vue-static` 专注将 Vue 3 SFC 编译为静态 HTML、CSS 和 JS，不绑定特定的 Markdown 或代码高亮依赖。',
-          '需要在构建期渲染技术文档或高亮代码块时，可以直接安装你偏好的 Node.js 库（如 `shiki`、`marked`、`markdown-it` 或 `gray-matter`），在 `.paths.ts` 或静态数据模块中调用并把结果通过 props 传入页面。',
-          '所有解析与高亮都在 Node.js 构建期完成，不会进入浏览器脚本或 `assets/js/vendor/`，保持浏览器端 **0 B 运行时**。注意将依赖 `shiki` 或 `marked` 的构建期函数单独放在构建专用 `.ts` 文件中，不要与浏览器侧工具函数混写在同一模块里，避免触发裸副作用 `vendor` 导入告警。',
+          '`vite build` 末段会通过 Oxc AST 自动扫描产物风险并输出可定位到源文件的告警。你也可以通过 `diagnostics.rules` 或 `strictStatic` 把关键项升级为 CI 错误门禁（详情见 [诊断与 CLI API](../api/diagnostics-and-cli.html)）：',
         ],
-        code: {
-          lang: 'ts',
-          title: '在 .paths.ts 中直接调用 shiki 和 marked（0 B 浏览器泄漏）',
-          content: `// 按需在项目内安装：pnpm add -D shiki marked
-import { marked } from 'marked'
-import { codeToHtml } from 'shiki'
-
-const snippetHtml = await codeToHtml('const count = ref(0)', {
-  lang: 'ts',
-  themes: { light: 'github-light', dark: 'github-dark' },
-  defaultColor: false,
-})
-
-const html = await marked.parse(markdownText)`,
+        table: {
+          headers: ['检查项', '默认阈值 / 行为', '建议处理方式'],
+          rows: [
+            [
+              '内联常量与 init 传参',
+              '单文件超过 `16 KB` 告警',
+              '迁移为独立 JSON 端点并按需 `fetch()`',
+            ],
+            [
+              '大图资源（`LARGE_IMAGE_ASSET`）',
+              '产物与 `public/` 图片超过 `500 KB` 告警（`largeImageThreshold` 可调）',
+              '压缩图片或转码为 WebP / AVIF',
+            ],
+            [
+              '裸副作用 `vendor` 导入',
+              '检测到构建期包混入浏览器模块图时告警',
+              '拆分构建期与浏览器工具至独立 `.ts` 文件',
+            ],
+            [
+              '`strictStatic` / `reportStatic`',
+              '指定路径产出 `<script>` 时触发 `[STRICT_STATIC_VIOLATION]`',
+              '纯静态落地页与文档页启用门禁并追踪来源归因',
+            ],
+          ],
         },
       },
     ],
@@ -213,125 +167,87 @@ const html = await marked.parse(markdownText)`,
       'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
     title: '动静拆分和多页性能',
     summary:
-      '把页面拆成“静态外壳加轻量交互孤岛”，再配合自动预加载和浏览器原生预渲染，让多页静态站切页保持流畅。',
+      '保持外壳纯静态、缩小交互孤岛、避免客户端 prop 序列化膨胀，并合理拆分构建期与浏览器工具模块。',
     sections: [
       {
         id: 'static-dynamic-splitting',
-        heading: '把静态外壳和交互孤岛分开',
+        heading: '把状态留在叶子交互组件',
         paragraphs: [
-          '想把静态出包的性能优势用足，最核心的习惯只有一条：**不要把状态放进大布局里**。把展示骨架保持纯静态（0 B JS），只把真正响应点击的小部件拆成叶子组件，弹窗与折叠优先交给原生 HTML5。',
+          '静态出包最核心的习惯只有一条：**不要把响应式状态放进大布局或整页模板里**。让导航骨架、文章正文和展示卡片保持纯静态（0 B JS），只把真正响应交互的小控件拆成独立子组件。',
         ],
-        diagram: 'islands-architecture',
         code: {
           lang: 'vue',
-          title: '推荐：0 B JS 静态页面中只嵌入一个小交互组件',
+          title: 'src/pages/pricing.vue',
           content: `<script setup lang="ts">
 import BillingToggle from '@/components/BillingToggle.vue'
 import PricingCard from '@/components/PricingCard.vue'
 
 const plans = [
-  { name: '个人版', price: '免费', features: ['纯静态构建', 'UnoCSS 集成'] },
-  { name: '团队版', price: '按需定制', features: ['多页嵌套布局', '自定义 files 端点'] },
+  { name: '个人版', price: '免费' },
+  { name: '团队版', price: '按需定制' },
 ]
 </script>
 
 <template>
-  <main class="max-w-5xl mx-auto px-6 py-12 space-y-8">
-    <header class="flex items-center justify-between">
-      <h1 class="text-3xl font-bold">方案对比</h1>
-      <!-- 只有这个小开关产出轻量 ESM，页面其余部分 0 B JS -->
+  <main>
+    <header>
+      <h1>方案对比</h1>
+      <!-- 仅此组件产出轻量 ESM，其余内容全部为 0 B 静态 HTML -->
       <BillingToggle />
     </header>
-    <div class="grid md:grid-cols-2 gap-6">
-      <PricingCard v-for="plan in plans" :title="plan.name" :price="plan.price" :items="plan.features" />
-    </div>
+    <PricingCard v-for="plan in plans" :title="plan.name" :price="plan.price" />
   </main>
 </template>`,
         },
       },
       {
-        id: 'zero-runtime-checklist',
-        heading: '发版前的 3 项零运行时自查',
+        id: 'avoid-runtime-prop-bloat',
+        heading: '避免运行期 prop 序列化膨胀',
         paragraphs: [
-          '打包完成后，花 10 秒检查 `dist/` 目录中的三处关键位置，即可确认没有混入多余代码：',
+          '如果交互组件在事件回调或 `computed` 中直接引用大体积 props（例如完整源码字符串或高亮 HTML 数组），编译器必须把这些数据序列化进客户端 JS。',
+          '更稳妥的做法是从已渲染的 DOM 读取所需内容（例如复制代码块时读取 `pre code` 的 `textContent`），或将大体积列表放到静态 JSON 中按需请求。',
         ],
-        cards: {
-          columns: 3,
-          items: [
-            {
-              icon: 'i-lucide-file-code-2',
-              title: '查纯展示 HTML',
-              badge: '0 个 script',
-              tone: 'primary',
-              description:
-                '打开纯文档或纯着陆页 HTML，底部不应有 `<script>`，也不应出现 `<!--[-->` 水合注释。',
-            },
-            {
-              icon: 'i-lucide-component',
-              title: '查 components/ 目录',
-              badge: '无多余 JS',
-              tone: 'info',
-              description:
-                '卡片、徽章、提示框等纯展示组件在 `assets/js/components/` 中不应生成 `.js`。',
-            },
-            {
-              icon: 'i-lucide-package',
-              title: '查 vendor/ 拆包',
-              badge: '零构建泄漏',
-              tone: 'warning',
-              description:
-                '`assets/js/vendor/` 只含浏览器真实依赖，不应混入 `shiki`、`marked` 或构建期工具。',
-            },
-          ],
+        code: {
+          lang: 'ts',
+          title: '推荐：从已渲染 DOM 读取复制文本，避免序列化 code prop',
+          content: `import { useTemplateRef } from 'vite-plugin-vue-static'
+
+const panelHost = useTemplateRef<HTMLElement>('panelHost')
+
+async function copyCode() {
+  const text = panelHost.value?.querySelector('pre code')?.textContent ?? ''
+  if (text) await navigator.clipboard.writeText(text)
+}`,
         },
       },
       {
-        id: 'mpa-navigation-performance',
-        heading: '不用 SPA 路由，多页切换如何保持流畅',
+        id: 'split-node-and-browser-utils',
+        heading: '拆分构建期与浏览器工具模块',
         paragraphs: [
-          '本项目不引入前端局部 DOM 替换脚本（避免脚本重复初始化和滚动位置错乱），而是直接配合现代浏览器原生能力压缩多页切页延迟：',
+          '不要在同一个 `.ts` 文件里同时导出依赖 `shiki`、`marked`、`node:fs` 的构建期函数与浏览器工具函数。打包器出于副作用保守原则，可能保留裸副作用导入并将构建期依赖带入 `assets/js/vendor/`。',
+          '构建期解析与高亮逻辑统一留在 `.paths.ts` 或独立的构建专用模块（如 `src/data/highlight.ts`），浏览器侧工具只导入零 Node 依赖的模块。',
         ],
-        cards: {
-          columns: 2,
-          items: [
-            {
-              icon: 'i-lucide-zap',
-              title: '自动注入 modulepreload',
-              badge: '拍平串行瀑布',
-              tone: 'primary',
-              description:
-                '构建期追踪 `pages` → `components` → `vendor` 依赖链，在 `<head>` 自动补齐 `<link rel="modulepreload">` 并发下载。',
-            },
-            {
-              icon: 'i-lucide-rocket',
-              title: '分层 Speculation Rules',
-              badge: '按成本预热',
-              tone: 'info',
-              description:
-                '普通链接悬停预渲染；下一篇加 `data-prerender="eager"`，高频导航加 `data-prefetch="eager"`，重交互页加 `data-no-prerender`。',
-            },
-            {
-              icon: 'i-lucide-sparkles',
-              title: '120 ms 原生视图过渡',
-              badge: '零动画脚本',
-              tone: 'neutral',
-              description:
-                '多页站自动将 `@view-transition` 规则合入 `common-[hash].css`，给顶栏或侧边栏设 `view-transition-name` 即可平滑衔接。',
-            },
-            {
-              icon: 'i-lucide-gauge',
-              title: '底座与页面两层 CSS 合并',
-              badge: '每页 1～2 个 link',
-              tone: 'neutral',
-              description:
-                '多页站提取共同前缀为强缓存 `common-[hash].css`，各页剩余样式合并为 `pages/<page>.css`，大幅减少阻塞请求且互不污染缓存。',
-            },
-          ],
-        },
-        tip: {
-          title: '大体积数据和静态搜索走异步 JSON 或 Pagefind',
-          body: '业务 JS 默认保持可读，需要压缩时配置 `build: { minify: true }`。超过 16 KB 的检索数据建议通过 `src/pages/search-index.json.ts` 或 `files` 输出独立 JSON 按需 `fetch()`；超过 100 页的站点推荐使用 Pagefind 分片全文搜索（详见 [静态搜索接入建议](./static-search.html)）。',
-        },
+      },
+      {
+        id: 'mpa-navigation-performance',
+        heading: '原生多页切换优化',
+        paragraphs: ['本项目不引入前端局部 DOM 替换脚本，而是依靠现代浏览器原生机制压缩切页延迟：'],
+        bullets: [
+          '**自动 `modulepreload`**：构建期沿 `pages` → `components` → `vendor` 依赖链自动注入 `<link rel="modulepreload">`，并发拉取避免串行瀑布。',
+          '**分层 `Speculation Rules`**：普通站内链接悬停预热；连续阅读「下一篇」加 `data-prerender="eager"`，高频导航加 `data-prefetch="eager"`，重交互页加 `data-no-prerender`。',
+          '**`120 ms` 原生视图过渡**：多页站自动将 `@view-transition` 合入公共 CSS，配合两层 CSS 合并（`common-[hash].css` + `pages/<page>.css`），每页仅 1～2 个阻塞样式请求。',
+          '**大体积搜索走异步 JSON**：超过 16 KB 的检索索引通过 `files()` 输出独立 JSON，在搜索弹窗打开时按需 `fetch()`；超过 100 页站点推荐使用 Pagefind（见 [静态搜索接入建议](./static-search.html)）。',
+        ],
+      },
+      {
+        id: 'zero-runtime-checklist',
+        heading: '发版前 3 项自查',
+        paragraphs: ['运行 `pnpm build` 后，检查以下三处即可确认没有混入多余运行时：'],
+        bullets: [
+          '纯展示页面 HTML 底部不含 `<script>`，也不含 `<!--[-->` 水合注释。',
+          '`assets/js/components/` 中没有生成卡片、徽章、布局外壳等纯静态组件脚本。',
+          '`assets/js/vendor/` 只包含浏览器真实依赖，不含 `shiki`、`marked` 等构建期库。',
+        ],
       },
     ],
   },

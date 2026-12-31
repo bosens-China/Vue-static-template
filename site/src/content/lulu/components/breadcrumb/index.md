@@ -6,7 +6,7 @@ category: 导航
 order: 15
 tier: 纯静态 · 0 B JS
 importPath: '@vue-static-template/lulu/LuBreadcrumb.vue'
-usageCode: '<LuBreadcrumb :items="[{ label: ''首页'', href: ''/'' }, { label: ''组件'', href: ''/components/'' }, { label: ''按钮'' }]" />'
+usageCode: '<LuBreadcrumb :items="[{ label: ''首页'', href: ''/'' }, { label: ''组件'', href: ''/lulu/'' }, { label: ''按钮'' }]" />'
 summary: '语义化 <nav aria-label="面包屑导航"> 层级路径指示器，支持自定义分隔符与最后一项 aria-current="page"。'
 ---
 

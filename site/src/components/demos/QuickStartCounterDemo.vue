@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vite-plugin-vue-static'
-import LuButton from '@vue-static-template/lulu/LuButton.vue'
-import LuSpace from '@vue-static-template/lulu/LuSpace.vue'
 
-const { label = '点赞计数', initial = 1 } = defineProps<{
+const {
+  label = '点赞计数',
+  initial = 1,
+  currentLabel = '当前值',
+  doubleLabel = '双倍值',
+  resetLabel = '重置',
+} = defineProps<{
   label?: string
   initial?: number
+  currentLabel?: string
+  doubleLabel?: string
+  resetLabel?: string
 }>()
 
 const count = ref(initial)
@@ -28,57 +35,100 @@ function reset() {
 </script>
 
 <template>
-  <div class="starter-card">
-    <div class="starter-info">
-      <p class="starter-label">{{ label }}</p>
-      <p class="starter-meta">
-        当前值：<strong class="starter-num">{{ count }}</strong>，双倍值：<strong>{{
-          doubled
-        }}</strong>
+  <div class="qs-card">
+    <div class="qs-info">
+      <p class="qs-label">{{ label }}</p>
+      <p class="qs-meta">
+        {{ currentLabel }}: <strong class="qs-num">{{ count }}</strong> · {{ doubleLabel }}:
+        <strong>{{ doubled }}</strong>
       </p>
     </div>
 
-    <LuSpace size="sm">
-      <LuButton size="sm" :disabled="isZero" @click="decrement">- 1</LuButton>
-      <LuButton size="sm" variant="primary" @click="increment">+ 1</LuButton>
-      <LuButton size="sm" variant="ghost" @click="reset">重置</LuButton>
-    </LuSpace>
+    <div class="qs-actions">
+      <button type="button" class="qs-btn" :disabled="isZero" @click="decrement">- 1</button>
+      <button type="button" class="qs-btn is-primary" @click="increment">+ 1</button>
+      <button type="button" class="qs-btn is-ghost" @click="reset">{{ resetLabel }}</button>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.starter-card {
+.qs-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 18px;
-  border-radius: calc(var(--ui-radius, 6px) + 4px);
-  border: 1px solid var(--vst-soft-border);
-  background-color: var(--vst-soft-bg);
+  padding: 16px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--acc-border, var(--rule2));
+  background-color: var(--acc-wash, var(--surface));
 }
 
-.starter-info {
+.qs-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.starter-label {
+.qs-label {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--ui-heading, #1e2433);
+  color: var(--ink);
 }
 
-.starter-meta {
+.qs-meta {
   margin: 0;
-  font-size: 12.5px;
-  color: var(--ui-gray, #767f90);
+  font-size: 0.8125rem;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
 }
 
-.starter-num {
-  color: var(--ui-blue);
+.qs-num {
+  font-family: var(--mono);
+  color: var(--acc);
+}
+
+.qs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--rule2);
+  background: var(--surface-elevated, var(--bg));
+  color: var(--ink);
+  font: 500 0.8125rem / 1 var(--sans);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--ink3);
+    background: var(--wash-hover, var(--surface));
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &.is-primary {
+    border-color: var(--acc);
+    background: var(--acc);
+    color: var(--acc-ink);
+  }
+
+  &.is-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink2);
+  }
 }
 </style>
