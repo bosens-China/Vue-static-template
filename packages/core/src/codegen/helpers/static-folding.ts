@@ -1,6 +1,9 @@
 import type { Expression } from 'oxc-parser'
+import { collectPropDerivedNames } from '../../compiler/render-helpers.js'
+import { collectExcludedLocaleStaticNames } from '../../compiler/routing/i18n-lift.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
+import type { PageI18nConfig } from '../../types.js'
 import { collectFreeIdentifiersFromNode, parseJsExpression } from '../../utils/ast.js'
 import { evaluateStaticExpression, isPureStaticExpression } from '../../utils/expr.js'
 
@@ -138,4 +141,37 @@ export function computeSharedObjectStaticNames(
     }
   }
   return shared
+}
+
+export function computeExcludedAndFoldedStatic(params: {
+  sfc: ParsedSfc
+  analyzed: AnalyzedScript
+  staticScope: Record<string, unknown>
+  isRoot: boolean
+  i18n?: PageI18nConfig
+  locale?: string
+}): {
+  propDerivedConsts: Map<string, string>
+  excludedStaticNames: Set<string>
+  foldedRefInits: Map<string, string>
+} {
+  const { sfc, analyzed, staticScope, isRoot, i18n, locale } = params
+  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, !isRoot)
+  const excludedLocale =
+    analyzed.excludedLocaleStaticNames ??
+    collectExcludedLocaleStaticNames(analyzed, isRoot, Boolean(i18n || locale !== undefined))
+  const baseExcluded = isRoot
+    ? new Set<string>()
+    : new Set([...propNames, ...propDerivedConsts.keys(), ...excludedLocale])
+  const excludedStaticNames = new Set([
+    ...baseExcluded,
+    ...computeSharedObjectStaticNames(sfc, analyzed, staticScope, baseExcluded),
+  ])
+  const foldedRefInits = computeFoldedRefInits(
+    analyzed,
+    staticScope,
+    excludedStaticNames,
+    sfc.filePath,
+  )
+  return { propDerivedConsts, excludedStaticNames, foldedRefInits }
 }

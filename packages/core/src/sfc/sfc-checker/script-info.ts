@@ -169,11 +169,25 @@ export function extractScriptCheckInfo(
           } else if (
             stmt.kind === 'const' &&
             stmt.declarations.length === 1 &&
-            decl.id.type === 'Identifier' &&
             calleeName === 'usePage' &&
             init.arguments.length === 0
           ) {
-            info.usePageVars.add(decl.id.name)
+            if (decl.id.type === 'Identifier') {
+              info.usePageVars.add(decl.id.name)
+            } else if (decl.id.type === 'ObjectPattern') {
+              for (const prop of decl.id.properties) {
+                if (prop.type === 'RestElement' || prop.computed) continue
+                const propName =
+                  prop.key.type === 'Identifier' ? prop.key.name : getStringLiteralValue(prop.key)
+                if (propName && !VALID_PAGE_CONTEXT_KEYS.has(propName)) {
+                  raiseScriptError(
+                    'UNKNOWN_PAGE_PROPERTY',
+                    formatUnknownPagePropertyMessage('usePage()', propName),
+                    prop.key,
+                  )
+                }
+              }
+            }
           } else if (calleeName === 'useTemplateRef') {
             const refKey = getStringLiteralValue(init.arguments[0])
             if (refKey !== null) {

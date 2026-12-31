@@ -12,6 +12,8 @@ import {
   isDynamicExpression,
 } from '../../utils/expr.js'
 import type { AnalyzedScript } from '../analyze-script.js'
+import { parsePageMetaLocalesValue } from './locales.js'
+export { inspectPageMetaLocales, type PageMetaLocalesInspection } from './locales.js'
 
 // Kept separate from `BROWSER_SIDE_EFFECT_GLOBALS` (read lazily at call time):
 // spreading it at module load breaks when `utils/expr` is still initializing
@@ -37,6 +39,7 @@ export interface PageMetaExprMap {
   canonical?: PageMetaFieldExpr
   meta?: Record<string, PageMetaFieldExpr>
   links?: Array<Record<string, PageMetaFieldExpr>>
+  locales?: false | readonly string[]
 }
 
 export function extractPageMetaExprs(
@@ -83,6 +86,9 @@ export function extractPageMetaExprs(
         links.push(entry)
       }
       exprMap.links = links
+    } else if (key === 'locales') {
+      const parsed = parsePageMetaLocalesValue(prop.value)
+      if (parsed.ok) exprMap.locales = parsed.value
     } else if (key === 'title' || key === 'description' || key === 'lang' || key === 'canonical') {
       exprMap[key] = makeField(prop.value)
     }
@@ -231,6 +237,9 @@ export function resolvePageMeta(
       }
       return entry
     })
+  }
+  if (exprs.locales !== undefined) {
+    resolved.locales = exprs.locales
   }
   return resolved
 }

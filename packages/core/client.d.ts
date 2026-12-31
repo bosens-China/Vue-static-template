@@ -32,6 +32,7 @@ export interface PageMeta {
   canonical?: string
   meta?: Record<string, string>
   links?: ReadonlyArray<Record<string, string>>
+  locales?: false | readonly RegisteredLocale[]
 }
 
 export interface PageHeading {
@@ -42,7 +43,35 @@ export interface PageHeading {
 
 export type ContentHeading = PageHeading
 
-export interface PageContext<Frontmatter extends object = Record<string, unknown>> {
+type RawRegisteredLocales = globalThis.VueStaticRouteRegistry extends {
+  locales: infer L extends string
+}
+  ? L
+  : globalThis.VueStaticRouteRegistry extends { locales?: infer L }
+    ? Extract<Exclude<L, undefined>, string>
+    : never
+
+export type HasRegisteredLocales = [RawRegisteredLocales] extends [never] ? false : true
+
+export type RegisteredLocale = [RawRegisteredLocales] extends [never]
+  ? string
+  : RawRegisteredLocales
+
+interface PageContextI18nRequired {
+  locale: RegisteredLocale
+  locales: readonly RegisteredLocale[]
+  defaultLocale: RegisteredLocale
+  alternates: Partial<Record<RegisteredLocale, string>>
+}
+
+interface PageContextI18nOptional {
+  locale?: RegisteredLocale
+  locales?: readonly RegisteredLocale[]
+  defaultLocale?: RegisteredLocale
+  alternates?: Partial<Record<RegisteredLocale, string>>
+}
+
+export type PageContext<Frontmatter extends object = Record<string, unknown>> = {
   pathname: string
   route: string
   params: Record<string, string>
@@ -53,7 +82,7 @@ export interface PageContext<Frontmatter extends object = Record<string, unknown
   meta?: PageMeta
   frontmatter: Frontmatter
   headings: readonly PageHeading[]
-}
+} & (HasRegisteredLocales extends true ? PageContextI18nRequired : PageContextI18nOptional)
 
 export type VueStaticPageMeta = PageMeta
 

@@ -42,9 +42,12 @@ export {
   type CompilePageResult,
   type CompileSfcOptions,
   type ContentHeading,
+  type HasRegisteredLocales,
   type PageContext,
   type PageHeading,
+  type PageI18nConfig,
   type PageMeta,
+  type RegisteredLocale,
   type VueStaticRouteRegistry,
 } from './types.js'
 
@@ -118,9 +121,15 @@ export { scanModuleMetadata } from './utils/eval/ast-cache.js'
 
 export {
   buildBrowserHrefHelperCode,
+  resolveLocaleHref,
   resolvePageHref,
   type HrefResolveOptions,
 } from './compiler/routing/index.js'
+import {
+  inspectPageMetaLocales as inspectPageMetaLocalesCore,
+  type PageMetaLocalesInspection,
+} from './sfc/page-meta/index.js'
+export type { PageMetaLocalesInspection }
 export { extractSharedDomHelperImports } from './codegen/helpers/signal-imports/dom-extract.js'
 export {
   COMPILE_TIME_ONLY_SYMBOLS,
@@ -153,6 +162,7 @@ export {
   type AsyncComponentLoader,
   type AsyncComponentOptions,
   type ComputedRef,
+  type HrefFunction,
   type HrefParamsTuple,
   type HrefRoutePattern,
   type HrefStaticRoutePattern,
@@ -189,6 +199,14 @@ export function compileSfc(
 
 export function checkSfc(source: string, options: CheckSfcOptions = {}): CheckSfcResult {
   return checkSfcCore(source, { ...options, runtime: options.runtime ?? nodeRuntime })
+}
+
+export function inspectPageMetaLocales(
+  source: string,
+  filePath: string,
+  runtime = nodeRuntime,
+): PageMetaLocalesInspection {
+  return inspectPageMetaLocalesCore(source, filePath, runtime)
 }
 
 export function inspectSfcReactivity(

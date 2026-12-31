@@ -333,3 +333,17 @@ export function buildSfcHygienePlan(
     domHelpers,
   }
 }
+
+export function createCodegenAllocator(
+  hygiene: SfcHygienePlan,
+  hoisted: readonly { localName: string }[] | undefined,
+  useSignalRuntime: boolean,
+): IdentifierAllocator {
+  const allocator = new IdentifierAllocator(hygiene.allUsed)
+  allocator.reserveAll(hygiene.computedGetterMap.values())
+  allocator.reserveAll(hygiene.emitCallbackMap.values())
+  allocator.reserveAll(Object.values(hygiene.domHelpers))
+  for (const h of hoisted ?? []) allocator.reserve(h.localName)
+  if (useSignalRuntime) allocator.reserveAll(Object.values(hygiene.reactivityAliases))
+  return allocator
+}

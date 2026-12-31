@@ -1,6 +1,8 @@
 import type { ComponentRenderBindings } from '../../compiler/context.js'
+import type { LiftedI18nProp } from '../../compiler/routing/i18n-lift.js'
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
+import type { PageI18nConfig } from '../../types.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import { keepsFalseAttrValue } from '../../utils/html.js'
 
@@ -20,12 +22,16 @@ export interface JsCodegenOptions {
   rootPrefix?: string
   cleanUrls?: boolean
   indexRoutes?: ReadonlySet<string>
+  i18n?: PageI18nConfig
+  locale?: string
 }
 
 export interface JsCodegenResult {
   code: string
   usedNpmPackages: string[]
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   returnsStop?: boolean
   hasSecondParam?: boolean
 }

@@ -8,6 +8,10 @@ import {
   validateTemplateModelDirective,
 } from './macro-decl/early-checks.js'
 import {
+  findDisallowedHrefLocaleValueInExpr,
+  scanScriptTemplateValidationInfo,
+} from './macro-decl/page-href-checks.js'
+import {
   extractArrowPatternBindings,
   parseTemplateForScope,
   validateTemplateEmitExpression,
@@ -82,19 +86,15 @@ export function validateTemplate(
     throw err
   }
 
-  let emitVarName: string | null = null
-  if (sfc.scriptAst) {
-    for (const stmt of sfc.scriptAst.body) {
-      if (
-        stmt.type === 'VariableDeclaration' &&
-        stmt.declarations.length === 1 &&
-        stmt.declarations[0]!.id.type === 'Identifier' &&
-        stmt.declarations[0]!.init?.type === 'CallExpression' &&
-        stmt.declarations[0]!.init.callee.type === 'Identifier' &&
-        stmt.declarations[0]!.init.callee.name === 'defineEmits'
-      ) {
-        emitVarName = stmt.declarations[0]!.id.name
-      }
+  const { emitVarName, hrefShadowedInScript } = scanScriptTemplateValidationInfo(sfc.scriptAst)
+
+  const checkHrefLocale = (expr: string, locals: ReadonlySet<string>, loc: AstLoc): void => {
+    if (findDisallowedHrefLocaleValueInExpr(expr, locals, hrefShadowedInScript)) {
+      raise(
+        'INVALID_HREF_USAGE',
+        'Cannot pass or alias `href.locale` as a value; call it directly as `href.locale(locale, route, params?)`.',
+        loc,
+      )
     }
   }
 
@@ -118,6 +118,7 @@ export function validateTemplate(
         loc,
       )
     }
+    checkHrefLocale(rawExpr, localVars, loc)
     validateTemplateEmitExpression({
       rawExpr,
       sfc,
@@ -339,6 +340,7 @@ export function validateTemplate(
     }
 
     if (expr.type === 'Identifier' || expr.type === 'MemberExpression') {
+      checkHrefLocale(expText, localVars, loc)
       validateTemplateEmitExpression({
         rawExpr: expText,
         sfc,
@@ -353,6 +355,7 @@ export function validateTemplate(
 
     if (expr.type === 'CallExpression') {
       if (expr.callee.type === 'Identifier' || expr.callee.type === 'MemberExpression') {
+        checkHrefLocale(expText, localVars, loc)
         validateTemplateEmitExpression({
           rawExpr: expText,
           sfc,

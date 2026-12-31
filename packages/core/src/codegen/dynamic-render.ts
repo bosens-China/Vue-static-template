@@ -1,4 +1,5 @@
 import type { DynamicForBlock, DynamicIfBlock } from '../compiler/context.js'
+import type { DynamicMountSpec } from '../compiler/dynamic-mount/types.js'
 import type { SlottedScopeEntry } from '../compiler/variants/binding-types.js'
 import type { AnalyzedScript } from '../sfc/analyze-script.js'
 import { extractFreeIdentifiers } from '../utils/ast.js'
@@ -44,6 +45,11 @@ export interface DynamicRenderCodegenContext {
   importedMountAlias?: ReadonlyMap<string, string>
   traverseProp?: (expr: string) => string
   rootPrefixExpr?: string
+  localeExpr?: string
+  dynamicMountLiftedMap?: ReadonlyMap<
+    DynamicMountSpec,
+    ReadonlyArray<{ key: string; expr: string }>
+  >
 }
 
 export interface DynamicRenderPlan {

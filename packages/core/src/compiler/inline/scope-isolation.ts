@@ -285,8 +285,14 @@ export async function evaluateInlinedChildScope(
       }
       const scope = resolveStaticPropValues(rawChildAnalyzed, {}, baseChildScope, childFilePath)
       if (!('href' in scope)) {
-        const { rootPrefix, cleanUrls, indexRoutes } = pageCtx
-        scope.href = createScopedPageHref({ rootPrefix, cleanUrls, indexRoutes })
+        const { rootPrefix, cleanUrls, indexRoutes, i18n } = pageCtx
+        scope.href = createScopedPageHref({
+          rootPrefix,
+          cleanUrls,
+          indexRoutes,
+          i18n,
+          locale: pageCtx.pageContext.locale,
+        })
       }
       const { propDerivedConsts } = collectPropDerivedNames(rawChildAnalyzed)
       const skip = propDerivedConsts.size > 0 ? new Set(propDerivedConsts.keys()) : undefined

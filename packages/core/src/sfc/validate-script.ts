@@ -19,6 +19,10 @@ import {
 } from './macro-decl/early-checks.js'
 import { isEmitEventDeclared } from './macro-decl/emit-events.js'
 import { validateDefineModelStatements } from './macro-decl/define-model.js'
+import {
+  isValidUsePagePattern,
+  validateHrefLocaleUsageInScript,
+} from './macro-decl/page-href-checks.js'
 
 const SINGLE_DECLARATOR_MACROS = new Set([
   'ref',
@@ -123,7 +127,7 @@ export function validateScript(
         emitVarName = decl.id.name
       }
       if (
-        decl.id.type === 'Identifier' &&
+        isValidUsePagePattern(decl.id) &&
         init?.type === 'CallExpression' &&
         init.callee.type === 'Identifier' &&
         init.callee.name === 'usePage' &&
@@ -249,13 +253,13 @@ export function validateScript(
       }
 
       if (name === 'definePageMeta') {
-        validateDefinePageMetaCall(node, raise)
+        validateDefinePageMetaCall(node, raise, file)
       }
 
       if (name === 'usePage' && !validUsePageCalls.has(node)) {
         raise(
           'INVALID_USE_PAGE',
-          '`usePage()` takes no arguments and must be declared as a top-level binding (`const page = usePage()`).',
+          '`usePage()` takes no arguments and must be declared as a top-level `const` binding (`const page = usePage()` or single-level destructuring `const { locale } = usePage()`).',
           node,
         )
       }
@@ -309,6 +313,10 @@ export function validateScript(
       }
     }
   })
+
+  if (source.includes('href')) {
+    validateHrefLocaleUsageInScript(sfc.scriptAst, raise)
+  }
 
   if (emitVarName) {
     const scopeAnalysis = analyzeAstScope(sfc.scriptAst)

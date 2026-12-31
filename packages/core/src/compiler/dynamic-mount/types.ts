@@ -7,6 +7,7 @@ import type {
 import { NODE_TYPES } from '../../sfc/parse.js'
 import type { ScopedCssMatcher } from '../../utils/css-match.js'
 import type { FallthroughLayer } from '../fallthrough/index.js'
+import type { LiftedI18nProp } from '../routing/i18n-lift.js'
 import type { SlotEntry } from '../variants/binding-types.js'
 
 export interface DynamicMountPropSpec {
@@ -38,6 +39,8 @@ export interface DynamicMountSpec {
   reactivePropKeys: ReadonlySet<string>
   staticSlots?: Map<string, SlotEntry>
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   fallthroughProps: TemplatePropNode[]
   /** The child root patches its own `class`/`style`, so owner writes must merge instead of overwrite. */
   sharesRootAttrs?: boolean
@@ -65,6 +68,8 @@ export interface DynamicMountCompileOutput {
   runtimePropNames: ReadonlySet<string>
   reactiveRuntimePropNames: ReadonlySet<string>
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
 }
 
 export type DynamicMountChildCompiler = (

@@ -1,5 +1,6 @@
 import { refUpdateFnName } from '../../ref-deps.js'
 import type { ComponentRenderBindings } from '../../../compiler/context.js'
+import type { ImplicitInitParam } from '../../../compiler/routing/i18n-lift.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { AnalyzedScript, PropDefInfo } from '../../../sfc/analyze-script.js'
 import {
@@ -24,6 +25,7 @@ import {
 export { buildModelBoxMap, type ModelBoxInfo } from './model-codegen.js'
 
 import {
+  appendImplicitParamEntries,
   formatChildEventCallbackEntries,
   formatRuntimePropEntries,
   planBatchedChildInits,
@@ -256,7 +258,7 @@ export function buildSignalPropPreamble(params: {
   modelBoxMap?: ReadonlyMap<string, ModelBoxInfo>
   takenNames: ReadonlySet<string>
   refFnName?: string
-  implicitRootPrefixParam?: string | null
+  implicitParams?: readonly ImplicitInitParam[]
 }): { propsParamName: string; preambleCode: string } {
   const { analyzed, activeReactiveProps, runtimePropNames, propSignalMap, takenNames } = params
   const { refFnName = 'ref' } = params
@@ -306,10 +308,7 @@ export function buildSignalPropPreamble(params: {
     const alias = analyzed.hygiene?.emitCallbackMap.get(cbName)
     pendingStatic.push(alias && alias !== cbName ? `${cbName}: ${alias}` : cbName)
   }
-  const impRp = params.implicitRootPrefixParam
-  if (impRp && !seenDeclared.has('rootPrefix')) {
-    pendingStatic.push(impRp === 'rootPrefix' ? `rootPrefix = './'` : `rootPrefix: ${impRp} = './'`)
-  }
+  appendImplicitParamEntries(pendingStatic, seenDeclared, params.implicitParams)
   flushStatic()
 
   return { propsParamName, preambleCode: lines.join('\n') }
@@ -320,7 +319,7 @@ export function buildChildSecondParam(params: {
   runtimePropNames: ReadonlySet<string>
   useSignalPropBox: boolean
   propsParamName: string
-  implicitRootPrefixParam?: string | null
+  implicitParams?: readonly ImplicitInitParam[]
 }): string {
   const { analyzed, runtimePropNames, useSignalPropBox, propsParamName } = params
   if (useSignalPropBox) return `, ${propsParamName} = {}`
@@ -346,10 +345,7 @@ export function buildChildSecondParam(params: {
     const alias = analyzed.hygiene?.emitCallbackMap.get(cbName)
     entries.push(alias && alias !== cbName ? `${cbName}: ${alias}` : cbName)
   }
-  const impRp = params.implicitRootPrefixParam
-  if (impRp && !seen.has('rootPrefix')) {
-    entries.push(impRp === 'rootPrefix' ? `rootPrefix = './'` : `rootPrefix: ${impRp} = './'`)
-  }
+  appendImplicitParamEntries(entries, seen, params.implicitParams)
   return entries.length > 0 ? `, { ${entries.join(', ')} } = {}` : ''
 }
 

@@ -1,139 +1,63 @@
 import type { AnalyzedScript } from '../../sfc/analyze-script.js'
 import type { ParsedSfc } from '../../sfc/parse.js'
+import type { PageI18nConfig } from '../../types.js'
+import type { ComponentRenderBindings } from '../context.js'
 import type { ChildInitCall } from '../variants/binding-types.js'
+import { collectBindingExprSources, isPlainObjectValue } from './i18n-plan.js'
 import {
-  analyzeAstScope,
-  isNonReferenceKeyPosition,
-  parseScriptAst,
-  walkScopedRuntimeAst,
-} from '../../utils/ast.js'
-import { isBindingIdentifierPosition } from '../../codegen/helpers/pruning/ast.js'
-import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
+  collectLiftedAndPatchedChildren,
+  collectLocaleDerivedInfo,
+  collectNarrowedObjectAccess,
+  formatNarrowedPageLiteral,
+  type DynamicMountI18nPlan,
+  type ImplicitInitParam,
+  type LiftedI18nProp,
+} from './i18n-lift.js'
+
+export { collectNarrowedObjectAccess, formatNarrowedPageLiteral }
 
 /**
  * Inspect all browser references to top-level `const page = usePage()` bindings.
- * Returns a map from binding name to the exact set of statically accessed property names
- * when (and only when) every reference is a simple `page.<ident>` member read.
+ * Returns a map from binding name to the exact set of statically accessed property names.
  */
 export function collectNarrowedUsePageAccess(params: {
   sfc: ParsedSfc
   analyzed: AnalyzedScript
   browserReferencedIds: ReadonlySet<string>
   extraExprSources: readonly string[]
+  bindingExprs?: readonly string[]
 }): Map<string, Set<string>> {
-  const { sfc, analyzed, browserReferencedIds, extraExprSources } = params
-  const narrowed = new Map<string, Set<string>>()
-  if (analyzed.usePageDecls.length === 0) return narrowed
-
   const candidates = new Set<string>()
-  for (const decl of analyzed.usePageDecls) {
+  for (const decl of params.analyzed.usePageDecls) {
+    if (decl.destructuredKeys) continue
     const trimmed = decl.patternSrc.trim()
     if (
       /^[A-Za-z_$][\w$]*$/.test(trimmed) &&
       decl.boundNames.length === 1 &&
       decl.boundNames[0] === trimmed &&
-      browserReferencedIds.has(trimmed)
+      params.browserReferencedIds.has(trimmed)
     ) {
       candidates.add(trimmed)
-      narrowed.set(trimmed, new Set<string>())
     }
   }
-  if (candidates.size === 0) return narrowed
-
-  const disqualified = new Set<string>()
-  const inspectProgram = (program: NonNullable<ParsedSfc['scriptAst']>): void => {
-    const analysis = analyzeAstScope(program)
-    const rootScope = analysis.rootScope
-    for (const stmt of program.body) {
-      if (stmt.type === 'ImportDeclaration') continue
-      walkScopedRuntimeAst(
-        stmt,
-        (node, parent, key, scope) => {
-          if (node.type !== 'Identifier' || !candidates.has(node.name)) return undefined
-          if (disqualified.has(node.name)) return false
-          if (isNonReferenceKeyPosition(parent, key) || isBindingIdentifierPosition(parent, key)) {
-            return false
-          }
-          const owner = scope.find_owner(node.name)
-          if (owner !== null && owner !== rootScope) return false
-          if (
-            parent?.type === 'MemberExpression' &&
-            key === 'object' &&
-            !parent.computed &&
-            parent.property.type === 'Identifier'
-          ) {
-            narrowed.get(node.name)?.add(parent.property.name)
-            return false
-          }
-          disqualified.add(node.name)
-          narrowed.delete(node.name)
-          return false
-        },
-        analysis,
-      )
-    }
-  }
-
-  if (sfc.scriptAst) {
-    const browserBody = sfc.scriptAst.body.filter((_, idx) =>
-      analyzed.browserStatementIndices.has(idx),
-    )
-    if (browserBody.length > 0) {
-      inspectProgram({ ...sfc.scriptAst, body: browserBody })
-    }
-  }
-
-  for (const src of extraExprSources) {
-    if (!src.trim()) continue
-    const parsed = parseScriptAst(src, false)
-    if (!parsed.error) {
-      inspectProgram(parsed.program)
-    } else {
-      // Conservative fallback: if an expression snippet mentions a candidate, don't narrow it
-      for (const name of candidates) {
-        if (mentionsIdentifier(src, name)) {
-          disqualified.add(name)
-          narrowed.delete(name)
-        }
-      }
-    }
-  }
-
-  for (const [name, keys] of narrowed) {
-    if (keys.size === 0) narrowed.delete(name)
-  }
-  return narrowed
+  return collectNarrowedObjectAccess({ ...params, candidates })
 }
 
-/** Identifier-aware containment test (`\b` treats `$` as a boundary and misses `$page`). */
-function mentionsIdentifier(src: string, name: string): boolean {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`).test(src)
-}
-
-export function formatNarrowedPageLiteral(
-  accessedKeys: ReadonlySet<string>,
-  fullValue: unknown,
-  dynamicRootPrefixParam: string | null,
-): string | null {
-  if (!fullValue || typeof fullValue !== 'object') return null
-  const record = fullValue as Record<string, unknown>
-  const entries: string[] = []
-  for (const key of [...accessedKeys].sort()) {
-    if (key === 'rootPrefix' && dynamicRootPrefixParam) {
-      entries.push(
-        dynamicRootPrefixParam === 'rootPrefix'
-          ? 'rootPrefix'
-          : `rootPrefix: ${dynamicRootPrefixParam}`,
-      )
-      continue
-    }
-    if (!(key in record)) continue
-    const serialized = trySerializeStaticJsValue(record[key])
-    if (serialized === null) return null
-    entries.push(`${/^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key)}: ${serialized}`)
-  }
-  return `{ ${entries.join(', ')} }`
+export interface RootPrefixAndI18nPlan {
+  narrowedUsePage: Map<string, Set<string>>
+  rootPrefixAliasConsts: Set<string>
+  localeAliasConsts: Set<string>
+  liftedBindings: Map<string, string>
+  narrowedAlternatesParams: Map<string, string>
+  needsDynamicRootPrefix: boolean
+  needsDynamicLocale: boolean
+  rootPrefixParam: string | null
+  localeParam: string | null
+  implicitParams: ImplicitInitParam[]
+  liftedI18nProps: LiftedI18nProp[]
+  hrefRootPrefixExpr: string | undefined
+  hrefLocaleExpr: string | undefined
+  patchedChildInits: readonly ChildInitCall[]
 }
 
 export function planRootPrefixForwarding(params: {
@@ -141,66 +65,144 @@ export function planRootPrefixForwarding(params: {
   analyzed: AnalyzedScript
   isRoot: boolean
   rootPrefix?: string
+  locale?: string
+  i18n?: PageI18nConfig
   runtimePropNames: ReadonlySet<string>
   declaredNames: ReadonlySet<string>
   browserReferencedIds: ReadonlySet<string>
-  childInits: readonly ChildInitCall[]
+  importedBindingNames: ReadonlySet<string>
+  propDerivedConsts: ReadonlyMap<string, string>
+  staticScope: Record<string, unknown>
+  bindings?: ComponentRenderBindings
+  childInits?: readonly ChildInitCall[]
   dynamicFnLines: readonly string[]
-  allocateFallbackParam: () => string
+  dynamicMountPlan?: DynamicMountI18nPlan
+  allocateFallbackParam: (preferred?: string) => string
   reserveParam: (name: string) => void
-}): {
-  narrowedUsePage: Map<string, Set<string>>
-  rootPrefixAliasConsts: Set<string>
-  needsDynamicRootPrefix: boolean
-  rootPrefixParam: string | null
-  implicitRootPrefixParam: string | null
-  hrefRootPrefixExpr: string | undefined
-  patchedChildInits: typeof params.childInits
-} {
+}): RootPrefixAndI18nPlan {
   const {
     sfc,
     analyzed,
     isRoot,
     rootPrefix,
+    locale,
+    i18n,
     runtimePropNames,
     declaredNames,
     browserReferencedIds,
-    childInits,
+    importedBindingNames,
+    propDerivedConsts,
+    staticScope,
+    bindings,
     dynamicFnLines,
+    dynamicMountPlan,
     allocateFallbackParam,
     reserveParam,
   } = params
-  const narrowedUsePage = collectNarrowedUsePageAccess({
+  const childInits = params.childInits ?? bindings?.childInits ?? []
+
+  const isLocaleActive = Boolean(i18n || locale !== undefined)
+  const propAndDerived = new Set([
+    ...analyzed.props.map((p) => p.localName),
+    ...propDerivedConsts.keys(),
+  ])
+  const localeInfo = collectLocaleDerivedInfo(analyzed, propAndDerived)
+  const bindingExprs = collectBindingExprSources({
+    bindings,
+    analyzed,
+    runtimePropNames,
+    propDerivedConsts,
+    browserReferencedIds,
+    isRoot,
+  })
+  const pageCandidates = new Set<string>()
+  for (const decl of analyzed.usePageDecls) {
+    if (decl.destructuredKeys) continue
+    const trimmed = decl.patternSrc.trim()
+    if (
+      /^[A-Za-z_$][\w$]*$/.test(trimmed) &&
+      decl.boundNames.length === 1 &&
+      decl.boundNames[0] === trimmed &&
+      browserReferencedIds.has(trimmed)
+    ) {
+      pageCandidates.add(trimmed)
+    }
+  }
+  const localeObjCandidates = new Set<string>()
+  if (!isRoot && isLocaleActive) {
+    for (const name of localeInfo.localeDerivedConsts) {
+      if (
+        browserReferencedIds.has(name) &&
+        !runtimePropNames.has(name) &&
+        !importedBindingNames.has(name) &&
+        !propDerivedConsts.has(name) &&
+        name in staticScope &&
+        isPlainObjectValue(staticScope[name])
+      ) {
+        localeObjCandidates.add(name)
+      }
+    }
+  }
+  const allNarrowed = collectNarrowedObjectAccess({
     sfc,
     analyzed,
-    browserReferencedIds,
+    candidates: new Set([...pageCandidates, ...localeObjCandidates]),
     extraExprSources: dynamicFnLines,
+    bindingExprs,
   })
+  const narrowedUsePage = new Map<string, Set<string>>()
+  const narrowedLocaleConsts = new Map<string, Set<string>>()
+  for (const [name, keys] of allNarrowed) {
+    if (pageCandidates.has(name)) narrowedUsePage.set(name, keys)
+    if (localeObjCandidates.has(name)) narrowedLocaleConsts.set(name, keys)
+  }
+
   const hasHrefProp = analyzed.props.some((p) => p.localName === 'href')
   const shadowedHref = !analyzed.usesHref && (declaredNames.has('href') || hasHrefProp)
   const usesRuntimeHref = browserReferencedIds.has('href') && !shadowedHref
   const anyPageUsesRootPrefix = [...narrowedUsePage.values()].some((k) => k.has('rootPrefix'))
-  const pageIdNames = new Set(
-    analyzed.usePageDecls
-      .filter((d) => /^[A-Za-z_$][\w$]*$/.test(d.patternSrc.trim()))
-      .map((d) => d.patternSrc.trim()),
-  )
+  const anyPageUsesLocale = [...narrowedUsePage.values()].some((k) => k.has('locale'))
+
   const rootPrefixAliasConsts = new Set<string>()
-  if (!isRoot && pageIdNames.size > 0) {
-    for (const sc of analyzed.staticConsts) {
-      const m = /^([A-Za-z_$][\w$]*)\.rootPrefix$/.exec(sc.initExpr.trim())
-      if (m && pageIdNames.has(m[1]!) && browserReferencedIds.has(sc.name)) {
-        rootPrefixAliasConsts.add(sc.name)
+  if (!isRoot) {
+    for (const name of localeInfo.destructuredRootPrefixNames) {
+      if (browserReferencedIds.has(name)) rootPrefixAliasConsts.add(name)
+    }
+    if (localeInfo.pageObjNames.size > 0) {
+      for (const sc of analyzed.staticConsts) {
+        const m = /^([A-Za-z_$][\w$]*)\.rootPrefix$/.exec(sc.initExpr.trim())
+        if (m && localeInfo.pageObjNames.has(m[1]!) && browserReferencedIds.has(sc.name)) {
+          rootPrefixAliasConsts.add(sc.name)
+        }
       }
     }
   }
-  const childNeedsRootPrefix = childInits.some((c) => c.needsRootPrefix)
+
+  const localeAliasConsts = new Set<string>()
+  if (!isRoot && isLocaleActive) {
+    for (const name of [...localeInfo.destructuredLocaleNames, ...localeInfo.localeAliasConsts]) {
+      if (browserReferencedIds.has(name)) localeAliasConsts.add(name)
+    }
+  }
+
+  const childNeedsRootPrefix =
+    childInits.some((c) => c.needsRootPrefix) || Boolean(dynamicMountPlan?.anyNeedsRootPrefix)
   const needsDynamicRootPrefix =
     !isRoot &&
     (usesRuntimeHref ||
       anyPageUsesRootPrefix ||
       rootPrefixAliasConsts.size > 0 ||
       childNeedsRootPrefix)
+
+  const childNeedsLocale = childInits.some((c) => c.needsLocale)
+  const needsDynamicLocale =
+    !isRoot &&
+    isLocaleActive &&
+    ((usesRuntimeHref && Boolean(i18n)) ||
+      anyPageUsesLocale ||
+      localeAliasConsts.size > 0 ||
+      childNeedsLocale ||
+      Boolean(dynamicMountPlan?.anyNeedsLocale))
 
   let rootPrefixParam: string | null = null
   let implicitRootPrefixParam: string | null = null
@@ -210,12 +212,16 @@ export function planRootPrefixForwarding(params: {
     )
     if (hasProp) {
       rootPrefixParam = 'rootPrefix'
+    } else if (dynamicMountPlan?.preAllocatedRootPrefixParam) {
+      rootPrefixParam = dynamicMountPlan.preAllocatedRootPrefixParam
+      implicitRootPrefixParam = rootPrefixParam
     } else if (
-      declaredNames.has('rootPrefix') ||
+      (declaredNames.has('rootPrefix') &&
+        !localeInfo.destructuredRootPrefixNames.has('rootPrefix')) ||
       (analyzed.staticConsts.some((c) => c.name === 'rootPrefix') &&
         !rootPrefixAliasConsts.has('rootPrefix'))
     ) {
-      rootPrefixParam = allocateFallbackParam()
+      rootPrefixParam = allocateFallbackParam('__rootPrefix')
       implicitRootPrefixParam = rootPrefixParam
     } else {
       reserveParam('rootPrefix')
@@ -224,29 +230,62 @@ export function planRootPrefixForwarding(params: {
     }
   }
 
-  const patchedChildInits = childNeedsRootPrefix
-    ? childInits.map((c) => {
-        if (!c.needsRootPrefix || c.runtimeProps.some((rp) => rp.key === 'rootPrefix')) return c
-        return {
-          ...c,
-          runtimeProps: [
-            ...c.runtimeProps,
-            {
-              key: 'rootPrefix',
-              expr: isRoot ? JSON.stringify(rootPrefix ?? './') : rootPrefixParam!,
-            },
-          ],
-        }
-      })
-    : childInits
+  const localeParam = needsDynamicLocale
+    ? (dynamicMountPlan?.preAllocatedLocaleParam ?? allocateFallbackParam('__vstLocale'))
+    : null
+
+  const { liftedEntries, liftedBindings, narrowedAlternatesParams, patchedChildInits } =
+    collectLiftedAndPatchedChildren({
+      isRoot,
+      isLocaleActive,
+      rootPrefix,
+      locale,
+      rootPrefixParam,
+      localeParam,
+      localeInfo,
+      narrowedUsePage,
+      narrowedLocaleConsts,
+      browserReferencedIds,
+      runtimePropNames,
+      importedBindingNames,
+      propDerivedConsts,
+      rootPrefixAliasConsts,
+      localeAliasConsts,
+      staticScope,
+      childInits,
+      dynamicMountPlan,
+      allocateFallbackParam,
+    })
+
+  const implicitParams: ImplicitInitParam[] = []
+  if (implicitRootPrefixParam) {
+    implicitParams.push({
+      wireKey: 'rootPrefix',
+      localName: implicitRootPrefixParam,
+      defaultExpr: "'./'",
+    })
+  }
+  if (localeParam) {
+    implicitParams.push({ wireKey: '__vstLocale', localName: localeParam })
+  }
+  for (const e of liftedEntries) {
+    implicitParams.push({ wireKey: e.wireKey, localName: e.localParam })
+  }
 
   return {
     narrowedUsePage,
     rootPrefixAliasConsts,
+    localeAliasConsts,
+    liftedBindings,
+    narrowedAlternatesParams,
     needsDynamicRootPrefix,
+    needsDynamicLocale,
     rootPrefixParam,
-    implicitRootPrefixParam,
+    localeParam,
+    implicitParams,
+    liftedI18nProps: liftedEntries.map((e) => ({ key: e.wireKey, valueExpr: e.valueExpr })),
     hrefRootPrefixExpr: rootPrefixParam ?? undefined,
+    hrefLocaleExpr: i18n ? (localeParam ?? undefined) : undefined,
     patchedChildInits,
   }
 }
@@ -256,6 +295,8 @@ export function resolveRootPrefixAndChunks(params: {
   analyzed: AnalyzedScript
   isRoot: boolean
   rootPrefix?: string
+  locale?: string
+  i18n?: PageI18nConfig
   runtimePropNames: ReadonlySet<string>
   declaredNames: ReadonlySet<string>
   browserReferencedIds: ReadonlySet<string>
@@ -264,9 +305,11 @@ export function resolveRootPrefixAndChunks(params: {
   useSignalPropBox: boolean
   propSignalMap: ReadonlyMap<string, string>
   staticScope: Record<string, unknown>
-  childInits: Parameters<typeof planRootPrefixForwarding>[0]['childInits']
+  bindings?: ComponentRenderBindings
+  childInits?: readonly ChildInitCall[]
   dynamicFnLines: readonly string[]
-  allocateFallbackParam: () => string
+  dynamicMountPlan?: DynamicMountI18nPlan
+  allocateFallbackParam: (preferred?: string) => string
   reserveParam: (name: string) => void
   collectChunks: (opts: {
     analyzed: AnalyzedScript
@@ -281,7 +324,11 @@ export function resolveRootPrefixAndChunks(params: {
     filePath: string
     narrowedUsePage: ReadonlyMap<string, ReadonlySet<string>>
     rootPrefixAliasConsts: ReadonlySet<string>
+    localeAliasConsts: ReadonlySet<string>
+    liftedBindings: ReadonlyMap<string, string>
+    narrowedAlternatesParams: ReadonlyMap<string, string>
     dynamicRootPrefixParam: string | null
+    dynamicLocaleParam: string | null
   }) => { staticValueChunks: string[]; propDerivedChunks: string[] }
 }) {
   const rpPlan = planRootPrefixForwarding(params)
@@ -298,7 +345,11 @@ export function resolveRootPrefixAndChunks(params: {
     filePath: params.sfc.filePath,
     narrowedUsePage: rpPlan.narrowedUsePage,
     rootPrefixAliasConsts: rpPlan.rootPrefixAliasConsts,
+    localeAliasConsts: rpPlan.localeAliasConsts,
+    liftedBindings: rpPlan.liftedBindings,
+    narrowedAlternatesParams: rpPlan.narrowedAlternatesParams,
     dynamicRootPrefixParam: rpPlan.rootPrefixParam,
+    dynamicLocaleParam: rpPlan.localeParam,
   })
   return { rpPlan, ...chunks }
 }

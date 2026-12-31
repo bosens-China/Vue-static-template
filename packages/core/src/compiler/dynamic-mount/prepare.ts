@@ -162,6 +162,8 @@ export async function prepareDynamicMountElement(params: {
     reactivePropKeys: partitioned.reactivePropKeys,
     ...(check.staticSlots ? { staticSlots: check.staticSlots } : {}),
     ...(compiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
+    ...(compiled.needsLocale ? { needsLocale: true } : {}),
+    ...(compiled.liftedI18nProps?.length ? { liftedI18nProps: compiled.liftedI18nProps } : {}),
     fallthroughProps: liveAttrs,
     ...(base?.sharesRootAttrs ? { sharesRootAttrs: true } : {}),
     rootAttrs: mountRoot.site,
@@ -264,6 +266,8 @@ export async function runDynamicMountChildCompile(
       runtimePropNames: compiled.runtimePropNames,
       reactiveRuntimePropNames: compiled.reactiveRuntimePropNames,
       ...(compiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
+      ...(compiled.needsLocale ? { needsLocale: true } : {}),
+      ...(compiled.liftedI18nProps?.length ? { liftedI18nProps: compiled.liftedI18nProps } : {}),
     }
   } catch (err) {
     if (err instanceof VueStaticCompileError) {

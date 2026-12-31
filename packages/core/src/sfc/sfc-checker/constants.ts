@@ -11,6 +11,10 @@ export const VALID_PAGE_CONTEXT_KEY_LIST = [
   'meta',
   'frontmatter',
   'headings',
+  'locale',
+  'locales',
+  'defaultLocale',
+  'alternates',
 ] as const
 
 export const VALID_PAGE_CONTEXT_KEYS: ReadonlySet<string> = new Set(VALID_PAGE_CONTEXT_KEY_LIST)

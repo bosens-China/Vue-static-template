@@ -8,6 +8,7 @@ import {
   type ComponentIdentityRegistry,
   type OwnerStackFrame,
   type PageContext,
+  type PageI18nConfig,
   type PageMeta,
   type StaticDataResolver,
 } from '../types.js'
@@ -67,6 +68,7 @@ export class CompilePageContext {
   readonly rootPrefix: string
   readonly cleanUrls: boolean
   readonly indexRoutes?: ReadonlySet<string>
+  readonly i18n?: PageI18nConfig
   pageContext: PageContext
   readonly usedFiles = new Set<string>()
   readonly npmImports = new Set<string>()
@@ -100,6 +102,7 @@ export class CompilePageContext {
     routing?: {
       cleanUrls?: boolean
       indexRoutes?: ReadonlySet<string>
+      i18n?: PageI18nConfig
       pageContext?: PageContext
     },
   ) {
@@ -108,6 +111,7 @@ export class CompilePageContext {
     this.rootPrefix = rootPrefix
     this.cleanUrls = routing?.cleanUrls ?? false
     this.indexRoutes = routing?.indexRoutes
+    this.i18n = routing?.i18n
     this.pageContext = routing?.pageContext ?? {
       pathname: '/',
       route: '/',

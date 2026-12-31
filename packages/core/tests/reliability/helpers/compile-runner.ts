@@ -109,13 +109,11 @@ export async function mountCompiledSfc(
   }
 }
 
-export async function mountCompiledPage(
-  files: Record<string, string>,
-  entryFile = '/src/pages/index.vue',
+export function executeCompiledPageResult(
+  pageResult: CompilePageResult,
+  files: Record<string, string> = {},
   extraGlobals: Record<string, unknown> = {},
-): Promise<MountedApp & { pageResult: CompilePageResult }> {
-  const resolver = createMemoryResolver(files)
-  const pageResult = await compilePage({ entryFile, resolver, format: false })
+): MountedApp & { pageResult: CompilePageResult } {
   const doc = new MiniDocument(pageResult.html)
   doc.createElementCalls = 0
   const consoleWarnings: string[] = []
@@ -192,6 +190,16 @@ export async function mountCompiledPage(
     npmImports: pageResult.npmImports,
     consoleWarnings,
   }
+}
+
+export async function mountCompiledPage(
+  files: Record<string, string>,
+  entryFile = '/src/pages/index.vue',
+  extraGlobals: Record<string, unknown> = {},
+): Promise<MountedApp & { pageResult: CompilePageResult }> {
+  const resolver = createMemoryResolver(files)
+  const pageResult = await compilePage({ entryFile, resolver, format: false })
+  return executeCompiledPageResult(pageResult, files, extraGlobals)
 }
 
 export function snapshotDom(root: MiniNode): {

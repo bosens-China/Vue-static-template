@@ -1,3 +1,4 @@
+import type { LiftedI18nProp } from '../../../compiler/routing/i18n-lift.js'
 import type { ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import { REACTIVITY_RUNTIME_PACKAGE } from '../../../macros.js'
 import type { AnalyzedScript } from '../../../sfc/analyze-script.js'
@@ -182,6 +183,8 @@ export function emitAndAssembleChildModule(params: {
   bodyChunks: readonly string[]
   usedNpmPackages: readonly string[]
   needsRootPrefix: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   returnsStop: boolean
   filePath: string
   assembleAndAssert: typeof import('../local-imports.js').assembleAndAssertCode
@@ -190,6 +193,8 @@ export function emitAndAssembleChildModule(params: {
   code: string
   usedNpmPackages: string[]
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   returnsStop: boolean
   hasSecondParam: boolean
 } {
@@ -208,6 +213,8 @@ export function emitAndAssembleChildModule(params: {
   })
   return {
     ...assembled,
+    ...(params.needsLocale ? { needsLocale: true } : {}),
+    ...(params.liftedI18nProps?.length ? { liftedI18nProps: params.liftedI18nProps } : {}),
     returnsStop: params.returnsStop,
     hasSecondParam: Boolean(params.secondParam),
   }

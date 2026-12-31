@@ -81,7 +81,9 @@ function inc() {
       `const path = usePage().pathname`,
       `const page = usePage('arg')`,
       `function read() { return usePage() }`,
-      `const { pathname } = usePage()`,
+      `const { params: { slug } } = usePage()`,
+      `const { ...rest } = usePage()`,
+      `const {} = usePage()`,
       `let page = usePage()`,
       `var page = usePage()`,
     ]
@@ -92,6 +94,9 @@ function inc() {
       expect(res.errors.some((e) => e.code === 'INVALID_USE_PAGE')).toBe(true)
       expect(() => validateSfcBrowser(sfc, 'BadUsePage.vue')).toThrow(/usePage/)
     }
+
+    const okDestructure = `<script setup lang="ts">\nimport { usePage } from '@vue-static-template/core'\nconst { pathname, locale } = usePage()\n</script>\n<template><p>{{ pathname }} {{ locale }}</p></template>`
+    expect(checkSfc(okDestructure, { filename: 'OkUsePage.vue' }).ok).toBe(true)
   })
 
   it('uses real site documentation slugs in DIAGNOSTIC_CATALOG', () => {

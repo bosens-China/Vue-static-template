@@ -1,4 +1,5 @@
 import type { Node } from 'oxc-parser'
+import { isLayoutFilePath, parsePageMetaLocalesValue } from './locales.js'
 
 export const ALLOWED_PAGE_META_KEYS = new Set([
   'title',
@@ -7,6 +8,7 @@ export const ALLOWED_PAGE_META_KEYS = new Set([
   'canonical',
   'meta',
   'links',
+  'locales',
 ])
 
 const HTML_ATTR_NAME_RE = /^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/
@@ -16,6 +18,7 @@ type RaiseFn = (code: string, message: string, n: Node) => void
 export function validateDefinePageMetaCall(
   node: Node & { type: 'CallExpression' },
   raise: RaiseFn,
+  filePath?: string,
 ): void {
   if (node.arguments.length !== 1 || node.arguments[0]?.type !== 'ObjectExpression') {
     raise(
@@ -47,12 +50,25 @@ export function validateDefinePageMetaCall(
     if (!key || !ALLOWED_PAGE_META_KEYS.has(key)) {
       raise(
         'INVALID_PAGE_META',
-        `Unsupported field \`${key ?? ''}\` in \`definePageMeta()\`. Allowed fields: title, description, lang, canonical, meta, links.`,
+        `Unsupported field \`${key ?? ''}\` in \`definePageMeta()\`. Allowed fields: title, description, lang, canonical, meta, links, locales.`,
         prop,
       )
       continue
     }
-    if (key === 'meta') {
+    if (key === 'locales') {
+      if (filePath && isLayoutFilePath(filePath)) {
+        raise(
+          'INVALID_PAGE_META',
+          '`definePageMeta({ locales })` is not supported in `layout.vue`. Declare `locales` on individual page `.vue` files instead.',
+          prop,
+        )
+        continue
+      }
+      const parsed = parsePageMetaLocalesValue(prop.value)
+      if (!parsed.ok) {
+        raise('INVALID_PAGE_META', parsed.message, parsed.errorNode)
+      }
+    } else if (key === 'meta') {
       validateStaticStringRecord(prop.value, 'meta', raise)
     } else if (key === 'links') {
       if (prop.value.type !== 'ArrayExpression') {

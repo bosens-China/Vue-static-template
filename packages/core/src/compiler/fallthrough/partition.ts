@@ -26,10 +26,18 @@ import {
   validateModelModifiers,
 } from './model.js'
 import { canForwardParentPropExpr } from './prop-forward.js'
+import { collectLocaleDerivedInfo, doesExprTouchLocale } from '../routing/i18n-lift.js'
+import { trySerializeStaticJsValue } from '../../utils/eval/serialize.js'
 
 export interface PartitionedChildProps {
   passedProps: Record<string, unknown>
-  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }>
+  runtimeProps: Array<{
+    key: string
+    expr: string
+    isDynamic?: boolean
+    liftAsI18n?: boolean
+    line?: number
+  }>
   eventCallbacks: ChildEventCallback[]
   fallthroughLayers: FallthroughLayer[] | undefined
 }
@@ -69,6 +77,19 @@ export function partitionChildProps(
 
   const reactiveVars = opts.analyzed.reactiveVarNames
   const propDerived = opts.isRoot ? null : collectPropDerivedNames(opts.analyzed, true)
+  const isLocaleActive = Boolean(opts.pageCtx.i18n || opts.pageCtx.pageContext.locale !== undefined)
+  const localeInfo =
+    !opts.isRoot && isLocaleActive
+      ? collectLocaleDerivedInfo(
+          opts.analyzed,
+          propDerived
+            ? new Set([...propDerived.propNames, ...propDerived.propDerivedConsts.keys()])
+            : undefined,
+        )
+      : null
+  const localeNames = localeInfo
+    ? new Set([...localeInfo.destructuredLocaleNames, ...localeInfo.localeAliasConsts])
+    : undefined
   const excludedProps = getRuntimeExcludedStaticNames(opts.analyzed, opts.isRoot)
   const staticSubs = buildStaticSubstitutions(scope, reactiveVars, excludedProps)
 
@@ -124,7 +145,7 @@ export function partitionChildProps(
       if (!isDynamicExpression(expr, reactiveVars, localStaticVars)) {
         const val = evaluateStaticExpression(expr, scope, opts.sfc.filePath, prop.loc.start.line)
         passedProps[propKey] = val
-        const runtimeExpr =
+        const canForward =
           propDerived &&
           canForwardParentPropExpr({
             expr,
@@ -132,10 +153,26 @@ export function partitionChildProps(
             propDerivedConsts: propDerived.propDerivedConsts,
             localStaticVars,
             scope,
+            localeNames,
           })
-            ? rewriteTemplateExpr(expr, opts.analyzed, staticSubs)
-            : (JSON.stringify(val) ?? 'undefined')
-        runtimeProps.push({ key: propKey, expr: runtimeExpr })
+        if (canForward) {
+          runtimeProps.push({
+            key: propKey,
+            expr: rewriteTemplateExpr(expr, opts.analyzed, staticSubs),
+          })
+        } else {
+          const serialized = trySerializeStaticJsValue(val)
+          const liftAsI18n = Boolean(
+            localeInfo &&
+            serialized !== null &&
+            doesExprTouchLocale(expr, opts.analyzed, localeInfo),
+          )
+          runtimeProps.push({
+            key: propKey,
+            expr: serialized ?? JSON.stringify(val) ?? 'undefined',
+            ...(liftAsI18n ? { liftAsI18n: true } : {}),
+          })
+        }
       } else {
         const initialVal = tryEvalInitialPropValue(expr, scope, opts.analyzed, localStaticVars)
         if (initialVal.ok && initialVal.value !== undefined) {

@@ -7,6 +7,8 @@ export interface ForwardParentPropParams {
   propDerivedConsts: ReadonlyMap<string, string>
   localStaticVars: ReadonlySet<string>
   scope: Record<string, unknown>
+  /** When set, expressions touching these names will not forward non-primitive static data objects. */
+  localeNames?: ReadonlySet<string>
 }
 
 /**
@@ -20,18 +22,21 @@ export interface ForwardParentPropParams {
  * a Node-only helper function or non-serializable value is involved.
  */
 export function canForwardParentPropExpr(params: ForwardParentPropParams): boolean {
-  const { expr, propNames, propDerivedConsts, localStaticVars, scope } = params
-  if (propNames.size === 0 && propDerivedConsts.size === 0) return false
+  const { expr, propNames, propDerivedConsts, localStaticVars, scope, localeNames } = params
+  if (propNames.size === 0 && propDerivedConsts.size === 0 && !localeNames?.size) return false
 
   const rootIds = extractFreeIdentifiers(expr)
   let touchesProp = false
+  let touchesLocale = false
   for (const id of rootIds) {
     if (localStaticVars.has(id)) return false
     if (propNames.has(id) || propDerivedConsts.has(id)) {
       touchesProp = true
+    } else if (localeNames?.has(id)) {
+      touchesLocale = true
     }
   }
-  if (!touchesProp) return false
+  if (!touchesProp && !touchesLocale) return false
 
   const allIds = new Set<string>(rootIds)
   const expanded = new Set<string>()
@@ -54,10 +59,13 @@ export function canForwardParentPropExpr(params: ForwardParentPropParams): boole
 
   for (const id of allIds) {
     if (localStaticVars.has(id)) return false
-    if (propNames.has(id) || propDerivedConsts.has(id)) continue
+    if (propNames.has(id) || propDerivedConsts.has(id) || localeNames?.has(id)) continue
     if (id in scope) {
       const val = scope[id]
       if (typeof val === 'function' || !isJsonSerializableValue(val)) {
+        return false
+      }
+      if (touchesLocale && typeof val === 'object' && val !== null) {
         return false
       }
     }

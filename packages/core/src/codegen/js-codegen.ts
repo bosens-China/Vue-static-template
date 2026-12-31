@@ -1,5 +1,9 @@
-import { collectPropDerivedNames, computeJsImportPrefixes } from '../compiler/render-helpers.js'
-import { maybePushHrefHelper, resolveRootPrefixAndChunks } from '../compiler/routing/index.js'
+import { computeJsImportPrefixes } from '../compiler/render-helpers.js'
+import {
+  maybePushHrefHelper,
+  prepareDynamicMountI18nForwarding,
+  resolveRootPrefixAndChunks,
+} from '../compiler/routing/index.js'
 import { allocateElementQueryLines, collectDomHelperBlocks } from './dom-helpers.js'
 import { buildDynamicRenderPlan } from './dynamic-render.js'
 import {
@@ -10,15 +14,14 @@ import {
 import { collectAllChildComponentImports } from './helpers/dynamic-mount/parent-imports.js'
 import type { JsCodegenOptions, JsCodegenResult } from './helpers/dom-templates.js'
 import { detectTopLevelMutatedRefs } from './helpers/erasure/sync-and-coalesce.js'
-import { IdentifierAllocator, buildSfcHygienePlan } from './helpers/hygiene/index.js'
+import { buildSfcHygienePlan, createCodegenAllocator } from './helpers/hygiene/index.js'
 import { buildListenerLines, resolveSignalBatchFnName } from './helpers/listeners.js'
 import * as localImports from './helpers/local-imports.js'
 import * as propsCodegen from './helpers/props/codegen.js'
 import { resolveSignalBoxPlan } from './helpers/props/model-codegen.js'
 import { assertValidGeneratedJs } from './helpers/shared-transform.js'
 import {
-  computeFoldedRefInits,
-  computeSharedObjectStaticNames,
+  computeExcludedAndFoldedStatic,
   findBrowserReferencedIdsWithFolding,
 } from './helpers/static-folding.js'
 import { getStaticTemplateRefNames } from './helpers/template-ref/index.js'
@@ -35,19 +38,13 @@ export type { JsCodegenOptions, JsCodegenResult }
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
 export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
-  const { sfc, analyzed, bindings, staticScope, isRoot, componentPascalName } = opts
+  const { sfc, analyzed, bindings, staticScope, isRoot, componentPascalName, rootPrefix, locale } =
+    opts
   const { scopeAttr, scopeMatcher, runtimePropNames, jsFileName, resolveUtilImportPath } = opts
   const localModuleImportMap = opts.localModuleImportMap ?? new Map()
-
   const hygiene = analyzed.hygiene ?? buildSfcHygienePlan(sfc, analyzed.computeds.keys(), analyzed)
-  const allocator = new IdentifierAllocator(hygiene.allUsed)
-  allocator.reserveAll(hygiene.computedGetterMap.values())
-  allocator.reserveAll(hygiene.emitCallbackMap.values())
-  allocator.reserveAll(Object.values(hygiene.domHelpers))
-  for (const h of bindings.hoistedInlineImports ?? []) allocator.reserve(h.localName)
   const useSignalRuntime = analyzed.useSignalRuntime
-  if (useSignalRuntime) allocator.reserveAll(Object.values(hygiene.reactivityAliases))
-
+  const allocator = createCodegenAllocator(hygiene, bindings.hoistedInlineImports, useSignalRuntime)
   const { propSignalMap, modelBoxMap, activeReactiveProps, useSignalPropBox } =
     resolveSignalBoxPlan({ analyzed, isRoot, useSignalRuntime, runtimePropNames, allocator })
   const queryRoot = isRoot
@@ -57,11 +54,12 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       : (allocator.reserve('root'), 'root')
 
   const { vendorPrefix, compImportPrefix } = computeJsImportPrefixes(jsFileName)
-  const refNames = new Set(analyzed.refs.keys())
-  const computedNames = new Set(analyzed.computeds.keys())
-  const templateRefNames = new Set(analyzed.templateRefs.keys())
+  const [refNames, computedNames, templateRefNames] = [
+    new Set(analyzed.refs.keys()),
+    new Set(analyzed.computeds.keys()),
+    new Set(analyzed.templateRefs.keys()),
+  ]
   const staticTemplateRefNames = getStaticTemplateRefNames(analyzed)
-
   const topImports: string[] = []
   const usedNpmPackages: string[] = []
   const bodyChunks: string[] = []
@@ -76,17 +74,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     allocator,
   })
 
-  const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, !isRoot)
-  const baseExcluded = isRoot ? EMPTY_SET : new Set([...propNames, ...propDerivedConsts.keys()])
-  const excludedStaticNames = new Set([
-    ...baseExcluded,
-    ...computeSharedObjectStaticNames(sfc, analyzed, staticScope, baseExcluded),
-  ])
-  const foldedRefInits = computeFoldedRefInits(
-    analyzed,
-    staticScope,
-    excludedStaticNames,
-    sfc.filePath,
+  const { propDerivedConsts, excludedStaticNames, foldedRefInits } = computeExcludedAndFoldedStatic(
+    { sfc, analyzed, staticScope, isRoot, i18n: opts.i18n, locale: opts.locale },
   )
   const { queryLines, usedQueryVarNames, reservedUserNames, templateRefElVarByKey, resolveElVar } =
     allocateElementQueryLines({
@@ -97,9 +86,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       queryRoot,
       allocator,
     })
-
   const plannedRefUpdateFnMap = propsCodegen.planPropUpdates(analyzed, allocator)
-
   const topLevelMutations = detectTopLevelMutatedRefs(sfc, analyzed)
   const canSkipPrerenderForDeps = (pre: boolean | undefined, deps: ReadonlySet<string>): boolean =>
     Boolean(
@@ -112,6 +99,16 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       ),
     )
 
+  const dynamicMountPlan = prepareDynamicMountI18nForwarding({
+    bindings,
+    isRoot,
+    rootPrefix,
+    locale,
+    analyzed,
+    runtimePropNames,
+    declaredNames: hygiene.declared,
+    allocator,
+  })
   const traversal = propsCodegen.createPropTraversal(allocator)
   const dynamicPlan = buildDynamicRenderPlan({
     dynamicIfBlocks: bindings.dynamicIfBlocks,
@@ -129,7 +126,9 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
       needsAnchorHelper: bindings.needsAnchorHelper,
       importedMountAlias,
       traverseProp: traversal.read,
-      rootPrefixExpr: isRoot ? JSON.stringify(opts.rootPrefix ?? './') : 'rootPrefix',
+      rootPrefixExpr: dynamicMountPlan.rootPrefixExpr,
+      localeExpr: dynamicMountPlan.localeExpr,
+      dynamicMountLiftedMap: dynamicMountPlan.liftedBySpec,
     },
     allocator,
     domHelpers: hygiene.domHelpers,
@@ -165,6 +164,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     analyzed,
     isRoot,
     rootPrefix: opts.rootPrefix,
+    locale: opts.locale,
+    i18n: opts.i18n,
     runtimePropNames,
     declaredNames: hygiene.declared,
     browserReferencedIds,
@@ -173,9 +174,11 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     useSignalPropBox,
     propSignalMap,
     staticScope,
-    childInits: bindings.childInits,
+    bindings,
     dynamicFnLines: dynamicPlan.dynamicFnLines,
-    allocateFallbackParam: () => allocator.allocate('__rootPrefix', 'underscore'),
+    dynamicMountPlan,
+    allocateFallbackParam: (preferred = '__rootPrefix') =>
+      allocator.allocate(preferred, 'underscore'),
     reserveParam: (n) => allocator.reserve(n),
     collectChunks: (p) =>
       localImports.collectStaticAndPropDerivedChunks({
@@ -250,6 +253,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     hasHrefProp: analyzed.props.some((p) => p.localName === 'href'),
     options: opts,
     rootPrefixParam: rpPlan.hrefRootPrefixExpr,
+    localeParam: rpPlan.hrefLocaleExpr,
     allocateHelperName: () => allocator.allocate('__href', 'underscore'),
   })
   const listenerLines = buildListenerLines(
@@ -297,7 +301,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     childHandleMap,
     hygieneAllUsed: hygiene.allUsed,
     refFnName: hygiene.reactivityAliases.ref,
-    implicitRootPrefixParam: rpPlan.implicitRootPrefixParam,
+    implicitParams: rpPlan.implicitParams,
   })
 
   // `rootPrefix` (param or prop-box preamble) must be bound before `href` and prop-derived chunks.
@@ -315,7 +319,7 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
         runtimePropNames,
         useSignalPropBox,
         propsParamName,
-        implicitRootPrefixParam: rpPlan.implicitRootPrefixParam,
+        implicitParams: rpPlan.implicitParams,
       })
   const mount = resolveChildMountAndStop({
     isRoot,
@@ -385,6 +389,8 @@ export function generateComponentJs(opts: JsCodegenOptions): JsCodegenResult {
     bodyChunks,
     usedNpmPackages,
     needsRootPrefix: rpPlan.needsDynamicRootPrefix,
+    needsLocale: rpPlan.needsDynamicLocale,
+    liftedI18nProps: rpPlan.liftedI18nProps,
     returnsStop: !isRoot && !useSignalRuntime && mount.stopLines.length > 0,
     filePath: sfc.filePath,
     assembleAndAssert: localImports.assembleAndAssertCode,

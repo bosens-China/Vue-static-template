@@ -71,7 +71,11 @@ const RAW_DIAGNOSTIC_CATALOG = {
     docsPath: '/docs/syntax.html',
   },
   INVALID_PAGE_META: {
-    hint: "Pass a static object literal with `title`, `description`, `lang`, `canonical`, `meta`, or `links`, e.g. `definePageMeta({ title: 'Home' })`.",
+    hint: "Pass a static object literal with `title`, `description`, `lang`, `canonical`, `meta`, `links`, or `locales` (`false` or string literal array), e.g. `definePageMeta({ title: 'Home' })`.",
+    docsPath: '/api/page-macros.html#define-page-meta',
+  },
+  STATIC_LANG_ON_MULTILOCALE_PAGE: {
+    hint: 'Remove the hardcoded `lang` in `definePageMeta()` so `i18n` injects the active locale automatically, or derive it dynamically from `usePage().locale` (e.g. `lang: locale === "en" ? "en" : "zh-CN"`).',
     docsPath: '/api/page-macros.html#define-page-meta',
   },
   INVALID_ASYNC_COMPONENT: {
@@ -311,15 +315,19 @@ const RAW_DIAGNOSTIC_CATALOG = {
     docsPath: '/api/reactivity-core.html#watch',
   },
   INVALID_USE_PAGE: {
-    hint: 'Declare `const page = usePage()` with no arguments at top level of `<script setup lang="ts">`. Destructuring (`const { rootPrefix } = usePage()`) is not supported.',
+    hint: 'Declare `const page = usePage()` or single-level object destructuring `const { locale } = usePage()` with no arguments at top level of `<script setup lang="ts">`.',
     docsPath: '/api/page-macros.html#use-page',
+  },
+  INVALID_HREF_USAGE: {
+    hint: 'Call `href(route, params?)` or `href.locale(targetLocale, route, params?)` directly instead of passing, aliasing, or destructuring `href` / `href.locale` (e.g. avoid `const { locale } = href`).',
+    docsPath: '/api/page-macros.html#href',
   },
   INVALID_FRONTMATTER: {
     hint: 'Ensure YAML frontmatter between leading `---` markers is valid YAML mapping keys to values.',
     docsPath: '/docs/layouts-and-routing.html',
   },
   UNKNOWN_PAGE_PROPERTY: {
-    hint: 'Use a valid `PageContext` key from `usePage()`: `pathname`, `route`, `params`, `rootPrefix`, `base`, `site`, `url`, `meta`, `frontmatter`, or `headings`.',
+    hint: 'Use a valid `PageContext` key from `usePage()`: `pathname`, `route`, `params`, `rootPrefix`, `base`, `site`, `url`, `meta`, `frontmatter`, `headings`, `locale`, `locales`, `defaultLocale`, or `alternates`.',
     docsPath: '/api/page-macros.html#use-page',
   },
   UNIMPORTED_COMPONENT: {

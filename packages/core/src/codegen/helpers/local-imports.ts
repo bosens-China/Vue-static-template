@@ -1,6 +1,6 @@
 import { composableNamingHint, composableNamingMessage } from '../../diagnostics/composable-hint.js'
 import type { HoistedInlineImport } from '../../compiler/variants/binding-types.js'
-import { formatNarrowedPageLiteral } from '../../compiler/routing/index.js'
+import { emitStaticPageOrLiftedBinding } from '../../compiler/routing/i18n-plan.js'
 import {
   isComposableName,
   type AnalyzedScript,
@@ -226,26 +226,20 @@ export function collectStaticAndPropDerivedChunks(params: {
   filePath: string
   narrowedUsePage?: ReadonlyMap<string, ReadonlySet<string>>
   rootPrefixAliasConsts?: ReadonlySet<string>
+  localeAliasConsts?: ReadonlySet<string>
+  liftedBindings?: ReadonlyMap<string, string>
+  narrowedAlternatesParams?: ReadonlyMap<string, string>
   dynamicRootPrefixParam?: string | null
+  dynamicLocaleParam?: string | null
   formatPropDerivedInitExpr: (
     raw: string,
     useBox: boolean,
     sigMap: ReadonlyMap<string, string>,
   ) => string
 }): { staticValueChunks: string[]; propDerivedChunks: string[] } {
-  const {
-    analyzed,
-    browserReferencedIds,
-    runtimePropNames,
-    importedBindingNames,
-    isRoot,
-    propDerivedConsts,
-    useSignalPropBox,
-    propSignalMap,
-    staticScope,
-    filePath,
-    formatPropDerivedInitExpr,
-  } = params
+  const { analyzed, browserReferencedIds, runtimePropNames, importedBindingNames } = params
+  const { isRoot, propDerivedConsts, useSignalPropBox, propSignalMap, staticScope, filePath } =
+    params
   const staticVarNames = new Set<string>()
   for (const imp of analyzed.staticDataImports) {
     for (const b of imp.bindings) staticVarNames.add(b.localName)
@@ -258,10 +252,7 @@ export function collectStaticAndPropDerivedChunks(params: {
 
   const staticValueChunks: string[] = []
   const propDerivedChunks: string[] = []
-  // Chunks reading the dynamic `rootPrefix` init param must run after the signal prop-box
-  // preamble (`const { rootPrefix } = __props`) yet before prop-derived consts that may use them.
-  const rootPrefixChunks: string[] = []
-  const dynamicRootPrefix = params.dynamicRootPrefixParam ?? null
+  const postPreambleChunks: string[] = []
   for (const name of staticVarNames) {
     if (
       !browserReferencedIds.has(name) ||
@@ -272,24 +263,22 @@ export function collectStaticAndPropDerivedChunks(params: {
     }
     if (!isRoot && propDerivedConsts.has(name)) {
       propDerivedChunks.push(
-        `const ${name} = ${formatPropDerivedInitExpr(propDerivedConsts.get(name)!, useSignalPropBox, propSignalMap)}`,
+        `const ${name} = ${params.formatPropDerivedInitExpr(propDerivedConsts.get(name)!, useSignalPropBox, propSignalMap)}`,
       )
-    } else if (dynamicRootPrefix && params.rootPrefixAliasConsts?.has(name)) {
-      if (name !== dynamicRootPrefix) {
-        rootPrefixChunks.push(`const ${name} = ${dynamicRootPrefix}`)
-      }
-    } else if (name in staticScope) {
-      const accessed = params.narrowedUsePage?.get(name)
-      const narrowed = accessed
-        ? formatNarrowedPageLiteral(accessed, staticScope[name], dynamicRootPrefix)
-        : null
-      const chunk = `const ${name} = ${narrowed ?? serializeStaticVarOrThrow(name, staticScope[name], filePath)}`
-      const readsRootPrefix = narrowed !== null && dynamicRootPrefix && accessed?.has('rootPrefix')
-      if (readsRootPrefix) rootPrefixChunks.push(chunk)
-      else staticValueChunks.push(chunk)
+      continue
     }
+    const emitted = emitStaticPageOrLiftedBinding({
+      ...params,
+      name,
+      staticScope,
+      filePath,
+      serializeFallback: serializeStaticVarOrThrow,
+    })
+    if (!emitted) continue
+    if (emitted.bucket === 'postPreamble') postPreambleChunks.push(emitted.code)
+    else staticValueChunks.push(emitted.code)
   }
-  return { staticValueChunks, propDerivedChunks: [...rootPrefixChunks, ...propDerivedChunks] }
+  return { staticValueChunks, propDerivedChunks: [...postPreambleChunks, ...propDerivedChunks] }
 }
 
 export function assembleComponentModuleCode(params: {

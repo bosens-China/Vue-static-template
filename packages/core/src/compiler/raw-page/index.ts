@@ -22,6 +22,7 @@ import {
   computeHasInteraction,
   formatCompiledAssets,
 } from '../render-helpers.js'
+import type { LiftedI18nProp } from '../routing/i18n-lift.js'
 import {
   collectReactiveRuntimePropNames,
   registerComponentScriptVariant,
@@ -55,6 +56,8 @@ export function compileRenderedScript(
   let js = ''
   let usedNpmPackages: string[] = []
   let needsRootPrefix = false
+  let needsLocale = false
+  let liftedI18nProps: readonly LiftedI18nProp[] | undefined
   let returnsStop = false
   let hasSecondParam = false
   if (hasInteraction) {
@@ -77,11 +80,15 @@ export function compileRenderedScript(
         rootPrefix: ctx.rootPrefix,
         cleanUrls: ctx.cleanUrls,
         indexRoutes: ctx.indexRoutes,
+        i18n: ctx.i18n,
+        locale: ctx.pageContext.locale,
       }),
     )
     js = jsRes.code
     usedNpmPackages = jsRes.usedNpmPackages
     needsRootPrefix = Boolean(jsRes.needsRootPrefix)
+    needsLocale = Boolean(jsRes.needsLocale)
+    liftedI18nProps = jsRes.liftedI18nProps
     returnsStop = Boolean(jsRes.returnsStop)
     hasSecondParam = Boolean(jsRes.hasSecondParam)
     for (const pkg of usedNpmPackages) ctx.npmImports.add(pkg)
@@ -96,6 +103,8 @@ export function compileRenderedScript(
     returnsStop,
     hasSecondParam,
     ...(needsRootPrefix ? { needsRootPrefix } : {}),
+    ...(needsLocale ? { needsLocale } : {}),
+    ...(liftedI18nProps?.length ? { liftedI18nProps } : {}),
   }
 }
 

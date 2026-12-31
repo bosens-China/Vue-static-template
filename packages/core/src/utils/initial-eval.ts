@@ -327,8 +327,14 @@ export function collectRootPrefixAliasNames(analyzed: AnalyzedScript): Set<strin
   const aliases = new Set<string>()
   const pageIds = new Set<string>()
   for (const d of analyzed.usePageDecls) {
-    const id = d.patternSrc.trim()
-    if (/^[A-Za-z_$][\w$]*$/.test(id)) pageIds.add(id)
+    if (d.destructuredKeys) {
+      for (const entry of d.destructuredKeys) {
+        if (entry.pageKey === 'rootPrefix') aliases.add(entry.localName)
+      }
+    } else {
+      const id = d.patternSrc.trim()
+      if (/^[A-Za-z_$][\w$]*$/.test(id)) pageIds.add(id)
+    }
   }
   if (pageIds.size === 0) return aliases
   for (const sc of analyzed.staticConsts) {

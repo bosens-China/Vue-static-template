@@ -1,3 +1,4 @@
+import type { ImplicitInitParam } from '../../../compiler/routing/i18n-lift.js'
 import type { ChildEventCallback, ChildInitCall } from '../../../compiler/variants/binding-types.js'
 import type { IdentifierAllocator } from '../hygiene/index.js'
 import { formatPropKeyExpr } from './index.js'
@@ -57,6 +58,23 @@ export function formatRuntimePropEntries(
     entries.push(k === rp.expr ? k : `${k}: ${rp.expr}`)
   }
   return entries
+}
+
+export function appendImplicitParamEntries(
+  out: string[],
+  seen: Set<string>,
+  implicitParams?: readonly ImplicitInitParam[],
+): void {
+  for (const imp of implicitParams ?? []) {
+    if (seen.has(imp.wireKey)) continue
+    seen.add(imp.wireKey)
+    const def = imp.defaultExpr ? ` = ${imp.defaultExpr}` : ''
+    out.push(
+      imp.wireKey === imp.localName
+        ? `${imp.localName}${def}`
+        : `${formatPropKeyExpr(imp.wireKey)}: ${imp.localName}${def}`,
+    )
+  }
 }
 
 function escapeTemplateChunk(value: string): string {

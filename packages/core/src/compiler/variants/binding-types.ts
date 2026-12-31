@@ -7,6 +7,7 @@ import type { FallthroughLayer } from '../fallthrough/index.js'
 import type { ModelMemberTarget } from '../fallthrough/model.js'
 import type { CompilePageContext } from '../context.js'
 import type { DynamicMountChildCompiler, DynamicMountPrerenderer } from '../dynamic-mount/types.js'
+import type { LiftedI18nProp } from '../routing/i18n-lift.js'
 
 export interface SlottedScopeEntry {
   attr: string
@@ -40,6 +41,8 @@ export interface InternalCompileResult {
   runtimePropNames: Set<string>
   reactiveRuntimePropNames: Set<string>
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   needsOwnerScope: boolean
   returnsStop: boolean
   pageMeta?: PageMeta
@@ -146,9 +149,11 @@ export interface ChildInitCall {
   componentKebab: string
   componentPascal: string
   instanceId: string
-  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean }>
+  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; liftAsI18n?: boolean }>
   eventCallbacks: ChildEventCallback[]
   needsRootPrefix?: boolean
+  needsLocale?: boolean
+  liftedI18nProps?: readonly LiftedI18nProp[]
   hydrateStrategy?: CompiledHydrateStrategy
   /** `init` registers effects on the active scope, so an unmountable ancestor must provide one. */
   needsOwnerScope?: boolean
@@ -289,7 +294,13 @@ export type ChildComponentCompiler = (args: {
   parentFilePath?: string
   parentComponentPrefix?: string
   passedProps: Record<string, unknown>
-  runtimeProps: Array<{ key: string; expr: string; isDynamic?: boolean; line?: number }>
+  runtimeProps: Array<{
+    key: string
+    expr: string
+    isDynamic?: boolean
+    liftAsI18n?: boolean
+    line?: number
+  }>
   eventCallbacks: ChildEventCallback[]
   slots: Map<string, SlotEntry>
   parentScopeAttr: string | null

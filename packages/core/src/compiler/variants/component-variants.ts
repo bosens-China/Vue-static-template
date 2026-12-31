@@ -72,17 +72,18 @@ export function collectReactiveRuntimePropNames(
 }
 
 export function filterChildInitRuntimeProps(
-  runtimeProps: readonly { key: string; expr: string; isDynamic?: boolean }[],
+  runtimeProps: readonly { key: string; expr: string; isDynamic?: boolean; liftAsI18n?: boolean }[],
   childRuntimePropNames: ReadonlySet<string>,
   childReactivePropNames: ReadonlySet<string>,
-): Array<{ key: string; expr: string; isDynamic?: boolean }> {
-  const out: Array<{ key: string; expr: string; isDynamic?: boolean }> = []
+): Array<{ key: string; expr: string; isDynamic?: boolean; liftAsI18n?: boolean }> {
+  const out: Array<{ key: string; expr: string; isDynamic?: boolean; liftAsI18n?: boolean }> = []
   for (const rp of runtimeProps) {
     if (!childRuntimePropNames.has(rp.key)) continue
     out.push({
       key: rp.key,
       expr: rp.expr,
       ...(rp.isDynamic && childReactivePropNames.has(rp.key) ? { isDynamic: true } : {}),
+      ...(rp.liftAsI18n ? { liftAsI18n: true } : {}),
     })
   }
   return out
@@ -97,7 +98,13 @@ export function finalizeChildCompiledOutput(params: {
   parentComponentPrefix?: string
   parentFilePath?: string
   childFilePath: string
-  runtimeProps: readonly { key: string; expr: string; isDynamic?: boolean; line?: number }[]
+  runtimeProps: readonly {
+    key: string
+    expr: string
+    isDynamic?: boolean
+    liftAsI18n?: boolean
+    line?: number
+  }[]
   eventCallbacks: ChildEventCallback[]
   forwardedInstanceAttr?: string
   hydrateStrategy?: CompiledHydrateStrategy
@@ -134,6 +141,10 @@ export function finalizeChildCompiledOutput(params: {
       ),
       eventCallbacks,
       ...(childCompiled.needsRootPrefix ? { needsRootPrefix: true } : {}),
+      ...(childCompiled.needsLocale ? { needsLocale: true } : {}),
+      ...(childCompiled.liftedI18nProps?.length
+        ? { liftedI18nProps: childCompiled.liftedI18nProps }
+        : {}),
       ...(hydrateStrategy
         ? { hydrateStrategy }
         : {
@@ -174,7 +185,13 @@ export function finalizeChildCompiledOutput(params: {
 
 export function reportStaticChildDynamicPropWarnings(
   ctx: CompilePageContext,
-  runtimeProps: readonly { key: string; expr: string; isDynamic?: boolean; line?: number }[],
+  runtimeProps: readonly {
+    key: string
+    expr: string
+    isDynamic?: boolean
+    liftAsI18n?: boolean
+    line?: number
+  }[],
   childPascalName: string,
   parentFile: string,
 ): void {

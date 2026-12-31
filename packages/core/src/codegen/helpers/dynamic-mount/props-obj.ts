@@ -75,6 +75,15 @@ export function formatDynamicMountPropsObj(params: {
     const rpExpr = ctx.rootPrefixExpr ?? "'./'"
     entries.push(rpExpr === 'rootPrefix' ? 'rootPrefix' : `rootPrefix: ${rpExpr}`)
   }
+  if (spec.needsLocale && ctx.localeExpr) {
+    entries.push(
+      ctx.localeExpr === '__vstLocale' ? '__vstLocale' : `__vstLocale: ${ctx.localeExpr}`,
+    )
+  }
+  for (const lifted of ctx.dynamicMountLiftedMap?.get(spec) ?? []) {
+    const k = formatPropKeyExpr(lifted.key)
+    entries.push(k === lifted.expr ? k : `${k}: ${lifted.expr}`)
+  }
 
   const handlersByCb = new Map<string, string[]>()
   for (const cb of spec.eventCallbacks) {

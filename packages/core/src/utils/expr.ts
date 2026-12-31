@@ -53,7 +53,9 @@ export function isPureStaticExpression(
 
   const checkIds = (n: Node, locals: Set<string>): boolean => {
     if (n.type === 'Identifier') {
-      if (locals.has(n.name) || PURE_GLOBALS.has(n.name)) return true
+      if (locals.has(n.name) || PURE_GLOBALS.has(n.name) || PURE_CALLABLE_GLOBALS.has(n.name)) {
+        return true
+      }
       if (BROWSER_SIDE_EFFECT_GLOBALS.has(n.name) || reactiveBindings.has(n.name)) return false
       return knownStaticBindings.has(n.name)
     }

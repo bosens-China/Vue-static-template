@@ -75,6 +75,7 @@ export function addSignalRuntimeImport(params: {
   params.usedNpmPackages.push(REACTIVITY_RUNTIME_PACKAGE)
 }
 
+import type { ImplicitInitParam } from '../../../compiler/routing/i18n-lift.js'
 import type { PropDefInfo } from '../../../sfc/script-props.js'
 import { buildSignalPropPreamble, type ModelBoxInfo } from '../props/codegen.js'
 
@@ -90,7 +91,7 @@ export function resolveSignalPropBoxPreamble(params: {
   childHandleMap: ReadonlyMap<number, string>
   hygieneAllUsed: ReadonlySet<string>
   refFnName: string
-  implicitRootPrefixParam?: string | null
+  implicitParams?: readonly ImplicitInitParam[]
 }): { propsParamName: string; signalPreambleCode: string } {
   if (!params.useSignalPropBox) {
     return { propsParamName: '__props', signalPreambleCode: '' }
@@ -113,7 +114,7 @@ export function resolveSignalPropBoxPreamble(params: {
     modelBoxMap: params.modelBoxMap,
     takenNames,
     refFnName: params.refFnName,
-    implicitRootPrefixParam: params.implicitRootPrefixParam,
+    implicitParams: params.implicitParams,
   })
   return { propsParamName: built.propsParamName, signalPreambleCode: built.preambleCode }
 }

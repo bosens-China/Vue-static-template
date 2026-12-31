@@ -20,6 +20,7 @@ import {
   registerComponentAndMountScripts,
 } from './raw-page/index.js'
 import { buildDefaultPageContext, createScopedPageHref } from './routing/index.js'
+import { collectExcludedLocaleStaticNames } from './routing/i18n-lift.js'
 import {
   ACTIVE_STYLE_LAYERS,
   registerChildComponentCss,
@@ -71,6 +72,7 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
     {
       cleanUrls: options.cleanUrls,
       indexRoutes: options.indexRoutes,
+      i18n: options.i18n,
       pageContext: buildDefaultPageContext(options, options.metaOverride),
     },
   )
@@ -95,8 +97,9 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
   let mergedMeta: ReturnType<typeof mergePageMeta>
   try {
     pageRendered =
-      options.inlineSource !== undefined
-        ? await renderComponentStage({
+      options.inlineSource === undefined && options.rawHtml !== undefined
+        ? createRawHtmlRenderedStage(ctx, options.entryFile, options.rawHtml, preferredRootKebab)
+        : await renderComponentStage({
             ctx,
             filePath: options.entryFile,
             passedProps: { rootPrefix, ...(options.props ?? {}) },
@@ -104,21 +107,9 @@ export async function compilePage(options: CompilePageOptions): Promise<CompileP
             parentScopeAttr: null,
             parentScopeMatcher: null,
             isRoot: true,
-            inlineSource: options.inlineSource,
+            ...(options.inlineSource !== undefined ? { inlineSource: options.inlineSource } : {}),
             preferredKebab: preferredRootKebab,
           })
-        : options.rawHtml !== undefined
-          ? createRawHtmlRenderedStage(ctx, options.entryFile, options.rawHtml, preferredRootKebab)
-          : await renderComponentStage({
-              ctx,
-              filePath: options.entryFile,
-              passedProps: { rootPrefix, ...(options.props ?? {}) },
-              slots: new Map(),
-              parentScopeAttr: null,
-              parentScopeMatcher: null,
-              isRoot: true,
-              preferredKebab: preferredRootKebab,
-            })
     finalHtml = pageRendered.html
     const rawMergedMeta = mergePageMeta(pageRendered.pageMeta, options.metaOverride)
     mergedMeta = options.transformMeta ? options.transformMeta(rawMergedMeta) : rawMergedMeta
@@ -214,6 +205,8 @@ async function renderComponentStage(args: InternalCompileArgs) {
           rootPrefix: ctx.rootPrefix,
           cleanUrls: ctx.cleanUrls,
           indexRoutes: ctx.indexRoutes,
+          i18n: ctx.i18n,
+          locale: ctx.pageContext.locale,
         })
       }
       const demoted = evaluateStaticConstsWithDemotion(
@@ -226,10 +219,16 @@ async function renderComponentStage(args: InternalCompileArgs) {
       currentAnalyzed = demoted
       scope.$slots = buildStaticSlotsMap(slots)
       const sharedObj = computeSharedObjectStaticNames(sfc, demoted, scope)
+      const excludedLocale = collectExcludedLocaleStaticNames(
+        demoted,
+        isRoot,
+        Boolean(ctx.i18n || ctx.pageContext.locale !== undefined),
+      )
       const effective = {
         ...demoted,
         ...(hasNonPrimitiveScopeRefBinding(demoted, scope) ? { useSignalRuntime: true } : {}),
         ...(sharedObj.size > 0 ? { sharedObjectStaticNames: sharedObj } : {}),
+        ...(excludedLocale.size > 0 ? { excludedLocaleStaticNames: excludedLocale } : {}),
       }
       const nextAnalyzed = applyReactivePropsOverlay(effective, args.reactivePropKeys)
       return {

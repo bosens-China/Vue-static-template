@@ -89,7 +89,13 @@ export function getRuntimeExcludedStaticNames(
     return shared && shared.size > 0 ? new Set(shared) : undefined
   }
   const { propNames, propDerivedConsts } = collectPropDerivedNames(analyzed, true)
-  return new Set([...propNames, ...propDerivedConsts.keys(), ...(shared ?? [])])
+  const localeExcluded = analyzed.excludedLocaleStaticNames
+  return new Set([
+    ...propNames,
+    ...propDerivedConsts.keys(),
+    ...(shared ?? []),
+    ...(localeExcluded ?? []),
+  ])
 }
 
 export function tryEvalInitialPropValue(
@@ -324,10 +330,12 @@ export function mergePageMeta(base?: PageMeta, override?: PageMeta): PageMeta | 
   const description = override?.description ?? base?.description
   const lang = override?.lang ?? base?.lang
   const canonical = override?.canonical ?? base?.canonical
+  const locales = override?.locales ?? base?.locales
   if (title !== undefined) merged.title = title
   if (description !== undefined) merged.description = description
   if (lang !== undefined) merged.lang = lang
   if (canonical !== undefined) merged.canonical = canonical
+  if (locales !== undefined) merged.locales = locales
   if (base?.meta || override?.meta) {
     merged.meta = { ...base?.meta, ...override?.meta }
   }

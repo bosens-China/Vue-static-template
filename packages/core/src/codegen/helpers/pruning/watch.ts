@@ -76,6 +76,9 @@ export function hasPureStaticAstOperations(
       ) {
         const method = cur.callee.property.name
         const obj = cur.callee.object
+        if (obj.type === 'Identifier' && obj.name === 'href' && method === 'locale') {
+          return undefined
+        }
         const isGlobalNs =
           obj.type === 'Identifier' &&
           pureGlobals.has(obj.name) &&

@@ -58,7 +58,8 @@ function isPureCall(node: CallExpression): boolean {
     const method = node.callee.property.name
     if (
       node.callee.object.type === 'Identifier' &&
-      PURE_STATIC_NS[node.callee.object.name]?.has(method)
+      (PURE_STATIC_NS[node.callee.object.name]?.has(method) ||
+        (node.callee.object.name === 'href' && method === 'locale'))
     ) {
       return true
     }

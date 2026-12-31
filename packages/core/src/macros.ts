@@ -1,6 +1,6 @@
 import type { ImportDeclaration } from 'oxc-parser'
 import type { ScannedStaticImport } from './runtime/adapter.js'
-import type { PageContext, PageMeta } from './types.js'
+import type { PageContext, PageMeta, RegisteredLocale } from './types.js'
 import type { TemplateRef } from './runtime/reactivity.js'
 export {
   computed,
@@ -230,12 +230,28 @@ export type HrefParamsTuple<R extends string> = [RegisteredRouteMap] extends [ne
       : [params: RegisteredRouteMap[BaseRouteOf<R>]]
     : [params?: Record<string, string | number>]
 
-export function href<R extends HrefRoutePattern>(
+export interface HrefFunction {
+  <R extends HrefRoutePattern>(route: R, ...params: HrefParamsTuple<R>): string
+  locale<R extends HrefRoutePattern>(
+    locale: RegisteredLocale,
+    route: R,
+    ...params: HrefParamsTuple<R>
+  ): string
+}
+
+function hrefImpl<R extends HrefRoutePattern>(_route: R, ..._params: HrefParamsTuple<R>): string {
+  throw compileTimeOnlyError('href')
+}
+
+hrefImpl.locale = function hrefLocale<R extends HrefRoutePattern>(
+  _locale: RegisteredLocale,
   _route: R,
   ..._params: HrefParamsTuple<R>
 ): string {
-  throw compileTimeOnlyError('href')
+  throw compileTimeOnlyError('href.locale')
 }
+
+export const href: HrefFunction = hrefImpl
 
 export function definePageMeta(_meta: PageMeta): void {
   throw compileTimeOnlyError('definePageMeta')

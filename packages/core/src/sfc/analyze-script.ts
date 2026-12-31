@@ -37,9 +37,15 @@ import {
 } from './macro-decl/static-origin.js'
 import { resolveMacroTypes, type ResolvedMacroTypes } from './type-resolve/index.js'
 import type { ModelDefInfo } from './macro-decl/define-model.js'
+import {
+  extractUsePageDestructuredKeys,
+  isValidUsePagePattern,
+  type UsePageDestructuredKey,
+} from './macro-decl/page-href-checks.js'
 
 export type { ModelDefInfo } from './macro-decl/define-model.js'
 export type { NonStaticBindingOrigin } from './macro-decl/static-origin.js'
+export type { UsePageDestructuredKey } from './macro-decl/page-href-checks.js'
 
 export {
   findReferencedIdentifiersInBrowserScript,
@@ -72,7 +78,12 @@ export interface AnalyzedScript {
   slotsStatementIndex: number | null
   pageMetaExprs: PageMetaExprMap | undefined
   useIdVars: Array<{ name: string; statementIndex: number }>
-  usePageDecls: Array<{ patternSrc: string; boundNames: string[]; statementIndex: number }>
+  usePageDecls: Array<{
+    patternSrc: string
+    boundNames: string[]
+    destructuredKeys?: readonly UsePageDestructuredKey[]
+    statementIndex: number
+  }>
   usesHref: boolean
   refs: Map<string, RefDefInfo>
   computeds: Map<string, ComputedDefInfo>
@@ -92,6 +103,7 @@ export interface AnalyzedScript {
   hygiene?: SfcHygienePlan
   computedGetterMap?: ReadonlyMap<string, string>
   sharedObjectStaticNames?: ReadonlySet<string>
+  excludedLocaleStaticNames?: ReadonlySet<string>
   shallowSafeRefs?: ReadonlySet<string>
   probedComposableValues?: ReadonlyMap<string, unknown>
 }
@@ -268,7 +280,7 @@ export function analyzeScript(
 
       if (
         stmt.kind === 'const' &&
-        decl.id.type === 'Identifier' &&
+        isValidUsePagePattern(decl.id) &&
         unwrappedInit?.type === 'CallExpression' &&
         unwrappedInit.callee.type === 'Identifier' &&
         unwrappedInit.callee.name === 'usePage' &&
@@ -277,9 +289,11 @@ export function analyzeScript(
         const boundNames = new Set<string>()
         collectBindingNames(decl.id, boundNames)
         for (const bound of boundNames) knownStaticNames.add(bound)
+        const destructuredKeys = extractUsePageDestructuredKeys(decl.id)
         result.usePageDecls.push({
           patternSrc: sliceNodeSource(source, decl.id),
           boundNames: [...boundNames],
+          ...(destructuredKeys ? { destructuredKeys } : {}),
           statementIndex: index,
         })
         return

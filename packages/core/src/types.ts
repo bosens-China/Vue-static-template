@@ -102,6 +102,15 @@ export interface CompiledLocalModule {
   isExternalPackage?: boolean
 }
 
+export interface PageI18nConfig {
+  defaultLocale: string
+  locales: readonly string[]
+  prefixDefaultLocale?: boolean
+  unlocalizedRoutes?: ReadonlySet<string> | readonly string[]
+  /** Logical routes (e.g. `'/api/'`, `'/api/[slug]'`) that only exist in one locale, mapped to that sole locale. */
+  singleLocaleRoutes?: Readonly<Record<string, string>>
+}
+
 export interface PageMeta {
   title?: string
   description?: string
@@ -109,6 +118,8 @@ export interface PageMeta {
   canonical?: string
   meta?: Record<string, string>
   links?: ReadonlyArray<Record<string, string>>
+  /** Per-page i18n opt-out (`false`) or explicit locale subset (static literal only). */
+  locales?: false | readonly RegisteredLocale[]
 }
 
 /** One heading extracted from a content page (e.g. Markdown), ready to render a table of contents. */
@@ -124,7 +135,53 @@ export interface PageHeading {
 /** Alias of {@link PageHeading} used by content extension transform results. */
 export type ContentHeading = PageHeading
 
-export interface PageContext<Frontmatter extends object = Record<string, unknown>> {
+declare global {
+  interface VueStaticRouteRegistry {
+    readonly _brand?: 'VueStaticRouteRegistry'
+  }
+
+  interface VueStaticInferredRouteMap {}
+}
+
+export type VueStaticRouteRegistry = globalThis.VueStaticRouteRegistry
+
+type RawRegisteredLocales = globalThis.VueStaticRouteRegistry extends {
+  locales: infer L extends string
+}
+  ? L
+  : globalThis.VueStaticRouteRegistry extends { locales?: infer L }
+    ? Extract<Exclude<L, undefined>, string>
+    : never
+
+export type HasRegisteredLocales = [RawRegisteredLocales] extends [never] ? false : true
+
+export type RegisteredLocale = [RawRegisteredLocales] extends [never]
+  ? string
+  : RawRegisteredLocales
+
+interface PageContextI18nRequired {
+  /** Active locale code when `i18n` is enabled. */
+  locale: RegisteredLocale
+  /** Configured locale codes when `i18n` is enabled. */
+  locales: readonly RegisteredLocale[]
+  /** Configured default locale code when `i18n` is enabled. */
+  defaultLocale: RegisteredLocale
+  /** Relative URLs of existing alternate-language versions of the current page, keyed by locale. */
+  alternates: Partial<Record<RegisteredLocale, string>>
+}
+
+interface PageContextI18nOptional {
+  /** Active locale code when `i18n` is enabled; `undefined` on single-locale sites. */
+  locale?: RegisteredLocale
+  /** Configured locale codes when `i18n` is enabled. */
+  locales?: readonly RegisteredLocale[]
+  /** Configured default locale code when `i18n` is enabled. */
+  defaultLocale?: RegisteredLocale
+  /** Relative URLs of existing alternate-language versions of the current page, keyed by locale. */
+  alternates?: Partial<Record<RegisteredLocale, string>>
+}
+
+export type PageContext<Frontmatter extends object = Record<string, unknown>> = {
   pathname: string
   route: string
   params: Record<string, string>
@@ -136,17 +193,7 @@ export interface PageContext<Frontmatter extends object = Record<string, unknown
   frontmatter: Frontmatter
   /** Headings of a content page (e.g. `.md`), usable for a table of contents. `[]` for `.vue` pages. */
   headings: readonly PageHeading[]
-}
-
-declare global {
-  interface VueStaticRouteRegistry {
-    readonly _brand?: 'VueStaticRouteRegistry'
-  }
-
-  interface VueStaticInferredRouteMap {}
-}
-
-export type VueStaticRouteRegistry = globalThis.VueStaticRouteRegistry
+} & (HasRegisteredLocales extends true ? PageContextI18nRequired : PageContextI18nOptional)
 
 export interface ComponentIdentity {
   filePath: string
@@ -191,6 +238,7 @@ export interface CompilePageOptions {
   rootPrefix?: string
   cleanUrls?: boolean
   indexRoutes?: ReadonlySet<string>
+  i18n?: PageI18nConfig
   pageContext?: Partial<PageContext>
   rawHtml?: string
   /** Optional inline SFC source to compile instead of reading `entryFile` from disk (e.g. virtual SFC from a content extension). Keeps `entryFile` as the logical page path and bypasses the disk-path cache. */

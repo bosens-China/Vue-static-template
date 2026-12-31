@@ -4,21 +4,36 @@ import {
   buildBrowserHrefHelperCode,
   buildBrowserHrefHelperWithPrefixParam,
   createScopedPageHref,
+  resolveLocaleHref,
   resolvePageHref,
   type HrefResolveOptions,
+  type ScopedPageHref,
 } from './href.js'
+export {
+  collectExcludedLocaleStaticNames,
+  collectLocaleDerivedInfo,
+  doesExprTouchLocale,
+  prepareDynamicMountI18nForwarding,
+  type DynamicMountI18nPlan,
+  type ImplicitInitParam,
+  type LiftedI18nProp,
+  type LocaleDerivedInfo,
+} from './i18n-lift.js'
 export {
   collectNarrowedUsePageAccess,
   formatNarrowedPageLiteral,
   planRootPrefixForwarding,
   resolveRootPrefixAndChunks,
+  type RootPrefixAndI18nPlan,
 } from './page-narrow.js'
 
 export {
   buildBrowserHrefHelperCode,
   createScopedPageHref,
+  resolveLocaleHref,
   resolvePageHref,
   type HrefResolveOptions,
+  type ScopedPageHref,
 }
 
 export function buildDefaultPageContext(
@@ -29,6 +44,11 @@ export function buildDefaultPageContext(
   const baseRoute = options.routePath ?? '/'
   const rootPrefix = options.rootPrefix ?? './'
   const meta = resolvedMeta ?? raw?.meta
+  const i18n = options.i18n
+  const locale = raw?.locale ?? (i18n ? i18n.defaultLocale : undefined)
+  const locales = raw?.locales ? [...raw.locales] : i18n ? [...i18n.locales] : undefined
+  const defaultLocale = raw?.defaultLocale ?? i18n?.defaultLocale
+  const alternates = raw?.alternates ? { ...raw.alternates } : undefined
   return {
     pathname: raw?.pathname ?? baseRoute,
     route: raw?.route ?? baseRoute,
@@ -42,14 +62,17 @@ export function buildDefaultPageContext(
     headings: raw?.headings
       ? raw.headings.map((h) => ({ depth: h.depth, text: h.text, id: h.id }))
       : [],
+    ...(locale !== undefined ? { locale } : {}),
+    ...(locales !== undefined ? { locales } : {}),
+    ...(defaultLocale !== undefined ? { defaultLocale } : {}),
+    ...(alternates !== undefined ? { alternates } : {}),
   }
 }
 
 /**
  * Push the browser `href()` helper into module-level `helperLines`. Root pages bake the
- * prefix in as a literal. Non-root components receive `rootPrefix` only as an `init*()`
- * parameter, so they get a prefix-taking module helper plus a returned init-body binding
- * line (`const href = …`) that the caller must emit after the parameter/prop preamble.
+ * prefix and active locale in as literals. Non-root components receive `rootPrefix` (and
+ * `__vstLocale` when `i18n` is enabled) as `init*()` parameters, keeping one shared module.
  */
 export function maybePushHrefHelper(params: {
   helperLines: string[]
@@ -59,6 +82,7 @@ export function maybePushHrefHelper(params: {
   hasHrefProp?: boolean
   options: HrefResolveOptions
   rootPrefixParam?: string
+  localeParam?: string
   allocateHelperName: () => string
 }): string | null {
   const shadowedByUser =
@@ -70,5 +94,5 @@ export function maybePushHrefHelper(params: {
   }
   const helperName = params.allocateHelperName()
   params.helperLines.push(buildBrowserHrefHelperWithPrefixParam(helperName, params.options))
-  return buildBrowserHrefBindingLine(helperName, params.rootPrefixParam)
+  return buildBrowserHrefBindingLine(helperName, params.rootPrefixParam, params.localeParam)
 }
