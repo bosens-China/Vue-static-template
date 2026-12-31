@@ -60,6 +60,7 @@ export interface ContentMapperProjectState {
   resolver: StaticDataResolver
   pagesDirOption: string
   inMemoryExtensions: readonly ContentExtension[]
+  locales?: readonly string[]
   supplementalRoutesCache?: SupplementalRoutesCache
 }
 
@@ -132,6 +133,14 @@ function extractTsconfigPathAliases(rootDir: string, compilerOptions: unknown): 
     }
   }
   return aliases
+}
+
+function resolveLocalesOption(options: unknown): readonly string[] | undefined {
+  if (!isRecord(options) || !Array.isArray(options.locales)) return undefined
+  const out = options.locales.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0,
+  )
+  return out.length > 0 ? out : undefined
 }
 
 function resolvePagesDirOption(options: unknown): string {
@@ -250,11 +259,12 @@ function resolveSupplementalRoutesDts(
       project.rootDir,
       project.pagesDirOption,
       project.inMemoryExtensions,
+      project.locales,
     )
     const clientTypesPackage = project.frameworkTypesPackage.replace(/\/reactivity$/, '/client')
     const dts =
       collected.patterns.length > 0
-        ? generateInferredRoutesDtsContent(collected.patterns, clientTypesPackage)
+        ? generateInferredRoutesDtsContent(collected.patterns, clientTypesPackage, project.locales)
         : null
     project.supplementalRoutesCache = {
       snapshotKey: snapshot.snapshotKey,
@@ -307,6 +317,7 @@ export class ContentMapperProjectManager {
       resolver,
       pagesDirOption,
       inMemoryExtensions,
+      locales: resolveLocalesOption(params.options),
     })
 
     return {}

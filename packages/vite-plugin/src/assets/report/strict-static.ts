@@ -68,12 +68,22 @@ function globToRegExp(glob: string): RegExp {
 }
 
 export function matchesStrictStaticPattern(
-  page: Pick<PageClientJsReport, 'htmlFileName' | 'routePath' | 'pagePrefix'>,
+  page: Pick<
+    PageClientJsReport,
+    'htmlFileName' | 'routePath' | 'pagePrefix' | 'routePattern' | 'logicalRoutePath'
+  >,
   rawPattern: string,
 ): boolean {
   const trimmed = rawPattern.trim().replace(/\\/g, '/').replace(/^\.\//, '')
   if (!trimmed) return false
-  if (trimmed === '/') return page.routePath === '/' || page.htmlFileName === 'index.html'
+  if (trimmed === '/') {
+    return (
+      page.routePath === '/' ||
+      page.htmlFileName === 'index.html' ||
+      page.logicalRoutePath === '/' ||
+      page.routePattern === '/'
+    )
+  }
 
   const normalized = trimmed.endsWith('/') ? `${trimmed.slice(0, -1)}/**` : trimmed
   const stripped = normalized.replace(/^\/+/, '')
@@ -87,6 +97,15 @@ export function matchesStrictStaticPattern(
     page.pagePrefix,
     `${page.pagePrefix}.html`,
   ]
+  if (page.logicalRoutePath) {
+    const cleanLogical = page.logicalRoutePath.replace(/^\/+/, '')
+    candidates.push(page.logicalRoutePath, cleanLogical)
+    if (page.logicalRoutePath === '/') candidates.push('index.html')
+    else if (cleanLogical && !cleanLogical.endsWith('/')) candidates.push(`${cleanLogical}.html`)
+  }
+  if (page.routePattern) {
+    candidates.push(page.routePattern, page.routePattern.replace(/^\/+/, ''))
+  }
   return candidates.some((c) => c.length > 0 && (reFull.test(c) || reStripped.test(c)))
 }
 

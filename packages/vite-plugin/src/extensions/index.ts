@@ -76,6 +76,7 @@ export function syncRoutesAndExtensions(
     root: ctx.root,
     pagesDirOption: ctx.pagesDir,
     extensions: options.extensions,
+    locales: ctx.i18n?.locales,
     write: options.writeRoutesDts,
   })
   notifyExtensionsConfigured(options.extensions, ctx)

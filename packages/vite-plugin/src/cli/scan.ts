@@ -19,7 +19,20 @@ import {
 import { locateCompileOnlyMacroImport } from '../diagnostics/macro-guard.js'
 import { buildExtensionMap, findContentExtension } from '../extensions/index.js'
 import { normalizeFsPath } from '../path-utils.js'
-import type { ContentExtension } from '../types.js'
+import {
+  checkLayoutLocalesMeta,
+  computeRouteFileNames,
+  createStaticLangMultiLocaleWarning,
+  resolveVuePageLocalesFromDisk,
+  type InspectedPageMetaLocales,
+} from '../routing/i18n-scan.js'
+import {
+  mergePrioritizedRoutes,
+  needsLocalePrefix,
+  resolveI18nOptions,
+  type PrioritizedRouteCandidate,
+} from '../routing/i18n.js'
+import type { ContentExtension, VueStaticI18nOptions } from '../types.js'
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.vite', '.vue-static', 'coverage'])
 const SCRIPT_EXT_RE = /\.[cm]?[jt]s$/
@@ -122,6 +135,7 @@ export function scanStaticPageStructure(params: {
   cleanUrls: boolean
   checkStaticRequiredProps: boolean
   extensions?: readonly ContentExtension[]
+  i18n?: VueStaticI18nOptions
   resolver?: StaticDataResolver
   onDiag: (diag: CompileDiagnostic, defaultSeverity: 'error' | 'warn', source?: string) => void
 }): number {
@@ -134,6 +148,7 @@ export function scanStaticPageStructure(params: {
     resolver,
     onDiag,
   } = params
+  const i18n = resolveI18nOptions(params.i18n)
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
     : path.resolve(root, pagesDirOption)
@@ -152,14 +167,28 @@ export function scanStaticPageStructure(params: {
   }
 
   let routeCount = 0
-  const seenHtml = new Map<string, string>()
+  const metaCache = new Map<string, InspectedPageMetaLocales>()
+  const candidates: PrioritizedRouteCandidate<{
+    entryFile: string
+    routePath: string
+    isVue: boolean
+  }>[] = []
 
-  const walk = (dir: string, urlSegments: string[]): void => {
+  const walk = (dir: string, urlSegments: string[], explicitLocale?: string): void => {
     const entries = fs
       .readdirSync(dir, { withFileTypes: true })
       .sort((a, b) => a.name.localeCompare(b.name))
+    const priority: 0 | 1 = explicitLocale ? 1 : 0
     for (const entry of entries) {
-      if (!entry.isFile() || entry.name === 'layout.vue') continue
+      if (!entry.isFile()) continue
+      if (entry.name === 'layout.vue') {
+        if (i18n) {
+          const layoutFile = path.join(dir, entry.name)
+          const layoutDiag = checkLayoutLocalesMeta(layoutFile, metaCache)
+          if (layoutDiag) onDiag(layoutDiag, 'error')
+        }
+        continue
+      }
       const isVue = entry.name.endsWith('.vue')
       const extMatch = isVue ? null : findContentExtension(entry.name, extMap)
       if (!isVue && !extMatch) continue
@@ -207,23 +236,16 @@ export function scanStaticPageStructure(params: {
             )
           }
         }
-        const pagePrefix = rawSegments.join('/')
-        const useCleanDir = cleanUrls && stem !== 'index' && stem !== '404'
-        const htmlFileName = useCleanDir ? `${pagePrefix}/index.html` : `${pagePrefix}.html`
-        const existing = seenHtml.get(htmlFileName)
-        if (existing) {
-          onDiag(
-            {
-              code: 'ROUTE_CONFLICT',
-              file: entryFile,
-              severity: 'error',
-              message: `Route output conflict: "${normalizeFsPath(path.relative(root, existing))}" and "${normalizeFsPath(path.relative(root, entryFile))}" both map to "${htmlFileName}".`,
-            },
-            'error',
-          )
-        } else {
-          seenHtml.set(htmlFileName, entryFile)
-        }
+        const locale = i18n ? (explicitLocale ?? i18n.defaultLocale) : undefined
+        const outputSegments =
+          i18n && locale && needsLocalePrefix(i18n, locale) ? [locale, ...rawSegments] : rawSegments
+        const { htmlFileName, routePath } = computeRouteFileNames(outputSegments, cleanUrls)
+        candidates.push({
+          htmlFileName,
+          entryFile,
+          priority,
+          item: { entryFile, routePath, isVue: false },
+        })
         continue
       }
       try {
@@ -240,8 +262,57 @@ export function scanStaticPageStructure(params: {
         )
         continue
       }
+      let targetLocales: readonly (string | undefined)[] = [undefined]
+      let unlocalized = false
+      if (i18n) {
+        try {
+          const resolved = resolveVuePageLocalesFromDisk({
+            entryFile,
+            explicitLocale,
+            i18n,
+            cache: metaCache,
+          })
+          targetLocales = resolved.targetLocales
+          unlocalized = resolved.unlocalized
+          if (
+            !explicitLocale &&
+            !unlocalized &&
+            resolved.targetLocales.length >= 2 &&
+            resolved.hasStaticLang
+          ) {
+            const inspected = metaCache.get(normalizeFsPath(path.resolve(entryFile)))
+            const source = inspected?.source ?? fs.readFileSync(entryFile, 'utf-8')
+            onDiag(
+              createStaticLangMultiLocaleWarning({
+                entryFile,
+                root,
+                targetLocales: resolved.targetLocales,
+                loc: inspected?.staticLangLoc ?? inspected?.localesLoc,
+                source,
+              }),
+              'warn',
+              source,
+            )
+          }
+        } catch (err) {
+          if (err instanceof VueStaticCompileError) {
+            onDiag(err.diagnostic, 'error')
+          } else {
+            onDiag(
+              {
+                code: 'INVALID_PAGE_META',
+                file: entryFile,
+                severity: 'error',
+                message: err instanceof Error ? err.message : String(err),
+              },
+              'error',
+            )
+          }
+          continue
+        }
+      }
       if (rawSegments.some((s) => hasDynamicParam(s))) {
-        routeCount++
+        routeCount += targetLocales.length
         if (!findCompanionPathsFile(entryFile)) {
           onDiag(
             {
@@ -255,57 +326,67 @@ export function scanStaticPageStructure(params: {
         }
         continue
       }
-      routeCount++
-      const pagePrefix = rawSegments.join('/')
-      const useCleanDir = cleanUrls && stem !== 'index' && stem !== '404'
-      const htmlFileName = useCleanDir ? `${pagePrefix}/index.html` : `${pagePrefix}.html`
-      const routePath =
-        stem === 'index'
-          ? urlSegments.length === 0
-            ? '/'
-            : `/${urlSegments.join('/')}/`
-          : useCleanDir
-            ? `/${pagePrefix}/`
-            : `/${pagePrefix}`
-      const existing = seenHtml.get(htmlFileName)
-      if (existing) {
-        onDiag(
-          {
-            code: 'ROUTE_CONFLICT',
-            file: entryFile,
-            severity: 'error',
-            message: `Route output conflict: "${normalizeFsPath(path.relative(root, existing))}" and "${normalizeFsPath(path.relative(root, entryFile))}" both map to "${htmlFileName}".`,
-          },
-          'error',
-        )
-      } else {
-        seenHtml.set(htmlFileName, entryFile)
-        if (checkStaticRequiredProps) {
-          try {
-            const source = fs.readFileSync(entryFile, 'utf-8')
-            const propDiags = validateEntryRequiredProps({
-              source,
-              filePath: entryFile,
-              implicitProps: ['rootPrefix'],
-              displayFile: normalizeFsPath(path.relative(root, entryFile)),
-              routePath,
-              resolver,
-            })
-            for (const d of propDiags) onDiag(d, 'warn', source)
-          } catch {
-            // Unreadable or malformed SFC already reported by SFC validation pass
-          }
-        }
+      for (const locale of targetLocales) {
+        const outputSegments =
+          i18n && !unlocalized && locale && needsLocalePrefix(i18n, locale)
+            ? [locale, ...rawSegments]
+            : rawSegments
+        const { htmlFileName, routePath } = computeRouteFileNames(outputSegments, cleanUrls)
+        candidates.push({
+          htmlFileName,
+          entryFile,
+          priority,
+          item: { entryFile, routePath, isVue: true },
+        })
       }
     }
     for (const entry of entries) {
       if (!entry.isDirectory()) continue
+      if (!explicitLocale && dir === pagesRoot && i18n?.localeSet.has(entry.name)) {
+        walk(path.join(dir, entry.name), [], entry.name)
+        continue
+      }
       const nextSegments = ROUTE_GROUP_RE.test(entry.name)
         ? urlSegments
         : [...urlSegments, entry.name]
-      walk(path.join(dir, entry.name), nextSegments)
+      walk(path.join(dir, entry.name), nextSegments, explicitLocale)
     }
   }
   walk(pagesRoot, [])
+
+  const merged = mergePrioritizedRoutes(candidates, (existing, incoming) => {
+    onDiag(
+      {
+        code: 'ROUTE_CONFLICT',
+        file: incoming.entryFile,
+        severity: 'error',
+        message: `Route output conflict: "${normalizeFsPath(path.relative(root, existing.entryFile))}" and "${normalizeFsPath(path.relative(root, incoming.entryFile))}" both map to "${incoming.htmlFileName}".`,
+      },
+      'error',
+    )
+  })
+  routeCount += merged.filter((m) => m.isVue).length
+
+  if (checkStaticRequiredProps) {
+    const checkedEntries = new Set<string>()
+    for (const item of merged) {
+      if (!item.isVue || checkedEntries.has(item.entryFile)) continue
+      checkedEntries.add(item.entryFile)
+      try {
+        const source = fs.readFileSync(item.entryFile, 'utf-8')
+        const propDiags = validateEntryRequiredProps({
+          source,
+          filePath: item.entryFile,
+          implicitProps: ['rootPrefix'],
+          displayFile: normalizeFsPath(path.relative(root, item.entryFile)),
+          routePath: item.routePath,
+          resolver,
+        })
+        for (const d of propDiags) onDiag(d, 'warn', source)
+      } catch {
+        // Unreadable or malformed SFC already reported by SFC validation pass
+      }
+    }
+  }
   return routeCount
 }

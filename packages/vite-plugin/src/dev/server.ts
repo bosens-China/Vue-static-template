@@ -20,6 +20,7 @@ import { injectIntoHtmlShell, stripVueStaticScript } from '../html.js'
 import { buildPageStoreHeadScripts } from '../hydrator/script.js'
 import { matchDevRoute, stripDevBase } from '../pages.js'
 import { decodeDevPathname, isWithinDevBase } from '../path-utils.js'
+import { findLocalizedNotFoundRoute, resolveI18nOptions } from '../routing/i18n.js'
 import type {
   CachedPageCompilation,
   PageRoute,
@@ -170,15 +171,16 @@ export function attachDevServerMiddlewares(params: DevServerHelperParams): () =>
       try {
         const routes = await getRoutes()
         if (!matchDevRoute(url, routes)) {
-          const notFound = routes.find((r) => r.pagePrefix === '404')
+          const resolvedI18n = resolveI18nOptions(pluginOptions?.i18n)
+          const notFound = findLocalizedNotFoundRoute(url, routes, resolvedI18n)
           if (notFound) {
             const devBase = resolvedConfig.base.startsWith('/') ? resolvedConfig.base : '/'
             const { html } = await renderDevRouteShell(
-              '/404.html',
+              `/${notFound.htmlFileName}`,
               notFound,
               resolvedConfig.root,
               server,
-              `${devBase}404.html`,
+              `${devBase}${notFound.htmlFileName}`,
             )
             res.statusCode = 404
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -246,9 +248,10 @@ export async function transformDevIndexHtml(params: {
     throw err
   }
   const reqPath = stripDevBase(originalUrl, devBase)
+  const resolvedI18n = resolveI18nOptions(pluginOptions?.i18n)
   const route =
     matchDevRoute(reqPath, routes) ??
-    routes.find((r) => r.pagePrefix === '404') ??
+    findLocalizedNotFoundRoute(reqPath, routes, resolvedI18n) ??
     routes.find((r) => r.routePath === '/') ??
     routes[0]
   if (!route) return stripVueStaticScript(html)

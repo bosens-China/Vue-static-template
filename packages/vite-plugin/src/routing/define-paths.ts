@@ -1,4 +1,4 @@
-import type { PageMeta } from '@vue-static-template/core'
+import type { HasRegisteredLocales, PageMeta, RegisteredLocale } from '@vue-static-template/core'
 
 export interface TypedDynamicPagePathEntry<
   Props extends object = Record<string, unknown>,
@@ -9,12 +9,18 @@ export interface TypedDynamicPagePathEntry<
   meta?: PageMeta
 }
 
+export type PagePathsContext = HasRegisteredLocales extends true
+  ? { readonly locale: RegisteredLocale }
+  : { readonly locale?: RegisteredLocale }
+
 export type PagePathsLoader<
   Props extends object = Record<string, unknown>,
   Params extends { readonly [K in keyof Params]: string | number } = Record<string, string>,
 > =
   | readonly TypedDynamicPagePathEntry<Props, Params>[]
-  | (() =>
+  | ((
+      ctx: PagePathsContext,
+    ) =>
       | readonly TypedDynamicPagePathEntry<Props, Params>[]
       | Promise<readonly TypedDynamicPagePathEntry<Props, Params>[]>)
 

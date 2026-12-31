@@ -6,6 +6,7 @@ import {
   collectCachedAffectedRoutes,
   collectSsrTransitiveFiles,
   invalidateNonSfcDevChange,
+  isInsidePagesRoot,
   isStructuralRouteOrEndpointFile,
 } from '../assets/dep-graph/ssr-graph.js'
 import { DEV_CSS_HMR_EVENT } from '../assets/helpers/dev-css.js'
@@ -145,8 +146,13 @@ export async function handleDevHotUpdate(params: {
     }
   }
 
+  const shouldInvalidateI18nRoutes = Boolean(
+    pluginOptions?.i18n && isVue && isInsidePagesRoot(normalizedFile, pagesRoot),
+  )
+
   if (session.cachedPages.size === 0) {
-    session.invalidatePagesOnly(ctx.server)
+    if (shouldInvalidateI18nRoutes) session.invalidateDev(ctx.server)
+    else session.invalidatePagesOnly(ctx.server)
     ctx.server.ws.send({ type: 'full-reload' })
     return []
   }
@@ -154,7 +160,8 @@ export async function handleDevHotUpdate(params: {
   const previousPages = Array.from(session.cachedPages.values())
   const affectedRouteKeys = collectCachedAffectedRoutes(session, [normalizedFile], wasCssDep)
   if (affectedRouteKeys.size === 0) {
-    session.invalidatePagesOnly(ctx.server)
+    if (shouldInvalidateI18nRoutes) session.invalidateDev(ctx.server)
+    else session.invalidatePagesOnly(ctx.server)
     ctx.server.ws.send({ type: 'full-reload' })
     return []
   }
@@ -175,7 +182,11 @@ export async function handleDevHotUpdate(params: {
         return []
       }
       if (prevSnapshot.nonStyleKey !== nextVueSnapshot.nonStyleKey || overlayRecovered) {
-        session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
+        if (pluginOptions?.i18n && isInsidePagesRoot(normalizedFile, pagesRoot)) {
+          session.invalidateDev(ctx.server)
+        } else {
+          session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
+        }
         ctx.server.ws.send({ type: 'full-reload' })
         return []
       }
@@ -222,7 +233,8 @@ export async function handleDevHotUpdate(params: {
     isPureCssChange(prev, recompiledAffected[i]!),
   )
   if (!pureCssOnly) {
-    session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
+    if (shouldInvalidateI18nRoutes) session.invalidateDev(ctx.server)
+    else session.evictDevPages(affectedRouteKeys, normalizedFile, ctx.server)
     ctx.server.ws.send({ type: 'full-reload' })
     return []
   }

@@ -31,6 +31,12 @@ import { stripVueStaticScript } from './html.js'
 import { normalizeExplicitBase, scanPages } from './pages.js'
 import { normalizeFsPath } from './path-utils.js'
 import { createStaticDataResolver } from './resolver.js'
+import {
+  buildI18nSiteRoutesIndex,
+  resolveI18nOptions,
+  toExtensionI18nConfig,
+  type I18nSiteRoutesIndex,
+} from './routing/i18n.js'
 import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from './types.js'
 
 const DEV_PREFIX = '/__vue-static/'
@@ -41,6 +47,7 @@ const VENDOR_PREFIX = `${VENDOR_JS_DIR}/`
 const COMPILE_ONLY_MACRO_FILTER_RE = new RegExp(`(?:${[...COMPILE_TIME_ONLY_SYMBOLS].join('|')})`)
 
 export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
+  const resolvedI18n = resolveI18nOptions(options.i18n)
   const formatOption = options.format ?? true
   const hashStrategy = options.hash ?? 'external'
   const pagesDirOption = options.pagesDir ?? 'src/pages'
@@ -60,7 +67,13 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
 
   const ext = createExtensionContext(
     options,
-    () => ({ root: resolvedConfig.root, pagesDir: pagesDirOption, cleanUrls, explicitBase }),
+    () => ({
+      root: resolvedConfig.root,
+      pagesDir: pagesDirOption,
+      cleanUrls,
+      explicitBase,
+      ...(resolvedI18n ? { i18n: toExtensionI18nConfig(resolvedI18n) } : {}),
+    }),
     (filePath) => session.loadModule(filePath, resolvedConfig, () => devServer),
   )
   const { loadModule } = ext
@@ -103,6 +116,7 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
         resolvedConfig.resolve.alias,
         loadModule,
         options.extensions,
+        options.i18n ? { i18n: options.i18n } : undefined,
       )
     })
 
@@ -117,9 +131,10 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       }),
     )
 
-  const compileRoute = (
+  const compileRoute = async (
     route: PageRoute,
     staging?: HmrStagingContext,
+    i18nSiteIndex?: I18nSiteRoutesIndex,
   ): Promise<CachedPageCompilation> =>
     compileViteRoute({
       route,
@@ -131,6 +146,9 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
       cleanUrls,
       explicitBase,
       indexRoutes,
+      i18nSiteIndex:
+        i18nSiteIndex ??
+        (resolvedI18n ? buildI18nSiteRoutesIndex(await getRoutes(), resolvedI18n) : undefined),
       session,
       devServer,
     })
@@ -183,11 +201,12 @@ export function vueStatic(options: VueStaticPluginOptions = {}): Plugin {
           pagesDirOption,
           cleanUrls,
           aliases: resolvedConfig.resolve.alias,
-          compileRoute: (route) => compileRoute(route),
+          compileRoute: (route, siteIndex) => compileRoute(route, undefined, siteIndex),
           identityRegistry: session.identityRegistry ?? undefined,
           loadModule,
           knownVendorByPath: session.knownVendorByPath,
           extensions: options.extensions,
+          i18n: options.i18n,
           timings,
           // Unhashed same-name assets are numbered in arrival order, which must stay deterministic.
           ...(hashStrategy === 'none' ? { concurrency: 1 } : {}),

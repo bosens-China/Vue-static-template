@@ -27,11 +27,30 @@ export interface VueStaticMetaDefaults {
 
 export type { ContentHeading }
 
+export interface VueStaticI18nOptions {
+  defaultLocale: string
+  /** Recommended lowercase URL codes (e.g. `['zh', 'en']`), case-sensitive. */
+  locales: readonly string[]
+  /** Default `false`: `defaultLocale` has no prefix (`'/'`), others are prefixed (`'/en/'`); `true` prefixes all locales. */
+  prefixDefaultLocale?: boolean
+  /** Optional BCP-47 `<html lang>` and `hreflang` map (e.g. `{ zh: 'zh-CN', en: 'en-US' }`). */
+  htmlLangs?: Partial<Record<string, string>>
+  /** Auto-inject `<link rel="alternate" hreflang>` and `x-default` when `site` is configured. Defaults to `true`. */
+  hreflang?: boolean
+}
+
+export interface ContentExtensionI18nConfig {
+  defaultLocale: string
+  locales: readonly string[]
+  prefixDefaultLocale: boolean
+}
+
 export interface ContentExtensionConfigContext {
   root: string
   pagesDir: string
   cleanUrls: boolean
   explicitBase: string | null
+  i18n?: ContentExtensionI18nConfig
 }
 
 export interface ContentPageInspection {
@@ -143,6 +162,8 @@ export interface VueStaticPluginOptions {
   files?: StaticFilesMap | (() => Promise<StaticFilesMap> | StaticFilesMap)
   /** Public site origin (e.g. `'https://example.com'`) used to compute `usePage().url`. */
   site?: string
+  /** Multi-locale static routing configuration. Unset disables i18n routing completely. */
+  i18n?: VueStaticI18nOptions
   /** Site-wide SEO defaults applied when a page omits `lang` or sets `title`. */
   metaDefaults?: VueStaticMetaDefaults
   /** Automatically write `<root>/.vue-static/routes.d.ts` for type-safe `href()`. Defaults to `true`. */
@@ -220,6 +241,12 @@ export interface PageRoute {
   pagePrefix: string
   routePath: string
   routePattern?: string
+  /** Logical resolved route path without leading locale prefix (e.g. `'/'`, `'/docs/intro'`). */
+  logicalRoutePath?: string
+  /** Active locale for this route when `i18n` is enabled. */
+  locale?: string
+  /** True when the page opted out of locale fan-out via `definePageMeta({ locales: false })`. */
+  unlocalized?: boolean
   params?: Record<string, string>
   layouts: string[]
   /** Layouts available to a content page, kept so removing `layout: false` can restore them. */

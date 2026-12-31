@@ -55,8 +55,9 @@ function applyMetaEdits(
   meta: PageMeta | undefined,
   headAdditions: string[],
   prependAdditions: string[],
-): void {
-  if (!meta) return
+): Array<{ start: number; end: number }> {
+  const overwrittenAlternateSpans: Array<{ start: number; end: number }> = []
+  if (!meta) return overwrittenAlternateSpans
 
   if (meta.lang && info.htmlTag) {
     const escapedLang = escapeHtmlAttr(meta.lang)
@@ -114,7 +115,22 @@ function applyMetaEdits(
     }
   }
 
+  const seenAlternateHreflangs = new Set<string>()
+  const shellAlternateByLang = new Map(
+    info.alternateHreflangLinks.map((item) => [item.hreflang, item]),
+  )
   for (const link of meta.links ?? []) {
+    const relTokens =
+      typeof link.rel === 'string' ? link.rel.toLowerCase().split(/\s+/).filter(Boolean) : []
+    const hreflangKey =
+      relTokens.includes('alternate') && typeof link.hreflang === 'string' && link.hreflang.trim()
+        ? link.hreflang.trim().toLowerCase()
+        : null
+    if (hreflangKey !== null) {
+      if (seenAlternateHreflangs.has(hreflangKey)) continue
+      seenAlternateHreflangs.add(hreflangKey)
+    }
+
     const attrs = Object.entries(link)
       .filter(([, val]) => val !== undefined)
       .map(([k, val]) => {
@@ -129,9 +145,16 @@ function applyMetaEdits(
       .join(' ')
     if (!attrs) continue
     const linkTag = `<link ${attrs} />`
+    const shellMatch = hreflangKey ? shellAlternateByLang.get(hreflangKey) : undefined
+    if (shellMatch) {
+      s.overwrite(shellMatch.start, shellMatch.end, linkTag)
+      overwrittenAlternateSpans.push({ start: shellMatch.start, end: shellMatch.end })
+      continue
+    }
     if (info.headCloseStart !== null) headAdditions.push(`  ${linkTag}`)
     else prependAdditions.push(linkTag)
   }
+  return overwrittenAlternateSpans
 }
 
 export function applyPageMeta(shellHtml: string, meta?: PageMeta): string {
@@ -209,12 +232,21 @@ export function injectIntoHtmlShell(shellHtml: string, params: InjectHtmlParams)
 
   const headAdditions: string[] = []
   const prependAdditions: string[] = []
-  applyMetaEdits(info, s, params.meta, headAdditions, prependAdditions)
+  const overwrittenAlternateSpans = applyMetaEdits(
+    info,
+    s,
+    params.meta,
+    headAdditions,
+    prependAdditions,
+  )
 
   if (params.resolveHeadHref) {
     const canonicalSpan = info.canonicalLinkSpan
     for (const span of info.headLinkHrefs) {
       if (canonicalSpan && span.start >= canonicalSpan.start && span.end <= canonicalSpan.end) {
+        continue
+      }
+      if (overwrittenAlternateSpans.some((alt) => span.start >= alt.start && span.end <= alt.end)) {
         continue
       }
       if (!isRewritableShellHref(span.value)) continue

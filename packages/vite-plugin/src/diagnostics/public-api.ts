@@ -12,7 +12,9 @@ export {
   hydrateOnInteraction,
   hydrateOnMediaQuery,
   hydrateOnVisible,
+  inspectPageMetaLocales,
   inspectSfcReactivity,
+  resolveLocaleHref,
   resolvePageHref,
   useId,
   usePage,
@@ -28,6 +30,7 @@ export {
   type ErasedReactiveBinding,
   type FormatOption,
   type FormatParser,
+  type HrefFunction,
   type HrefParamsTuple,
   type HrefResolveOptions,
   type HrefRoutePattern,
@@ -38,9 +41,12 @@ export {
   type InspectSfcReactivityOptions,
   type PageContext,
   type PageHeading,
+  type PageI18nConfig,
   type PageMeta,
+  type PageMetaLocalesInspection,
   type ReactivityMode,
   type ReactivityReport,
+  type RegisteredLocale,
   type VueStaticRouteRegistry,
 } from '@vue-static-template/core'
 import { checkSite as checkSiteImpl } from '../cli/check.js'
@@ -53,6 +59,7 @@ export const checkSite: typeof checkSiteImpl = checkSiteImpl
 export type { CheckSiteOptions, CheckSiteResult } from '../cli/check.js'
 export {
   definePaths,
+  type PagePathsContext,
   type PagePathsLoader,
   type TypedDynamicPagePathEntry,
 } from '../routing/define-paths.js'
@@ -61,6 +68,7 @@ export type {
   BundleStrategy,
   ContentExtension,
   ContentExtensionConfigContext,
+  ContentExtensionI18nConfig,
   ContentHeading,
   ContentPageInspection,
   ContentTransformContext,
@@ -70,6 +78,7 @@ export type {
   StaticFilesMap,
   StaticFileValue,
   VueStaticDiagnosticsOptions,
+  VueStaticI18nOptions,
   VueStaticMetaDefaults,
   VueStaticPluginOptions,
 } from '../types.js'

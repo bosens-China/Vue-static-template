@@ -10,10 +10,20 @@ import type { HmrStagingContext } from '../assets/helpers/dev-css.js'
 import { viteCompilerRuntime, type SiteCompileSession } from '../assets/helpers/site-session.js'
 import { checkViteRouteRequiredProps } from '../assets/report/entry-props.js'
 import { computeRootPrefix } from '../pages.js'
+import { toCorePageI18nConfig } from '../routing/i18n-scan.js'
+import {
+  buildPageAlternates,
+  buildPageHreflangLinks,
+  resolveHtmlLang,
+  resolveI18nOptions,
+  type I18nSiteRoutesIndex,
+} from '../routing/i18n.js'
 import {
   applySiteMetaDefaults,
+  buildAbsoluteRouteUrl,
   buildRoutePageContext,
   resolveRouteExplicitBase,
+  type I18nMetaContext,
 } from '../routing/seo.js'
 import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from '../types.js'
 import { buildExtensionMap, findContentExtension } from './index.js'
@@ -28,6 +38,7 @@ export async function compileViteRoute(params: {
   cleanUrls: boolean
   explicitBase: string | null
   indexRoutes?: ReadonlySet<string>
+  i18nSiteIndex?: I18nSiteRoutesIndex
   session: SiteCompileSession
   devServer?: ViteDevServer
 }): Promise<CachedPageCompilation> {
@@ -41,6 +52,7 @@ export async function compileViteRoute(params: {
     cleanUrls,
     explicitBase,
     indexRoutes,
+    i18nSiteIndex,
     session,
     devServer,
   } = params
@@ -51,6 +63,29 @@ export async function compileViteRoute(params: {
   const pagesRoot = path.isAbsolute(pagesDirOption)
     ? pagesDirOption
     : path.resolve(resolvedConfig.root, pagesDirOption)
+  const resolvedI18n = resolveI18nOptions(options.i18n)
+  const alternates = buildPageAlternates({
+    route,
+    siteIndex: i18nSiteIndex,
+    i18n: resolvedI18n,
+    rootPrefix,
+    cleanUrls,
+  })
+  const hreflangLinks = buildPageHreflangLinks({
+    route,
+    siteIndex: i18nSiteIndex,
+    i18n: resolvedI18n,
+    buildAbsoluteUrl: (htmlFileName) =>
+      buildAbsoluteRouteUrl(htmlFileName, options.site, routeBase),
+  })
+  const i18nMetaContext: I18nMetaContext | undefined =
+    resolvedI18n && route.locale
+      ? {
+          defaultLang: resolveHtmlLang(resolvedI18n, route.locale),
+          ...(hreflangLinks.length > 0 ? { hreflangLinks } : {}),
+        }
+      : undefined
+  const coreI18n = toCorePageI18nConfig(resolvedI18n, i18nSiteIndex)
 
   let entryWarnings: NonNullable<CompilePageResult['warnings']> = []
   let result: CompilePageResult
@@ -95,7 +130,11 @@ export async function compileViteRoute(params: {
         root: resolvedConfig.root,
         pagesRoot,
       })
-      const effectiveMeta = applySiteMetaDefaults(transformed.meta ?? inspected?.meta, options)
+      const effectiveMeta = applySiteMetaDefaults(
+        transformed.meta ?? inspected?.meta,
+        options,
+        i18nMetaContext,
+      )
       const usesLayout = (transformed.layout ?? inspected?.layout) !== false
       recordedRoute = {
         ...route,
@@ -108,6 +147,10 @@ export async function compileViteRoute(params: {
         frontmatter: transformed.frontmatter ?? inspected?.frontmatter,
         headings: transformed.headings,
         meta: effectiveMeta,
+        ...(resolvedI18n
+          ? { locales: resolvedI18n.locales, defaultLocale: resolvedI18n.defaultLocale }
+          : {}),
+        ...(alternates !== undefined ? { alternates } : {}),
       })
       result = await compilePage({
         entryFile: route.entryFile,
@@ -122,6 +165,7 @@ export async function compileViteRoute(params: {
         rootPrefix,
         cleanUrls,
         indexRoutes,
+        ...(coreI18n ? { i18n: coreI18n } : {}),
         metaOverride: effectiveMeta,
         pageContext,
         styleFileName: route.styleFileName,
@@ -139,13 +183,17 @@ export async function compileViteRoute(params: {
         entryWarnings = transformed.warnings
       }
     } else {
-      const pageMetaForContext = applySiteMetaDefaults(route.meta, options)
+      const pageMetaForContext = applySiteMetaDefaults(route.meta, options, i18nMetaContext)
       const pageContext = buildRoutePageContext({
         route,
         explicitBase: routeBase,
         site: options.site,
         frontmatter: route.frontmatter,
         meta: pageMetaForContext,
+        ...(resolvedI18n
+          ? { locales: resolvedI18n.locales, defaultLocale: resolvedI18n.defaultLocale }
+          : {}),
+        ...(alternates !== undefined ? { alternates } : {}),
       })
       result = await compilePage({
         entryFile: route.entryFile,
@@ -158,8 +206,9 @@ export async function compileViteRoute(params: {
         rootPrefix,
         cleanUrls,
         indexRoutes,
+        ...(coreI18n ? { i18n: coreI18n } : {}),
         metaOverride: route.meta,
-        transformMeta: (meta) => applySiteMetaDefaults(meta, options),
+        transformMeta: (meta) => applySiteMetaDefaults(meta, options, i18nMetaContext),
         pageContext,
         styleFileName: route.styleFileName,
         identityRegistry: staging

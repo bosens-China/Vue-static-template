@@ -12,6 +12,7 @@ import type { ResolvedConfig, ViteDevServer } from 'vite'
 import { resolveDiagnosticSeverity } from '../../diagnostics/index.js'
 import { appendBeforeBodyClose, createFallbackHtmlShell, TRANSITIONS_CSS } from '../../html.js'
 import { decodeDevPathname, normalizeFsPath } from '../../path-utils.js'
+import { isNotFoundRoute } from '../../routing/i18n.js'
 import type { CachedPageCompilation, PageRoute, VueStaticPluginOptions } from '../../types.js'
 import { parseCssImportParams } from '../css/at-rules.js'
 import { findUnoContext, generateSiteUnoCss } from '../unocss.js'
@@ -76,7 +77,7 @@ export async function renderDevRouteShell(
     ? fs.readFileSync(shellPath, 'utf-8')
     : createFallbackHtmlShell()
   const html = await server.transformIndexHtml(url, rawShell, originalUrl)
-  return { statusCode: matched.pagePrefix === '404' ? 404 : 200, html }
+  return { statusCode: isNotFoundRoute(matched) ? 404 : 200, html }
 }
 
 export async function findAndProcessDevVirtualCss(

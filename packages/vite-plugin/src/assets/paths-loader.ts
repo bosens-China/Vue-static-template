@@ -105,27 +105,7 @@ export function findCompanionPathsFile(vueFilePath: string): string | null {
   return null
 }
 
-export async function loadPathsEntries(
-  pathsFile: string,
-  root?: string,
-  aliases?: readonly Alias[],
-  loadModule?: ModuleLoader,
-): Promise<DynamicPagePathEntry[]> {
-  let rawValue: unknown
-
-  if (pathsFile.endsWith('.json')) {
-    rawValue = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
-  } else if (loadModule) {
-    const mod = await loadModule(pathsFile)
-    const exported = mod.default ?? mod.paths
-    rawValue = typeof exported === 'function' ? await (exported as () => unknown)() : exported
-  } else {
-    rawValue = await withEsmModule(pathsFile, root, aliases, async (mod) => {
-      const exported = mod.default ?? mod.paths
-      return typeof exported === 'function' ? await (exported as () => unknown)() : exported
-    })
-  }
-
+function parsePathsArray(rawValue: unknown, pathsFile: string): DynamicPagePathEntry[] {
   if (!Array.isArray(rawValue)) {
     throw new Error(
       `Paths file "${pathsFile}" must default-export an array or a function returning an array of { params, props?, meta? } entries.`,
@@ -150,6 +130,63 @@ export async function loadPathsEntries(
       ...(meta ? { meta } : {}),
     }
   })
+}
+
+async function evaluatePathsExportForLocales(
+  exported: unknown,
+  locales: readonly (string | undefined)[],
+  pathsFile: string,
+): Promise<Array<{ locale: string | undefined; entries: DynamicPagePathEntry[] }>> {
+  if (typeof exported === 'function') {
+    const loader = exported as (ctx: { locale?: string }) => unknown
+    const out: Array<{ locale: string | undefined; entries: DynamicPagePathEntry[] }> = []
+    for (const locale of locales) {
+      const rawValue = await loader(locale !== undefined ? { locale } : {})
+      out.push({ locale, entries: parsePathsArray(rawValue, pathsFile) })
+    }
+    return out
+  }
+  const sharedEntries = parsePathsArray(exported, pathsFile)
+  return locales.map((locale) => ({ locale, entries: sharedEntries }))
+}
+
+export async function loadPathsEntriesForLocales(params: {
+  pathsFile: string
+  locales: readonly (string | undefined)[]
+  root?: string
+  aliases?: readonly Alias[]
+  loadModule?: ModuleLoader
+}): Promise<Array<{ locale: string | undefined; entries: DynamicPagePathEntry[] }>> {
+  const { pathsFile, locales, root, aliases, loadModule } = params
+  if (locales.length === 0) return []
+  if (pathsFile.endsWith('.json')) {
+    const rawValue: unknown = JSON.parse(fs.readFileSync(pathsFile, 'utf-8'))
+    const sharedEntries = parsePathsArray(rawValue, pathsFile)
+    return locales.map((locale) => ({ locale, entries: sharedEntries }))
+  }
+  if (loadModule) {
+    const mod = await loadModule(pathsFile)
+    return evaluatePathsExportForLocales(mod.default ?? mod.paths, locales, pathsFile)
+  }
+  return withEsmModule(pathsFile, root, aliases, (mod) =>
+    evaluatePathsExportForLocales(mod.default ?? mod.paths, locales, pathsFile),
+  )
+}
+
+export async function loadPathsEntries(
+  pathsFile: string,
+  root?: string,
+  aliases?: readonly Alias[],
+  loadModule?: ModuleLoader,
+): Promise<DynamicPagePathEntry[]> {
+  const results = await loadPathsEntriesForLocales({
+    pathsFile,
+    locales: [undefined],
+    root,
+    aliases,
+    loadModule,
+  })
+  return results[0]?.entries ?? []
 }
 
 export function substituteRouteParams(

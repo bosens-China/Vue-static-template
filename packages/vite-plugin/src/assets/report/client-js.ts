@@ -36,6 +36,8 @@ export interface ComponentJsAttribution {
 export interface PageClientJsReport {
   htmlFileName: string
   routePath: string
+  routePattern?: string
+  logicalRoutePath?: string
   pagePrefix: string
   entryVueFile: string
   hasClientJs: boolean
@@ -290,6 +292,8 @@ export function analyzeSiteClientJs(params: {
     return {
       htmlFileName: route.htmlFileName,
       routePath: route.routePath,
+      ...(route.routePattern !== undefined ? { routePattern: route.routePattern } : {}),
+      ...(route.logicalRoutePath !== undefined ? { logicalRoutePath: route.logicalRoutePath } : {}),
       pagePrefix: route.pagePrefix,
       entryVueFile: entryVueRel,
       hasClientJs,

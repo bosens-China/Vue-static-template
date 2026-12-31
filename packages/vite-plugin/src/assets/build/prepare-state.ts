@@ -7,7 +7,17 @@ import {
 import type { ResolvedConfig } from 'vite'
 import { scanPages } from '../../pages.js'
 import type { ModuleLoader } from '../../resolver.js'
-import type { CachedPageCompilation, ContentExtension, PageRoute } from '../../types.js'
+import {
+  buildI18nSiteRoutesIndex,
+  resolveI18nOptions,
+  type I18nSiteRoutesIndex,
+} from '../../routing/i18n.js'
+import type {
+  CachedPageCompilation,
+  ContentExtension,
+  PageRoute,
+  VueStaticI18nOptions,
+} from '../../types.js'
 import { compileRoutesBounded } from '../dep-graph/concurrency.js'
 import { deduplicateComponentScriptVariants } from '../helpers/component-variants.js'
 import { collectDeduplicatedLocalModules, deduplicateBatchEntryScripts } from '../post-process.js'
@@ -38,11 +48,15 @@ export async function prepareBuildState(params: {
   pagesDirOption: string
   cleanUrls: boolean
   aliases: ResolvedConfig['resolve']['alias']
-  compileRoute: (route: PageRoute) => Promise<CachedPageCompilation>
+  compileRoute: (
+    route: PageRoute,
+    i18nSiteIndex?: I18nSiteRoutesIndex,
+  ) => Promise<CachedPageCompilation>
   identityRegistry?: ComponentIdentityRegistry
   loadModule?: ModuleLoader
   knownVendorByPath?: Map<string, string>
   extensions?: readonly ContentExtension[]
+  i18n?: VueStaticI18nOptions
   concurrency?: number
   timings?: TimingRecorder
 }): Promise<PreparedBuildState> {
@@ -55,12 +69,14 @@ export async function prepareBuildState(params: {
     params.aliases,
     params.loadModule,
     params.extensions,
+    params.i18n ? { i18n: params.i18n } : undefined,
   )
   stopScan?.({ count: routes.length })
+  const i18nSiteIndex = buildI18nSiteRoutesIndex(routes, resolveI18nOptions(params.i18n))
   const stopCompile = timings?.start('compileRoutes')
   const compiledList = await compileRoutesBounded({
     routes,
-    compileRoute: params.compileRoute,
+    compileRoute: (route) => params.compileRoute(route, i18nSiteIndex),
     identityRegistry: params.identityRegistry,
     concurrency: params.concurrency,
   })

@@ -16,6 +16,7 @@ export interface HtmlShellAnalysis {
   titleSpan: { start: number; end: number } | null
   metaTags: Array<{ start: number; end: number; nameAttr?: string; propertyAttr?: string }>
   canonicalLinkSpan: { start: number; end: number } | null
+  alternateHreflangLinks: Array<{ start: number; end: number; hreflang: string }>
   headLinkHrefs: AttrSpan[]
   stylesheetHrefs: string[]
   hasSpeculationRules: boolean
@@ -46,6 +47,7 @@ export function analyzeHtmlShell(html: string): HtmlShellAnalysis {
     titleSpan: null,
     metaTags: [],
     canonicalLinkSpan: null,
+    alternateHreflangLinks: [],
     headLinkHrefs: [],
     stylesheetHrefs: [],
     hasSpeculationRules: false,
@@ -112,6 +114,13 @@ export function analyzeHtmlShell(html: string): HtmlShellAnalysis {
             const isCanonical = relTokens.includes('canonical')
             if (!inBody && !analysis.canonicalLinkSpan && isCanonical) {
               analysis.canonicalLinkSpan = { start: openStart, end: openEnd }
+            }
+            if (!inBody && relTokens.includes('alternate') && attribs.hreflang) {
+              analysis.alternateHreflangLinks.push({
+                start: openStart,
+                end: openEnd,
+                hreflang: attribs.hreflang.toLowerCase(),
+              })
             }
             const hrefSpan = attrSpans.get('href')
             if (hrefSpan && inHead && !isCanonical) analysis.headLinkHrefs.push(hrefSpan)

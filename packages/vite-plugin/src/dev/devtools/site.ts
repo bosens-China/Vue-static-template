@@ -13,6 +13,11 @@ import { compileViteRoute } from '../../extensions/compile-route.js'
 import { notifyExtensionsConfigured, wrapWithExtensionContexts } from '../../extensions/index.js'
 import { normalizeExplicitBase, scanPages } from '../../pages.js'
 import { createStaticDataResolver } from '../../resolver.js'
+import {
+  buildI18nSiteRoutesIndex,
+  resolveI18nOptions,
+  toExtensionI18nConfig,
+} from '../../routing/i18n.js'
 import { syncProjectRoutesDts } from '../../routing/routes-dts.js'
 import type { CachedPageCompilation, VueStaticPluginOptions } from '../../types.js'
 import { createTimingRecorder } from '../../assets/timings/index.js'
@@ -55,6 +60,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
   }
   const pagesDirOption = pluginOptions.pagesDir ?? 'src/pages'
   const cleanUrls = pluginOptions.cleanUrls ?? false
+  const resolvedI18n = resolveI18nOptions(pluginOptions.i18n)
   const explicitBase = pluginApi.hasExplicitBaseGetter
     ? pluginApi.explicitBase
     : resolvedConfig.base === '/'
@@ -66,9 +72,16 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
     root: resolvedConfig.root,
     pagesDirOption,
     extensions: pluginOptions.extensions,
+    locales: resolvedI18n?.locales,
     write: pluginOptions.writeRoutesDts,
   })
-  const extCtx = { root: resolvedConfig.root, pagesDir: pagesDirOption, cleanUrls, explicitBase }
+  const extCtx = {
+    root: resolvedConfig.root,
+    pagesDir: pagesDirOption,
+    cleanUrls,
+    explicitBase,
+    ...(resolvedI18n ? { i18n: toExtensionI18nConfig(resolvedI18n) } : {}),
+  }
   notifyExtensionsConfigured(pluginOptions.extensions, extCtx)
 
   const session = createSiteCompileSession({
@@ -108,8 +121,10 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
       resolvedConfig.resolve.alias,
       loadModule,
       pluginOptions.extensions,
+      pluginOptions.i18n ? { i18n: pluginOptions.i18n } : undefined,
     )
     stopScan({ count: routes.length })
+    const i18nSiteIndex = buildI18nSiteRoutesIndex(routes, resolvedI18n)
     const compiledPages: CachedPageCompilation[] = []
     const stopCompile = timings.start('compileRoutes')
     for (const route of routes) {
@@ -123,6 +138,7 @@ export async function inspectSite(options: InspectSiteOptions = {}): Promise<Sit
           cleanUrls,
           explicitBase,
           indexRoutes,
+          i18nSiteIndex,
           session,
         }),
       )
