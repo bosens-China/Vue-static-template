@@ -57,6 +57,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 
   &::-webkit-scrollbar {
     width: var(--ui-scrollbar-size, 6px);
@@ -72,6 +74,12 @@
   }
   &::-webkit-scrollbar-thumb {
     border-radius: var(--ui-scrollbar-radius, 999px);
+    background-color: transparent;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+  }
+  &:hover::-webkit-scrollbar-thumb,
+  &:focus-within::-webkit-scrollbar-thumb {
     background-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18));
   }
   &::-webkit-scrollbar-thumb:hover {
@@ -85,7 +93,13 @@
 @supports not selector(::-webkit-scrollbar) {
   .lu-layout-sider-scroll {
     scrollbar-width: thin;
-    scrollbar-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18)) transparent;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color var(--ui-animate-time, 0.2s) ease;
+  }
+  .lu-layout-sider-scroll:hover,
+  .lu-layout-sider-scroll:focus-within {
+    scrollbar-color: var(--ui-scrollbar-thumb, rgba(24, 24, 27, 0.18))
+      var(--ui-scrollbar-track, transparent);
   }
 }
 

@@ -246,7 +246,7 @@ async function handleCopy() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
+  height: 32px;
   padding: 0 9px;
   border: 1px solid transparent;
   border-radius: var(--ui-radius, 4px);

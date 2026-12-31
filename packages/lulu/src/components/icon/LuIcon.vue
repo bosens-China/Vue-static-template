@@ -12,7 +12,7 @@ const {
   viewBox,
   size = 18,
   strokeWidth = 1.8,
-  fill = 'none',
+  fill,
   label = '',
 } = defineProps<{
   name?: LuIconName
@@ -34,25 +34,27 @@ const sizeMap: Record<'sm' | 'md' | 'lg', number> = {
   md: 18,
   lg: 22,
 }
+
+const iconMeta = resolveIconMeta({ name, icon, paths, viewBox })
 </script>
 
 <template>
   <svg
     class="lu-icon"
-    :viewBox="resolveIconMeta({ name, icon, paths, viewBox }).viewBox"
+    :viewBox="iconMeta.viewBox"
     :width="typeof size === 'number' ? size : sizeMap[size]"
     :height="typeof size === 'number' ? size : sizeMap[size]"
-    :fill="fill"
-    stroke="currentColor"
-    :stroke-width="strokeWidth"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    :fill="fill ?? (iconMeta.filled ? 'currentColor' : 'none')"
+    :stroke="iconMeta.filled ? 'none' : 'currentColor'"
+    :stroke-width="iconMeta.filled ? undefined : strokeWidth"
+    :stroke-linecap="iconMeta.filled ? undefined : 'round'"
+    :stroke-linejoin="iconMeta.filled ? undefined : 'round'"
     :role="label ? 'img' : undefined"
     :aria-label="label || undefined"
     :aria-hidden="label ? undefined : 'true'"
   >
     <slot>
-      <path v-for="d in resolveIconMeta({ name, icon, paths, viewBox }).paths" :d="d" />
+      <path v-for="d in iconMeta.paths" :d="d" />
     </slot>
   </svg>
 </template>

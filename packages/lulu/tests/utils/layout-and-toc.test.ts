@@ -121,6 +121,66 @@ describe('layout utils', () => {
     run(next.doc, sessionStorage)
     expect(next.scroller.scrollTop).toBe(620)
   })
+
+  it('guards closed-details active items (ar.height > 0), captures clicks, and saves on pagehide', () => {
+    const store = new Map<string, string>([['lu-sider:docs-tree', '480']])
+    const sessionStorage = {
+      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+      setItem: (k: string, v: string) => {
+        store.set(k, v)
+      },
+    }
+
+    const clickCalls: Array<{ fn: () => void; opts: unknown }> = []
+    const pagehideListeners: Array<() => void> = []
+    let scrollTop = 0
+
+    const closedDetailsActiveLink = {
+      getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }),
+    }
+    const scroller = {
+      clientHeight: 720,
+      get scrollTop() {
+        return scrollTop
+      },
+      set scrollTop(v: number) {
+        scrollTop = v
+      },
+      getBoundingClientRect: () => ({ top: 64, bottom: 784, height: 720 }),
+      querySelector: () => closedDetailsActiveLink,
+      addEventListener: () => {},
+    }
+    const aside = {
+      querySelector: (sel: string) => (sel === '.lu-layout-sider-scroll' ? scroller : null),
+      addEventListener: (ev: string, fn: () => void, opts?: unknown) => {
+        if (ev === 'click') clickCalls.push({ fn, opts })
+      },
+    }
+    const doc = {
+      currentScript: { parentElement: { previousElementSibling: aside } },
+    }
+    const win = {
+      addEventListener: (ev: string, fn: () => void) => {
+        if (ev === 'pagehide') pagehideListeners.push(fn)
+      },
+    }
+
+    const script = buildSiderPersistScript('docs-tree')
+    expect(buildSiderPersistHtml('docs-tree')).toContain('pagehide')
+
+    const runWithWindow = new Function('document', 'sessionStorage', 'window', script)
+    runWithWindow(doc, sessionStorage, win)
+
+    // Saved scrollTop is preserved instead of resetting to 0 when active link is inside closed <details>
+    expect(scroller.scrollTop).toBe(480)
+    expect(clickCalls.length).toBe(1)
+    expect(clickCalls[0].opts).toEqual({ capture: true })
+    expect(pagehideListeners.length).toBe(1)
+
+    scroller.scrollTop = 535
+    pagehideListeners[0]()
+    expect(store.get('lu-sider:docs-tree')).toBe('535')
+  })
 })
 
 describe('toc utils', () => {

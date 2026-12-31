@@ -60,13 +60,14 @@ export function buildSiderPersistScript(siderPersistKey: string): string {
     'var active=scroller.querySelector(\'[aria-current="page"],.lu-menu-link--active\');',
     'if(active&&scroller.clientHeight>0){',
     'var sr=scroller.getBoundingClientRect(),ar=active.getBoundingClientRect(),m=24;',
-    'if(!hasSaved||sr.top+m>ar.top||ar.bottom>sr.bottom-m){',
+    'if(ar.height>0&&(!hasSaved||sr.top+m>ar.top||ar.bottom>sr.bottom-m)){',
     'scroller.scrollTop=Math.max(0,scroller.scrollTop+(ar.top+ar.height/2)-(sr.top+sr.height/2))',
     '}',
     '}',
     'var save=function(){if(!(scroller.clientHeight>0))return;try{sessionStorage.setItem(k,String(Math.round(scroller.scrollTop)))}catch(e){}};',
     'scroller.addEventListener("scroll",save,{passive:true});',
-    'aside.addEventListener("click",save);',
+    'aside.addEventListener("click",save,{capture:true});',
+    'typeof window!=="undefined"&&window.addEventListener("pagehide",save);',
     '})();',
   ].join('')
 }

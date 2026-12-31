@@ -58,8 +58,7 @@ export const LU_ICON_PATHS = {
     'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
   ],
   github: [
-    'M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4',
-    'M9 18c-4.51 2-5-2-7-2',
+    'M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02A9.56 9.56 0 0 1 12 6.8c.85 0 1.7.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z',
   ],
   layers: ['M12 2 2 7l10 5 10-5-10-5Z', 'M2 17l10 5 10-5', 'M2 12l10 5 10-5'],
   'layout-grid': [
@@ -173,7 +172,10 @@ export type LuIconName = LuBuiltinIconName | LuCustomIconName
 export interface LuIconDefinition {
   readonly viewBox?: string
   readonly paths: readonly string[]
+  readonly filled?: boolean
 }
+
+export const LU_FILLED_ICONS: ReadonlySet<string> = new Set(['github'])
 
 const customIconStore: Record<string, LuIconDefinition> = {}
 
@@ -186,10 +188,12 @@ export const LU_ICON_NAMES = Object.keys(LU_ICON_PATHS) as LuBuiltinIconName[]
 export function defineIcon(
   paths: string | readonly string[],
   viewBox = '0 0 24 24',
+  filled = false,
 ): LuIconDefinition {
   return {
     viewBox,
     paths: typeof paths === 'string' ? [paths] : [...paths],
+    ...(filled ? { filled: true } : {}),
   }
 }
 
@@ -206,7 +210,11 @@ export function registerIcons(
       customIconStore[key] = { viewBox: '0 0 24 24', paths: [...entry] }
     } else {
       const def = entry as LuIconDefinition
-      customIconStore[key] = { viewBox: def.viewBox ?? '0 0 24 24', paths: [...def.paths] }
+      customIconStore[key] = {
+        viewBox: def.viewBox ?? '0 0 24 24',
+        paths: [...def.paths],
+        ...(def.filled ? { filled: true } : {}),
+      }
     }
   }
 }
@@ -232,17 +240,19 @@ export function resolveIconMeta(options: {
   paths?: string | readonly string[]
   icon?: LuIconDefinition
   viewBox?: string
-}): { viewBox: string; paths: readonly string[] } {
+}): { viewBox: string; paths: readonly string[]; filled: boolean } {
   if (options.icon) {
     return {
       viewBox: options.viewBox ?? options.icon.viewBox ?? '0 0 24 24',
       paths: options.icon.paths,
+      filled: Boolean(options.icon.filled),
     }
   }
   if (options.paths) {
     return {
       viewBox: options.viewBox ?? '0 0 24 24',
       paths: typeof options.paths === 'string' ? [options.paths] : options.paths,
+      filled: false,
     }
   }
   const key = options.name ?? 'info'
@@ -250,10 +260,12 @@ export function resolveIconMeta(options: {
     return {
       viewBox: options.viewBox ?? customIconStore[key].viewBox ?? '0 0 24 24',
       paths: customIconStore[key].paths,
+      filled: Boolean(customIconStore[key].filled),
     }
   }
   return {
     viewBox: options.viewBox ?? '0 0 24 24',
     paths: getLuIconElements(key),
+    filled: LU_FILLED_ICONS.has(key),
   }
 }

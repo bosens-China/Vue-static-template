@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compileSource } from '@vue-static-template/node'
 import { describe, expect, it } from 'vitest'
 import {
   formatBadgeCount,
@@ -15,6 +17,7 @@ import {
   resolveIconMeta,
 } from '../../src/utils/icons.js'
 
+const pkgRoot = fileURLToPath(new URL('../..', import.meta.url))
 const readSrc = (rel: string) =>
   readFileSync(fileURLToPath(new URL(`../../src/${rel}`, import.meta.url)), 'utf8')
 
@@ -82,22 +85,74 @@ describe('LuIcon', () => {
     }
   })
 
-  it('supports tree-shakeable defineIcon, paths prop, and custom registry resolution', () => {
+  it('supports tree-shakeable defineIcon, paths prop, custom registry, and filled icons', async () => {
     const customDef = defineIcon(['M1 1L23 23'], '0 0 32 32')
     const fromDef = resolveIconMeta({ icon: customDef })
     expect(fromDef.viewBox).toBe('0 0 32 32')
     expect(fromDef.paths).toEqual(['M1 1L23 23'])
+    expect(fromDef.filled).toBe(false)
+
+    const filledDef = defineIcon(['M0 0h24v24H0z'], '0 0 24 24', true)
+    expect(resolveIconMeta({ icon: filledDef }).filled).toBe(true)
 
     const fromPaths = resolveIconMeta({ paths: 'M0 0h10v10H0z', viewBox: '0 0 16 16' })
     expect(fromPaths.viewBox).toBe('0 0 16 16')
     expect(fromPaths.paths).toEqual(['M0 0h10v10H0z'])
+    expect(fromPaths.filled).toBe(false)
+
+    const githubMeta = resolveIconMeta({ name: 'github' })
+    expect(githubMeta.filled).toBe(true)
+    expect(githubMeta.paths.length).toBe(1)
+    expect(githubMeta.paths[0]).toContain('M12 2a10 10 0 0 0-3.16 19.49')
+
+    expect(resolveIconMeta({ name: 'star' }).filled).toBe(false)
 
     registerIcons({
-      'brand-badge': defineIcon(['M2 2h20v20H2z'], '0 0 24 24'),
+      'brand-badge': defineIcon(['M2 2h20v20H2z'], '0 0 24 24', true),
     })
     const fromRegistry = resolveIconMeta({ name: 'brand-badge' })
     expect(fromRegistry.paths).toEqual(['M2 2h20v20H2z'])
+    expect(fromRegistry.filled).toBe(true)
     clearCustomIcons()
+
+    const compiled = await compileSource(
+      `<script setup lang="ts">
+import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
+</script>
+
+<template>
+  <span id="gh"><LuIcon name="github" :size="16" /></span>
+  <span id="gh-custom"><LuIcon name="github" fill="#24292f" :size="16" /></span>
+  <span id="star"><LuIcon name="star" :size="16" /></span>
+</template>
+`,
+      {
+        rootDir: pkgRoot,
+        filePath: resolve(pkgRoot, 'src/__icon_test__.vue'),
+      },
+    )
+
+    expect(compiled.scripts).toEqual([])
+    const ghSvg =
+      compiled.body.match(/<span id="gh">\s*(<svg[\s\S]*?<\/svg>)\s*<\/span>/)?.[1] ?? ''
+    expect(ghSvg).toContain('fill="currentColor"')
+    expect(ghSvg).toContain('stroke="none"')
+    expect(ghSvg).not.toContain('stroke-width=')
+    expect(ghSvg).not.toContain('stroke-linecap=')
+    expect(ghSvg).not.toContain('stroke-linejoin=')
+
+    const ghCustomSvg =
+      compiled.body.match(/<span id="gh-custom">\s*(<svg[\s\S]*?<\/svg>)\s*<\/span>/)?.[1] ?? ''
+    expect(ghCustomSvg).toContain('fill="#24292f"')
+    expect(ghCustomSvg).toContain('stroke="none"')
+
+    const starSvg =
+      compiled.body.match(/<span id="star">\s*(<svg[\s\S]*?<\/svg>)\s*<\/span>/)?.[1] ?? ''
+    expect(starSvg).toContain('fill="none"')
+    expect(starSvg).toContain('stroke="currentColor"')
+    expect(starSvg).toContain('stroke-width="1.8"')
+    expect(starSvg).toContain('stroke-linecap="round"')
+    expect(starSvg).toContain('stroke-linejoin="round"')
   })
 })
 

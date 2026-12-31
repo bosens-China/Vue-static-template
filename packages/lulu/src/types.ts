@@ -152,6 +152,8 @@ export interface LuCommandItem {
   keywords?: string
 }
 
+export type LuMenuVariant = 'default' | 'tree'
+
 export interface LuMenuItem {
   label: string
   href: string
@@ -165,7 +167,21 @@ export interface LuMenuItem {
 
 export interface LuMenuGroup {
   title?: string
+  open?: boolean
+  count?: number
   items: readonly LuMenuItem[]
+}
+
+export interface LuMenuProps {
+  mode?: 'vertical' | 'horizontal'
+  variant?: LuMenuVariant
+  collapsible?: boolean
+  defaultOpen?: boolean
+  showCount?: boolean
+  groups?: readonly LuMenuGroup[]
+  items?: readonly LuMenuItem[]
+  activeHref?: string
+  ariaLabel?: string
 }
 
 export interface LuPagerLink {

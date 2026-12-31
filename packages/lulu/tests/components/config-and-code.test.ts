@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compileSource } from '@vue-static-template/node'
 import { describe, expect, it } from 'vitest'
 import { buildConfigTokenVars, serializeConfigStyle } from '../../src/utils/config.js'
 
+const pkgRoot = fileURLToPath(new URL('../..', import.meta.url))
 const readSrc = (rel: string) =>
   readFileSync(fileURLToPath(new URL(`../../src/${rel}`, import.meta.url)), 'utf8')
 
@@ -114,5 +117,58 @@ describe('LuCodeBlock & LuDemoBlock DOM code reads', () => {
     const handleCopyMatch = sfc.match(/async function handleCopy\(\)\s*\{[\s\S]*?\n\}/)
     expect(handleCopyMatch).toBeTruthy()
     expect(handleCopyMatch?.[0]).not.toMatch(/\bcopyText\(\s*code\s*\)/)
+  })
+
+  it('deduplicates redundant LuCodeBlock lang, uses 32px action buttons, and softens prose API code cells', async () => {
+    const codeSfc = readSrc('components/code-block/LuCodeBlock.vue')
+    const demoSfc = readSrc('components/demo-block/LuDemoBlock.vue')
+    const proseTables = readSrc('prose-tables.css')
+    const layoutCss = readSrc('components/layout/LuLayout.css')
+
+    expect(codeSfc).toMatch(/\.lu-code-copy \{[^}]*height: 32px/)
+    expect(codeSfc).toMatch(/\.lu-code-copy \{[^}]*border: 1px solid transparent/)
+    expect(codeSfc).toMatch(/\.lu-code-copy \{[^}]*background-color: transparent/)
+    expect(demoSfc).toMatch(/\.lu-demo-btn \{[^}]*height: 32px/)
+    expect(proseTables).toMatch(
+      /td code\.api-type \{[^}]*padding: 0[^}]*background-color: transparent/,
+    )
+    expect(proseTables).toMatch(
+      /td code\.api-default \{[^}]*padding: 0[^}]*background-color: transparent/,
+    )
+    expect(layoutCss).toContain('scrollbar-width: auto;')
+    expect(layoutCss).toContain('scrollbar-color: auto;')
+    expect(layoutCss).toContain('&:hover::-webkit-scrollbar-thumb')
+
+    const compiled = await compileSource(
+      `<script setup lang="ts">
+import LuCodeBlock from '@vue-static-template/lulu/LuCodeBlock.vue'
+</script>
+
+<template>
+  <div id="empty-title"><LuCodeBlock lang="vue" code="<div />" /></div>
+  <div id="same-title"><LuCodeBlock title="VUE" lang="vue" code="<div />" /></div>
+  <div id="distinct-title"><LuCodeBlock title="App.vue" lang="vue" code="<div />" /></div>
+</template>
+`,
+      {
+        rootDir: pkgRoot,
+        filePath: resolve(pkgRoot, 'src/__code_block_test__.vue'),
+      },
+    )
+
+    const emptyBlock =
+      compiled.body.match(/<div id="empty-title">([\s\S]*?)<\/div>\s*<div id="same-title">/)?.[1] ??
+      ''
+    const sameBlock =
+      compiled.body.match(
+        /<div id="same-title">([\s\S]*?)<\/div>\s*<div id="distinct-title">/,
+      )?.[1] ?? ''
+    const distinctBlock = compiled.body.match(/<div id="distinct-title">([\s\S]*)$/)?.[1] ?? ''
+
+    expect(emptyBlock).not.toContain('lu-code-lang')
+    expect(sameBlock).toContain('lu-code-title')
+    expect(sameBlock).not.toContain('lu-code-lang')
+    expect(distinctBlock).toContain('lu-code-title')
+    expect(distinctBlock).toContain('lu-code-lang')
   })
 })

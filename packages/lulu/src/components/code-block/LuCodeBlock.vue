@@ -31,6 +31,8 @@ const rootEl = useTemplateRef<HTMLDivElement>('codeRoot')
 const copied = ref(false)
 let resetTimer: number | undefined
 
+const showLang = Boolean(lang && title && title.trim().toLowerCase() !== lang.trim().toLowerCase())
+
 async function handleCopy() {
   const rawText = rootEl.value?.querySelector('pre code, code')?.textContent ?? ''
   const text = rawText.replace(/\r?\n$/, '')
@@ -64,8 +66,8 @@ async function handleCopy() {
       <div class="lu-code-meta">
         <span v-if="label" class="lu-code-label">{{ label }}</span>
         <span v-if="title" class="lu-code-title">{{ title }}</span>
-        <span v-if="title && lang" class="lu-code-dot" aria-hidden="true">·</span>
-        <span v-if="lang" class="lu-code-lang">{{ lang }}</span>
+        <span v-if="showLang" class="lu-code-dot" aria-hidden="true">·</span>
+        <span v-if="showLang" class="lu-code-lang">{{ lang }}</span>
       </div>
       <button
         v-if="copyable && Boolean(code || highlightedHtml)"
@@ -164,24 +166,31 @@ async function handleCopy() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 28px;
+  height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid transparent;
   border-radius: var(--ui-radius, 4px);
-  background-color: var(--ui-white, #ffffff);
-  color: var(--ui-dark, #4c5161);
+  background-color: transparent;
+  color: var(--ui-gray, #767f90);
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
+    background-color var(--ui-animate-time, 0.2s) ease,
     border-color var(--ui-animate-time, 0.2s) ease,
     color var(--ui-animate-time, 0.2s) ease;
 
   &:hover {
-    border-color: var(--ui-blue, #2a80eb);
-    color: var(--ui-blue, #2a80eb);
+    border-color: var(--ui-border, #d0d0d5);
+    background-color: var(--ui-light, #f7f9fa);
+    color: var(--ui-heading, #1e2433);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-blue, #2a80eb);
+    outline-offset: 1px;
   }
 }
 
