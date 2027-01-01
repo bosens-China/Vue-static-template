@@ -122,12 +122,12 @@ defineSlots<{
   --_cmp-accent: var(--ui-gray, #767f90);
   --_cmp-ink: var(--ui-heading, #1e2433);
   --_cmp-bg: var(--ui-light, #f7f9fa);
-  --_cmp-border: var(--ui-border, #d0d0d5);
+  --_cmp-border: var(--ui-border, #dcdfe6);
   display: flex;
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--_cmp-border);
-  border-radius: var(--lu-compare-radius, calc(var(--ui-radius, 4px) + 6px));
+  border-radius: var(--lu-compare-radius, calc(var(--ui-radius, 6px) + 6px));
   background-color: var(--ui-white, #ffffff);
   overflow: hidden;
 }
@@ -136,21 +136,21 @@ defineSlots<{
   --_cmp-accent: #15803d;
   --_cmp-ink: #166534;
   --_cmp-bg: color-mix(in srgb, var(--ui-green, #1cad70) 8%, var(--ui-white, #ffffff));
-  --_cmp-border: color-mix(in srgb, var(--ui-green, #1cad70) 32%, var(--ui-border, #d0d0d5));
+  --_cmp-border: color-mix(in srgb, var(--ui-green, #1cad70) 32%, var(--ui-border, #dcdfe6));
 }
 
 .lu-compare-col--negative {
   --_cmp-accent: #be123c;
   --_cmp-ink: #9f1239;
   --_cmp-bg: color-mix(in srgb, var(--ui-red, #eb4646) 7%, var(--ui-white, #ffffff));
-  --_cmp-border: color-mix(in srgb, var(--ui-red, #eb4646) 30%, var(--ui-border, #d0d0d5));
+  --_cmp-border: color-mix(in srgb, var(--ui-red, #eb4646) 30%, var(--ui-border, #dcdfe6));
 }
 
 .lu-compare-col--neutral {
   --_cmp-accent: var(--ui-blue, #2a80eb);
   --_cmp-ink: var(--ui-heading, #1e2433);
   --_cmp-bg: var(--ui-light, #f7f9fa);
-  --_cmp-border: var(--ui-border, #d0d0d5);
+  --_cmp-border: var(--ui-border, #dcdfe6);
 }
 
 :global(html.dark) .lu-compare-col--positive,

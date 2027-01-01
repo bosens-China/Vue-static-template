@@ -15,8 +15,8 @@
   gap: 8px;
   min-height: var(--_drop-height);
   padding: 0 14px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-drop-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-drop-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   font-family: inherit;
@@ -25,7 +25,7 @@
   white-space: nowrap;
   cursor: pointer;
   &:hover {
-    border-color: var(--ui-dark-border, #ababaf);
+    border-color: var(--ui-dark-border, #b8bec9);
     background-color: var(--ui-light, #f7f9fa);
   }
   &:focus-visible {
@@ -67,8 +67,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-drop-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-drop-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   box-shadow: var(--ui-shadow-md, 0 8px 24px rgba(15, 23, 42, 0.14));
 
@@ -114,7 +114,7 @@
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: calc(var(--ui-radius, 4px) - 1px);
+  border-radius: calc(var(--ui-radius, 6px) - 1px);
   background: transparent;
   color: var(--ui-dark, #4c5161);
   font-family: inherit;

@@ -149,7 +149,7 @@ export function buildThemeInitScript(): string {
     "      root.style.setProperty('--ui-blue', isDark ? palette[2] : palette[0])",
     "      root.style.setProperty('--ui-dark-blue', isDark ? palette[3] : palette[1])",
     '    }',
-    "    var savedVars = localStorage.getItem('lulu-theme-vars') || localStorage.getItem('lulu-vst-custom-vars')",
+    "    var savedVars = localStorage.getItem('lulu-theme-vars')",
     '    if (savedVars) {',
     '      var parsed = JSON.parse(savedVars)',
     '      Object.keys(parsed).forEach(function (key) {',

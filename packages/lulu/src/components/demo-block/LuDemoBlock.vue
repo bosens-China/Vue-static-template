@@ -206,8 +206,8 @@ async function handleCopy() {
 }
 
 .lu-demo-box {
-  border: 1px solid var(--lu-demo-border, var(--ui-border, #d0d0d5));
-  border-radius: var(--lu-demo-radius, calc(var(--ui-radius, 4px) + 2px));
+  border: 1px solid var(--lu-demo-border, var(--ui-border, #dcdfe6));
+  border-radius: var(--lu-demo-radius, calc(var(--ui-radius, 6px) + 2px));
   background-color: var(--lu-demo-bg, var(--ui-page-bg, #ffffff));
   overflow: hidden;
 }
@@ -223,7 +223,7 @@ async function handleCopy() {
   flex-wrap: wrap;
   gap: 8px;
   padding: 6px 12px;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 .lu-demo-bar-left,
@@ -249,7 +249,7 @@ async function handleCopy() {
   height: 32px;
   padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   background-color: transparent;
   color: var(--ui-gray, #767f90);
   font-family: inherit;
@@ -289,7 +289,7 @@ async function handleCopy() {
 }
 
 .lu-demo-code {
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-code-bg, var(--ui-light, #f7f9fa));
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId, useTemplateRef, watch } from 'vite-plugin-vue-static'
+import { useId, useTemplateRef, watchEffect } from 'vite-plugin-vue-static'
 import type { LuSelectOption, LuSize } from '../../../dist/types.js'
 
 export type { LuSelectOption }
@@ -9,7 +9,6 @@ const {
   name = '',
   size = 'md',
   options = [],
-  modelValue,
   value = '',
   placeholder = '',
   disabled = false,
@@ -23,7 +22,6 @@ const {
   name?: string
   size?: LuSize
   options?: readonly LuSelectOption[]
-  modelValue?: string
   value?: string
   placeholder?: string
   disabled?: boolean
@@ -34,34 +32,36 @@ const {
   ariaLabel?: string
 }>()
 
+const model = defineModel<string>({ default: value })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
   change: [value: string]
 }>()
 
 const fallbackId = useId()
 const selectEl = useTemplateRef<HTMLSelectElement>('selectEl')
-const initialValue = modelValue ?? value
+const initialValue = model.value
 
-watch(
-  () => modelValue,
-  (nextVal) => {
-    if (nextVal === undefined) {
-      return
-    }
-    if (selectEl.value && selectEl.value.value !== nextVal) {
-      selectEl.value.value = nextVal
-    }
-  },
-  { immediate: true },
-)
+watchEffect((onCleanup) => {
+  const form = selectEl.value?.form
+  if (!form) {
+    return
+  }
+  const onFormReset = () => {
+    model.value = initialValue
+  }
+  form.addEventListener('reset', onFormReset)
+  onCleanup(() => {
+    form.removeEventListener('reset', onFormReset)
+  })
+})
 
 function handleChange(event: Event) {
   const target = event.target as HTMLSelectElement | null
   if (!target) {
     return
   }
-  emit('update:modelValue', target.value)
+  model.value = target.value
   emit('change', target.value)
 }
 </script>
@@ -78,6 +78,7 @@ function handleChange(event: Event) {
     >
       <select
         ref="selectEl"
+        v-model="model"
         :id="id || fallbackId"
         class="lu-select"
         :name="name || undefined"
@@ -88,15 +89,10 @@ function handleChange(event: Event) {
         :aria-invalid="invalid ? 'true' : undefined"
         @change="handleChange"
       >
-        <option v-if="placeholder" value="" :selected="initialValue === ''">
+        <option v-if="placeholder" value="">
           {{ placeholder }}
         </option>
-        <option
-          v-for="opt in options"
-          :value="opt.value"
-          :disabled="opt.disabled"
-          :selected="opt.value === initialValue"
-        >
+        <option v-for="opt in options" :value="opt.value" :disabled="opt.disabled">
           {{ opt.label }}
         </option>
       </select>
@@ -132,8 +128,8 @@ function handleChange(event: Event) {
   width: 100%;
   height: var(--lu-select-height, var(--ui-component-height, 40px));
   padding: 0 36px 0 12px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-select-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-select-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   background-image: none;
   color: var(--ui-dark, #4c5161);
@@ -153,7 +149,7 @@ function handleChange(event: Event) {
   }
 
   &:hover:not(:disabled) {
-    border-color: var(--ui-dark-border, #ababaf);
+    border-color: var(--ui-dark-border, #b8bec9);
   }
 
   &:focus:not(:disabled) {

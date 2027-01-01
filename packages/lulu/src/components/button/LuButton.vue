@@ -91,7 +91,7 @@ defineSlots<{
 <style scoped>
 .lu-button {
   --_btn-height: var(--lu-button-height, var(--ui-component-height, 40px));
-  --_btn-radius: var(--lu-button-radius, var(--ui-radius, 4px));
+  --_btn-radius: var(--lu-button-radius, var(--ui-radius, 6px));
   --_btn-padding-x: var(--lu-button-padding-x, 16px);
   --_btn-font-size: var(--lu-button-font-size, var(--ui-font, 14px));
   --_btn-icon-size: var(--lu-button-icon-size, 16px);
@@ -101,7 +101,7 @@ defineSlots<{
   gap: 7px;
   height: var(--_btn-height);
   padding: 0 var(--_btn-padding-x);
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: var(--_btn-radius);
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
@@ -121,7 +121,7 @@ defineSlots<{
     box-shadow var(--ui-animate-time, 0.2s) ease;
 
   &:hover:not(:disabled, [aria-disabled='true']) {
-    border-color: var(--ui-dark-border, #ababaf);
+    border-color: var(--ui-dark-border, #b8bec9);
     background-color: var(--ui-light, #f7f9fa);
     color: var(--ui-heading, #1e2433);
   }
@@ -216,12 +216,12 @@ defineSlots<{
 }
 
 .lu-button--ghost {
-  border-color: color-mix(in srgb, var(--ui-border, #d0d0d5) 60%, transparent);
+  border-color: color-mix(in srgb, var(--ui-border, #dcdfe6) 60%, transparent);
   background-color: color-mix(in srgb, var(--ui-dark, #4c5161) 4%, transparent);
   color: var(--ui-dark, #4c5161);
 
   &:hover:not(:disabled, [aria-disabled='true']) {
-    border-color: var(--ui-border, #d0d0d5);
+    border-color: var(--ui-border, #dcdfe6);
     background-color: color-mix(in srgb, var(--ui-dark, #4c5161) 9%, transparent);
     color: var(--ui-heading, #1e2433);
   }

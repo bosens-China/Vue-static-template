@@ -72,8 +72,8 @@ const {
   gap: 6px;
   min-width: 0;
   padding: var(--lu-pager-padding, 16px 18px);
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-pager-radius, calc(var(--ui-radius, 4px) + 2px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-pager-radius, calc(var(--ui-radius, 6px) + 2px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   text-decoration: none;

@@ -23,8 +23,8 @@
 .lu-step {
   --_dot-color: var(--ui-gray, #767f90);
   --_dot-bg: var(--ui-white, #ffffff);
-  --_dot-border: var(--ui-border, #d0d0d5);
-  --_line-color: var(--ui-light-border, #ededef);
+  --_dot-border: var(--ui-border, #dcdfe6);
+  --_line-color: var(--ui-light-border, #ebeef2);
   position: relative;
   display: flex;
   min-width: 0;
@@ -116,8 +116,8 @@
 .lu-step--finish {
   --_dot-color: var(--_step-finish);
   --_dot-bg: color-mix(in srgb, var(--_step-finish) 12%, var(--ui-white, #ffffff));
-  --_dot-border: color-mix(in srgb, var(--_step-finish) 55%, var(--ui-border, #d0d0d5));
-  --_line-color: color-mix(in srgb, var(--_step-finish) 45%, var(--ui-border, #d0d0d5));
+  --_dot-border: color-mix(in srgb, var(--_step-finish) 55%, var(--ui-border, #dcdfe6));
+  --_line-color: color-mix(in srgb, var(--_step-finish) 45%, var(--ui-border, #dcdfe6));
 }
 
 .lu-step--process {
@@ -203,7 +203,7 @@
   line-height: 1.2;
   color: var(--ui-gray, #767f90);
   background-color: var(--ui-light, #f7f9fa);
-  border: 1px solid var(--ui-light-border, #ededef);
+  border: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 .lu-step--process .lu-step-badge {

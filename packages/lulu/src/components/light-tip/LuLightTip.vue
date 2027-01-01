@@ -154,7 +154,7 @@ function showTip(event?: Event) {
   gap: 10px;
   max-width: calc(100vw - 32px);
   padding: 10px 18px;
-  border-radius: var(--lu-light-tip-radius, var(--ui-radius, 4px));
+  border-radius: var(--lu-light-tip-radius, var(--ui-radius, 6px));
   font-size: var(--ui-font, 14px);
   font-weight: 500;
   line-height: 1.45;

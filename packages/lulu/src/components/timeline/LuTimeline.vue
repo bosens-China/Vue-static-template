@@ -145,7 +145,7 @@ const {
   min-height: 14px;
   margin-top: 6px;
   margin-bottom: -19px;
-  background-color: var(--ui-border, #d0d0d5);
+  background-color: var(--ui-border, #dcdfe6);
 }
 
 .lu-timeline--compact .lu-timeline-line {
@@ -187,7 +187,7 @@ const {
   line-height: 1.3;
   color: var(--ui-gray, #767f90);
   background-color: var(--ui-light, #f7f9fa);
-  border: 1px solid var(--ui-light-border, #ededef);
+  border: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 .lu-timeline-item--primary .lu-timeline-badge {

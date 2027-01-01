@@ -47,7 +47,7 @@ const tipId = useId()
   &:focus-visible {
     outline: 2px solid var(--ui-blue, #2a80eb);
     outline-offset: 2px;
-    border-radius: var(--ui-radius, 4px);
+    border-radius: var(--ui-radius, 6px);
   }
 }
 
@@ -63,7 +63,7 @@ const tipId = useId()
   width: max-content;
   max-width: 260px;
   padding: 6px 10px;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   background-color: var(--ui-tip-bg, #2f3542);
   color: var(--ui-tip-text, #ffffff);
   font-size: 12px;

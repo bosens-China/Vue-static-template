@@ -35,7 +35,7 @@ defineSlots<{
   align-items: center;
   gap: 5px;
   border: 1px solid transparent;
-  border-radius: var(--lu-tag-radius, var(--ui-radius, 4px));
+  border-radius: var(--lu-tag-radius, var(--ui-radius, 6px));
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -87,7 +87,7 @@ defineSlots<{
 .lu-tag--outline {
   color: var(--_tag-text);
   background-color: transparent;
-  border-color: color-mix(in srgb, var(--_tag-color) 55%, var(--ui-border, #d0d0d5));
+  border-color: color-mix(in srgb, var(--_tag-color) 55%, var(--ui-border, #dcdfe6));
 }
 
 .lu-tag--solid {

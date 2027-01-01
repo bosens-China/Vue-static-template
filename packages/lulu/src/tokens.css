@@ -41,9 +41,9 @@
   --ui-disabled-bg: #f5f7fa;
 
   /* Hairline borders */
-  --ui-border: #d0d0d5;
-  --ui-dark-border: #ababaf;
-  --ui-light-border: #ededef;
+  --ui-border: #dcdfe6;
+  --ui-dark-border: #b8bec9;
+  --ui-light-border: #ebeef2;
 
   /* Overlay, tooltip & elevation */
   --ui-tip-bg: #18181b;
@@ -69,19 +69,19 @@
   --ui-space-lg: 18px;
   --ui-space-xl: 24px;
   --ui-opacity: 0.45;
-  --ui-radius: 4px;
+  --ui-radius: 6px;
   --ui-font: 14px;
   --ui-line-height: 20px;
   --ui-component-height: 40px;
   --ui-z-index: 100;
   --ui-animate-time: 0.2s;
   --ui-font-sans:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
-    'Hiragino Sans GB', 'Noto Sans CJK SC', sans-serif;
+    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --ui-font-display: var(--ui-font-sans);
   --ui-font-mono:
-    'Cascadia Mono', 'Cascadia Code', Consolas, SFMono-Regular, Menlo, Monaco, 'Liberation Mono',
-    'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace;
+    'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, 'Liberation Mono', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace;
 
   color-scheme: light;
 }

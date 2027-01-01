@@ -49,7 +49,7 @@ function ensurePortal(): HTMLDivElement | null {
     el.style.gap = '10px'
     el.style.maxWidth = 'calc(100vw - 32px)'
     el.style.padding = '10px 18px'
-    el.style.borderRadius = 'var(--lu-light-tip-radius, var(--ui-radius, 4px))'
+    el.style.borderRadius = 'var(--lu-light-tip-radius, var(--ui-radius, 6px))'
     el.style.fontSize = 'var(--ui-font, 14px)'
     el.style.fontWeight = '500'
     el.style.lineHeight = '1.45'

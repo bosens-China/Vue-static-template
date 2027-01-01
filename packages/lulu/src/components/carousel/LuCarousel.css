@@ -40,7 +40,7 @@
   &:focus-visible {
     outline: 2px solid var(--ui-blue, #2a80eb);
     outline-offset: 2px;
-    border-radius: calc(var(--ui-radius, 4px) + 6px);
+    border-radius: calc(var(--ui-radius, 6px) + 6px);
   }
 }
 
@@ -53,8 +53,8 @@
 .lu-carousel-slide {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-carousel-radius, calc(var(--ui-radius, 4px) + 6px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-carousel-radius, calc(var(--ui-radius, 6px) + 6px));
   background-color: var(--ui-white, #ffffff);
   overflow: hidden;
 }
@@ -119,7 +119,7 @@
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: 999px;
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-heading, #1e2433);
@@ -174,7 +174,7 @@
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background-color: var(--ui-border, #d0d0d5);
+  background-color: var(--ui-border, #dcdfe6);
   cursor: pointer;
   transition:
     width var(--ui-animate-time, 0.2s) ease,

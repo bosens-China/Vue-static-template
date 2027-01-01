@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch, watchEffect } from 'vite-plugin-vue-static'
+import { computed, useId, useTemplateRef, watchEffect } from 'vite-plugin-vue-static'
 import LuIcon from '../icon/LuIcon.vue'
 import type { LuIconName } from '../../../dist/utils/icons.js'
 import type { LuSize } from '../../../dist/types.js'
@@ -10,7 +10,6 @@ const {
   type = 'text',
   size = 'md',
   placeholder = '',
-  modelValue,
   value = '',
   clearable = false,
   disabled = false,
@@ -34,7 +33,6 @@ const {
   type?: 'text' | 'email' | 'password' | 'search' | 'url' | 'number' | 'tel'
   size?: LuSize
   placeholder?: string
-  modelValue?: string
   value?: string
   clearable?: boolean
   disabled?: boolean
@@ -54,8 +52,9 @@ const {
   inputmode?: 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search'
 }>()
 
+const model = defineModel<string>({ default: value })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
   input: [value: string]
   change: [value: string]
   clear: []
@@ -68,28 +67,16 @@ defineSlots<{
 
 const fallbackId = useId()
 const inputEl = useTemplateRef<HTMLInputElement>('inputEl')
-const initialValue = modelValue ?? value
-const currentValue = ref(initialValue)
-const showClear = computed(
-  () => clearable && !disabled && !readonly && currentValue.value.length > 0,
-)
+const initialValue = model.value
+const showClear = computed(() => clearable && !disabled && !readonly && model.value.length > 0)
 let suppressDomEvents = false
 
-watch(
-  () => modelValue,
-  (nextVal) => {
-    if (nextVal === undefined) {
-      return
-    }
-    if (nextVal !== currentValue.value) {
-      currentValue.value = nextVal
-    }
-    if (inputEl.value && inputEl.value.value !== nextVal) {
-      inputEl.value.value = nextVal
-    }
-  },
-  { immediate: true },
-)
+watchEffect(() => {
+  const el = inputEl.value
+  if (el && el.value !== model.value) {
+    el.value = model.value
+  }
+})
 
 watchEffect((onCleanup) => {
   const form = inputEl.value?.form
@@ -97,9 +84,9 @@ watchEffect((onCleanup) => {
     return
   }
   const onFormReset = () => {
-    currentValue.value = initialValue
-    if (modelValue !== undefined && modelValue !== initialValue) {
-      emit('update:modelValue', initialValue)
+    model.value = initialValue
+    if (inputEl.value && inputEl.value.value !== initialValue) {
+      inputEl.value.value = initialValue
     }
   }
   form.addEventListener('reset', onFormReset)
@@ -116,8 +103,7 @@ function handleInput(event: Event) {
   if (!target) {
     return
   }
-  currentValue.value = target.value
-  emit('update:modelValue', target.value)
+  model.value = target.value
   emit('input', target.value)
 }
 
@@ -129,7 +115,7 @@ function handleChange(event: Event) {
   if (!target) {
     return
   }
-  currentValue.value = target.value
+  model.value = target.value
   emit('change', target.value)
 }
 
@@ -137,7 +123,7 @@ function handleClear() {
   if (disabled || readonly) {
     return
   }
-  currentValue.value = ''
+  model.value = ''
   if (inputEl.value) {
     inputEl.value.value = ''
     suppressDomEvents = true
@@ -149,7 +135,6 @@ function handleClear() {
     }
     inputEl.value.focus()
   }
-  emit('update:modelValue', '')
   emit('input', '')
   emit('change', '')
   emit('clear')
@@ -177,7 +162,7 @@ function handleClear() {
         :class="clearable ? 'lu-input--clearable' : undefined"
         :type="type"
         :name="name || undefined"
-        :value="initialValue"
+        :value="type === 'password' ? undefined : model"
         :placeholder="placeholder"
         :disabled="disabled"
         :readonly="readonly"
@@ -227,15 +212,15 @@ function handleClear() {
   height: var(--lu-input-height, var(--ui-component-height, 40px));
   padding: 0 var(--lu-input-padding-x, 11px);
   gap: 7px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-input-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-input-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   transition:
     border-color var(--ui-animate-time, 0.2s) ease,
     box-shadow var(--ui-animate-time, 0.2s) ease;
 
   &:hover:not(.lu-input-box--disabled):not(:has(.lu-input:disabled)) {
-    border-color: var(--ui-dark-border, #ababaf);
+    border-color: var(--ui-dark-border, #b8bec9);
   }
 
   &:focus-within:not(.lu-input-box--disabled):not(:has(.lu-input:disabled)) {
@@ -270,7 +255,7 @@ function handleClear() {
 .lu-input-box--disabled,
 .lu-input-box:has(.lu-input:disabled) {
   background-color: var(--ui-disabled-bg, #f5f7fa);
-  border-color: var(--ui-light-border, #ededef);
+  border-color: var(--ui-light-border, #ebeef2);
   cursor: not-allowed;
 }
 

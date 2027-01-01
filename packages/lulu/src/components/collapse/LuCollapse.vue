@@ -51,23 +51,23 @@ defineSlots<{
 
 <style scoped>
 .lu-collapse {
-  border-radius: var(--lu-collapse-radius, var(--ui-radius, 4px));
+  border-radius: var(--lu-collapse-radius, var(--ui-radius, 6px));
   color: var(--ui-dark, #4c5161);
 }
 
 .lu-collapse--default {
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   background-color: var(--ui-white, #ffffff);
 }
 
 .lu-collapse--card {
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   background-color: var(--ui-light, #f7f9fa);
 }
 
 .lu-collapse--ghost {
   border: 0;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   border-radius: 0;
   background-color: transparent;
 }
@@ -138,7 +138,7 @@ defineSlots<{
 
 .lu-collapse-body {
   padding: 14px 16px;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   font-size: 14px;
   line-height: 1.65;
   color: var(--ui-dark, #4c5161);

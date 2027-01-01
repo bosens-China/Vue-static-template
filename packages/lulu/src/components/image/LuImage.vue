@@ -84,8 +84,8 @@ const {
   display: block;
   width: 100%;
   padding: 0;
-  border: 1px solid var(--lu-image-border, var(--ui-light-border, #ededef));
-  border-radius: var(--lu-image-radius, calc(var(--ui-radius, 4px) + 2px));
+  border: 1px solid var(--lu-image-border, var(--ui-light-border, #ebeef2));
+  border-radius: var(--lu-image-radius, calc(var(--ui-radius, 6px) + 2px));
   background-color: var(--ui-light, #f7f9fa);
   overflow: hidden;
 }

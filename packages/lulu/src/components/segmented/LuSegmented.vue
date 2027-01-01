@@ -7,7 +7,6 @@ export type { LuSegmentedOption }
 
 const {
   options = [],
-  modelValue,
   defaultValue = '',
   name = '',
   size = 'md',
@@ -16,7 +15,6 @@ const {
   ariaLabel = '分段选项',
 } = defineProps<{
   options?: readonly LuSegmentedOption[]
-  modelValue?: string
   defaultValue?: string
   name?: string
   size?: LuSize
@@ -25,8 +23,9 @@ const {
   ariaLabel?: string
 }>()
 
+const model = defineModel<string>()
+
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
   change: [value: string]
 }>()
 
@@ -37,6 +36,7 @@ const staticDefaultOpt = defaultValue
   : undefined
 const staticInitValue = (staticDefaultOpt ?? options.find((opt) => !opt.disabled))?.value ?? ''
 const activeValue = ref('')
+let controlled = model.value !== undefined
 
 function getRadioInputs(): HTMLInputElement[] {
   return rootEl.value
@@ -64,10 +64,11 @@ function syncRadioChecked(val: string) {
 }
 
 watch(
-  [() => modelValue, () => defaultValue, () => rootEl.value],
+  [() => model.value, () => defaultValue, () => rootEl.value],
   ([nextVal, nextDefault]) => {
     if (!rootEl.value) return
     if (nextVal !== undefined) {
+      if (nextVal !== activeValue.value) controlled = true
       const matched = getRadioInputs().find((input) => input.value === nextVal && !input.disabled)
       if (!matched) return
       if (nextVal !== activeValue.value) activeValue.value = nextVal
@@ -88,7 +89,12 @@ watchEffect((onCleanup) => {
     return
   }
   const onFormReset = () => {
-    activeValue.value = modelValue ?? resolveInitialDomValue(defaultValue)
+    const next =
+      controlled && model.value !== undefined ? model.value : resolveInitialDomValue(defaultValue)
+    activeValue.value = next
+    if (!controlled) {
+      model.value = undefined
+    }
     queueMicrotask(() => {
       syncRadioChecked(activeValue.value)
     })
@@ -109,8 +115,8 @@ function handleGroupChange(event: Event) {
     return
   }
   activeValue.value = target.value
+  model.value = target.value
   syncRadioChecked(target.value)
-  emit('update:modelValue', target.value)
   emit('change', target.value)
 }
 </script>
@@ -157,8 +163,8 @@ function handleGroupChange(event: Event) {
   align-items: stretch;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--lu-segmented-radius, var(--ui-radius, 4px)) + 2px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--lu-segmented-radius, var(--ui-radius, 6px)) + 2px);
   background-color: var(--ui-light, #f7f9fa);
   max-width: 100%;
   box-sizing: border-box;
@@ -190,7 +196,7 @@ function handleGroupChange(event: Event) {
   gap: 6px;
   height: calc(var(--ui-component-height, 40px) - 8px);
   padding: 0 12px;
-  border-radius: var(--lu-segmented-radius, var(--ui-radius, 4px));
+  border-radius: var(--lu-segmented-radius, var(--ui-radius, 6px));
   font-size: calc(var(--ui-font, 14px) - 0.5px);
   font-weight: 500;
   color: var(--ui-gray, #767f90);

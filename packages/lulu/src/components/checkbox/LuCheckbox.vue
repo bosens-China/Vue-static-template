@@ -162,8 +162,8 @@ function clearIndeterminate() {
   width: var(--_cb-size);
   height: var(--_cb-size);
   margin: 0;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-checkbox-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-checkbox-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   cursor: inherit;
   flex-shrink: 0;

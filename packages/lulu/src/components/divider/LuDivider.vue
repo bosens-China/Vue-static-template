@@ -77,7 +77,7 @@ defineSlots<{
 .lu-divider-line {
   flex: 1 1 auto;
   height: 0;
-  border-top: 1px solid var(--ui-border, #d0d0d5);
+  border-top: 1px solid var(--ui-border, #dcdfe6);
 }
 
 .lu-divider--dashed .lu-divider-line {
@@ -121,7 +121,7 @@ defineSlots<{
   height: 1em;
   margin: 0 8px;
   vertical-align: middle;
-  border-left: 1px solid var(--ui-border, #d0d0d5);
+  border-left: 1px solid var(--ui-border, #dcdfe6);
 }
 
 .lu-divider--vertical.lu-divider--dashed {

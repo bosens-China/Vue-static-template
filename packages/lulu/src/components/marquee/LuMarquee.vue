@@ -135,8 +135,8 @@ defineSlots<{
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-marquee-radius, calc(var(--ui-radius, 4px) + 6px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-marquee-radius, calc(var(--ui-radius, 6px) + 6px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-heading, #1e2433);
   text-decoration: none;
@@ -188,7 +188,7 @@ defineSlots<{
   font-weight: 600;
   color: var(--ui-gray, #767f90);
   background-color: var(--ui-light, #f7f9fa);
-  border: 1px solid var(--ui-light-border, #ededef);
+  border: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 @keyframes lu-marquee-scroll {

@@ -41,8 +41,8 @@ defineSlots<{
   text-align: center;
   gap: 8px;
   padding: 40px 20px;
-  border: 1px dashed var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px dashed var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   background-color: var(--ui-light, #f7f9fa);
 }
 
@@ -59,7 +59,7 @@ defineSlots<{
   height: 48px;
   border-radius: 50%;
   background-color: var(--ui-white, #ffffff);
-  border: 1px solid var(--ui-light-border, #ededef);
+  border: 1px solid var(--ui-light-border, #ebeef2);
   color: var(--ui-dark-gray, #a2a9b6);
 }
 

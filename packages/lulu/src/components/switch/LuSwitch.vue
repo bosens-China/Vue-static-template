@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch, watchEffect } from 'vite-plugin-vue-static'
+import { computed, useId, useTemplateRef, watchEffect } from 'vite-plugin-vue-static'
 import type { LuSize } from '../../../dist/types.js'
 
 const {
@@ -8,7 +8,6 @@ const {
   name = '',
   value = 'on',
   size = 'md',
-  modelValue,
   checked = false,
   disabled = false,
   required = false,
@@ -21,7 +20,6 @@ const {
   name?: string
   value?: string
   size?: LuSize
-  modelValue?: boolean
   checked?: boolean
   disabled?: boolean
   required?: boolean
@@ -30,41 +28,25 @@ const {
   showStatus?: boolean
 }>()
 
+const enabled = defineModel<boolean>({ default: checked })
+
 const emit = defineEmits<{
-  'update:modelValue': [checked: boolean]
   change: [checked: boolean]
 }>()
 
 const fallbackId = useId()
 const switchInput = useTemplateRef<HTMLInputElement>('switchInput')
-const initialChecked = modelValue ?? checked
-const enabled = ref(initialChecked)
+const initialChecked = Boolean(enabled.value)
 const ariaChecked = computed(() => (enabled.value ? 'true' : 'false'))
 const statusText = computed(() => (enabled.value ? onLabel : offLabel))
 
 watchEffect(() => {
   const el = switchInput.value
-  if (el && el.checked !== enabled.value) {
-    el.checked = enabled.value
+  const normalized = Boolean(enabled.value)
+  if (el && el.checked !== normalized) {
+    el.checked = normalized
   }
 })
-
-watch(
-  () => modelValue,
-  (nextChecked) => {
-    if (nextChecked === undefined) {
-      return
-    }
-    const normalized = Boolean(nextChecked)
-    if (normalized !== enabled.value) {
-      enabled.value = normalized
-    }
-    if (switchInput.value && switchInput.value.checked !== normalized) {
-      switchInput.value.checked = normalized
-    }
-  },
-  { immediate: true },
-)
 
 watchEffect((onCleanup) => {
   const form = switchInput.value?.form
@@ -87,13 +69,13 @@ function handleToggle() {
   if (disabled) {
     return
   }
-  enabled.value = !enabled.value
+  const next = !enabled.value
+  enabled.value = next
   if (switchInput.value) {
-    switchInput.value.checked = enabled.value
+    switchInput.value.checked = next
     switchInput.value.dispatchEvent(new Event('change', { bubbles: true }))
   }
-  emit('update:modelValue', enabled.value)
-  emit('change', enabled.value)
+  emit('change', next)
 }
 </script>
 
@@ -109,7 +91,7 @@ function handleToggle() {
         class="lu-switch-native"
         :name="name || undefined"
         :value="value"
-        :checked="initialChecked"
+        :checked="enabled"
         :disabled="disabled"
         :required="required"
         :data-lu-label="label || name || undefined"

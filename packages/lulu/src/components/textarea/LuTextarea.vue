@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch, watchEffect } from 'vite-plugin-vue-static'
+import { computed, useId, useTemplateRef, watchEffect } from 'vite-plugin-vue-static'
 import LuIcon from '../icon/LuIcon.vue'
 import type { LuSize } from '../../../dist/types.js'
 
@@ -8,7 +8,6 @@ const {
   name = '',
   size = 'md',
   placeholder = '',
-  modelValue,
   value = '',
   clearable = false,
   rows = 4,
@@ -24,7 +23,6 @@ const {
   name?: string
   size?: LuSize
   placeholder?: string
-  modelValue?: string
   value?: string
   clearable?: boolean
   rows?: number
@@ -37,8 +35,9 @@ const {
   ariaLabel?: string
 }>()
 
+const model = defineModel<string>({ default: value })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: string]
   input: [value: string]
   change: [value: string]
   clear: []
@@ -46,28 +45,9 @@ const emit = defineEmits<{
 
 const fallbackId = useId()
 const textareaEl = useTemplateRef<HTMLTextAreaElement>('textareaEl')
-const initialValue = modelValue ?? value
-const currentValue = ref(initialValue)
-const showClear = computed(
-  () => clearable && !disabled && !readonly && currentValue.value.length > 0,
-)
+const initialValue = model.value
+const showClear = computed(() => clearable && !disabled && !readonly && model.value.length > 0)
 let suppressDomEvents = false
-
-watch(
-  () => modelValue,
-  (nextVal) => {
-    if (nextVal === undefined) {
-      return
-    }
-    if (nextVal !== currentValue.value) {
-      currentValue.value = nextVal
-    }
-    if (textareaEl.value && textareaEl.value.value !== nextVal) {
-      textareaEl.value.value = nextVal
-    }
-  },
-  { immediate: true },
-)
 
 watchEffect((onCleanup) => {
   const form = textareaEl.value?.form
@@ -75,10 +55,7 @@ watchEffect((onCleanup) => {
     return
   }
   const onFormReset = () => {
-    currentValue.value = initialValue
-    if (modelValue !== undefined && modelValue !== initialValue) {
-      emit('update:modelValue', initialValue)
-    }
+    model.value = initialValue
   }
   form.addEventListener('reset', onFormReset)
   onCleanup(() => {
@@ -94,8 +71,7 @@ function handleInput(event: Event) {
   if (!target) {
     return
   }
-  currentValue.value = target.value
-  emit('update:modelValue', target.value)
+  model.value = target.value
   emit('input', target.value)
 }
 
@@ -107,7 +83,7 @@ function handleChange(event: Event) {
   if (!target) {
     return
   }
-  currentValue.value = target.value
+  model.value = target.value
   emit('change', target.value)
 }
 
@@ -115,7 +91,7 @@ function handleClear() {
   if (disabled || readonly) {
     return
   }
-  currentValue.value = ''
+  model.value = ''
   if (textareaEl.value) {
     textareaEl.value.value = ''
     suppressDomEvents = true
@@ -127,7 +103,6 @@ function handleClear() {
     }
     textareaEl.value.focus()
   }
-  emit('update:modelValue', '')
   emit('input', '')
   emit('change', '')
   emit('clear')
@@ -142,6 +117,7 @@ function handleClear() {
     <div class="lu-textarea-wrap">
       <textarea
         ref="textareaEl"
+        v-model="model"
         :id="id || fallbackId"
         class="lu-textarea"
         :class="[
@@ -161,7 +137,7 @@ function handleClear() {
         :aria-invalid="invalid ? 'true' : undefined"
         @input="handleInput"
         @change="handleChange"
-        >{{ initialValue }}</textarea>
+      ></textarea>
       <button
         v-if="clearable"
         v-show="showClear"
@@ -208,8 +184,8 @@ function handleClear() {
   display: block;
   width: 100%;
   padding: var(--lu-textarea-padding, 10px 12px);
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-textarea-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-textarea-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   font-family: inherit;
@@ -227,7 +203,7 @@ function handleClear() {
   }
 
   &:hover:not(:disabled) {
-    border-color: var(--ui-dark-border, #ababaf);
+    border-color: var(--ui-dark-border, #b8bec9);
   }
 
   &:focus:not(:disabled) {

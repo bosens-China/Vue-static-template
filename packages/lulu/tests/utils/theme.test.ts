@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { useLightTip } from '../../src/composables/useLightTip.js'
 import { hideLightTip, showLightTip } from '../../src/utils/light-tip.js'
@@ -220,6 +222,48 @@ describe('theme utils & useTheme', () => {
       g.document = prevDoc
       g.CustomEvent = prevCE
     }
+  })
+
+  it('uses 6px default radius, ignores removed legacy storage key, and exposes modernized tokens.css', async () => {
+    vi.resetModules()
+    const g = globalThis as Record<string, unknown>
+    const [prevWin, prevDoc] = [g.window, g.document]
+    const env = createMockDomEnv(false, {
+      'lulu-vst-custom-vars': JSON.stringify({ '--ui-radius': '12px' }),
+    })
+    g.window = env.win
+    g.document = env.doc
+    try {
+      const { useTheme } = await import('../../src/composables/useTheme.js')
+      const store = useTheme()
+      expect(store.radius.value).toBe(6)
+      expect(env.styleProps.get('--ui-radius')).toBeUndefined()
+    } finally {
+      g.window = prevWin
+      g.document = prevDoc
+    }
+
+    const initScript = buildThemeInitScript()
+    expect(initScript).not.toContain('lulu-vst-custom-vars')
+    const initEnv = createMockDomEnv(false, {
+      'lulu-vst-custom-vars': JSON.stringify({ '--ui-radius': '12px' }),
+    })
+    new Function('window', 'document', 'localStorage', initScript)(
+      initEnv.win,
+      initEnv.doc,
+      initEnv.localStorage,
+    )
+    expect(initEnv.styleProps.get('--ui-radius')).toBeUndefined()
+
+    const tokensCss = readFileSync(
+      fileURLToPath(new URL('../../src/tokens.css', import.meta.url)),
+      'utf8',
+    )
+    expect(tokensCss).toContain('--ui-blue: #2a80eb;')
+    expect(tokensCss).toContain('--ui-border: #dcdfe6;')
+    expect(tokensCss).toContain('--ui-radius: 6px;')
+    expect(tokensCss).toContain("'Inter'")
+    expect(tokensCss).toContain("'JetBrains Mono'")
   })
 })
 

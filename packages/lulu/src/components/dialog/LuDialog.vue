@@ -229,8 +229,8 @@ function handleBackdropClick(event: MouseEvent) {
 .lu-dialog {
   padding: 0;
   max-height: min(85dvh, calc(100dvh - 32px));
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-dialog-radius, calc(var(--ui-radius, 4px) + 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-dialog-radius, calc(var(--ui-radius, 6px) + 4px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   box-shadow: var(--ui-shadow-md, 0 12px 32px rgba(15, 23, 42, 0.2));
@@ -255,7 +255,7 @@ function handleBackdropClick(event: MouseEvent) {
   justify-content: space-between;
   gap: 16px;
   padding: 18px var(--lu-dialog-padding, 20px) 14px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
   flex-shrink: 0;
 }
 
@@ -284,7 +284,7 @@ function handleBackdropClick(event: MouseEvent) {
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   background: transparent;
   color: var(--ui-gray, #767f90);
   cursor: pointer;
@@ -344,7 +344,7 @@ function handleBackdropClick(event: MouseEvent) {
   justify-content: flex-end;
   gap: 10px;
   padding: 12px var(--lu-dialog-padding, 20px);
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-light, #f7f9fa);
   flex-shrink: 0;
 }

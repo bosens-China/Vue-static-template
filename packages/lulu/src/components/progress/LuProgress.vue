@@ -77,11 +77,11 @@ const {
   appearance: none;
   border: 0;
   border-radius: var(--lu-progress-radius, 999px);
-  background-color: var(--ui-light-border, #ededef);
+  background-color: var(--ui-light-border, #ebeef2);
   overflow: hidden;
 
   &::-webkit-progress-bar {
-    background-color: var(--ui-light-border, #ededef);
+    background-color: var(--ui-light-border, #ebeef2);
     border-radius: var(--lu-progress-radius, 999px);
   }
 

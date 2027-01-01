@@ -101,8 +101,8 @@ async function handleCopy() {
 .lu-code-block {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   background-color: var(--ui-code-bg, var(--ui-light, #f7f9fa));
   overflow: hidden;
 }
@@ -114,7 +114,7 @@ async function handleCopy() {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-white, #ffffff);
 }
 
@@ -169,7 +169,7 @@ async function handleCopy() {
   height: 32px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   background-color: transparent;
   color: var(--ui-gray, #767f90);
   font-family: inherit;
@@ -183,7 +183,7 @@ async function handleCopy() {
     color var(--ui-animate-time, 0.2s) ease;
 
   &:hover {
-    border-color: var(--ui-border, #d0d0d5);
+    border-color: var(--ui-border, #dcdfe6);
     background-color: var(--ui-light, #f7f9fa);
     color: var(--ui-heading, #1e2433);
   }

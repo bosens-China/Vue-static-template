@@ -21,12 +21,11 @@ export type { LuThemeMode, LuThemePreset }
 
 const MODE_STORAGE_KEY = COLOR_MODE_STORAGE_KEY
 const VARS_STORAGE_KEY = 'lulu-theme-vars'
-const LEGACY_VARS_STORAGE_KEY = 'lulu-vst-custom-vars'
 const PRESET_STORAGE_KEY = 'lulu-theme-preset'
 const SYNC_EVENT_NAME = COLOR_MODE_SYNC_EVENT
 
 const DEFAULT_PRESET_ID = 'lulu-blue'
-const DEFAULT_RADIUS = 4
+const DEFAULT_RADIUS = 6
 const DEFAULT_COMPONENT_HEIGHT = 40
 const DEFAULT_FONT_SIZE = 14
 
@@ -52,9 +51,7 @@ function readStoredPreset(): string {
 function readStoredNumber(varName: string, fallback: number): number {
   if (typeof window === 'undefined') return fallback
   try {
-    const raw =
-      window.localStorage.getItem(VARS_STORAGE_KEY) ??
-      window.localStorage.getItem(LEGACY_VARS_STORAGE_KEY)
+    const raw = window.localStorage.getItem(VARS_STORAGE_KEY)
     if (!raw) return fallback
     const val = (JSON.parse(raw) as Record<string, string>)[varName]
     if (!val) return fallback
@@ -159,10 +156,8 @@ function createThemeStore() {
         }
         if (Object.keys(nonColorVars).length > 0) {
           window.localStorage.setItem(VARS_STORAGE_KEY, JSON.stringify(nonColorVars))
-          window.localStorage.removeItem(LEGACY_VARS_STORAGE_KEY)
         } else {
           window.localStorage.removeItem(VARS_STORAGE_KEY)
-          window.localStorage.removeItem(LEGACY_VARS_STORAGE_KEY)
         }
       } catch {
         // ignore private storage restrictions

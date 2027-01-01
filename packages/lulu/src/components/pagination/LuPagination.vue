@@ -6,21 +6,20 @@ import type { LuSize } from '../../../dist/types.js'
 const {
   total = 120,
   pageSize = 10,
-  modelValue,
   currentPage = 1,
   siblingCount = 1,
   size = 'md',
 } = defineProps<{
   total?: number
   pageSize?: number
-  modelValue?: number
   currentPage?: number
   siblingCount?: number
   size?: LuSize
 }>()
 
+const modelValue = defineModel<number>()
+
 const emit = defineEmits<{
-  'update:modelValue': [page: number]
   change: [page: number]
 }>()
 
@@ -32,14 +31,14 @@ const totalPages = computed(() => Math.max(1, Math.ceil(safeTotal.value / safePa
 const initialTotal = Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0
 const initialPageSize = Number.isFinite(pageSize) ? Math.max(1, Math.floor(pageSize)) : 10
 const initialPages = Math.max(1, Math.ceil(initialTotal / initialPageSize))
-const page = ref(clampPage(modelValue ?? currentPage, initialPages))
+const page = ref(clampPage(modelValue.value ?? currentPage, initialPages))
 const model = computed(() => buildPaginationModel(page.value, totalPages.value, siblingCount))
 const summaryText = computed(
   () => `第 ${model.value.currentPage} / ${model.value.totalPages} 页 · 共 ${safeTotal.value} 条`,
 )
 
 watch(
-  () => modelValue,
+  () => modelValue.value,
   (nextPage) => {
     if (nextPage === undefined) {
       return
@@ -56,7 +55,7 @@ watch(totalPages, (nextTotalPages) => {
   const clamped = clampPage(page.value, nextTotalPages)
   if (clamped !== page.value) {
     page.value = clamped
-    emit('update:modelValue', clamped)
+    modelValue.value = clamped
     emit('change', clamped)
   }
 })
@@ -67,7 +66,7 @@ function goToPage(nextPage: number) {
     return
   }
   page.value = clamped
-  emit('update:modelValue', clamped)
+  modelValue.value = clamped
   emit('change', clamped)
 }
 
@@ -167,8 +166,8 @@ function goNext() {
   min-width: var(--_pg-size);
   height: var(--_pg-size);
   padding: 0 10px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-pagination-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-pagination-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   font-family: inherit;

@@ -125,7 +125,7 @@ const STATUS_LABEL_MAP: Record<'online' | 'busy' | 'away' | 'offline', string> =
   height: var(--_avatar-size, 38px);
   flex-shrink: 0;
   border-radius: var(--lu-avatar-radius, 50%);
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   background-color: var(--ui-light, #f7f9fa);
   color: var(--ui-heading, #1e2433);
   font-size: var(--_avatar-font, 13px);
@@ -136,7 +136,7 @@ const STATUS_LABEL_MAP: Record<'online' | 'busy' | 'away' | 'offline', string> =
 }
 
 .lu-avatar--square {
-  border-radius: var(--lu-avatar-radius, calc(var(--ui-radius, 4px) + 2px));
+  border-radius: var(--lu-avatar-radius, calc(var(--ui-radius, 6px) + 2px));
 }
 
 .lu-avatar--primary {

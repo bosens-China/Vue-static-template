@@ -173,7 +173,7 @@ watchEffect((onCleanup) => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border-left: 1px solid var(--ui-light-border, #ededef);
+  border-left: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 .lu-toc-item {
@@ -231,8 +231,8 @@ watchEffect((onCleanup) => {
 
 .lu-toc-mobile {
   display: none;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-toc-radius, calc(var(--ui-radius, 4px) + 2px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-toc-radius, calc(var(--ui-radius, 6px) + 2px));
   background-color: var(--ui-light, #f7f9fa);
 }
 
@@ -256,7 +256,7 @@ watchEffect((onCleanup) => {
   &:focus-visible {
     outline: 2px solid var(--ui-blue, #2a80eb);
     outline-offset: -2px;
-    border-radius: var(--lu-toc-radius, calc(var(--ui-radius, 4px) + 2px));
+    border-radius: var(--lu-toc-radius, calc(var(--ui-radius, 6px) + 2px));
   }
 }
 
@@ -281,7 +281,7 @@ watchEffect((onCleanup) => {
   margin: 0;
   padding: 4px 10px 10px 14px;
   border-left: 0;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 @media (max-width: 1024px) {

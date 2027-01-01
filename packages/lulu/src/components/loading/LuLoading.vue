@@ -55,7 +55,7 @@ defineSlots<{
 <style scoped>
 .lu-loading-host {
   position: relative;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   overflow: hidden;
 }
 
@@ -95,7 +95,7 @@ defineSlots<{
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2.5px solid var(--ui-border, #d0d0d5);
+  border: 2.5px solid var(--ui-border, #dcdfe6);
   border-top-color: var(--ui-dark, #4c5161);
   animation: lu-loading-spin 0.85s linear infinite;
   flex-shrink: 0;

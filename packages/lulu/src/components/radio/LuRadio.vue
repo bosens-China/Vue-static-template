@@ -139,7 +139,7 @@ const fallbackId = useId()
   width: var(--_radio-size);
   height: var(--_radio-size);
   margin: 0;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: 50%;
   background-color: var(--ui-white, #ffffff);
   cursor: inherit;

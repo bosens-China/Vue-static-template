@@ -9,18 +9,17 @@ const {
     { key: 'tab1', label: '概览' },
     { key: 'tab2', label: '配置' },
   ],
-  modelValue = '',
   defaultActive = '',
   variant = 'line',
 } = defineProps<{
   items?: readonly LuTabItem[]
-  modelValue?: string
   defaultActive?: string
   variant?: 'line' | 'card' | 'pill'
 }>()
 
+const model = defineModel<string>({ default: '' })
+
 const emit = defineEmits<{
-  'update:modelValue': [key: string]
   change: [key: string]
 }>()
 
@@ -77,7 +76,7 @@ function syncTabsDom(preferredKey: string) {
 }
 
 watch(
-  [() => modelValue, () => defaultActive, () => rootEl.value],
+  [() => model.value, () => defaultActive, () => rootEl.value],
   ([nextModel, nextDefault]) => {
     if (!rootEl.value) return
     syncTabsDom(nextModel || nextDefault || activeKey.value)
@@ -89,7 +88,7 @@ function activateTab(btn: HTMLButtonElement, moveFocus = false) {
   const key = btn.dataset.tabKey ?? ''
   if (!key || btn.disabled) return
   syncTabsDom(key)
-  emit('update:modelValue', key)
+  model.value = key
   emit('change', key)
   if (moveFocus) btn.focus()
 }
@@ -180,7 +179,7 @@ function handleTabKeydown(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-bottom: 1px solid var(--ui-border, #d0d0d5);
+  border-bottom: 1px solid var(--ui-border, #dcdfe6);
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -218,7 +217,7 @@ function handleTabKeydown(event: KeyboardEvent) {
   &:focus-visible {
     outline: 2px solid var(--ui-blue, #2a80eb);
     outline-offset: -2px;
-    border-radius: var(--ui-radius, 4px);
+    border-radius: var(--ui-radius, 6px);
   }
 
   &.lu-tab-trigger--active {
@@ -251,10 +250,10 @@ function handleTabKeydown(event: KeyboardEvent) {
   .lu-tab-trigger {
     border: 1px solid transparent;
     border-bottom: 0;
-    border-radius: var(--ui-radius, 4px) var(--ui-radius, 4px) 0 0;
+    border-radius: var(--ui-radius, 6px) var(--ui-radius, 6px) 0 0;
 
     &.lu-tab-trigger--active {
-      border-color: var(--ui-border, #d0d0d5);
+      border-color: var(--ui-border, #dcdfe6);
       background-color: var(--ui-white, #ffffff);
 
       &::after {
@@ -273,15 +272,15 @@ function handleTabKeydown(event: KeyboardEvent) {
     padding: 4px;
     gap: 4px;
     border-bottom: 0;
-    border: 1px solid var(--ui-border, #d0d0d5);
-    border-radius: calc(var(--ui-radius, 4px) + 2px);
+    border: 1px solid var(--ui-border, #dcdfe6);
+    border-radius: calc(var(--ui-radius, 6px) + 2px);
     background-color: var(--ui-light, #f7f9fa);
   }
 
   .lu-tab-trigger {
     height: 32px;
     padding: 0 14px;
-    border-radius: var(--ui-radius, 4px);
+    border-radius: var(--ui-radius, 6px);
 
     &.lu-tab-trigger--active {
       background-color: var(--ui-white, #ffffff);

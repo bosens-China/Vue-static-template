@@ -1,7 +1,7 @@
 .lu-table-shell {
   width: 100%;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--lu-table-radius, var(--ui-radius, 4px));
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--lu-table-radius, var(--ui-radius, 6px));
   background-color: var(--ui-white, #ffffff);
   overflow: hidden;
 }
@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-light, #f7f9fa);
 
   &:empty {
@@ -98,7 +98,7 @@
 .lu-table th,
 .lu-table td {
   padding: var(--lu-table-cell-padding, 11px 14px);
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
   vertical-align: middle;
 }
 
@@ -112,7 +112,7 @@
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
-  border-bottom: 1px solid var(--ui-border, #d0d0d5);
+  border-bottom: 1px solid var(--ui-border, #dcdfe6);
 }
 
 .lu-table:not(.lu-table--paged) tbody tr:last-child td,
@@ -131,7 +131,7 @@
 
 .lu-table--bordered th,
 .lu-table--bordered td {
-  border-right: 1px solid var(--ui-light-border, #ededef);
+  border-right: 1px solid var(--ui-light-border, #ebeef2);
 }
 .lu-table--bordered th:last-child,
 .lu-table--bordered td:last-child {
@@ -202,7 +202,7 @@
   width: 72%;
   height: 14px;
   border-radius: 3px;
-  background-color: var(--ui-light-border, #ededef);
+  background-color: var(--ui-light-border, #ebeef2);
   animation: lu-table-pulse 1.3s ease-in-out infinite;
 }
 
@@ -213,7 +213,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-light, #f7f9fa);
 }
 
@@ -237,8 +237,8 @@
   min-width: 30px;
   height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--ui-radius, 4px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--ui-radius, 6px);
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
   font-family: inherit;

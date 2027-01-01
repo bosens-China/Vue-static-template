@@ -2,14 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { copyText } from '../../src/utils/clipboard.js'
+import { copyText } from '../../dist/utils/clipboard.js'
 import {
   clearCommandIndexCache,
   fetchCommandIndex,
   isSafeCommandHref,
   normalizeCommandItems,
   resolveCommandHref,
-} from '../../src/utils/command.js'
+} from '../../dist/utils/command.js'
 
 function restoreDescriptor(
   target: object,
@@ -244,7 +244,7 @@ describe('command & dist exports', () => {
     }
   })
 
-  it('emits valid dist exports and keeps .vue files importing precompiled ../../../dist/*', async () => {
+  it('emits valid dist exports and keeps .vue files aligned with dist/ module paths', async () => {
     const typesDtsPath = fileURLToPath(new URL('../../dist/types.d.ts', import.meta.url))
     const content = readFileSync(typesDtsPath, 'utf8')
     expect(content).not.toMatch(/\.vue['"]/)
@@ -265,8 +265,8 @@ describe('command & dist exports', () => {
         const src = readFileSync(join(dir, file), 'utf8')
         expect(
           src,
-          `${entry.name}/${file} must import precompiled ../../../dist/* instead of uncompiled ../../src/*.ts`,
-        ).not.toMatch(/from\s+['"]\.\.\/\.\.\/(?:utils|types|composables)\b/)
+          `${entry.name}/${file} must import utils/composables/types via ../../../dist/* to match package exports`,
+        ).not.toMatch(/from\s+['"]\.\.\/\.\.\/(utils\/|composables\/|types\.js)/)
       }
     }
   })

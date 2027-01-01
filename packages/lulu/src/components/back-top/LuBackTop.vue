@@ -77,7 +77,7 @@ watchEffect((onCleanup) => {
   width: var(--lu-back-top-size, 40px);
   height: var(--lu-back-top-size, 40px);
   padding: 0;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: var(--lu-back-top-radius, 999px);
   background-color: color-mix(in srgb, var(--ui-white, #ffffff) 94%, transparent);
   color: var(--ui-heading, #1e2433);

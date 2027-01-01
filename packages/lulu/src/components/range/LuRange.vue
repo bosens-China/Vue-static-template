@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, useTemplateRef, watch, watchEffect } from 'vite-plugin-vue-static'
+import { computed, useId, useTemplateRef, watchEffect } from 'vite-plugin-vue-static'
 import { clampRangeValue, computeRangePercent } from '../../../dist/utils/range.js'
 
 const {
@@ -9,7 +9,6 @@ const {
   min = 0,
   max = 100,
   step = 1,
-  modelValue,
   value = 50,
   unit = '',
   disabled = false,
@@ -20,49 +19,33 @@ const {
   min?: number
   max?: number
   step?: number
-  modelValue?: number
   value?: number
   unit?: string
   disabled?: boolean
 }>()
 
+const fallbackValue = clampRangeValue(value, min, max, step)
+const model = defineModel<number>({ default: fallbackValue })
+
 const emit = defineEmits<{
-  'update:modelValue': [value: number]
   change: [value: number]
 }>()
 
 const fallbackId = useId()
 const inputEl = useTemplateRef<HTMLInputElement>('inputEl')
-const initialValue = clampRangeValue(modelValue ?? value, min, max, step)
-const currentValue = ref(initialValue)
-const percent = computed(() => computeRangePercent(currentValue.value, min, max))
-const displayValue = computed(() => `${currentValue.value}${unit}`)
+const clampedValue = computed(() => clampRangeValue(model.value, min, max, step))
+const initialValue = clampedValue.value
+const percent = computed(() => computeRangePercent(clampedValue.value, min, max))
+const displayValue = computed(() => `${clampedValue.value}${unit}`)
 const trackStyle = computed(() => `--_range-percent: ${percent.value}%`)
 
 watchEffect(() => {
   const el = inputEl.value
-  const next = String(currentValue.value)
+  const next = String(clampedValue.value)
   if (el && el.value !== next) {
     el.value = next
   }
 })
-
-watch(
-  () => modelValue,
-  (nextVal) => {
-    if (nextVal === undefined) {
-      return
-    }
-    const clamped = clampRangeValue(nextVal, min, max, step)
-    if (clamped !== currentValue.value) {
-      currentValue.value = clamped
-    }
-    if (inputEl.value && Number(inputEl.value.value) !== clamped) {
-      inputEl.value.value = String(clamped)
-    }
-  },
-  { immediate: true },
-)
 
 watchEffect((onCleanup) => {
   const form = inputEl.value?.form
@@ -70,7 +53,10 @@ watchEffect((onCleanup) => {
     return
   }
   const onFormReset = () => {
-    currentValue.value = initialValue
+    model.value = initialValue
+    if (inputEl.value && inputEl.value.value !== String(initialValue)) {
+      inputEl.value.value = String(initialValue)
+    }
   }
   form.addEventListener('reset', onFormReset)
   onCleanup(() => {
@@ -84,8 +70,7 @@ function handleInput(event: Event) {
     return
   }
   const next = clampRangeValue(Number(target.value), min, max, step)
-  currentValue.value = next
-  emit('update:modelValue', next)
+  model.value = next
   emit('change', next)
 }
 </script>
@@ -106,7 +91,7 @@ function handleInput(event: Event) {
         :min="min"
         :max="max"
         :step="step"
-        :value="initialValue"
+        :value="clampedValue"
         :disabled="disabled"
         :aria-label="label || '滑块调节'"
         @input="handleInput"
@@ -171,8 +156,8 @@ function handleInput(event: Event) {
     to right,
     var(--ui-blue, #2a80eb) 0%,
     var(--ui-blue, #2a80eb) var(--_range-percent, 50%),
-    var(--ui-light-border, #ededef) var(--_range-percent, 50%),
-    var(--ui-light-border, #ededef) 100%
+    var(--ui-light-border, #ebeef2) var(--_range-percent, 50%),
+    var(--ui-light-border, #ebeef2) 100%
   );
   outline: none;
   cursor: pointer;

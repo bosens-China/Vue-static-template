@@ -55,8 +55,8 @@ const iconMap: Record<'info' | 'success' | 'warning' | 'danger', LuIconName> = {
   align-items: flex-start;
   gap: 12px;
   padding: var(--lu-alert-padding, 14px 16px);
-  border: 1px solid color-mix(in srgb, var(--_alert-tone) 30%, var(--ui-border, #d0d0d5));
-  border-radius: var(--lu-alert-radius, calc(var(--ui-radius, 4px) + 2px));
+  border: 1px solid color-mix(in srgb, var(--_alert-tone) 30%, var(--ui-border, #dcdfe6));
+  border-radius: var(--lu-alert-radius, calc(var(--ui-radius, 6px) + 2px));
   background-color: color-mix(in srgb, var(--_alert-tone) 7%, var(--ui-white, #ffffff));
   color: var(--ui-dark, #4c5161);
 }

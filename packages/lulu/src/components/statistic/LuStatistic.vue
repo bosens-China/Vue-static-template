@@ -98,14 +98,14 @@ defineSlots<{
   gap: 8px;
   min-width: 0;
   padding: var(--lu-stat-padding, 20px);
-  border-radius: var(--lu-stat-radius, calc(var(--ui-radius, 4px) + 6px));
+  border-radius: var(--lu-stat-radius, calc(var(--ui-radius, 6px) + 6px));
   background-color: var(--ui-white, #ffffff);
   color: var(--ui-dark, #4c5161);
 }
 
 .lu-stat--card,
 .lu-stat--bordered {
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
 }
 
 .lu-stat--subtle,
@@ -246,7 +246,7 @@ defineSlots<{
 .lu-stat-footer {
   margin-top: 4px;
   padding-top: 10px;
-  border-top: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
   font-size: 12.5px;
   color: var(--ui-gray, #767f90);
 
