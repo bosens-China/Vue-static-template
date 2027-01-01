@@ -58,7 +58,7 @@ export const zhGuideEntries: HooksPageEntry[] = [
         heading: '响应式架构与导入约定',
         badge: '轻信号内核',
         paragraphs: [
-          '在 Vue Static Template 中，纯局部无逃逸的标量 `ref()` 与 `computed()` 会在编译期擦除（0 B 运行时）。当页面引入 `@vue-static-template/use` 或自定义外部 `useXxx` 组合式函数时，编译器自动按需接入单份共享惰性 Proxy 内核（[`@vue-static-template/core/reactivity`](../framework/api/core.html)，Tree-shaking 后约 `3.7 KB gzip`）；纯静态页面继续保持 0 B JS。',
+          '在 Vue Static Template 中，纯局部无逃逸的标量 `ref()` 与 `computed()` 会在编译期擦除（0 B 运行时）。当页面引入 `@vue-static-template/use` 或自定义外部 `useXxx` 组合式函数时，编译器自动按需接入单份共享惰性 Proxy 内核（[`@vue-static-template/core/reactivity`](../framework/api/reactivity-core.html)，Tree-shaking 后约 `3.7 KB gzip`）；纯静态页面继续保持 0 B JS。',
           '在 `.vue` 文件中统一从 [`vite-plugin-vue-static`](../framework/api/vite-plugin.html) 导入响应式原语；在独立 `.ts` 组合式函数或 Store 模块中，请从 [`@vue-static-template/core/reactivity`](../framework/api/reactivity-core.html) 导入，切勿从 `vue` 导入运行时符号。',
           '自定义组合式函数与 `defineStore()` 返回的调用函数须遵循 `useXxx`（`/^use[A-Z]/`）命名规范，便于编译器将其识别为浏览器端组合式调用。',
         ],

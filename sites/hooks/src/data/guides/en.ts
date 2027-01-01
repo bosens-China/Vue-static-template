@@ -58,7 +58,7 @@ export const enGuideEntries: HooksPageEntry[] = [
         heading: 'Reactivity Architecture & Import Rules',
         badge: 'Lazy Proxy kernel',
         paragraphs: [
-          'In Vue Static Template, local non-escaping scalar `ref()` and `computed()` calls are erased at compile time (0 B runtime). When a page imports `@vue-static-template/use` or a custom external `useXxx` composable, the compiler attaches a single shared lazy Proxy kernel ([`@vue-static-template/core/reactivity`](../framework/api/core.html), ~`3.7 KB gzip` after tree-shaking). Pure static pages keep emitting 0 B JS.',
+          'In Vue Static Template, local non-escaping scalar `ref()` and `computed()` calls are erased at compile time (0 B runtime). When a page imports `@vue-static-template/use` or a custom external `useXxx` composable, the compiler attaches a single shared lazy Proxy kernel ([`@vue-static-template/core/reactivity`](../framework/api/reactivity-core.html), ~`3.7 KB gzip` after tree-shaking). Pure static pages keep emitting 0 B JS.',
           'Inside `.vue` files, import reactivity primitives from [`vite-plugin-vue-static`](../framework/api/vite-plugin.html). Inside standalone `.ts` composables or store modules, import them from [`@vue-static-template/core/reactivity`](../framework/api/reactivity-core.html). Never import runtime symbols from `vue`.',
           'Name custom composables and store hooks returned by `defineStore()` with a `useXxx` prefix (`/^use[A-Z]/`) so the compiler recognizes them as browser composables.',
         ],

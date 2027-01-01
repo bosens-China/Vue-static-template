@@ -33,7 +33,7 @@ export const enDomEventsHooks: HooksPageEntry[] = [
         fullTypes: SIG_ELEMENT_EFFECT_TYPES,
         paragraphs: [
           'Calls `setup(el)` whenever the target resolves to a non-null element. Any returned cleanup runs via [`onWatcherCleanup`](../framework/api/reactivity-core.html) on change, re-run, or stop.',
-          'Returns a no-op stop handle during SSR/SSG when `window` is missing. Unlike the other five DOM composables, cleanup registers via `onWatcherCleanup(stop, true)`.',
+          'Returns a no-op stop handle during SSR/SSG when `window` is missing. All six DOM composables call `onWatcherCleanup(stop, true)`; unlike the other five, `useElementEffect` does not additionally register `_onScopeDispose(stop)`, so cleanup runs only via watcher cleanup or calling `stop()`.',
         ],
         table: {
           headers: ['Parameter', 'Type', 'Description'],

@@ -99,7 +99,7 @@ const tocItems = article.sections.map((section) => ({ id: section.id, label: sec
       </header>
 
       <TipBox v-if="article.isZhFallback" :title="ui.zhNoticeTitle" variant="default">
-        <span>{{ ui.zhNoticeBody }} </span>
+        <span>{{ ui.zhNoticeBody }}</span>
         <a :href="zhFallbackHref" class="fw-inline-link">{{ ui.zhNoticeLink }}</a>
       </TipBox>
 

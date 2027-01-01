@@ -35,6 +35,9 @@ export const nodeApiPage: ApiPageDoc = {
   pagePrefix?: string
   routePath?: string
   rootPrefix?: string
+  cleanUrls?: boolean
+  indexRoutes?: ReadonlySet<string>
+  pageContext?: Partial<PageContext>
   metaOverride?: PageMeta
   styleFileName?: string
   scriptFileName?: string

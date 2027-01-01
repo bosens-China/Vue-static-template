@@ -13,7 +13,8 @@ export const interactionRecipeDocs: DocEntry[] = [
         heading: '主题切换与防闪烁脚本',
         paragraphs: [
           '仅需跟随系统深浅色时，纯 CSS `prefers-color-scheme` 即可保持 0 B JS。',
-          '需要手动切换并持久化时，把读取 `localStorage` 并切换根元素 class 的逻辑放进 `index.html` 的 `<head>` 内联脚本里，避免深色用户首屏闪白；运行期切换交给 `useLocalStorage` 或下一节的 `defineStore()`（完整 API 见 [Hooks 频道](../../hooks/overview.html)）。',
+          '需要手动切换并持久化时，把读取 `localStorage` 并切换根元素 class 的逻辑放进 `index.html` 的 `<head>` 内联脚本里，避免深色用户首屏闪白。',
+          '运行期切换交给 `useLocalStorage` 或下一节的 `defineStore()`（完整 API 见 [Hooks 频道](../../hooks/overview.html)）。',
         ],
         code: {
           lang: 'html',
@@ -35,7 +36,8 @@ export const interactionRecipeDocs: DocEntry[] = [
         id: 'recipe-shared-store',
         heading: '跨页共享状态（defineStore）',
         paragraphs: [
-          '多个组件或页面共享主题、字号等状态时，直接使用 `@vue-static-template/use` 的 [defineStore()](../../hooks/store.html)。配置 `persist` 与 `htmlAttrs` 后，`vite-plugin-vue-static` 会自动向用到该 Store 的页面 `<head>` 注入防闪烁脚本，未使用的页面保持 0 B 注入。',
+          '多个组件或页面共享主题、字号等状态时，直接使用 `@vue-static-template/use` 的 [defineStore()](../../hooks/store.html)。',
+          '配置 `persist` 与 `htmlAttrs` 后，`vite-plugin-vue-static` 会自动向用到该 Store 的页面 `<head>` 注入防闪烁脚本，未使用的页面保持 0 B 注入。',
         ],
         code: {
           lang: 'ts',
@@ -149,7 +151,8 @@ async function submit(event: SubmitEvent) {
         id: 'recipe-rich-island',
         heading: '重交互孤岛按需挂载',
         paragraphs: [
-          '极少数需要高频流式 diff 的模块（如 AI 对话面板、复杂协同画板）不需要把整页改回 SPA：在 `.vue` 里只输出占位容器，进入视口后通过 `useIntersectionObserver`（见 [DOM Hooks](../../hooks/dom.html)）动态 `import()` 独立 Web Component 或轻量渲染器挂载，让页面其余部分继续保持 0 B JS。',
+          '极少数需要高频流式 diff 的模块（如 AI 对话面板、复杂协同画板）无需把整页改回 SPA。',
+          '在 `.vue` 里只输出占位容器，进入视口后通过 `useIntersectionObserver`（见 [DOM Hooks](../../hooks/dom.html)）动态 `import()` 独立 Web Component 或轻量渲染器挂载，让其余内容保持 0 B JS。',
         ],
       },
     ],

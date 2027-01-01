@@ -102,7 +102,8 @@ export default defineConfig({
           '生产构建复用 Vite 原生 `build.cssCodeSplit` 控制拆分粒度，并在合并前通过 `preprocessCSS` 执行 PostCSS 与路径重写。全部 CSS 默认经 Lightning CSS 压缩（`build.cssMinify: true`）。',
         ],
         bullets: [
-          '**默认拆分（`build.cssCodeSplit: true`）**：单页合并为 1 份 `assets/css/pages/<page>.css`；多页按布局前缀提取公共底座 `common-[hash].css`（次级布局组为 `common-2-[hash].css`），各页剩余样式合并为 `pages/<page>.css`，每页严格 1～2 个 `<link>`。',
+          '**默认拆分（`build.cssCodeSplit: true`）**：单页合并为 1 份 `assets/css/pages/<page>-[hash].css`；多页按布局前缀提取 `common-[hash].css`（次级布局组为 `common-2-[hash].css`）。',
+          "各页剩余样式合并为 `pages/<page>-[hash].css`，每页严格 1～2 个 `<link>`；设为 `hash: 'external' | 'none'` 时省略页面 CSS 哈希。",
           '**全站合并（`build.cssCodeSplit: false`）**：全站合并为唯一 1 份 `assets/css/style-[hash].css`；若 `index.html` 含手写全局 CSS，则隔离为 `assets/css/global-[hash].css`。',
           '**开发与调试**：设为 `build: { cssMinify: false }` 可展开 CSS 并保留来源注释；`vite dev` 支持纯 CSS 原地热更新，不触发整页重载。',
         ],
@@ -198,7 +199,7 @@ const introHref = href('/docs/[slug]', { slug: 'introduction' })
         heading: '批量路由（[param].vue 和 .paths.ts）',
         paragraphs: [
           '文章、文档和详情页共用同一套模板时，创建 `[slug].vue` 并搭配同级 `[slug].paths.ts`（或 `.paths.js`、`.paths.json`），使用 [definePaths()](../api/routing-and-endpoints.html#define-paths) 返回页面列表。',
-          '`.paths.ts` 仅在 Node.js 构建与开发期执行，不会进入浏览器产物。批量生成的页面自动共享 `assets/css/pages/<batchSlug>.css`；若交互入口一致，JS 也会自动去重。',
+          "`.paths.ts` 仅在 Node.js 构建与开发期执行，不会进入浏览器产物。批量生成的页面自动共享 `assets/css/pages/<batchSlug>-[hash].css`（`hash: 'external' | 'none'` 时无哈希）；若交互入口一致，JS 也会自动去重。",
         ],
         code: {
           lang: 'ts',

@@ -27,7 +27,7 @@ export const vitePluginOptionsApiPage: ApiPageDoc = {
 export type BundleStrategy = 'auto' | 'readable' | 'compact'
 
 export interface VueStaticDiagnosticsOptions {
-  rules?: Record<string, 'error' | 'warn' | 'off'>
+  rules?: Partial<Record<DiagnosticRuleCode, DiagnosticSeverity>>
 }
 
 export interface VueStaticMetaDefaults {
@@ -71,8 +71,7 @@ export interface VueStaticPluginOptions {
       },
       details: [
         '产物静态资源目录直接遵循 Vite 原生 `build.assetsDir`（默认 `\'assets\'`）：Layout A 的 CSS、JS、vendor、图片字体与 `<link rel="modulepreload">` 统一落入 `<assetsDir>/{css,js,images,fonts}/`，适合多子站隔离资源目录并拼装到同一 `dist/`。',
-        "生产构建默认输出带内容哈希的压缩产物（`hash: 'all'`、`minifyHtml: true`、Vite 8 原生 `build.minify` 与 Lightning CSS `build.cssMinify: true`）。如需输出非压缩、可读文件名的产物，可设置 `build: { minify: false, cssMinify: false }` 并配合 `vueStatic({ hash: 'external' /* 或 'none' */, minifyHtml: false })`。",
-        'CSS 输出直接遵循 Vite 原生 `build.cssCodeSplit` 和 `build.cssMinify`（默认开启 Lightning CSS 压缩）：多页站提取公共前缀为 `common-[hash].css` 加各页 `pages/<page>-[hash].css`，每页仅 1～2 个 `<link>`；设 `cssCodeSplit: false` 合并为唯一 `style-[hash].css`。',
+        "如需输出非压缩且可读文件名的产物，可组合设置 `build: { minify: false, cssMinify: false }` 与 `vueStatic({ hash: 'external' /* 或 'none' */, minifyHtml: false })`；各开关默认值见下方选项表。",
         '未配置 Vite `base` 时自动按目录深度输出相对路径（`./`、`../`）；显式设置 `base` 后统一基于 `base` 解析。',
         '若页面使用了 `@vue-static-template/use` 的 `defineStore(..., { persist, htmlAttrs })`，插件会仅向用到的页面 `<head>` 自动注入首屏防闪烁同步脚本（未使用的页面保持 0 B）。',
       ],

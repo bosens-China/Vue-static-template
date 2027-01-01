@@ -80,9 +80,9 @@ const HOME_COPY: Record<HomeLocale, HomeCopy> = {
   zh: {
     metaTitle: 'Vue Static Template · 编译期 Vue 3 静态出包文档中心',
     metaDescription:
-      '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页直出 0 B JS 可读 HTML 与压缩 CSS，交互区域按需编译为细粒度原生 JS，配套 LuLu UI 与 Hooks 生态。',
+      '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页直出 0 B JS 语义化 HTML 与压缩 CSS，交互区域按需编译为细粒度原生 JS，配套 LuLu UI 与 Hooks 生态。',
     ogDescription:
-      '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页 0 B JS，交互区域按需编译为可读原生 JS。',
+      '基于 Vite 8 的 Vue 3 静态出包编译器。纯静态页 0 B JS，交互区域按需编译为细粒度原生 JS。',
     eyebrow: 'Vite 8 · 零水合 · TypeScript 7',
     heroLead: '渐进式',
     heroHighlight: '零水合',
@@ -97,7 +97,7 @@ const HOME_COPY: Record<HomeLocale, HomeCopy> = {
     sourceKind: 'Vue 3 SFC',
     outputTitle: 'dist/',
     outputBadge: '0 B 运行时',
-    htmlNote: '可读语义化 HTML',
+    htmlNote: '语义化静态 HTML（默认压缩，可选可读）',
     commonCssNote: '跨页公共 CSS 底座',
     pageCssNote: '当前页独立样式',
     jsZeroNote: '纯静态页 0 B JS',
@@ -183,7 +183,7 @@ const HOME_COPY: Record<HomeLocale, HomeCopy> = {
   en: {
     metaTitle: 'Vue Static Template · Zero-Hydration Vue 3 SSG',
     metaDescription:
-      'Compile Vue 3 SFCs into readable 0 B JS HTML and minified CSS on Vite 8, with source-level LuLu UI components and lightweight browser Hooks.',
+      'Compile Vue 3 SFCs into minified 0 B JS semantic HTML and CSS on Vite 8 (with opt-in readable output), plus source-level LuLu UI components and lightweight browser Hooks.',
     ogDescription:
       'Vite 8 Vue 3 static site compiler. 0 B JS for static pages and fine-grained native JS for interactive islands.',
     eyebrow: 'Vite 8 · Zero Hydration · TypeScript 7',
@@ -201,7 +201,7 @@ const HOME_COPY: Record<HomeLocale, HomeCopy> = {
     sourceKind: 'Vue 3 SFC',
     outputTitle: 'dist/',
     outputBadge: '0 B Runtime',
-    htmlNote: 'Readable static HTML',
+    htmlNote: 'Semantic HTML (minified by default)',
     commonCssNote: 'Shared layout CSS base',
     pageCssNote: 'Per-page stylesheet',
     jsZeroNote: '0 B JS on static pages',

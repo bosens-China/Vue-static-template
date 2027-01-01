@@ -19,6 +19,12 @@ const localePrefix = isEn ? `${page.rootPrefix}en/` : page.rootPrefix
 const apiHref = href('/framework/api/')
 const hooksHref = `${localePrefix}hooks/`
 
+const SIDEBAR_SHORT_LABELS: Record<string, string> = {
+  markdown: 'markdown',
+  node: 'node',
+  core: 'core',
+}
+
 const sidebarGroups = [
   {
     title: isEn ? enApiUi.sidebarOverviewGroup : '总览',
@@ -33,7 +39,9 @@ const sidebarGroups = [
   ...apiNavGroups.map((group) => ({
     title: isEn ? (enApiGroupLabels[group.title] ?? group.title) : group.title,
     items: group.items.map((item) => ({
-      label: isEn ? (enApiPageMeta[item.slug]?.title ?? item.label) : item.label,
+      label:
+        SIDEBAR_SHORT_LABELS[item.slug] ??
+        (isEn ? (enApiPageMeta[item.slug]?.title ?? item.label) : item.label),
       href: href('/framework/api/[slug]', { slug: item.slug }),
       active: normalizedPath === `${apiBase}/${item.slug}`,
     })),
@@ -42,7 +50,7 @@ const sidebarGroups = [
     title: isEn ? enApiUi.sidebarEcosystemGroup : '生态扩展',
     items: [
       {
-        label: isEn ? enApiUi.sidebarHooksLink : 'Hooks（@vue-static-template/use）',
+        label: isEn ? enApiUi.sidebarHooksLink : 'Hooks (use)',
         href: hooksHref,
         active: false,
         external: true,

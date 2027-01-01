@@ -19,15 +19,22 @@ const SIDEBAR_SCROLL_SCRIPT = `(() => {
       const el = document.querySelector('[data-sidebar-scroll="hooks"]');
       if (!el) return false;
       const saved = sessionStorage.getItem(key);
-      if (saved !== null) {
+      const hasSaved = saved !== null && saved !== '';
+      if (hasSaved) {
         el.scrollTop = Number(saved) || 0;
-      } else {
-        const active = el.querySelector('.is-active');
-        if (active) active.scrollIntoView({ block: 'center', behavior: 'instant' });
       }
       const save = () => {
         try { sessionStorage.setItem(key, String(el.scrollTop)); } catch {}
       };
+      const active = el.querySelector('[aria-current="page"], .is-active');
+      if (active) {
+        const ar = active.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
+        if (er.height > 0 && (!hasSaved || ar.top < er.top + 4 || ar.bottom > er.bottom - 4)) {
+          el.scrollTop += ar.top - er.top - (er.height - ar.height) / 2;
+          save();
+        }
+      }
       el.addEventListener('scroll', save, { passive: true });
       el.addEventListener('click', save, { capture: true });
       window.addEventListener('pagehide', save);

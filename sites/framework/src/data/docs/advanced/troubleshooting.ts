@@ -121,9 +121,9 @@ export const troubleshootingDoc: DocEntry = {
             '初始化逻辑直接写在 `<script setup lang="ts">` 顶层',
           ],
           [
-            '非法 `v-model` 或不支持的组件修饰符',
-            '`INVALID_V_MODEL` / `UNSUPPORTED_COMPONENT_V_MODEL`',
-            '绑定可写 `ref`；组件 `v-model` 仅支持 `.trim` 和 `.number`',
+            '非法 `v-model` 或不支持的修饰符',
+            '`INVALID_V_MODEL` / `UNSUPPORTED_V_MODEL_MODIFIER` / `UNSUPPORTED_COMPONENT_V_MODEL`',
+            '绑定可写 `ref`；原生仅支持 `.trim`/`.number`/`.lazy`，组件仅支持 `.trim`/`.number`',
           ],
           [
             '`watch` / `watchEffect` 使用 `flush: "pre"`',
@@ -174,7 +174,8 @@ export const troubleshootingDoc: DocEntry = {
       heading: '构建末段告警',
       paragraphs: [
         '构建期包（`marked`、`shiki`）与浏览器工具混写会触发 `BARE_SIDE_EFFECT_VENDOR`，拆分至独立 `.ts` 文件即可消除。',
-        '内联数据超过 16 KB 建议迁至静态 JSON 按需 `fetch()`；图片超过 500 KB 触发 `LARGE_IMAGE_ASSET`。所有告警级别均可在 [diagnostics.rules](../api/diagnostics-and-cli.html#diagnostics-rules) 中调整。',
+        '内联数据超过 16 KB 建议迁至静态 JSON 按需 `fetch()`；图片超过 500 KB 触发 `LARGE_IMAGE_ASSET`。',
+        '页面入口、本地工具闭包或单组件脚本超过 48 KB 触发 `LARGE_PAGE_SCRIPT`（`largePageScriptThreshold` 可调）。所有告警级别均可在 [diagnostics.rules](../api/diagnostics-and-cli.html#diagnostics-rules) 中调整。',
       ],
     },
     {

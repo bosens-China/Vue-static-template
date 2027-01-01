@@ -42,7 +42,7 @@ export const enDomObserversHooks: HooksPageEntry[] = [
             [
               'options.box?',
               'ResizeObserverBoxOptions',
-              "Observed box model ('content-box' or 'border-box')",
+              "Observed box model ('content-box', 'border-box', or 'device-pixel-content-box')",
             ],
           ],
         },

@@ -8,7 +8,7 @@ export function createHomeLlmsFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFil
   const llmsIndex = [
     '# Vue Static Template',
     '',
-    '> Compile-time Vue 3 static site generator (SSG) on Vite 8. Pure static pages emit 0 B JS readable HTML and minified CSS; interactive islands compile to fine-grained native JS with zero VDOM and zero hydration.',
+    '> Compile-time Vue 3 static site generator (SSG) on Vite 8. Production builds default to hashed, minified HTML/CSS/JS (with opt-in readable output); pure static pages emit 0 B JS and interactive islands compile to fine-grained native JS with zero VDOM and zero hydration.',
     '',
     '## Full Context',
     '',

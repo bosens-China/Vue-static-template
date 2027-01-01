@@ -112,6 +112,14 @@ function reset() {
   source: WatchSource<T>,
   cb: WatchCallback<T, T | undefined>,
   options?: WatchOptions,
+): WatchStopHandle
+function watch<T extends readonly WatchSource<unknown>[]>(
+  sources: readonly [...T],
+  cb: WatchCallback<
+    { -readonly [K in keyof T]: T[K] extends WatchSource<infer V> ? V : never },
+    { -readonly [K in keyof T]: T[K] extends WatchSource<infer V> ? V : never } | undefined
+  >,
+  options?: WatchOptions,
 ): WatchStopHandle`,
       },
       relatedTypes: {

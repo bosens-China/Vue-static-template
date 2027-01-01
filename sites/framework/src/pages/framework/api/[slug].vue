@@ -97,7 +97,7 @@ const tocItems = article.items.map((item) => ({ id: item.id, label: item.name })
       </header>
 
       <TipBox v-if="isEn" :title="enApiUi.zhBodyNoticeTitle" variant="default">
-        <span>{{ enApiUi.zhBodyNoticeBody }} </span>
+        <span>{{ enApiUi.zhBodyNoticeBody }}</span>
         <a :href="zhFallbackHref" class="fw-inline-link">{{ enApiUi.zhBodyLinkLabel }}</a>
       </TipBox>
 

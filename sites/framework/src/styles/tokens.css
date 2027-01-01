@@ -44,15 +44,15 @@
 }
 
 html.dark {
-  --fw-bg: #141519;
-  --fw-surface: #1b1d23;
-  --fw-surface-2: #22252d;
-  --fw-elevated: #1e2027;
+  --fw-bg: #09090b;
+  --fw-surface: #111113;
+  --fw-surface-2: #18181b;
+  --fw-elevated: #141417;
   --fw-ink: #f3f4f6;
   --fw-ink-2: #b4bcc8;
   --fw-ink-muted: #848d9b;
-  --fw-border: #282b34;
-  --fw-border-strong: #373c48;
+  --fw-border: #27272a;
+  --fw-border-strong: #3f3f46;
   --fw-accent: #34d399;
   --fw-accent-hover: #6ee7b7;
   --fw-accent-ink: #052e23;
@@ -64,10 +64,10 @@ html.dark {
   --fw-danger: #f87171;
   --fw-danger-soft: rgba(248, 113, 113, 0.1);
   --fw-danger-border: rgba(248, 113, 113, 0.3);
-  --fw-code-bg: #181a20;
-  --fw-code-bar: #1f222a;
+  --fw-code-bg: #0e0e11;
+  --fw-code-bar: #16161a;
   --fw-inline-code-bg: rgba(127, 127, 127, 0.12);
-  --fw-header-bg: rgba(20, 21, 25, 0.88);
+  --fw-header-bg: rgba(9, 9, 11, 0.88);
   --fw-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --fw-shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
   color-scheme: dark;

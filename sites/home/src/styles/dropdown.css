@@ -1,4 +1,4 @@
-/* Header hover/focus-within Ecosystem dropdown (pure CSS, 0 B JS) */
+/* Header hover/focus/click Ecosystem dropdown (0 B reactivity) */
 .vh-eco-menu {
   position: relative;
 }
@@ -20,7 +20,7 @@
     background: var(--surface-2);
   }
 }
-.vh-eco-menu:is(:hover, :focus-within) .vh-eco-trigger {
+.vh-eco-menu.is-open .vh-eco-trigger {
   color: var(--ink);
   background: var(--surface-2);
 }
@@ -31,7 +31,7 @@
     transform 160ms var(--ease),
     color 160ms var(--ease);
 }
-.vh-eco-menu:is(:hover, :focus-within) .vh-eco-chevron {
+.vh-eco-menu.is-open .vh-eco-chevron {
   color: var(--ink);
   transform: rotate(180deg);
 }
@@ -51,7 +51,7 @@
     transform 150ms var(--ease),
     visibility 0s linear 150ms;
 }
-.vh-eco-menu:is(:hover, :focus-within) .vh-eco-panel {
+.vh-eco-menu.is-open .vh-eco-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -60,6 +60,26 @@
     opacity 160ms var(--ease),
     transform 160ms var(--ease),
     visibility 0s linear 0s;
+}
+@media (hover: hover) {
+  .vh-eco-menu:hover .vh-eco-trigger {
+    color: var(--ink);
+    background: var(--surface-2);
+  }
+  .vh-eco-menu:hover .vh-eco-chevron {
+    color: var(--ink);
+    transform: rotate(180deg);
+  }
+  .vh-eco-menu:hover .vh-eco-panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition:
+      opacity 160ms var(--ease),
+      transform 160ms var(--ease),
+      visibility 0s linear 0s;
+  }
 }
 .vh-eco-card {
   display: flex;

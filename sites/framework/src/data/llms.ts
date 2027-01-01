@@ -260,7 +260,7 @@ export function createFrameworkFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFi
   const docLinks: string[] = []
   const apiLinks: string[] = []
   const fullParts: string[] = [
-    '# Vue Static Template · 核心框架完整文档\n\n> 编译期 Vue 3 静态出包（SSG）编译器，主入口为 Vite 8 插件 `vite-plugin-vue-static`，配套 `@vue-static-template/node`、`@vue-static-template/core`（含 `./browser`）与 `@vue-static-template/markdown`。纯静态页 0 B JS，局部标量状态 0 B 运行时擦除，复杂交互按需引入约 3.7 KB gzip 惰性 Proxy 内核。',
+    '# Vue Static Template · 核心框架完整文档\n\n> 编译期 Vue 3 静态出包（SSG）编译器，主入口为 Vite 8 插件 `vite-plugin-vue-static`，配套 `@vue-static-template/node`、`@vue-static-template/core`（含 `./browser`）与 `@vue-static-template/markdown`（生态还包含 `@vue-static-template/use`、`@vue-static-template/lulu` 与脚手架 `create-vue-static`，详见根 `llms.txt`）。纯静态页 0 B JS，局部标量状态 0 B 运行时擦除，复杂交互按需引入约 3.7 KB gzip 惰性 Proxy 内核。',
   ]
 
   for (const doc of docArticles) {
@@ -282,7 +282,7 @@ export function createFrameworkFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFi
   const llmsIndex = [
     '# Vue Static Template · Framework',
     '',
-    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器。以 Vite 8 插件 `vite-plugin-vue-static` 为主入口，提供 `@vue-static-template/node`、`@vue-static-template/core`（含 `./browser`）与 `@vue-static-template/markdown`。',
+    '> 面向静态出包（SSG）的 Vue 3 单文件组件编译器。以 Vite 8 插件 `vite-plugin-vue-static` 为主入口，提供 `@vue-static-template/node`、`@vue-static-template/core`（含 `./browser`）与 `@vue-static-template/markdown`。生态还包含 `@vue-static-template/use`、`@vue-static-template/lulu` 与零依赖脚手架 `create-vue-static`（详见根 `llms.txt`）。',
     '',
     '## 完整上下文与总门户',
     '',

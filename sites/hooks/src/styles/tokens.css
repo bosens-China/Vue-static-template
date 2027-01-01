@@ -45,10 +45,10 @@
 
 html.dark,
 html[data-theme='dark'] {
-  --hk-bg: #141519;
-  --hk-bg-soft: #1b1d23;
-  --hk-bg-elevated: #1e2027;
-  --hk-bg-code: #181a20;
+  --hk-bg: #09090b;
+  --hk-bg-soft: #111113;
+  --hk-bg-elevated: #141417;
+  --hk-bg-code: #0e0e11;
   --hk-wash: rgba(255, 255, 255, 0.06);
 
   --hk-ink: #f3f4f6;

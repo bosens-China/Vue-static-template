@@ -79,38 +79,15 @@ npx skills add bosens-China/Vue-static-template --skill vue-static-template -a c
         id: 'canonical-rules',
         heading: 'AI 编写高频红线速查',
         paragraphs: [
-          'Vue Static Template 坚持单一规范写法，避免 AI 在多种风格之间摇摆。下表汇总最常触发编译期拦截的规则：',
+          '写进项目 `AGENTS.md` 或系统提示词时，只需保留以下 5 条高频红线；完整语法与错误码清单见 [模板与静态语法](./syntax.html) 和 [编译限制与报错](./troubleshooting.html)：',
         ],
-        table: {
-          headers: ['约束项', '唯一推荐写法', '禁止写法'],
-          rows: [
-            [
-              '脚本与样式块',
-              '`<script setup lang="ts">` + 原生 `<style scoped>`',
-              '裸 `<script>`、Options API、JSX、SCSS/Less',
-            ],
-            [
-              '运行时符号导入',
-              '从 `vite-plugin-vue-static` 导入 `ref` / `computed` / `watch` / `href`',
-              '从 `vue` 导入运行时符号（仅允许 `import type`）',
-            ],
-            [
-              '事件绑定',
-              '`@click="handleClick"` 或 `@click="select(item)"`',
-              '模板内联赋值或匿名箭头函数',
-            ],
-            [
-              '状态与初始化',
-              '`ref()` + 顶层代码 + `watchEffect()`',
-              '`reactive()`、`onMounted()` 等生命周期钩子',
-            ],
-            [
-              '站内链接',
-              "`href('/docs/[slug]', { slug })` + `usePage()`",
-              '手拼相对 `.html` 路径或硬编码 `rootPrefix`',
-            ],
-          ],
-        },
+        bullets: [
+          '**脚本与样式块**：仅用 `<script setup lang="ts">` + 原生 `<style>`/`<style scoped>`（禁裸 `<script>`、Options API、JSX、SCSS/Less）。',
+          '**运行时导入**：从 `vite-plugin-vue-static` 导入 `ref`/`computed`/`watch`/`href`；`.vue` 内禁从 `vue` 导入运行时符号（允许 `import type`）。',
+          '**事件绑定**：仅用 `@event="fn"` 或 `@event="fn(arg)"`（禁内联赋值与匿名箭头函数）。',
+          '**状态与初始化**：用 `ref()` + 顶层代码 + `watchEffect()`（禁 `reactive()` 与 `onMounted()` 等生命周期钩子）。',
+          "**站内链接**：统一用 `href('/docs/[slug]', { slug })` 与 `usePage()`（禁手拼 `.html` 路径）。",
+        ],
       },
     ],
   },

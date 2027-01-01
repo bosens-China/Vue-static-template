@@ -62,10 +62,15 @@
   font-size: 13.5px;
   line-height: 1.45;
   color: var(--hk-ink2);
+  overflow: visible;
+  transition: color 140ms var(--hk-ease);
+}
+
+.hk-side-link-text {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: color 140ms var(--hk-ease);
 }
 
 .hk-side-link.is-fn {

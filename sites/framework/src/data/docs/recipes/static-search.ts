@@ -42,6 +42,7 @@ export default function buildSearchIndex() {
     title: entry.frontmatter.title ?? entry.route,
     description: entry.frontmatter.description ?? '',
     keywords: (entry.frontmatter.tags ?? []).join(' '),
+    // 默认 cleanUrls: false；若开启 cleanUrls: true，直接保留 entry.route 即可
     url: entry.route.endsWith('/') ? \`\${entry.route}index.html\` : \`\${entry.route}.html\`,
   }))
 

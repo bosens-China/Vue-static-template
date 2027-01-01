@@ -37,6 +37,9 @@ export const coreApiPage: ApiPageDoc = {
   styleFileName?: string
   scriptFileName?: string
   metaOverride?: PageMeta
+  transformMeta?: (meta: PageMeta | undefined) => PageMeta | undefined
+  i18n?: PageI18nConfig
+  inlineSource?: string
   format?: FormatOption
   runtime?: CompilerRuntime
   identityRegistry?: ComponentIdentityRegistry
@@ -169,20 +172,30 @@ function inc() { count.value++ }
     },
     {
       id: 'check-sfc',
-      name: 'checkSfc(source, filePath, options?)',
+      name: 'checkSfc(source, options?)',
       badge: '多错误聚合校验',
-      summary:
-        '非抛出式静态诊断接口：单次扫描并聚合返回 `.vue` 模板与脚本中的全部 `CompileDiagnostic`。',
+      summary: '非抛出式静态诊断接口：单次扫描并聚合返回 `.vue` 模板与脚本中的全部错误与告警。',
       signature: {
         lang: 'ts',
         title: '类型签名',
-        content: `function checkSfc(
-  source: string,
-  filePath: string,
-  options?: CheckSfcOptions,
-): CompileDiagnostic[]`,
+        content: `function checkSfc(source: string, options?: CheckSfcOptions): CheckSfcResult`,
+      },
+      relatedTypes: {
+        lang: 'ts',
+        title: '查看 CheckSfcOptions 与 CheckSfcResult',
+        content: `interface CheckSfcOptions {
+  filename?: string
+  runtime?: CompilerRuntime
+}
+
+interface CheckSfcResult {
+  ok: boolean
+  errors: CompileDiagnostic[]
+  warnings: CompileDiagnostic[]
+}`,
       },
       details: [
+        "第二个参数为可选配置对象（通过 `options.filename` 传入逻辑路径，默认 `'Component.vue'`）。",
         '是 `vue-static check`、开发期错误遮罩层和浏览器游乐场诊断提示的单一事实来源（Node.js 与 `./browser` 双端导出）。',
         '每条诊断自带 `code`、`line`/`column`、`frame`、`hint` 和 `docsUrl`。',
       ],
@@ -208,7 +221,7 @@ export const browserRuntime: CompilerRuntime`,
       },
       details: [
         '内部基于 `@vue/compiler-sfc` 浏览器版 `babelParse` + 纯 JS `sucrase` 擦除 TypeScript 类型，排版层与 Node.js 共用内置轻量排版器。',
-        '同步导出 `checkSfc`、`formatCode`、`VueStaticCompileError`、`analyzeEntryRequiredProps` 及全部轻响应式原语。',
+        '同步导出 `checkSfc`、`inspectSfcReactivity`、`buildReactivityReport`、`inspectPageMetaLocales`、`validateSfc`、`minifyHtml`、`formatCode`、`VueStaticCompileError`、`analyzeEntryRequiredProps`、`useModel` 及全部轻响应式原语。',
         '浏览器打包环境请始终导入 `@vue-static-template/core/browser`，切勿导入依赖原生 `oxc` 的主入口。',
       ],
       examples: [
@@ -270,10 +283,13 @@ interface CompilerRuntime {
   file: string
   line?: number
   column?: number
+  endLine?: number
+  endColumn?: number
   severity?: 'error' | 'warn'
   hint?: string
   frame?: string
   docsUrl?: string
+  related?: DiagnosticLocation[]
 }
 
 class VueStaticCompileError extends Error {
@@ -287,6 +303,8 @@ interface StaticDataResolver {
   readFile(filePath: string): string
   readBinaryFile?(filePath: string): Uint8Array
   resolveAssetUrl?(filePath: string, options: StaticAssetResolveOptions): string
+  resolvePublicAsset?(urlPath: string): string | null
+  resolveImageDimensions?(filePath: string): ImageDimensions | null | undefined
   loadStaticData(filePath: string): Promise<Record<string, unknown>>
 }`,
       },
@@ -299,16 +317,28 @@ interface StaticDataResolver {
               '创建跨页共享 AST 缓存与确定性组件名注册表',
             ],
             [
-              '`generateCodeFrame()` / `enrichCompileDiagnostic()` / `formatCompileDiagnostic()`',
-              '生成诊断代码片段、补充提示链接与终端格式化输出',
+              '`generateCodeFrame()` / `enrichCompileDiagnostic()` / `formatCompileDiagnostic()` / `DIAGNOSTIC_CATALOG`',
+              '生成诊断代码片段、补充提示链接、终端格式化输出与内置错误码目录',
+            ],
+            [
+              '`inspectSfcReactivity()` / `buildReactivityReport()` / `inspectPageMetaLocales()`',
+              '分析组件响应式档位/擦除原因及 `definePageMeta({ locales })` 声明',
+            ],
+            [
+              '`validateSfc()` / `minifyHtml()` / `useModel()`',
+              '独立 SFC 规范校验、零依赖安全 HTML 压缩与 `defineModel()` 运行时辅助',
             ],
             [
               '`analyzeEntryRequiredProps()` / `findMissingRequiredProps()` / `validateEntryRequiredProps()`',
               '提取并校验入口模板 `defineProps` 必填字段',
             ],
             [
-              '`resolvePageHref()` / `formatCode()`',
-              '按 `rootPrefix` 与 `cleanUrls` 解析站内路径，或调用内置轻量排版器',
+              '`resolvePageHref()` / `resolveLocaleHref()` / `buildBrowserHrefHelperCode()` / `formatCode()`',
+              '解析单语/跨语言站内路径、生成浏览器 `href` 辅助代码或调用轻量排版器',
+            ],
+            [
+              '`COMPILE_TIME_ONLY_SYMBOLS` / `FRAMEWORK_MACRO_SOURCES` / `findCompileOnlyMacroImports()`',
+              '供 Linter 与工具链检测外部 `.ts`/`.js` 误导入编译期宏',
             ],
             [
               '`classifyViteImportQuery()` / `parseImportSpecifier()` / `isStaticAssetPath()` / `encodeDataUri()`',

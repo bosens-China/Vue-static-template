@@ -19,7 +19,7 @@
 
 # Vue Static Template
 
-面向静态出包（SSG）的 Vue 3 单文件组件编译器。用熟悉的 Vue 3.5 `<script setup lang="ts">` 编写博客、官网、营销页和离线模板，构建期直接剥离虚拟 DOM（VDOM）与水合注释，输出可读的静态 HTML、CSS 和按需原生 JS，纯静态页面输出 0 B JS。
+面向静态出包（SSG）的 Vue 3 单文件组件编译器。用熟悉的 Vue 3.5 `<script setup lang="ts">` 编写博客、官网、营销页和离线模板，构建期直接剥离虚拟 DOM（VDOM）与水合注释，默认输出全量哈希与压缩的静态 HTML、CSS 和按需原生 JS（纯静态页 0 B JS），也可关闭压缩输出经轻量排版的可读产物。
 
 在线演示和文档：[bosens-china.github.io/Vue-static-template](https://bosens-china.github.io/Vue-static-template/) · AI 文档索引：[llms.txt](https://bosens-china.github.io/Vue-static-template/llms.txt) · Agent Skills：`npx skills add bosens-China/Vue-static-template`（[vue-static-template](./skills/vue-static-template/SKILL.md) · [lulu-static](./skills/lulu-static/SKILL.md)）
 
@@ -58,7 +58,7 @@ definePageMeta({
   lang: 'zh-CN',
 })
 
-const features = ['0 B JS 纯静态输出', '可读 HTML 与业务 JS', 'Vue 3.5 单文件语法']
+const features = ['0 B JS 纯静态输出', '默认压缩，可选可读产物', 'Vue 3.5 单文件语法']
 </script>
 
 <template>

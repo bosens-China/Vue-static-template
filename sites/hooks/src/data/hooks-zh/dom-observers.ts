@@ -42,7 +42,7 @@ export const zhDomObserversHooks: HooksPageEntry[] = [
             [
               'options.box?',
               'ResizeObserverBoxOptions',
-              "观测盒模型（'content-box' 或 'border-box'）",
+              "观测盒模型（'content-box'、'border-box' 或 'device-pixel-content-box'）",
             ],
           ],
         },

@@ -11,19 +11,14 @@ const isEn = page.locale === 'en'
 const ui = getFrameworkUi(page.locale).docs
 const navGroups = isEn ? enDocsNavGroups : docsNavGroups
 
-const sidebarGroups = navGroups.map((group, idx) => {
-  const items = group.items.map((item) => ({
+const sidebarGroups = navGroups.map((group) => ({
+  title: group.title,
+  items: group.items.map((item) => ({
     label: item.label,
     href: href('/framework/docs/[slug]', { slug: item.slug }),
     active: page.params.slug === item.slug,
-  }))
-  const hasActive = items.some((item) => item.active)
-  return {
-    title: group.title,
-    open: idx < 2 || hasActive,
-    items,
-  }
-})
+  })),
+}))
 
 const activeLabel =
   navGroups.flatMap((group) => group.items).find((item) => item.slug === page.params.slug)?.label ??

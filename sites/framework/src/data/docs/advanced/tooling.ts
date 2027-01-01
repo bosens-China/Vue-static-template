@@ -13,7 +13,8 @@ export const typescriptDocs: DocEntry[] = [
         id: 'tsconfig',
         heading: '配置模板（TypeScript 7.1 Content Mapper）',
         paragraphs: [
-          '在 `src/env.d.ts` 加入一行客户端类型引用，并在 `tsconfig.json` 顶层声明 `contentMappers` 与 `.vue-static/**/*.d.ts`。无需安装 `vue` 或 Volar，原生 `tsc` 即可检查 `.vue` `<script setup>`、`<template>` 表达式、泛型组件与 `href()` 路由。',
+          '在 `src/env.d.ts` 加入一行客户端类型引用，并在 `tsconfig.json` 顶层声明 `contentMappers` 与 `.vue-static/**/*.d.ts`。',
+          '无需安装 `vue` 或 Volar，原生 `tsc` 即可检查 `.vue` `<script setup>`、`<template>` 表达式、泛型组件与 `href()` 路由。',
         ],
         codes: [
           {
@@ -53,7 +54,8 @@ export const typescriptDocs: DocEntry[] = [
         id: 'typecheck-and-paths',
         heading: '常用命令与 --runExternalCode 说明',
         paragraphs: [
-          '出于安全边界，TypeScript 7.1 默认不会自动执行 `tsconfig.json` 声明的第三方映射器；`--runExternalCode` 用于在受信任仓库中授权运行本地 `vite-plugin-vue-static` Content Mapper。把它收口到 `package.json` 脚本后，日常只需执行 `pnpm typecheck` 或 `pnpm verify`。',
+          '出于安全边界，TypeScript 7.1 默认不会自动执行 `tsconfig.json` 声明的第三方映射器；`--runExternalCode` 用于在受信任仓库中授权运行本地 `vite-plugin-vue-static` Content Mapper。',
+          '把它收口到 `package.json` 脚本后，日常只需执行 `pnpm typecheck` 或 `pnpm verify`。',
           '批量静态路由统一用 `definePaths()` 包装默认导出，获得 `params`、`props` 与 `meta` 的完整类型检查。冷启动尚未生成 `.vue-static/routes.d.ts` 时，Content Mapper 会在内存中自动注入路由推导映射。',
         ],
         codes: [
@@ -63,7 +65,7 @@ export const typescriptDocs: DocEntry[] = [
             content: `{
   "scripts": {
     "typecheck": "tsc --noEmit --runExternalCode",
-    "verify": "vue-static check --full && pnpm typecheck && oxlint && vite build"
+    "verify": "vue-static check --full && pnpm typecheck && oxlint . && vite build"
   }
 }`,
           },
@@ -123,7 +125,8 @@ export const formattingDocs: DocEntry[] = [
         id: 'source-formatting',
         heading: '源码格式化与产物排版分工',
         paragraphs: [
-          '开发阶段推荐使用与 Vite 8 同源的 Rust 原生 **Oxfmt** 整理 `src/` 源码；生产构建默认压缩输出，当关闭压缩（`minifyHtml: false`、`build: { minify: false, cssMinify: false }`）时，`dist/` 产物由零依赖内置轻量排版器处理（`format: true`），二者互不干扰。',
+          '开发阶段推荐使用与 Vite 8 同源的 Rust 原生 **Oxfmt** 整理 `src/` 源码。',
+          '生产构建默认压缩输出；当关闭压缩（`minifyHtml: false`、`build: { minify: false, cssMinify: false }`）时，`dist/` 产物由内置轻量排版器处理（`format: true`），二者互不干扰。',
         ],
         table: {
           headers: ['阶段', '工具 / 选项', '作用范围'],
@@ -170,7 +173,7 @@ pnpm exec oxfmt --write .`,
         table: {
           headers: ['format 取值', '行为说明'],
           rows: [
-            ['`true`（默认）', '零依赖内置轻量排版器整理 HTML 与展开态业务 JS'],
+            ['`true`（默认）', '零依赖内置轻量排版器整理 HTML、展开态业务 JS 与 CSS'],
             ['`false`', '跳过产物排版，追求最快构建速度'],
             [
               '`(code, parser) => string | Promise<string>`',

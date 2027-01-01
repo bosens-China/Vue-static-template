@@ -12,7 +12,8 @@ export const reactivityDoc: DocEntry = {
       id: 'reactivity-fundamentals',
       heading: 'ref() 和 computed()：双档按需编译',
       paragraphs: [
-        '响应原语须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入，`.vue` 内禁止从 `vue` 导入运行时符号（纯 `import type` 允许）。原语与宏须单变量独立声明。',
+        '响应原语须从当前安装包（`vite-plugin-vue-static`、`@vue-static-template/node`、`@vue-static-template/core` 或 `@vue-static-template/core/reactivity`）显式导入。',
+        '`.vue` 内禁止从 `vue` 导入运行时符号（纯 `import type` 允许），原语与宏须单变量独立声明。',
         '编译器按组件粒度自动选择以下两档，无需手动配置，详见 [响应式内核 API](../api/reactivity-core.html)：',
       ],
       table: {
@@ -102,7 +103,7 @@ btn.addEventListener('click', () => {
       id: 'event-handling',
       heading: '事件处理和修饰符',
       paragraphs: [
-        '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`）。禁止内联赋值与匿名箭头函数（触发 `NO_INLINE_EVENT_ASSIGNMENT`），确保编译后的原生函数名与源码一一对应。',
+        '事件统一写成 `@event`，右侧只接受具名函数（`@click="handleClick"`）或具名调用（`@click="selectTab(\'css\')"`，支持显式透传 `$event`，如 `@input="onInput($event)"`）。禁止内联赋值与匿名箭头函数（分别触发 `NO_INLINE_EVENT_ASSIGNMENT` 与 `NO_ANONYMOUS_EVENT_HANDLER`），确保编译后的原生函数名与源码一一对应。',
       ],
       table: {
         headers: ['修饰符', '作用', '常见场景'],
@@ -190,7 +191,8 @@ function openDrawer() {
       heading: '组合式函数和 watch / watchEffect',
       paragraphs: [
         '跨组件复用的交互逻辑抽成外部 `.ts` 模块，返回 `ref`/`computed` 的函数须遵循 `useXxx` 命名规范。常见状态与浏览器能力可直接安装 `@vue-static-template/use`（见 [Hooks 频道](../../hooks/overview.html)）。',
-        '外部组合式函数会跨页去重并输出至 `assets/js/composables/<name>.js`，与页面共享单份惰性深层 Proxy 内核；编写时请从 `@vue-static-template/core/reactivity`（或当前安装包）导入原语而非 `vue`。遇到语法拦截可查阅 [编译限制和报错速查](./troubleshooting.html)。',
+        "外部组合式函数会跨页去重并共享单份惰性深层 Proxy 内核：默认 `compact` 模式下合入 `assets/js/chunks/`（带哈希），开启 `build: { minify: false }` 或 `bundleStrategy: 'readable'` 时输出至 `assets/js/composables/<name>.js`。",
+        '编写时请从 `@vue-static-template/core/reactivity`（或当前安装包）导入原语而非 `vue`。遇到语法拦截可查阅 [编译限制和报错速查](./troubleshooting.html)。',
       ],
       codes: [
         {

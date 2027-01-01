@@ -39,7 +39,7 @@ export default defineConfig({
         id: 'recipe-deploy-actions',
         heading: 'GitHub Actions 工作流',
         paragraphs: [
-          '在发布前执行 `pnpm verify`（串联 `check`、`typecheck`、`lint` 与 `build`），可在 CI 阶段拦截坏链与语法问题。',
+          '在发布前执行 `pnpm verify`（已串联 `check`、`typecheck`、`lint` 与 `vite build`），可在 CI 阶段一次完成校验与构建，无需再重复执行 `pnpm build`。',
         ],
         code: {
           lang: 'yaml',
@@ -66,9 +66,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
-        env:
-          SITE_BASE: /my-repo/
-      - run: pnpm build
         env:
           SITE_BASE: /my-repo/
       - uses: actions/upload-pages-artifact@v3

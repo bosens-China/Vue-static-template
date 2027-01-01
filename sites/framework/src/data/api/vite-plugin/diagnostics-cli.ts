@@ -64,7 +64,7 @@ interface VueStaticDiagnosticsOptions {
       signature: {
         lang: 'bash',
         title: '命令用法',
-        content: `vue-static check [--full] [-w | --watch] [--timings] [--format json] [--config <file>]`,
+        content: `vue-static check [--root <dir>] [--config <file>] [--full] [-w | --watch] [--timings] [--format json] [-h | --help]`,
       },
       details: [
         '默认快速模式检查 SFC 语法、双向模板/脚本绑定和路由冲突，并自动生成 `.vue-static/routes.d.ts`。',
@@ -76,11 +76,13 @@ interface VueStaticDiagnosticsOptions {
         {
           headers: ['参数', '说明'],
           rows: [
+            ['`--root <dir>`', '项目根目录（默认为当前工作目录）'],
+            ['`--config <file>`', '显式指定 Vite 配置文件路径'],
             ['`--full`', '执行全量内存路由与数据校验（必填 Props、死链、资源、`strictStatic`）'],
             ['`-w, --watch`', '监听文件变化防抖重跑检查'],
             ['`--timings`', '打印各检查阶段耗时'],
             ['`--format json`', '以结构化 JSON 输出至 `stdout`（日志隔离至 `stderr`）'],
-            ['`--config <file>`', '显式指定 Vite 配置文件路径'],
+            ['`-h, --help`', '显示命令帮助信息'],
           ],
         },
       ],
@@ -103,11 +105,24 @@ interface VueStaticDiagnosticsOptions {
       signature: {
         lang: 'bash',
         title: '命令用法',
-        content: `vue-static inspect [--verbose] [--timings] [--format json] [--config <file>]`,
+        content: `vue-static inspect [--root <dir>] [--config <file>] [--verbose] [--timings] [--format json] [-h | --help]`,
       },
       details: [
         '与开发期 `/__vue-static/` 面板和 `inspectSite()` 共用同一份底层分析数据。',
         '默认输出精简视图（含字节数、档位和回退原因），传入 `--verbose` 附带完整源码、编译产物和每页依赖明细。',
+      ],
+      tables: [
+        {
+          headers: ['参数', '说明'],
+          rows: [
+            ['`--root <dir>`', '项目根目录（默认为当前工作目录）'],
+            ['`--config <file>`', '显式指定 Vite 配置文件路径'],
+            ['`--verbose`', '在 `--format json` 中附带完整源码、编译产物和每页 `usedFiles`'],
+            ['`--timings`', '打印各分析阶段耗时'],
+            ['`--format json`', '以结构化 JSON 输出至 `stdout`（日志隔离至 `stderr`）'],
+            ['`-h, --help`', '显示命令帮助信息'],
+          ],
+        },
       ],
       seeAlso: [
         {
@@ -206,6 +221,7 @@ interface BuildTimingsSummary {
   extensions: readonly string[]
   diagnosticCodes?: readonly string[]
   configure?(ctx: ContentExtensionConfigContext): void
+  runWithContext?<T>(ctx: ContentExtensionConfigContext, fn: () => T): T
   inspectPage?(ctx: {
     filePath: string
     source: string

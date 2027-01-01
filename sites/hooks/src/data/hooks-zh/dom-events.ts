@@ -33,7 +33,7 @@ export const zhDomEventsHooks: HooksPageEntry[] = [
         fullTypes: SIG_ELEMENT_EFFECT_TYPES,
         paragraphs: [
           '目标非空时调用 `setup(el)`；若 `setup` 返回清理函数，会在目标变化、再次执行或停止时经 [`onWatcherCleanup`](../framework/api/reactivity-core.html) 自动调用。',
-          '缺少 `window` 的 SSR / SSG 环境直接返回空停止函数。与其余 5 个 DOM 组合式函数不同，本函数通过 `onWatcherCleanup(stop, true)` 注册清理。',
+          '缺少 `window` 的 SSR / SSG 环境直接返回空停止函数。全部 6 个 DOM 组合式函数均会调用 `onWatcherCleanup(stop, true)`；与其余 5 个函数不同，本函数未额外调用 `_onScopeDispose(stop)`，仅在侦听器清理时回收。',
         ],
         table: {
           headers: ['参数', '类型', '说明'],

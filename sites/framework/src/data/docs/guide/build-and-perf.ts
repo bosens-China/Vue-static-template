@@ -144,6 +144,11 @@ export default defineConfig({
               '迁移为独立 JSON 端点并按需 `fetch()`',
             ],
             [
+              '页面脚本体积（`LARGE_PAGE_SCRIPT`）',
+              '页面入口、本地工具闭包或单组件脚本超过 `48 KB` 告警（`largePageScriptThreshold` 可调）',
+              '避免在 `computed`/回调中引用大静态数据，改为按需 `fetch()` 静态 JSON',
+            ],
+            [
               '大图资源（`LARGE_IMAGE_ASSET`）',
               '产物与 `public/` 图片超过 `500 KB` 告警（`largeImageThreshold` 可调）',
               '压缩图片或转码为 WebP / AVIF',
@@ -210,16 +215,25 @@ const plans = [
           '更稳妥的做法是从已渲染的 DOM 读取所需内容（例如复制代码块时读取 `pre code` 的 `textContent`），或将大体积列表放到静态 JSON 中按需请求。',
         ],
         code: {
-          lang: 'ts',
-          title: '推荐：从已渲染 DOM 读取复制文本，避免序列化 code prop',
-          content: `import { useTemplateRef } from 'vite-plugin-vue-static'
+          lang: 'vue',
+          title: '推荐：在 .vue 组件中从已渲染 DOM 读取复制文本，避免序列化 code prop',
+          content: `<script setup lang="ts">
+import { useTemplateRef } from 'vite-plugin-vue-static'
 
 const panelHost = useTemplateRef<HTMLElement>('panelHost')
 
 async function copyCode() {
   const text = panelHost.value?.querySelector('pre code')?.textContent ?? ''
   if (text) await navigator.clipboard.writeText(text)
-}`,
+}
+</script>
+
+<template>
+  <div ref="panelHost">
+    <pre><code>...</code></pre>
+    <button type="button" @click="copyCode">复制</button>
+  </div>
+</template>`,
         },
       },
       {
@@ -237,7 +251,7 @@ async function copyCode() {
         bullets: [
           '**自动 `modulepreload`**：构建期沿 `pages` → `components` → `vendor` 依赖链自动注入 `<link rel="modulepreload">`，并发拉取避免串行瀑布。',
           '**分层 `Speculation Rules`**：普通站内链接悬停预热；连续阅读「下一篇」加 `data-prerender="eager"`，高频导航加 `data-prefetch="eager"`，重交互页加 `data-no-prerender`。',
-          '**`120 ms` 原生视图过渡**：多页站自动将 `@view-transition` 合入公共 CSS，配合两层 CSS 合并（`common-[hash].css` + `pages/<page>.css`），每页仅 1～2 个阻塞样式请求。',
+          '**`120 ms` 原生视图过渡**：多页站自动将 `@view-transition` 合入公共 CSS，配合两层 CSS 合并（`common-[hash].css` + `pages/<page>-[hash].css`），每页仅 1～2 个阻塞样式请求。',
           '**大体积搜索走异步 JSON**：超过 16 KB 的检索索引通过 `files()` 输出独立 JSON，在搜索弹窗打开时按需 `fetch()`；超过 100 页站点推荐使用 Pagefind（见 [静态搜索接入建议](./static-search.html)）。',
         ],
       },
@@ -247,7 +261,7 @@ async function copyCode() {
         paragraphs: ['运行 `pnpm build` 后，检查以下三处即可确认没有混入多余运行时：'],
         bullets: [
           '纯展示页面 HTML 底部不含 `<script>`，也不含 `<!--[-->` 水合注释。',
-          '`assets/js/components/` 中没有生成卡片、徽章、布局外壳等纯静态组件脚本。',
+          '默认压缩（`compact`）下 `assets/js/chunks/`，以及 `readable` 模式下 `assets/js/components/` 中没有生成卡片、徽章、布局外壳等纯静态组件脚本。',
           '`assets/js/vendor/` 只包含浏览器真实依赖，不含 `shiki`、`marked` 等构建期库。',
         ],
       },

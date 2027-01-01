@@ -354,7 +354,8 @@ html.dark .vh-moon {
   }
 }
 @media (max-width: 480px) {
-  .vh-brand-tail {
+  .vh-brand-tail,
+  .vh-nav-link {
     display: none;
   }
 }

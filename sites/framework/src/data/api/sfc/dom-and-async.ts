@@ -104,16 +104,22 @@ const emailId = useId()
       signature: {
         lang: 'ts',
         title: '类型签名',
-        content: `function defineAsyncComponent(options: {
-  loader: () => Promise<Component>
+        content: `type UnwrapAsyncComponent<M> = M extends { default: infer C } ? C : M
+
+interface AsyncComponentOptions<M = Record<string, unknown>> {
+  loader: () => Promise<M>
   hydrate: HydrationStrategy
-}): Component`,
+}
+
+function defineAsyncComponent<M = Record<string, unknown>>(
+  options: AsyncComponentOptions<M>,
+): UnwrapAsyncComponent<M>`,
       },
       details: [
         '须在 `<script setup lang="ts">` 顶层声明为 `const Comp = defineAsyncComponent(...)`；纯静态子组件不会产出激活代码。',
         '`hydrate` 必填，且 `loader` 只接受静态字符串路径的 `import(...)`。',
         '不支持 SPA 专用选项（`loadingComponent`、`errorComponent`、`delay`、`timeout` 和 `suspensible`），违反将触发 `INVALID_ASYNC_COMPONENT`；动态 `v-if`/`v-for` 内暂不支持异步组件。',
-        '推荐选择顺序：默认直接导入 → 非首屏大型组件优先 `hydrateOnVisible` → 非关键交互用 `hydrateOnIdle` → 条件视口/设备用 `hydrateOnMediaQuery` → 明确了解首次交互限制后再用 `hydrateOnInteraction`。',
+        '各触发策略的选型权衡与首屏性能建议见 [动静拆分和多页性能](../docs/best-practices.html)。',
       ],
       examples: [
         {
@@ -151,6 +157,7 @@ const SalesChart = defineAsyncComponent({
         lang: 'ts',
         title: '类型签名',
         content: `function hydrateOnVisible(options?: {
+  root?: Element | Document | null
   rootMargin?: string
   threshold?: number | number[]
 }): HydrationStrategy`,

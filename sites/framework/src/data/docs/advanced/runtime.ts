@@ -143,7 +143,7 @@ export async function compileInBrowser(source: string) {
         id: 'compiler-runtime',
         heading: 'CompilerRuntime 适配边界',
         paragraphs: [
-          '核心之所以能同时运行在 Node.js 与浏览器，是因为 AST 解析、TypeScript 擦除与代码排版全部收敛在 `CompilerRuntime` 四个方法之后（`parseScriptAst`、`parseJsExpression`、`stripTypeScript`、`formatCode`）。',
+          '核心之所以能同时运行在 Node.js 与浏览器，是因为解析、TypeScript 擦除与排版全部收敛在 `CompilerRuntime` 接口之后：4 个必选方法（`parseScriptAst`、`parseJsExpression`、`stripTypeScript`、`formatCode`）及 2 个可选方法（`checkScriptSyntax?`、`scanModuleMetadata?`）。',
         ],
         table: {
           headers: ['运行环境', '内置适配器', '底层实现'],

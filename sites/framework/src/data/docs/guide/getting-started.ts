@@ -41,7 +41,7 @@ const features = ['0 B JS 静态页', '可读 HTML 产物', '按需交互岛']
 └── assets/
     ├── css/
     │   ├── common-[hash].css     # 跨页共享前缀（Lightning CSS 压缩）
-    │   └── pages/index.css       # 当前页样式（每页最多 1～2 个 link）
+    │   └── pages/index-[hash].css # 当前页样式（默认全量哈希；每页最多 1～2 个 link）
     └── js/                       # 仅交互页面按需生成（pages / components / vendor）`,
           },
         ],

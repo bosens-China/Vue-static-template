@@ -2,7 +2,7 @@
 import '@/styles/article/api-index.css'
 import { definePageMeta, ref, usePage, useTemplateRef } from 'vite-plugin-vue-static'
 import { apiIndexGroups } from '@/data/api'
-import { enApiGroupLabels, enApiPageMeta, enApiUi } from '@/i18n/api-en'
+import { enApiGroupLabels, enApiItemTitles, enApiPageMeta, enApiUi } from '@/i18n/api-en'
 
 const page = usePage()
 const isEn = page.locale === 'en'
@@ -26,7 +26,14 @@ const groups = apiIndexGroups.map((group) => ({
     const enMeta = isEn && apiSlugMatch ? enApiPageMeta[apiSlugMatch[1]!] : undefined
     return {
       title: enMeta?.title ?? cat.title,
-      items: cat.items,
+      items: isEn
+        ? cat.items.map((item) => {
+            const hashIdx = item.path.indexOf('#')
+            const itemId = hashIdx >= 0 ? item.path.slice(hashIdx + 1) : ''
+            const enName = itemId ? enApiItemTitles[itemId] : undefined
+            return enName ? { ...item, name: enName } : item
+          })
+        : cat.items,
     }
   }),
 }))

@@ -50,6 +50,10 @@ function handleToggleDrawer() {
   drawer.classList.toggle('is-open', open)
   backdrop.classList.toggle('is-open', open)
   btn?.setAttribute('aria-expanded', open ? 'true' : 'false')
+  if (open) {
+    const active = drawer.querySelector<HTMLElement>('.is-active')
+    active?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  }
 }
 
 function handleCloseDrawer() {
@@ -242,8 +246,39 @@ function handleCloseDrawer() {
       style="margin-bottom: 12px"
       @click="handleCloseDrawer"
     >
-      {{ isEn ? 'Home' : '首页' }}
+      <span class="hk-side-link-text">{{ isEn ? 'Home' : '首页' }}</span>
     </a>
+    <details class="hk-side-group hk-side-ext-group">
+      <summary class="hk-side-summary">
+        <span>{{ isEn ? 'Ecosystem' : '友情链接' }}</span>
+        <svg
+          class="hk-svg hk-side-chevron"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </summary>
+      <ul class="hk-side-list">
+        <li>
+          <a :href="homeHref" class="hk-side-link" @click="handleCloseDrawer">
+            <span class="hk-side-link-text">{{ isEn ? 'Portal Home' : '总门户' }}</span>
+          </a>
+        </li>
+        <li>
+          <a :href="frameworkHref" class="hk-side-link" @click="handleCloseDrawer">
+            <span class="hk-side-link-text">{{ isEn ? 'Framework' : '核心框架' }}</span>
+          </a>
+        </li>
+        <li>
+          <a :href="luluHref" class="hk-side-link" @click="handleCloseDrawer">
+            <span class="hk-side-link-text">LuLu UI</span>
+          </a>
+        </li>
+      </ul>
+    </details>
     <details v-for="group in groups" :key="group.id" class="hk-side-group" open>
       <summary class="hk-side-summary">
         <span>{{ group.label }}</span>
@@ -268,16 +303,11 @@ function handleCloseDrawer() {
             ]"
             @click="handleCloseDrawer"
           >
-            {{ item.navLabel }}
+            <span class="hk-side-link-text">{{ item.navLabel }}</span>
           </a>
         </li>
       </ul>
     </details>
-    <div class="hk-side-ext">
-      <a :href="homeHref" class="hk-side-link">{{ isEn ? 'Portal Home' : '总门户' }}</a>
-      <a :href="frameworkHref" class="hk-side-link">{{ isEn ? 'Framework' : '核心框架' }}</a>
-      <a :href="luluHref" class="hk-side-link">LuLu UI</a>
-    </div>
   </aside>
 
   <div class="hk-shell" :class="isHome ? 'is-home' : undefined">
@@ -310,7 +340,7 @@ function handleCloseDrawer() {
                 activeSlug === item.slug ? 'is-active' : undefined,
               ]"
             >
-              {{ item.navLabel }}
+              <span class="hk-side-link-text">{{ item.navLabel }}</span>
             </a>
           </li>
         </ul>

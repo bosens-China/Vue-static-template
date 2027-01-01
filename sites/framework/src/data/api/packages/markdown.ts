@@ -294,6 +294,7 @@ markdown({
   path: string
   route: HrefStaticRoutePattern
   slug: string
+  locale?: RegisteredLocale
   frontmatter: Frontmatter
   excerpt: string
   headings: ContentHeading[]
@@ -307,6 +308,7 @@ interface GetPagesOptions {
   frontmatter?: boolean
   gfm?: boolean
   headingIds?: boolean
+  i18n?: MarkdownI18nConfig
   validateFrontmatter?: MarkdownFrontmatterValidator
 }`,
       },

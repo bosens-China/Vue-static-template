@@ -147,9 +147,8 @@ interface PageHeading {
       },
       details: [
         '仅允许在 `<script setup lang="ts">` 顶层无参调用，支持整体赋值（`const page = usePage()`）和单层对象解构（如 `const { locale, pathname } = usePage()`）；不支持嵌套解构、剩余属性（`...rest`）或直接将返回值传入其他函数（否则触发 `INVALID_USE_PAGE`）。',
-        '泛型约束为 `extends object`，可直接传入普通 TS `interface`；配置 `vueStatic({ i18n })` 后，`locale`、`locales`、`defaultLocale` 和 `alternates` 自动收窄为确定存在的类型。',
+        '泛型约束为 `extends object`，可直接传入普通 TS `interface`；启用 `i18n` 后的字段收窄见上方 `PageContext` 类型定义。',
         '访问不存在的键会在编译期报 `UNKNOWN_PAGE_PROPERTY`；纯静态页面保持 0 B JS，交互组件中仅序列化实际访问到的键。',
-        '`page.headings` 在 `layout.vue` 中同样可用，便于构建期 0 B 渲染 Markdown 文章目录。',
       ],
       tables: [
         {

@@ -130,7 +130,7 @@ export const enDocMeta: Record<string, EnDocMetaEntry> = {
     title: 'Deployment & Auditing Unexpected JS',
     navTitle: 'Deployment',
     summary:
-      'Deploy to GitHub Pages, Cloudflare, or Netlify with subpath base support, and trace unexpected client scripts with reportStatic and strictStatic.',
+      'Deploy to GitHub Pages, Cloudflare Pages, or Vercel with subpath base support, and trace unexpected client scripts with reportStatic and strictStatic.',
   },
   typescript: {
     group: 'Tooling & Integration',
@@ -151,7 +151,7 @@ export const enDocMeta: Record<string, EnDocMetaEntry> = {
     title: 'Code Formatting',
     navTitle: 'Formatting',
     summary:
-      'Keep built HTML and business JS readable with the built-in formatter or plug in Oxfmt / Prettier via the format callback.',
+      'Keep built HTML and business JS readable with the built-in formatter or plug in Oxfmt via the format callback.',
   },
   components: {
     group: 'Tooling & Integration',

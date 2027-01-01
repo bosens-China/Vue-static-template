@@ -30,6 +30,51 @@ const ecosystemSites = shell.ecosystemSites.map((site) => ({
   current: site.current ?? false,
 }))
 
+let ecoTimer = 0
+let ecoCleanup: (() => void) | null = null
+
+function handleToggleEco() {
+  if (typeof document === 'undefined') return
+  const menu = document.getElementById('vh-eco-menu')
+  const trigger = document.getElementById('vh-eco-trigger')
+  if (!menu) return
+  if (ecoTimer) {
+    window.clearTimeout(ecoTimer)
+    ecoTimer = 0
+  }
+  if (ecoCleanup) {
+    ecoCleanup()
+    ecoCleanup = null
+  }
+  const next = !menu.classList.contains('is-open')
+  menu.classList.toggle('is-open', next)
+  trigger?.setAttribute('aria-expanded', next ? 'true' : 'false')
+  if (next) {
+    const close = (ev: Event) => {
+      if (ev.type === 'keydown' && (ev as KeyboardEvent).key !== 'Escape') return
+      if (ev.type === 'click' && menu.contains(ev.target as Node)) return
+      menu.classList.remove('is-open')
+      trigger?.setAttribute('aria-expanded', 'false')
+      ecoCleanup?.()
+      ecoCleanup = null
+    }
+    ecoCleanup = () => {
+      if (ecoTimer) {
+        window.clearTimeout(ecoTimer)
+        ecoTimer = 0
+      }
+      document.removeEventListener('click', close)
+      document.removeEventListener('keydown', close)
+    }
+    ecoTimer = window.setTimeout(() => {
+      ecoTimer = 0
+      if (!menu.classList.contains('is-open')) return
+      document.addEventListener('click', close)
+      document.addEventListener('keydown', close)
+    }, 0)
+  }
+}
+
 function handleToggleTheme() {
   const root = document.documentElement
   const next = root.classList.toggle('dark') ? 'dark' : 'light'
@@ -68,8 +113,15 @@ function handleToggleTheme() {
             >
               {{ shell.navHome }}
             </a>
-            <div class="vh-eco-menu">
-              <button type="button" class="vh-eco-trigger" :aria-label="shell.ecosystemAria">
+            <div id="vh-eco-menu" class="vh-eco-menu">
+              <button
+                id="vh-eco-trigger"
+                type="button"
+                class="vh-eco-trigger"
+                :aria-label="shell.ecosystemAria"
+                aria-expanded="false"
+                @click="handleToggleEco"
+              >
                 <span>{{ shell.ecosystemLabel }}</span>
                 <svg
                   class="vh-eco-chevron"

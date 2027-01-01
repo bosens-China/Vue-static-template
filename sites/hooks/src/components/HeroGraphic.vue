@@ -184,7 +184,7 @@
           DOM Observer
         </text>
         <text x="50" y="46" fill="var(--hk-ink3)" font-size="10.5" class="hk-hg-mono">
-          useResize / View
+          useMediaQuery
         </text>
         <circle cx="141" cy="16" r="2.5" fill="var(--hk-acc)" />
       </g>

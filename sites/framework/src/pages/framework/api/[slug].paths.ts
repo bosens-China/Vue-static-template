@@ -2,7 +2,16 @@ import { definePaths } from 'vite-plugin-vue-static'
 import { resolveEditorialTable, type ResolvedEditorialTable } from '@/components/doc/table-mode'
 import { apiPages } from '@/data/api'
 import type { ApiCodeBlock } from '@/data/api/types'
-import { enApiBadgeLabels, enApiGroupLabels, enApiPageMeta, enApiUi } from '@/i18n/api-en'
+import {
+  enApiBadgeLabels,
+  enApiGroupLabels,
+  enApiImportHints,
+  enApiItemTitles,
+  enApiPageMeta,
+  enApiSeeAlsoLabels,
+  enApiSignatureTitles,
+  enApiUi,
+} from '@/i18n/api-en'
 import { highlightCode } from '@/utils/highlight'
 import { renderInlineMarkdown } from '@/utils/markdown-inline'
 
@@ -49,16 +58,33 @@ export default definePaths(async ({ locale }) => {
       const enMeta = isEn ? enApiPageMeta[article.slug] : undefined
       const items = await Promise.all(
         article.items.map(async (item) => {
+          const signatureBlock: ApiCodeBlock | undefined = item.signature
+            ? {
+                ...item.signature,
+                ...(isEn && item.signature.title
+                  ? {
+                      title: enApiSignatureTitles[item.signature.title] ?? item.signature.title,
+                    }
+                  : {}),
+              }
+            : undefined
+          const relatedTypesBlock: ApiCodeBlock | undefined = item.relatedTypes
+            ? {
+                ...item.relatedTypes,
+                ...(isEn ? { title: enApiUi.viewRelatedTypes } : {}),
+              }
+            : undefined
+
           const [signature, relatedTypes, examples] = await Promise.all([
-            item.signature
+            signatureBlock
               ? highlightBlock(
-                  item.signature,
+                  signatureBlock,
                   isEn ? 'TypeScript signature' : 'TypeScript 类型签名',
                 )
               : Promise.resolve(undefined),
-            item.relatedTypes
+            relatedTypesBlock
               ? highlightBlock(
-                  item.relatedTypes,
+                  relatedTypesBlock,
                   isEn ? enApiUi.viewRelatedTypes : '查看相关类型定义',
                 )
               : Promise.resolve(undefined),
@@ -82,7 +108,7 @@ export default definePaths(async ({ locale }) => {
 
           return {
             id: item.id,
-            name: item.name,
+            name: isEn ? (enApiItemTitles[item.id] ?? item.name) : item.name,
             ...(badge ? { badge } : {}),
             summaryHtml: renderInlineMarkdown(item.summary),
             ...(signature ? { signature } : {}),
@@ -105,6 +131,7 @@ export default definePaths(async ({ locale }) => {
               ? {
                   seeAlso: item.seeAlso.map((link) => ({
                     ...link,
+                    label: isEn ? (enApiSeeAlsoLabels[link.label] ?? link.label) : link.label,
                     path: localizeSeeAlsoPath(link.path, isEn),
                   })),
                 }
@@ -120,7 +147,13 @@ export default definePaths(async ({ locale }) => {
           (isEn ? (enApiGroupLabels[article.group] ?? article.group) : article.group),
         title: enMeta?.title ?? article.title,
         summary: enMeta?.summary ?? article.summary,
-        ...(article.importHint ? { importHint: article.importHint } : {}),
+        ...(article.importHint
+          ? {
+              importHint: isEn
+                ? (enApiImportHints[article.slug] ?? article.importHint)
+                : article.importHint,
+            }
+          : {}),
         items,
       }
     }),
