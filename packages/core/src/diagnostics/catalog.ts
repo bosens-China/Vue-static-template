@@ -7,7 +7,7 @@ export interface DiagnosticCatalogEntry {
 
 const RAW_DIAGNOSTIC_CATALOG = {
   UNSUPPORTED_VUE_IMPORT: {
-    hint: "Import reactive primitives and macros from `'vite-plugin-vue-static'` (or `'@vue-static-template/core'` / `'@vue-static-template/node'`). Import types with `import type { Ref }` or an inline modifier (`import { ref, type Ref }`); type-only imports from `'vue'` are allowed.",
+    hint: "Import reactive primitives and macros from `'vite-plugin-vue-static'` (or `'@vue-static-template/core'`, `'@vue-static-template/core/reactivity'`, or `'@vue-static-template/node'`). Import types with `import type { Ref }` or an inline modifier (`import { ref, type Ref }`); type-only imports from `'vue'` are allowed.",
     docsPath: '/framework/docs/syntax.html',
   },
   NO_LIFECYCLE_HOOK: {
@@ -208,7 +208,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   RESOLVER_REQUIRED: {
     hint: 'Pass a `StaticDataResolver` to `compilePage()`, or use `compileFile()` / `vite-plugin-vue-static` to compile SFCs with imports.',
-    docsPath: '/framework/api/node.html',
+    docsPath: '/framework/api/core.html#compile-page',
   },
   NON_SERIALIZABLE_STATIC_VALUE: {
     hint: 'Keep static data passed into templates/browser code JSON-serializable (plain objects, arrays, strings, numbers, booleans, null).',
@@ -272,7 +272,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   STRICT_STATIC_VIOLATION: {
     hint: 'Remove reactive state, event handlers, or client composables from this page, or adjust `strictStatic` / `diagnostics.rules`.',
-    docsPath: '/framework/api/vite-plugin.html',
+    docsPath: '/framework/api/vite-plugin.html#vue-static',
   },
   UNKEYED_EDITABLE_V_FOR: {
     hint: 'Add a stable `:key` attribute (e.g. `:key="item.id"`) on dynamic `v-for` rows containing inputs.',
@@ -356,7 +356,7 @@ const RAW_DIAGNOSTIC_CATALOG = {
   },
   MISSING_VUE_STATIC_PLUGIN: {
     hint: 'Register `vueStatic()` in your Vite config plugins, e.g. `export default defineConfig({ plugins: [vueStatic()] })`, or pass `--config <file>` pointing to it.',
-    docsPath: '/framework/api/vite-plugin.html',
+    docsPath: '/framework/api/vite-plugin.html#vue-static',
   },
   UNKNOWN_DIAGNOSTIC_RULE: {
     hint: 'Check the diagnostic code spelling in `diagnostics.rules` against the documented diagnostic codes.',
