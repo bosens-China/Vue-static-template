@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.9.0...lulu-v0.9.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **lulu:** 迁移受控组件至 defineModel、同步视觉令牌并修复交互细节 ([9e8b0c0](https://github.com/bosens-China/Vue-static-template/commit/9e8b0c05140875a7c8acac053634eb1dd066b522))
+
 ## [0.9.0](https://github.com/bosens-China/Vue-static-template/compare/lulu-v0.8.1...lulu-v0.9.0) (2026-12-31)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/bosens-China/Vue-static-template/compare/core-v0.25.0...core-v0.25.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **core:** 修正诊断目录文档链接锚点与导入提示 ([8967a7a](https://github.com/bosens-China/Vue-static-template/commit/8967a7a1bfbf524575328b64bd37541798e98c57))
+
 ## [0.25.0](https://github.com/bosens-China/Vue-static-template/compare/core-v0.24.0...core-v0.25.0) (2026-12-31)
 
 
