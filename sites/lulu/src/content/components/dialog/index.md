@@ -60,5 +60,5 @@ description: 通过 confirm-variant="danger" 突出不可逆操作风险，亦�
 
 | Token                 | 默认值                              | 说明                              |
 | :-------------------- | :---------------------------------- | :-------------------------------- |
-| `--lu-dialog-radius`  | `calc(var(--ui-radius, 4px) + 4px)` | 对话框外层圆角                    |
+| `--lu-dialog-radius`  | `calc(var(--ui-radius, 6px) + 4px)` | 对话框外层圆角                    |
 | `--lu-dialog-padding` | `20px`                              | 对话框主体及头部 / 底栏水平内边距 |

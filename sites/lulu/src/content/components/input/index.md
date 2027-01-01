@@ -38,6 +38,7 @@ description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 ar
 
 | 名称           | 类型                                                                                  | 默认值      | 说明                                                                             |
 | :------------- | :------------------------------------------------------------------------------------ | :---------- | :------------------------------------------------------------------------------- |
+| `id`           | `string`                                                                              | `''`        | 自定义原生 `id`（留空自动生成唯一 ID）                                           |
 | `name`         | `string`                                                                              | `''`        | 原生表单字段名                                                                   |
 | `type`         | `'text' \| 'email' \| 'password' \| 'search' \| 'url' \| 'number' \| 'tel'`           | `'text'`    | 原生 `<input>` 类型                                                              |
 | `size`         | `'sm' \| 'md' \| 'lg'`                                                                | `'md'`      | 输入框高度尺寸                                                                   |
@@ -49,6 +50,12 @@ description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 ar
 | `readonly`     | `boolean`                                                                             | `false`     | 只读状态                                                                         |
 | `required`     | `boolean`                                                                             | `false`     | 必填约束                                                                         |
 | `invalid`      | `boolean`                                                                             | `false`     | 错误态：红色边框并设置 `aria-invalid`（错误文案由 `LuFormItem` / `LuForm` 渲染） |
+| `minlength`    | `number`                                                                              | `undefined` | 原生最小字符长度约束                                                             |
+| `maxlength`    | `number`                                                                              | `undefined` | 原生最大字符长度约束                                                             |
+| `min`          | `number`                                                                              | `undefined` | 原生数值最小值约束（`type="number"` 等场景）                                     |
+| `max`          | `number`                                                                              | `undefined` | 原生数值最大值约束（`type="number"` 等场景）                                     |
+| `pattern`      | `string`                                                                              | `undefined` | 原生正则校验模式                                                                 |
+| `ariaLabel`    | `string`                                                                              | `''`        | 无外置 `<label>` 时的无障碍名称                                                  |
 | `autocomplete` | `string`                                                                              | `''`        | 原生浏览器自动填充提示（如 `'email'`、`'current-password'`）                     |
 | `inputmode`    | `'none' \| 'text' \| 'tel' \| 'url' \| 'email' \| 'numeric' \| 'decimal' \| 'search'` | `undefined` | 移动端虚拟键盘类型提示                                                           |
 | `prefixIcon`   | `LuIconName`                                                                          | `undefined` | 内置静态 SVG 前缀图标                                                            |
@@ -77,6 +84,7 @@ description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 ar
 
 | 名称          | 类型                   | 默认值      | 说明                                                                             |
 | :------------ | :--------------------- | :---------- | :------------------------------------------------------------------------------- |
+| `id`          | `string`               | `''`        | 自定义原生 `id`（留空自动生成唯一 ID）                                           |
 | `name`        | `string`               | `''`        | 原生表单字段名                                                                   |
 | `size`        | `'sm' \| 'md' \| 'lg'` | `'md'`      | 内边距与字号尺寸档位                                                             |
 | `placeholder` | `string`               | `''`        | 占位提示文案                                                                     |
@@ -90,6 +98,7 @@ description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 ar
 | `required`    | `boolean`              | `false`     | 必填约束                                                                         |
 | `invalid`     | `boolean`              | `false`     | 错误态：红色边框并设置 `aria-invalid`（错误文案由 `LuFormItem` / `LuForm` 渲染） |
 | `width`       | `string`               | `''`        | 自定义外层容器宽度                                                               |
+| `ariaLabel`   | `string`               | `''`        | 无外置 `<label>` 时的无障碍名称                                                  |
 
 ## LuTextarea Events
 
@@ -105,7 +114,7 @@ description: 支持 sm / md / lg 尺寸切换；invalid 高亮红框并设置 ar
 | Token                   | 默认值                             | 说明                                               |
 | :---------------------- | :--------------------------------- | :------------------------------------------------- |
 | `--lu-input-height`     | `var(--ui-component-height, 40px)` | 输入框高度（`sm` / `lg` 自动相对增减 `6px`）       |
-| `--lu-input-radius`     | `var(--ui-radius, 4px)`            | 输入框圆角                                         |
+| `--lu-input-radius`     | `var(--ui-radius, 6px)`            | 输入框圆角                                         |
 | `--lu-input-padding-x`  | `11px`                             | 输入框左右内边距（`sm` `9px` / `lg` `14px`）       |
-| `--lu-textarea-radius`  | `var(--ui-radius, 4px)`            | 文本域圆角                                         |
+| `--lu-textarea-radius`  | `var(--ui-radius, 6px)`            | 文本域圆角                                         |
 | `--lu-textarea-padding` | `10px 12px`                        | 文本域内边距（`sm` `7px 10px` / `lg` `12px 14px`） |

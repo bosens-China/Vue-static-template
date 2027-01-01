@@ -9,8 +9,6 @@ import {
 } from './components.js'
 import { LULU_GUIDES_ROOT, loadAllLuluGuideMetas, parseGuideFrontmatter } from './guides.js'
 import { parseMarkdownWithDemoDirectives } from './markdown.js'
-import { enLuluComponentMeta } from './en/components.js'
-import { enLuluGuides } from './en/guides.js'
 import { enLuluCategoryLabels } from './en/ui.js'
 import type { ComponentMeta, LuluGuideMeta, SearchRecord } from './types.js'
 
@@ -57,14 +55,11 @@ function rewriteRelativeMarkdownLinks(markdown: string, docBaseUrl: string): str
 }
 
 function renderComponentMarkdown(meta: ComponentMeta, locale: 'zh' | 'en'): string {
-  const raw = fs.readFileSync(path.join(LULU_COMPONENTS_ROOT, meta.dir, 'index.md'), 'utf8')
+  const mdFile = locale === 'en' ? 'index.en.md' : 'index.md'
+  const raw = fs.readFileSync(path.join(LULU_COMPONENTS_ROOT, meta.dir, mdFile), 'utf8')
   const { body } = parseComponentFrontmatter(meta.dir, raw)
-  const en = locale === 'en' ? enLuluComponentMeta[meta.slug] : undefined
-  const title = en?.title ?? meta.title
-  const summary = en?.summary ?? meta.summary
   const category =
     locale === 'en' ? (enLuluCategoryLabels[meta.category] ?? meta.category) : meta.category
-  const tier = en?.tierLabel ?? meta.tier
   const aliasLine =
     meta.aliases.length > 0
       ? locale === 'en'
@@ -73,11 +68,11 @@ function renderComponentMarkdown(meta: ComponentMeta, locale: 'zh' | 'en'): stri
       : ''
 
   const parts = [
-    `# ${meta.name} ${title}`,
-    `> ${summary}`,
+    `# ${meta.name} ${meta.title}`,
+    `> ${meta.summary}`,
     locale === 'en'
-      ? `- Category: ${category} · Runtime Tier: ${tier}`
-      : `- 分类：${category} · 编译分级：${tier}`,
+      ? `- Category: ${category} · Runtime Tier: ${meta.tier}`
+      : `- 分类：${category} · 编译分级：${meta.tier}`,
     ...(aliasLine ? [aliasLine] : []),
     `\`\`\`ts\nimport ${meta.name} from '${meta.importPath}'\n\`\`\``,
   ]
@@ -85,22 +80,21 @@ function renderComponentMarkdown(meta: ComponentMeta, locale: 'zh' | 'en'): stri
   for (const chunk of parseMarkdownWithDemoDirectives(body)) {
     if (chunk.kind === 'markdown') {
       if (chunk.markdown.trim()) parts.push(chunk.markdown.trim())
+    } else if (locale === 'en') {
+      parts.push(`### Demo: ${chunk.title}\n\n${chunk.description}`)
     } else {
-      const label = locale === 'en' ? 'Demo' : '演示'
-      parts.push(`### ${label}：${chunk.title}\n\n${chunk.description}`)
+      parts.push(`### 演示：${chunk.title}\n\n${chunk.description}`)
     }
   }
   return `${parts.join('\n\n')}\n`
 }
 
 function renderGuideMarkdown(guide: LuluGuideMeta, locale: 'zh' | 'en'): string {
-  if (locale === 'en') {
-    const en = enLuluGuides[guide.slug]
-    if (en) {
-      return `# ${en.title}\n\n> ${en.summary}\n\n${en.markdownBody.trim()}\n`
-    }
-  }
-  const raw = fs.readFileSync(path.join(LULU_GUIDES_ROOT, guide.file), 'utf8')
+  const mdPath =
+    locale === 'en'
+      ? path.join(LULU_GUIDES_ROOT, 'en', guide.file)
+      : path.join(LULU_GUIDES_ROOT, guide.file)
+  const raw = fs.readFileSync(mdPath, 'utf8')
   const { body } = parseGuideFrontmatter(guide.file, raw)
   return `# ${guide.title}\n\n> ${guide.summary}\n\n${body.trim()}\n`
 }
@@ -138,31 +132,31 @@ function buildSearchIndex(
   ]
 
   for (const guide of guides) {
-    const en = isEn ? enLuluGuides[guide.slug] : undefined
-    const title = en?.title ?? guide.title
-    const summary = en?.summary ?? guide.summary
     records.push({
-      title,
-      subtitle: summary,
+      title: guide.title,
+      subtitle: guide.summary,
       group: isEn ? 'Guides' : guide.group,
       path: `${prefix}${guide.slug}.html`,
-      keywords: `${guide.slug} ${title} ${summary}`.toLowerCase(),
+      keywords: `${guide.slug} ${guide.title} ${guide.summary}`.toLowerCase(),
     })
   }
 
   for (const comp of components) {
-    const en = isEn ? enLuluComponentMeta[comp.slug] : undefined
-    const title = en?.title ?? comp.title
     const category = isEn ? (enLuluCategoryLabels[comp.category] ?? comp.category) : comp.category
-    const tier = en?.tierLabel ?? comp.tier
-    const summary = en?.summary ?? comp.summary
     const aliasText = comp.aliases.join(' ')
-    const keywordParts = isEn
-      ? [comp.name, comp.slug, aliasText, title, category, tier, comp.importPath, summary]
-      : [comp.name, comp.slug, aliasText, title, category, tier, comp.importPath, summary]
+    const keywordParts = [
+      comp.name,
+      comp.slug,
+      aliasText,
+      comp.title,
+      category,
+      comp.tier,
+      comp.importPath,
+      comp.summary,
+    ]
     records.push({
-      title: `${comp.name} · ${title}`,
-      subtitle: `${category} · ${tier}`,
+      title: `${comp.name} · ${comp.title}`,
+      subtitle: `${category} · ${comp.tier}`,
       group: category,
       path: `${prefix}${comp.slug}.html`,
       keywords: keywordParts.filter(Boolean).join(' ').toLowerCase(),
@@ -191,11 +185,17 @@ function buildSearchIndex(
 export function createLuluFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMap {
   const baseUrl = siteOrigin.endsWith('/') ? siteOrigin : `${siteOrigin}/`
   const luluDocBaseUrl = `${baseUrl}lulu/`
-  const guides = loadAllLuluGuideMetas()
-  const components = loadAllComponentMetas()
+  const guides = loadAllLuluGuideMetas('zh')
+  const enGuides = loadAllLuluGuideMetas('en')
+  const enGuideBySlug = new Map(enGuides.map((g) => [g.slug, g]))
+  const components = loadAllComponentMetas('zh')
+  const enComponents = loadAllComponentMetas('en')
+  const enCompBySlug = new Map(enComponents.map((c) => [c.slug, c]))
   const files: StaticFilesMap = {}
   const guideLinks: string[] = []
   const componentLinks: string[] = []
+  const enGuideLinks: string[] = []
+  const enComponentLinks: string[] = []
   const fullParts: string[] = [
     '# LuLu UI（@vue-static-template/lulu）完整文档\n\n> `vite-plugin-vue-static` 官方零 VDOM Vue 3 SFC 组件库，覆盖 54 个导出组件（51 篇组件文档 + 4 篇使用指南）。静态组件 0 B JS，交互组件编译为细粒度原生 DOM 绑定，基于三层原生 CSS 设计令牌驱动亮/暗双色。',
   ]
@@ -203,19 +203,22 @@ export function createLuluFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMa
   for (const guide of guides) {
     const zhRel = `lulu/${guide.slug}.md`
     const enRel = `en/lulu/${guide.slug}.md`
+    const enGuide = enGuideBySlug.get(guide.slug) ?? guide
     const zhMd = renderGuideMarkdown(guide, 'zh')
     files[zhRel] = zhMd
-    files[enRel] = renderGuideMarkdown(guide, 'en')
+    files[enRel] = renderGuideMarkdown(enGuide, 'en')
     guideLinks.push(`- [${guide.title}](${baseUrl}${zhRel}): ${guide.summary}`)
+    enGuideLinks.push(`- [${enGuide.title}](${baseUrl}${enRel}): ${enGuide.summary}`)
     fullParts.push(rewriteRelativeMarkdownLinks(zhMd.trim(), luluDocBaseUrl))
   }
 
   for (const comp of components) {
     const zhRel = `lulu/${comp.slug}.md`
     const enRel = `en/lulu/${comp.slug}.md`
+    const enComp = enCompBySlug.get(comp.slug) ?? comp
     const zhMd = renderComponentMarkdown(comp, 'zh')
     files[zhRel] = zhMd
-    files[enRel] = renderComponentMarkdown(comp, 'en')
+    files[enRel] = renderComponentMarkdown(enComp, 'en')
     const compAliases = COMPONENT_ALIASES.filter((alias) => alias.parentSlug === comp.slug)
     const aliasTag =
       compAliases.length > 0 ? `（含 ${compAliases.map((a) => a.name).join(' / ')}）` : ''
@@ -226,13 +229,19 @@ export function createLuluFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMa
     componentLinks.push(
       `- [${comp.name} ${comp.title}${aliasTag}](${baseUrl}${zhRel})（${comp.category} · ${comp.tier}）: ${comp.summary}${aliasNote}`,
     )
+    const enCat = enLuluCategoryLabels[enComp.category] ?? enComp.category
+    const enAliasTag =
+      compAliases.length > 0 ? ` (${compAliases.map((a) => a.name).join(' / ')})` : ''
+    enComponentLinks.push(
+      `- [${enComp.name} ${enComp.title}${enAliasTag}](${baseUrl}${enRel}) (${enCat} · ${enComp.tier}): ${enComp.summary}`,
+    )
     fullParts.push(rewriteRelativeMarkdownLinks(zhMd.trim(), luluDocBaseUrl))
   }
 
   const llmsIndex = [
     '# LuLu UI (@vue-static-template/lulu)',
     '',
-    '> 官方零 VDOM Vue 3 SFC 组件库，面向 `vite-plugin-vue-static`：静态组件严格 0 B JS，交互组件编译为细粒度原生 DOM 绑定，内置 54 个导出组件、55+ 按需图标与三层 CSS 设计令牌。',
+    '> 官方零 VDOM Vue 3 SFC 组件库，面向 `vite-plugin-vue-static`：静态组件严格 0 B JS，交互组件编译为细粒度原生 DOM 绑定，内置 54 个导出组件、58 个按需图标与三层 CSS 设计令牌。',
     '',
     '## 完整上下文与入口',
     '',
@@ -248,13 +257,20 @@ export function createLuluFiles(siteOrigin = DEFAULT_SITE_ORIGIN): StaticFilesMa
     '',
     ...componentLinks,
     '',
+    '## English Docs (EN)',
+    '',
+    ...enGuideLinks,
+    ...enComponentLinks,
+    '',
   ].join('\n')
 
   return {
     'lulu/llms.txt': llmsIndex,
     'lulu/llms-full.txt': `${fullParts.join('\n\n---\n\n')}\n`,
     'lulu/assets/search-index-zh.json': JSON.stringify(buildSearchIndex('zh', guides, components)),
-    'lulu/assets/search-index-en.json': JSON.stringify(buildSearchIndex('en', guides, components)),
+    'lulu/assets/search-index-en.json': JSON.stringify(
+      buildSearchIndex('en', enGuides, enComponents),
+    ),
     ...files,
   }
 }

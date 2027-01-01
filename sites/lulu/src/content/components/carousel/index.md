@@ -47,4 +47,4 @@ description: 通过 items-per-view="2"（移动端自动回落 1 列）结合默
 
 | 名称                   | 默认值                              | 说明             |
 | :--------------------- | :---------------------------------- | :--------------- |
-| `--lu-carousel-radius` | `calc(var(--ui-radius, 4px) + 6px)` | 内置轮播卡片圆角 |
+| `--lu-carousel-radius` | `calc(var(--ui-radius, 6px) + 6px)` | 内置轮播卡片圆角 |

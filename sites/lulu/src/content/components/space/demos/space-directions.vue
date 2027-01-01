@@ -51,8 +51,8 @@ import LuTag from '@vue-static-template/lulu/LuTag.vue'
 
 .sp-toolbar {
   padding: 10px 12px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--ui-radius, 4px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--ui-radius, 6px);
   background-color: var(--ui-light, #f7f9fa);
 }
 </style>

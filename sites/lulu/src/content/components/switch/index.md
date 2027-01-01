@@ -23,11 +23,15 @@ description: 支持 sm / md / lg 尺寸与标准 v-model 父子响应式同步�
 
 | 名称         | 类型                   | 默认值      | 说明                                                        |
 | :----------- | :--------------------- | :---------- | :---------------------------------------------------------- |
+| `id`         | `string`               | `''`        | 自定义原生 `id`（留空自动生成唯一 ID）                      |
 | `label`      | `string`               | `''`        | 开关右侧说明文字                                            |
+| `name`       | `string`               | `''`        | 原生表单字段名                                              |
+| `value`      | `string`               | `'on'`      | 原生勾选提交值                                              |
 | `size`       | `'sm' \| 'md' \| 'lg'` | `'md'`      | 开关轨道与滑块尺寸                                          |
 | `modelValue` | `boolean`              | `undefined` | 受控开关状态（支持标准 `v-model` 双向绑定与父级响应式同步） |
 | `checked`    | `boolean`              | `false`     | 非受控初始开启状态                                          |
 | `disabled`   | `boolean`              | `false`     | 禁用状态                                                    |
+| `required`   | `boolean`              | `false`     | 必选约束                                                    |
 | `showStatus` | `boolean`              | `false`     | 是否显示开启/关闭状态文本                                   |
 | `onLabel`    | `string`               | `'已开启'`  | 开启状态文案                                                |
 | `offLabel`   | `string`               | `'已关闭'`  | 关闭状态文案                                                |

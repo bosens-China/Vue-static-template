@@ -42,4 +42,4 @@ description: 支持 xs / sm / md / lg / xl 五档尺寸及自定义像素值，�
 
 | Token                | 默认值                                                   | 说明         |
 | :------------------- | :------------------------------------------------------- | :----------- |
-| `--lu-avatar-radius` | `50%`（`square` 为 `calc(var(--ui-radius, 4px) + 2px)`） | 头像圆角半径 |
+| `--lu-avatar-radius` | `50%`（`square` 为 `calc(var(--ui-radius, 6px) + 2px)`） | 头像圆角半径 |

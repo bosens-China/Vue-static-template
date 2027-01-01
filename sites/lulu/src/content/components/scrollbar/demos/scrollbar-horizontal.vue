@@ -34,8 +34,8 @@ const cards = [
   flex: 0 0 auto;
   width: 190px;
   padding: 12px 14px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   background-color: var(--ui-white, #ffffff);
   display: flex;
   flex-direction: column;

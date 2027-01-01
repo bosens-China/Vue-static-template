@@ -29,7 +29,7 @@ const cards = [
   flex-direction: column;
   gap: 8px;
   padding: 20px;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: 10px;
   background-color: var(--ui-light, #f7f9fa);
 }

@@ -22,7 +22,7 @@ Layer 3 · Component Tokens (--lu-*)   各组件暴露的尺寸、圆角、内�
 - **覆写 `--lu-*`**：仅精确调整目标组件（例如设置 `--lu-button-radius: 999px` 实现胶囊按钮而不影响输入框）。
 - **派生变量说明**：`--ui-focus-ring` 与 `--ui-list-selected` 在 `:root` / `html.dark` 基于 `--ui-blue` 派生；全局修改 `:root` 时自动重算，局部容器覆写主色时建议使用 `<LuConfigProvider primary-color="...">` 自动同步派生。
 
-## Auto / Light / Dark 三态主题与 `useTheme()`
+## Auto / Light / Dark 三态主题与 useTheme()
 
 `useTheme()` 默认采用 **`auto`（跟随系统）** 模式，支持 `auto` / `light` / `dark` 三态，并将状态同步到 `<html>` 的 `class="dark"`、`data-theme`、`data-lu-theme` 与 `data-theme-mode`，同时持久化到 `localStorage`（键名 `lulu-theme-mode`）。
 
@@ -61,7 +61,7 @@ function switchMode(next: LuThemeMode) {
 | `setRadius`    | `(px: number) => void`        | 动态调整全局基础圆角 `--ui-radius`                              |
 | `resetTheme`   | `() => void`                  | 清除自定义变量覆盖并恢复默认 `auto` 模式                        |
 
-## 首屏防闪烁：`buildThemeInitScript()`
+## 首屏防闪烁：buildThemeInitScript()
 
 静态多页站点为避免刷新时先闪现浅色再切到深色，组件库提供了零依赖辅助函数 `buildThemeInitScript()`。在 `vite.config.ts` 中通过 Vite `transformIndexHtml` 将其注入每个页面的 `<head>`，即可在首帧绘制前恢复亮暗状态、品牌预设与 `--ui-*` 自定义变量：
 
@@ -84,7 +84,7 @@ export default defineConfig({
 })
 ```
 
-## 轻量纯亮暗切换：`utils/color-mode` 与 `useColorMode()`
+## 轻量纯亮暗切换：utils/color-mode 与 useColorMode()
 
 如果博客或文档站**只需要 `auto` / `light` / `dark` 切换**（不需要品牌调色盘预设或 CSS 代码片段生成器），可以改用更轻量的独立入口，避免将 `LU_THEME_PRESETS` 与调色逻辑打入页面产物；两者共享同一个 `lulu-theme-mode` 存储键、`html.dark` / `data-theme*` 属性与 `lulu-theme-updated` 同步事件，可与 `useTheme()` 无缝互通：
 
@@ -153,15 +153,15 @@ html.dark {
 | `--ui-heading`          | `#1e2433`  | `#fafafa`  | 标题与强调字色                               |
 | `--ui-dark`             | `#4c5161`  | `#d4d4d8`  | 正文默认字色                                 |
 | `--ui-gray`             | `#767f90`  | `#a1a1aa`  | 辅助说明与占位符字色                         |
-| `--ui-border`           | `#d0d0d5`  | `#27272a`  | 控件与容器主边框色                           |
-| `--ui-light-border`     | `#ededef`  | `#1c1c20`  | 分割线与轻量描边色                           |
-| `--ui-radius`           | `4px`      | 继承       | 全局基础圆角半径                             |
+| `--ui-border`           | `#dcdfe6`  | `#27272a`  | 控件与容器主边框色                           |
+| `--ui-light-border`     | `#ebeef2`  | `#1c1c20`  | 分割线与轻量描边色                           |
+| `--ui-radius`           | `6px`      | 继承       | 全局基础圆角半径                             |
 | `--ui-component-height` | `40px`     | 继承       | 按钮、输入框与选择器基准高度                 |
 | `--ui-font`             | `14px`     | 继承       | 组件基准字号                                 |
 | `--ui-space`            | `12px`     | 继承       | 默认组件间距                                 |
 | `--ui-animate-time`     | `0.2s`     | 继承       | 过渡动效时长                                 |
 
-## 局部覆盖：`LuConfigProvider`
+## 局部覆盖：LuConfigProvider
 
 `<LuConfigProvider>` 直接在容器上输出内联 CSS 变量与 `data-lu-theme` 作用域（严格 **0 B JS**），无需运行时 Context 即可支持嵌套局部换肤、强制亮/暗卡片或紧凑表单密度。传入 `primary-color` 时会自动同步派生 `--ui-dark-blue`、`--ui-focus-ring` 与 `--ui-list-selected`：
 
@@ -196,7 +196,7 @@ const compactTokens: LuConfigOptions['tokens'] = {
 
 更多配置项与明暗嵌套演示请查阅 [LuConfigProvider 组件文档](./lu-config-provider.html)。
 
-## Markdown 排版与 API 表样式：`prose.css`
+## Markdown 排版与 API 表样式：prose.css
 
 面向文档站、博客与更新日志页面，组件库内置了 **0 B JS** 的共享排版样式表 `@vue-static-template/lulu/prose.css`（同时作用于 `.lu-prose` 与 `.md-prose`）：
 

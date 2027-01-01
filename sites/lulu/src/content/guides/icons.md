@@ -3,7 +3,7 @@ slug: icons
 title: 图标与自定义 SVG
 group: 使用指南
 order: 3
-summary: 使用 LuIcon 按需静态内联 55+ 内置线性图标，并通过 defineIcon()、registerIcons() 或默认插槽扩展自定义 SVG。
+summary: 使用 LuIcon 按需静态内联 58 个内置线性图标，并通过 defineIcon()、registerIcons() 或默认插槽扩展自定义 SVG。
 ---
 
 ## 编译期按需内联
@@ -24,7 +24,7 @@ import LuButton from '@vue-static-template/lulu/LuButton.vue'
 
 完整的内置图标画廊、尺寸与语义色彩演示见 [LuIcon 图标组件](./lu-icon.html)。
 
-## 单文件自定义图标：`defineIcon()`
+## 单文件自定义图标：defineIcon()
 
 项目私有图标可直接通过 `defineIcon(paths, viewBox?, filled?)` 声明 `LuIconDefinition` 对象，并传入 `LuIcon` 的 `:icon` 属性；若为实心品牌图标（与内置 `github` 同类），传入第三个参数 `true`（即 `filled: true`）即可自动切换为 `fill="currentColor"` 且关闭描边：
 
@@ -52,7 +52,7 @@ import { BrandMarkIcon, RocketIcon } from './icons'
 </template>
 ```
 
-## 全局注册与类型补全：`registerIcons()`
+## 全局注册与类型补全：registerIcons()
 
 若多个组件（如 `LuButton`、`LuMenu`、`LuAlert`）需通过 `icon="brand-logo"` 名称复用自定义图标，可在入口模块注册并扩展 `LuCustomIconRegistry`：
 

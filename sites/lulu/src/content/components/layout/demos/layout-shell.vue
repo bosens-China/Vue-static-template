@@ -45,8 +45,8 @@ const navItems = ['概览面板', '组件目录', '设计令牌', '主题定制'
 
 <style scoped>
 .layout-demo-frame {
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   overflow: hidden;
 }
 
@@ -68,7 +68,7 @@ const navItems = ['概览面板', '组件目录', '设计令牌', '主题定制'
 
 .ld-nav-item {
   padding: 6px 10px;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   font-size: 12.5px;
   color: var(--ui-dark, #4c5161);
 }

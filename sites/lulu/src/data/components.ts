@@ -19,8 +19,6 @@ import {
   type TocItem,
 } from './types.js'
 import { loadAllLuluGuideMetas } from './guides.js'
-import { enLuluComponentMeta } from './en/components.js'
-import { enLuluGuides } from './en/guides.js'
 
 export const LULU_COMPONENTS_ROOT = path.resolve(import.meta.dirname, '../content/components')
 
@@ -99,16 +97,38 @@ export function parseComponentFrontmatter(
   return { meta, body: parsed.content }
 }
 
-export function loadAllComponentMetas(componentsRoot = LULU_COMPONENTS_ROOT): ComponentMeta[] {
+export function loadAllComponentMetas(
+  locale: 'zh' | 'en' = 'zh',
+  componentsRoot = LULU_COMPONENTS_ROOT,
+): ComponentMeta[] {
   const entries = fs.readdirSync(componentsRoot, { withFileTypes: true })
   const list: ComponentMeta[] = []
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
-    const mdPath = path.join(componentsRoot, entry.name, 'index.md')
-    if (!fs.existsSync(mdPath)) continue
-    const raw = fs.readFileSync(mdPath, 'utf8')
-    const { meta } = parseComponentFrontmatter(entry.name, raw)
-    list.push(meta)
+    const zhPath = path.join(componentsRoot, entry.name, 'index.md')
+    if (!fs.existsSync(zhPath)) continue
+    const zhRaw = fs.readFileSync(zhPath, 'utf8')
+    const { meta: zhMeta } = parseComponentFrontmatter(entry.name, zhRaw)
+    if (locale === 'en') {
+      const enPath = path.join(componentsRoot, entry.name, 'index.en.md')
+      if (!fs.existsSync(enPath)) {
+        throw new Error(
+          `[lulu-docs] Missing English component doc "${entry.name}/index.en.md" in ${componentsRoot}`,
+        )
+      }
+      const enRaw = fs.readFileSync(enPath, 'utf8')
+      const { meta: enMeta } = parseComponentFrontmatter(entry.name, enRaw)
+      list.push({
+        ...zhMeta,
+        title: enMeta.title,
+        tier: enMeta.tier,
+        isZeroJs: enMeta.tier.includes('0 B'),
+        usageCode: enMeta.usageCode || zhMeta.usageCode,
+        summary: enMeta.summary,
+      })
+    } else {
+      list.push(zhMeta)
+    }
   }
   return list.sort((a, b) => {
     const catDiff = (CATEGORY_RANK.get(a.category) ?? 999) - (CATEGORY_RANK.get(b.category) ?? 999)
@@ -126,21 +146,19 @@ export function groupComponentsByCategory(
 }
 
 export function buildOrderedPagerList(locale: 'zh' | 'en'): PagerLinkItem[] {
-  const isEn = locale === 'en'
-  const guides = loadAllLuluGuideMetas()
-  const components = loadAllComponentMetas()
+  const guides = loadAllLuluGuideMetas(locale)
+  const components = loadAllComponentMetas(locale)
   const list: PagerLinkItem[] = []
   for (const guide of guides) {
     list.push({
       slug: guide.slug,
-      title: isEn ? (enLuluGuides[guide.slug]?.title ?? guide.title) : guide.title,
+      title: guide.title,
     })
   }
   for (const comp of components) {
-    const en = isEn ? enLuluComponentMeta[comp.slug] : undefined
     list.push({
       slug: comp.slug,
-      title: `${comp.name} · ${en?.title ?? comp.title}`,
+      title: `${comp.name} · ${comp.title}`,
     })
   }
   return list
@@ -164,9 +182,30 @@ export async function compileComponentDoc(
   componentsRoot = LULU_COMPONENTS_ROOT,
 ): Promise<CompiledComponentDoc> {
   const compDir = path.join(componentsRoot, dir)
-  const mdPath = path.join(compDir, 'index.md')
-  const raw = fs.readFileSync(mdPath, 'utf8')
-  const { meta, body } = parseComponentFrontmatter(dir, raw)
+  const zhPath = path.join(compDir, 'index.md')
+  const zhRaw = fs.readFileSync(zhPath, 'utf8')
+  const { meta: zhMeta, body: zhBody } = parseComponentFrontmatter(dir, zhRaw)
+
+  let meta: ComponentMeta = zhMeta
+  let body = zhBody
+  if (locale === 'en') {
+    const enPath = path.join(compDir, 'index.en.md')
+    if (!fs.existsSync(enPath)) {
+      throw new Error(`[lulu-docs] Missing English component doc "${dir}/index.en.md"`)
+    }
+    const enRaw = fs.readFileSync(enPath, 'utf8')
+    const parsedEn = parseComponentFrontmatter(dir, enRaw)
+    meta = {
+      ...zhMeta,
+      title: parsedEn.meta.title,
+      tier: parsedEn.meta.tier,
+      isZeroJs: parsedEn.meta.tier.includes('0 B'),
+      usageCode: parsedEn.meta.usageCode || zhMeta.usageCode,
+      summary: parsedEn.meta.summary,
+    }
+    body = parsedEn.body
+  }
+
   const slugger = createSlugger()
   const toc: TocItem[] = []
   const rawChunks = parseMarkdownWithDemoDirectives(body)
@@ -179,8 +218,9 @@ export async function compileComponentDoc(
     } else {
       const demoFilePath = path.resolve(compDir, chunk.file)
       if (!fs.existsSync(demoFilePath)) {
+        const mdFile = locale === 'en' ? 'index.en.md' : 'index.md'
         throw new Error(
-          `[lulu-docs] Missing demo file "${chunk.file}" referenced by "${dir}/index.md"`,
+          `[lulu-docs] Missing demo file "${chunk.file}" referenced by "${dir}/${mdFile}"`,
         )
       }
       const code = fs.readFileSync(demoFilePath, 'utf8').trimEnd()
@@ -212,7 +252,7 @@ export async function compileComponentDocsByCategories(
   locale: 'zh' | 'en' = 'zh',
   componentsRoot = LULU_COMPONENTS_ROOT,
 ): Promise<CompiledComponentDoc[]> {
-  const metas = loadAllComponentMetas(componentsRoot).filter((item) =>
+  const metas = loadAllComponentMetas(locale, componentsRoot).filter((item) =>
     categories.has(item.category),
   )
   return Promise.all(metas.map((item) => compileComponentDoc(item.dir, locale, componentsRoot)))

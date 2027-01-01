@@ -39,5 +39,5 @@ description: 自动匹配 info / check-circle / alert-triangle / alert-circle �
 
 | Token                | 默认值                              | 说明           |
 | :------------------- | :---------------------------------- | :------------- |
-| `--lu-alert-radius`  | `calc(var(--ui-radius, 4px) + 2px)` | 警告条圆角半径 |
+| `--lu-alert-radius`  | `calc(var(--ui-radius, 6px) + 2px)` | 警告条圆角半径 |
 | `--lu-alert-padding` | `14px 16px`                         | 警告条内边距   |

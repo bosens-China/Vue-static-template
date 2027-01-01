@@ -28,7 +28,7 @@
 .lulu-header-left {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -90,6 +90,12 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-right: 4px;
+}
+
+.lulu-header-right .lulu-eco-bridge {
+  left: auto;
+  right: 0;
 }
 
 .lulu-nav-link {

@@ -41,7 +41,7 @@ async function handleCopy() {
 </template>
 ```
 
-## 零响应式原生 DOM 工具（`./utils/*`）
+## 零响应式原生 DOM 工具（./utils/*）
 
 若希望页面保持 **0 B 响应式内核**（仅使用原生 DOM 事件与编译期标量擦除），可直接按子路径导入工具函数：
 

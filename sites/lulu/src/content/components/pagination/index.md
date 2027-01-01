@@ -42,4 +42,4 @@ description: 点击页码或上下页按钮可即时观察页码窗口重算，�
 | Token                       | 默认值                  | 说明                                          |
 | :-------------------------- | :---------------------- | :-------------------------------------------- |
 | `--lu-pagination-item-size` | `34px`                  | 页码按钮最小宽高（`sm` `28px` / `lg` `40px`） |
-| `--lu-pagination-radius`    | `var(--ui-radius, 4px)` | 页码按钮圆角                                  |
+| `--lu-pagination-radius`    | `var(--ui-radius, 6px)` | 页码按钮圆角                                  |

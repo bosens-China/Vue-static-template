@@ -39,7 +39,7 @@ description: 任意业务脚本中调用 tip.success() / tip.error()，无需耦
 | :--------- | :------------- |
 | `#trigger` | 自定义触发按钮 |
 
-## `useLightTip()` 命令式 API
+## useLightTip() 命令式 API
 
 从 `@vue-static-template/lulu/composables/useLightTip` 导入，可在任意脚本中触发全局提示：
 
@@ -56,4 +56,4 @@ description: 任意业务脚本中调用 tip.success() / tip.error()，无需耦
 
 | Token                   | 默认值                  | 说明               |
 | :---------------------- | :---------------------- | :----------------- |
-| `--lu-light-tip-radius` | `var(--ui-radius, 4px)` | 轻提示浮层圆角半径 |
+| `--lu-light-tip-radius` | `var(--ui-radius, 6px)` | 轻提示浮层圆角半径 |

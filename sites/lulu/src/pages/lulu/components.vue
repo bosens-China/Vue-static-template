@@ -3,7 +3,6 @@ import '@/styles/overview.css'
 import { definePageMeta, href, usePage, useTemplateRef } from 'vite-plugin-vue-static'
 import LuTag from '@vue-static-template/lulu/LuTag.vue'
 import { groupComponentsByCategory, loadAllComponentMetas } from '@/data/components.js'
-import { enLuluComponentMeta } from '@/data/en/components.js'
 import { enLuluCategoryLabels, enLuluUi, zhLuluUi } from '@/data/en/ui.js'
 
 const page = usePage()
@@ -16,7 +15,7 @@ definePageMeta({
 })
 
 const allLabel = ui.allLabel
-const allMetas = loadAllComponentMetas()
+const allMetas = loadAllComponentMetas(isEn ? 'en' : 'zh')
 const staticCount = allMetas.filter((item) => item.isZeroJs).length
 const interactiveCount = allMetas.length - staticCount
 
@@ -28,20 +27,15 @@ const grouped = groupComponentsByCategory(allMetas).map((group, idx) => {
     anchorId: `cat-${idx + 1}`,
     category: categoryLabel,
     items: group.items.map((item) => {
-      const en = isEn ? enLuluComponentMeta[item.slug] : undefined
-      const title = en?.title ?? item.title
-      const summary = en?.summary ?? item.summary
-      const tierBadge = en?.tierLabel ?? (item.isZeroJs ? '0 B JS' : '交互')
+      const tierBadge = item.isZeroJs ? '0 B JS' : isEn ? 'Interactive' : '交互'
       const aliasText = item.aliases.join(' ')
       return {
         ...item,
-        title,
-        summary,
         tierBadge,
         tierKey: item.isZeroJs ? 'static' : 'interactive',
         aliasLabel: item.aliases.length > 0 ? `+ ${item.aliases.join(', ')}` : '',
         searchText:
-          `${item.name} ${item.slug} ${aliasText} ${title} ${item.title} ${categoryLabel} ${summary}`.toLowerCase(),
+          `${item.name} ${item.slug} ${aliasText} ${item.title} ${categoryLabel} ${item.summary}`.toLowerCase(),
       }
     }),
   }

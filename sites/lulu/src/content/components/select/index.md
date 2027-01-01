@@ -23,6 +23,7 @@ description: 支持 sm / md / lg 尺寸与 options 数组声明，支持占位�
 
 | 名称          | 类型                        | 默认值      | 说明                                                                                   |
 | :------------ | :-------------------------- | :---------- | :------------------------------------------------------------------------------------- |
+| `id`          | `string`                    | `''`        | 自定义原生 `id`（留空自动生成唯一 ID）                                                 |
 | `name`        | `string`                    | `''`        | 原生表单字段名                                                                         |
 | `size`        | `'sm' \| 'md' \| 'lg'`      | `'md'`      | 选择框高度与字号尺寸                                                                   |
 | `options`     | `readonly LuSelectOption[]` | `[]`        | 选项列表数据（`value`、`label`、`disabled?`）                                          |
@@ -34,6 +35,7 @@ description: 支持 sm / md / lg 尺寸与 options 数组声明，支持占位�
 | `invalid`     | `boolean`                   | `false`     | 错误态：红色边框并设置 `aria-invalid`（错误文案由 `LuFormItem` / `LuForm` 渲染）       |
 | `block`       | `boolean`                   | `false`     | 是否强制占满父容器宽度（默认在横向 Flex 筛选栏内保持紧凑宽度，在纵向表单列内自动拉满） |
 | `width`       | `string`                    | `''`        | 自定义外层容器宽度（如 `'220px'`）                                                     |
+| `ariaLabel`   | `string`                    | `''`        | 无外置 `<label>` 时的无障碍名称                                                        |
 
 ## Events
 
@@ -47,4 +49,4 @@ description: 支持 sm / md / lg 尺寸与 options 数组声明，支持占位�
 | Token                | 默认值                             | 说明                                         |
 | :------------------- | :--------------------------------- | :------------------------------------------- |
 | `--lu-select-height` | `var(--ui-component-height, 40px)` | 下拉框高度（`sm` / `lg` 自动相对增减 `6px`） |
-| `--lu-select-radius` | `var(--ui-radius, 4px)`            | 下拉框圆角                                   |
+| `--lu-select-radius` | `var(--ui-radius, 6px)`            | 下拉框圆角                                   |

@@ -56,23 +56,14 @@ import LuPopover from '@vue-static-template/lulu/LuPopover.vue'
 
 无需手动标注服务端或客户端组件，编译器会自动按每个组件是否包含客户端交互状态进行分层输出：
 
-| 编译层次                 | 代表组件                                                                                                                                                                                                                                                                                                         | 产物特征                                                                                                                  |
-| :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------ |
-| **纯静态组件（0 B JS）** | `LuButton`、`LuIcon`、`LuTag`、`LuKbd`、`LuAvatar`、`LuBadge`、`LuDivider`、`LuCard`、`LuSpace`、`LuContainer`、`LuGrid`、`LuLayout`、`LuScrollbar`、`LuConfigProvider`、`LuMenu`、`LuPager`、`LuCollapse`、`LuRadio`、`LuCheckbox`、`LuProse`、`LuSteps`、`LuCompare`、`LuTimeline`、`LuStatistic`、`LuMarquee` | 仅输出语义化 HTML 与作用域 CSS，无外部 `<script>`；折叠面板、单/多选与表单分组优先利用 `<details name>` 与原生 `<input>`  |
-| **轻量交互组件**         | `LuPagination`、`LuTab`、`LuDialog`、`LuDrawer`、`LuPopover`、`LuSegmented`、`LuDrop`、`LuSwitch`、`LuInput`、`LuSelect`、`LuTable`、`LuForm`、`LuCommand`、`LuToc`、`LuBackTop`                                                                                                                                 | 编译为细粒度原生 DOM 绑定函数；弹窗、抽屉与气泡优先采用原生 `<dialog>` / Popover API 进入 Top Layer，仅按需共享轻信号内核 |
+| 编译层次                 | 代表组件                                                                                                                                                                                                                                                                                                                 | 产物特征                                                                                                                                                                           |
+| :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **纯静态组件（0 B JS）** | `LuButton`、`LuIcon`、`LuTag`、`LuKbd`、`LuAvatar`、`LuBadge`、`LuDivider`、`LuCard`、`LuSpace`、`LuContainer`、`LuGrid`、`LuLayout`、`LuScrollbar`、`LuConfigProvider`、`LuMenu`、`LuPager`、`LuCollapse`、`LuRadio`、`LuCheckbox`（默认）、`LuProse`、`LuSteps`、`LuCompare`、`LuTimeline`、`LuStatistic`、`LuMarquee` | 仅输出语义化 HTML 与作用域 CSS，无外部 `<script>`；折叠面板、单/多选与表单分组优先利用 `<details name>` 与原生 `<input>`（`LuCheckbox` 仅在 `:indeterminate="true"` 时输出轻脚本） |
+| **轻量交互组件**         | `LuPagination`、`LuTab`、`LuDialog`、`LuDrawer`、`LuPopover`、`LuSegmented`、`LuDrop`、`LuSwitch`、`LuInput`、`LuSelect`、`LuTable`、`LuForm`、`LuCommand`、`LuToc`、`LuBackTop`                                                                                                                                         | 编译为细粒度原生 DOM 绑定函数；弹窗、抽屉与气泡优先采用原生 `<dialog>` / Popover API 进入 Top Layer，仅按需共享轻信号内核                                                          |
 
 ## 图标按需内联与公共类型
 
-- **按需图标**：`LuIcon` 在构建期仅内联实际用到的内置 SVG 路径；自定义图标可通过 `defineIcon()` 按需定义：
-
-```ts
-import { defineIcon } from '@vue-static-template/lulu/utils/icons'
-
-export const RocketIcon = defineIcon([
-  'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2',
-  'M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2',
-])
-```
+- **按需图标**：`LuIcon` 在构建期仅内联实际用到的内置 SVG 路径；自定义图标 `defineIcon()` 与全局注册写法见 [图标与自定义 SVG](./icons.html)。
 
 - **零运行时类型入口**：所有组件选项、表单校验规则与主题类型均可从 `@vue-static-template/lulu/types` 统一导入：
 
@@ -91,7 +82,7 @@ import type {
 ## 下一步
 
 - [主题定制与排版样式](./theming.html)：了解三层 CSS Token、暗黑模式、`buildThemeInitScript()`、`LuConfigProvider` 与 `prose.css`。
-- [组件总览](./index.html)：浏览全部 8 大分类组件的可交互演示与 API 文档。
+- [组件总览](./components.html)：浏览全部 8 大分类组件的可交互演示与 API 文档。
 - [图标与自定义 SVG](./icons.html)：查看内置按需图标、`defineIcon()` 与全局注册表用法。
 - [组合式函数与工具](./composables.html)：查阅 `useTheme`、`useColorMode`、`useClipboard`、`useLightTip` 与零依赖 DOM 工具。
 - [Vue 组件改造和生态接入](../framework/docs/components.html)：查看如何基于相同零 VDOM 范式封装自定义组件。

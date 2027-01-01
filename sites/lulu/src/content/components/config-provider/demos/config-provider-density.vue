@@ -35,7 +35,7 @@ import LuInput from '@vue-static-template/lulu/LuInput.vue'
 
 .cfg-box {
   padding: 16px;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: 8px;
   background-color: var(--ui-white, #ffffff);
   display: flex;

@@ -42,20 +42,20 @@ description: loading 使用纯 CSS 旋转弧线实现（0 B JS）；传入 href 
 
 ## Props
 
-| 名称         | 类型                                                                                | 默认值      | 说明                                                                                                                                |
-| :----------- | :---------------------------------------------------------------------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| `variant`    | `'default' \| 'primary' \| 'success' \| 'warning' \| 'danger' \| 'ghost' \| 'text'` | `'default'` | 按钮语义视觉风格                                                                                                                    |
-| `size`       | `'sm' \| 'md' \| 'lg'`                                                              | `'md'`      | 按钮高度与图标尺寸，跟随 `--ui-component-height` 与 `--ui-font`                                                                     |
-| `icon`       | `LuIconName`                                                                        | `undefined` | 内置 SVG 图标名称（静态传参保持 0 B JS；`0.20.0+` 支持响应式传参，若追求 0 B 按钮脚本与更小产物体积推荐用 `#icon` 插槽 + `v-show`） |
-| `iconOnly`   | `boolean`                                                                           | `false`     | 纯图标正方形 / 圆形模式，需配合 `ariaLabel` 使用                                                                                    |
-| `circle`     | `boolean`                                                                           | `false`     | 全圆角胶囊 / 正圆外观                                                                                                               |
-| `href`       | `string`                                                                            | `''`        | 传入后自动渲染为原生 `<a>` 链接                                                                                                     |
-| `target`     | `string`                                                                            | `''`        | 链接模式下的 `target` 属性（如 `'_blank'`）                                                                                         |
-| `nativeType` | `'button' \| 'submit' \| 'reset'`                                                   | `'button'`  | 原生 `<button>` 的 `type` 属性                                                                                                      |
-| `loading`    | `boolean`                                                                           | `false`     | 加载态，显示纯 CSS 旋转指示器并阻止重复点击                                                                                         |
-| `disabled`   | `boolean`                                                                           | `false`     | 禁用按钮交互                                                                                                                        |
-| `block`      | `boolean`                                                                           | `false`     | 撑满父容器宽度的通栏按钮                                                                                                            |
-| `ariaLabel`  | `string`                                                                            | `''`        | 无障碍标签，推荐在 `iconOnly` 模式下显式设置                                                                                        |
+| 名称         | 类型                                                                                | 默认值      | 说明                                                                             |
+| :----------- | :---------------------------------------------------------------------------------- | :---------- | :------------------------------------------------------------------------------- |
+| `variant`    | `'default' \| 'primary' \| 'success' \| 'warning' \| 'danger' \| 'ghost' \| 'text'` | `'default'` | 按钮语义视觉风格                                                                 |
+| `size`       | `'sm' \| 'md' \| 'lg'`                                                              | `'md'`      | 按钮高度与图标尺寸，跟随 `--ui-component-height` 与 `--ui-font`                  |
+| `icon`       | `LuIconName`                                                                        | `undefined` | 内置 SVG 图标名称（静态传参保持 0 B JS；动态图标见上方 `#icon` + `v-show` 用法） |
+| `iconOnly`   | `boolean`                                                                           | `false`     | 纯图标正方形 / 圆形模式，需配合 `ariaLabel` 使用                                 |
+| `circle`     | `boolean`                                                                           | `false`     | 全圆角胶囊 / 正圆外观                                                            |
+| `href`       | `string`                                                                            | `''`        | 传入后自动渲染为原生 `<a>` 链接                                                  |
+| `target`     | `string`                                                                            | `''`        | 链接模式下的 `target` 属性（如 `'_blank'`）                                      |
+| `nativeType` | `'button' \| 'submit' \| 'reset'`                                                   | `'button'`  | 原生 `<button>` 的 `type` 属性                                                   |
+| `loading`    | `boolean`                                                                           | `false`     | 加载态，显示纯 CSS 旋转指示器并阻止重复点击                                      |
+| `disabled`   | `boolean`                                                                           | `false`     | 禁用按钮交互                                                                     |
+| `block`      | `boolean`                                                                           | `false`     | 撑满父容器宽度的通栏按钮                                                         |
+| `ariaLabel`  | `string`                                                                            | `''`        | 无障碍标签，推荐在 `iconOnly` 模式下显式设置                                     |
 
 ## Events
 
@@ -65,17 +65,17 @@ description: loading 使用纯 CSS 旋转弧线实现（0 B JS）；传入 href 
 
 ## Slots
 
-| 插槽名     | 说明                                                                    |
-| :--------- | :---------------------------------------------------------------------- |
-| `#default` | 按钮文本内容                                                            |
-| `#icon`    | 自定义前缀图标；需要运行时切换图标时放入多个 `<LuIcon>` 并配合 `v-show` |
+| 插槽名     | 说明                                 |
+| :--------- | :----------------------------------- |
+| `#default` | 按钮文本内容                         |
+| `#icon`    | 自定义前缀图标（动态切换见上方示例） |
 
 ## CSS Tokens
 
 | Token                   | 默认值                                   | 说明                                                |
 | :---------------------- | :--------------------------------------- | :-------------------------------------------------- |
 | `--lu-button-height`    | `var(--ui-component-height, 40px)`       | 按钮高度（`sm` / `lg` 自动偏移 `-8px` / `+6px`）    |
-| `--lu-button-radius`    | `var(--ui-radius, 4px)`                  | 按钮圆角半径                                        |
+| `--lu-button-radius`    | `var(--ui-radius, 6px)`                  | 按钮圆角半径                                        |
 | `--lu-button-padding-x` | `16px`                                   | 水平内边距（`sm`: `12px`，`lg`: `22px`）            |
 | `--lu-button-font-size` | `var(--ui-font, 14px)`                   | 按钮文字字号                                        |
 | `--lu-button-icon-size` | `calc(var(--lu-button-font-size) * 1.2)` | 内置图标尺寸，随 `<LuConfigProvider size>` 自动缩放 |

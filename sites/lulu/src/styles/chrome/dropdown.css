@@ -115,6 +115,7 @@ html.dark .lulu-eco-menu {
   width: 100%;
   height: 100dvh;
   max-height: 100dvh;
+  overflow: hidden;
   background: var(--ui-page-bg, #ffffff);
   color: var(--ui-dark, #4c5161);
   box-shadow: var(--ui-shadow-md);
@@ -148,7 +149,23 @@ html.dark .lulu-eco-menu {
   flex-direction: column;
   gap: 18px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.25) transparent;
   padding: 16px;
+}
+
+.lulu-drawer-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.lulu-drawer-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lulu-drawer-body::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.25);
+  border-radius: 999px;
 }
 
 .lulu-drawer-nav:empty {

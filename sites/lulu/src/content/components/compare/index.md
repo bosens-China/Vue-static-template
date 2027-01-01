@@ -43,4 +43,4 @@ description: 使用 #left 与 #right 插槽可在对比栏内放入任意代码�
 | 名称                  | 默认值                              | 说明           |
 | :-------------------- | :---------------------------------- | :------------- |
 | `--lu-compare-gap`    | `16px`                              | 双栏之间的间距 |
-| `--lu-compare-radius` | `calc(var(--ui-radius, 4px) + 6px)` | 对比卡片圆角   |
+| `--lu-compare-radius` | `calc(var(--ui-radius, 6px) + 6px)` | 对比卡片圆角   |

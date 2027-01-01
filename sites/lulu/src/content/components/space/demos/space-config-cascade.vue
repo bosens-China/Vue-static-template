@@ -29,8 +29,8 @@ import LuButton from '@vue-static-template/lulu/LuButton.vue'
 <style scoped>
 .sp-scope-box {
   padding: 14px 16px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--ui-radius, 4px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--ui-radius, 6px);
   background-color: var(--ui-white, #ffffff);
 }
 

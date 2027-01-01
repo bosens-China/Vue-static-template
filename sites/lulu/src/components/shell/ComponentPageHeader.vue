@@ -1,21 +1,12 @@
 <script setup lang="ts">
-import { usePage } from 'vite-plugin-vue-static'
-import LuIcon from '@vue-static-template/lulu/LuIcon.vue'
 import LuTag from '@vue-static-template/lulu/LuTag.vue'
 import ImportBar from './ImportBar.vue'
-import { enLuluUi } from '@/data/en/ui.js'
 import type { ComponentMeta } from '@/data/types.js'
 
 const { doc, categoryLabel } = defineProps<{
   doc: ComponentMeta
   categoryLabel: string
 }>()
-
-const page = usePage()
-const isEn = page.locale === 'en'
-const zhFallbackHref = isEn
-  ? (page.alternates?.zh ?? `${page.rootPrefix}lulu/${doc.slug}.html`)
-  : ''
 </script>
 
 <template>
@@ -43,15 +34,4 @@ const zhFallbackHref = isEn
     <p class="lulu-doc-lead">{{ doc.summary }}</p>
     <ImportBar :name="doc.name" :import-path="doc.importPath" />
   </header>
-
-  <aside v-if="isEn" class="lulu-en-notice">
-    <LuIcon name="info" :size="16" />
-    <div class="lulu-en-notice-body">
-      <p class="lulu-en-notice-title">{{ enLuluUi.zhOnlyNoticeTitle }}</p>
-      <span>
-        {{ enLuluUi.zhOnlyNoticeBody }}
-        <a :href="zhFallbackHref">{{ enLuluUi.zhOnlyLinkLabel }}</a>
-      </span>
-    </div>
-  </aside>
 </template>

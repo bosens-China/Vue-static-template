@@ -47,8 +47,8 @@ const sparkPaths = ['M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: var(--ui-radius, 4px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: var(--ui-radius, 6px);
   background-color: var(--ui-white, #ffffff);
   font-size: 13px;
   color: var(--ui-heading, #1e2433);

@@ -44,15 +44,15 @@ const rows = Array.from({ length: 12 }, (_, idx) => ({
 }
 
 .sb-card {
-  border: 1px solid var(--ui-border, #d0d0d5);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px solid var(--ui-border, #dcdfe6);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   background-color: var(--ui-white, #ffffff);
   overflow: hidden;
 }
 
 .sb-head {
   padding: 10px 14px;
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
   background-color: var(--ui-light, #f7f9fa);
   font-size: 13px;
   font-weight: 600;
@@ -72,7 +72,7 @@ const rows = Array.from({ length: 12 }, (_, idx) => ({
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: var(--ui-radius, 4px);
+  border-radius: var(--ui-radius, 6px);
   font-size: 13px;
   color: var(--ui-dark, #4c5161);
 }

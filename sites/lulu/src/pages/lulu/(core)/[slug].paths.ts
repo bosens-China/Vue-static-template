@@ -4,9 +4,8 @@ import {
   compileComponentDocsByCategories,
   resolvePagerNeighbors,
 } from '@/data/components.js'
-import { enLuluComponentMeta } from '@/data/en/components.js'
 import { enLuluCategoryLabels } from '@/data/en/ui.js'
-import { CORE_CATEGORIES, type ComponentMeta } from '@/data/types.js'
+import { CORE_CATEGORIES } from '@/data/types.js'
 
 export default definePaths(async function getCoreComponentPaths({ locale }) {
   const lang = locale === 'en' ? 'en' : 'zh'
@@ -15,18 +14,8 @@ export default definePaths(async function getCoreComponentPaths({ locale }) {
   const pagerOrder = buildOrderedPagerList(lang)
 
   return compiled.map((item) => {
-    const en = isEn ? enLuluComponentMeta[item.meta.slug] : undefined
-    const categoryLabel = isEn
-      ? (enLuluCategoryLabels[item.meta.category] ?? item.meta.category)
-      : item.meta.category
-    const doc: ComponentMeta = en
-      ? {
-          ...item.meta,
-          title: en.title,
-          summary: en.summary,
-          tier: en.tierLabel,
-        }
-      : item.meta
+    const doc = item.meta
+    const categoryLabel = isEn ? (enLuluCategoryLabels[doc.category] ?? doc.category) : doc.category
     const { prev, next } = resolvePagerNeighbors(pagerOrder, doc.slug)
     const metaTitle = isEn
       ? `${doc.name} ${doc.title} · LuLu UI · Vue Static Template`

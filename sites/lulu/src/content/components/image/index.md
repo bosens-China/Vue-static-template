@@ -50,5 +50,5 @@ description: 开启 preview 后可点击或通过键盘回车触发放大预览�
 
 | 名称                | 默认值                              | 说明             |
 | :------------------ | :---------------------------------- | :--------------- |
-| `--lu-image-radius` | `calc(var(--ui-radius, 4px) + 2px)` | 图片框与灯箱圆角 |
-| `--lu-image-border` | `var(--ui-light-border, #ededef)`   | 图片框边框色     |
+| `--lu-image-radius` | `calc(var(--ui-radius, 6px) + 2px)` | 图片框与灯箱圆角 |
+| `--lu-image-border` | `var(--ui-light-border, #ebeef2)`   | 图片框边框色     |

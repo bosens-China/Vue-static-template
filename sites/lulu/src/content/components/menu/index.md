@@ -6,7 +6,7 @@ category: 导航
 order: 16
 tier: 纯静态 · 0 B JS
 importPath: '@vue-static-template/lulu/LuMenu.vue'
-usageCode: '<LuMenu mode="vertical" :items="[{ label: ''快速开始'', href: ''/framework/docs/quick-start.html'' }]" active-href="/framework/docs/quick-start.html" />'
+usageCode: '<LuMenu mode="vertical" :items="[{ label: ''快速开始'', href: ''../framework/docs/quick-start.html'' }]" active-href="../framework/docs/quick-start.html" />'
 summary: '零 JS 垂直/水平导航菜单，支持分组标题、可折叠目录树（variant="tree" + collapsible）、条目计数、图标徽标、外链禁用态与 aria-current="page"。'
 ---
 
@@ -50,4 +50,4 @@ description: 切换 mode="horizontal" 用于顶部导航，激活项呈现底部
 | Token                 | 默认值                  | 说明                                           |
 | :-------------------- | :---------------------- | :--------------------------------------------- |
 | `--lu-menu-font-size` | `14px`                  | 菜单项字号（`variant="tree"` 下默认 `13.5px`） |
-| `--lu-menu-radius`    | `var(--ui-radius, 4px)` | 菜单项圆角                                     |
+| `--lu-menu-radius`    | `var(--ui-radius, 6px)` | 菜单项圆角                                     |

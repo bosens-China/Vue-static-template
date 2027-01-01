@@ -39,7 +39,7 @@ description: 通过 #cover 渲染紧贴顶部的封面图，配合 icon、badge 
 | `bordered`  | `boolean`                                    | `true`      | 是否显示 `1px` 细边框                                             |
 | `hoverable` | `boolean`                                    | `false`     | 是否启用悬停主色描边与柔和阴影                                    |
 | `href`      | `string`                                     | `''`        | 传入后整张卡片渲染为 `<a>` 可点击链接                             |
-| `target`    | `'_self' \| '_blank' \| '_parent' \| '_top'` | `undefined` | 链接打开方式（仅 `href` 存在时生效）                              |
+| `target`    | `'_self' \| '_blank' \| '_parent' \| '_top'` | `''`        | 链接打开方式（为空时不输出属性，仅 `href` 存在时生效）            |
 | `rel`       | `string`                                     | `''`        | 链接 `rel` 属性（`target="_blank"` 时默认 `noopener noreferrer`） |
 | `icon`      | `LuIconName`                                 | `undefined` | 标题左侧内置 `LuIcon` 图标名                                      |
 | `badge`     | `string`                                     | `''`        | 右上角轻量徽标文本（可被 `#extra` 覆盖）                          |
@@ -58,5 +58,5 @@ description: 通过 #cover 渲染紧贴顶部的封面图，配合 icon、badge 
 
 | Token               | 默认值                              | 说明                                                   |
 | :------------------ | :---------------------------------- | :----------------------------------------------------- |
-| `--lu-card-radius`  | `calc(var(--ui-radius, 4px) + 2px)` | 卡片外框圆角                                           |
+| `--lu-card-radius`  | `calc(var(--ui-radius, 6px) + 2px)` | 卡片外框圆角                                           |
 | `--lu-card-padding` | `20px`                              | 卡片主体内边距（`sm`: `14px 16px`，`lg`: `26px 28px`） |

@@ -52,7 +52,7 @@ description: 点击下方触发按钮（或直接按 Ctrl+K / ⌘K）打开搜�
 | Token                           | 默认值                       | 说明                     |
 | :------------------------------ | :--------------------------- | :----------------------- |
 | `--lu-cmd-trigger-bg`           | `var(--ui-light, #f7f9fa)`   | 触发按钮默认背景色       |
-| `--lu-cmd-trigger-border`       | `var(--ui-border, #d0d0d5)`  | 触发按钮默认边框色       |
+| `--lu-cmd-trigger-border`       | `var(--ui-border, #dcdfe6)`  | 触发按钮默认边框色       |
 | `--lu-cmd-trigger-color`        | `var(--ui-gray, #767f90)`    | 触发按钮默认文本与图标色 |
 | `--lu-cmd-trigger-hover-bg`     | `var(--lu-cmd-trigger-bg)`   | 触发按钮悬停背景色       |
 | `--lu-cmd-trigger-hover-border` | `var(--ui-blue, #2a80eb)`    | 触发按钮悬停边框色       |

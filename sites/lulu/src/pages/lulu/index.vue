@@ -24,7 +24,7 @@ definePageMeta({
 const gettingStartedHref = href('/lulu/[slug]', { slug: 'getting-started' })
 const componentsHref = href('/lulu/components')
 
-const allMetas = loadAllComponentMetas()
+const allMetas = loadAllComponentMetas(isEn ? 'en' : 'zh')
 const categories = groupComponentsByCategory(allMetas).map((group, idx) => ({
   anchorHref: `${componentsHref}#cat-${idx + 1}`,
   title: isEn ? (enLuluCategoryLabels[group.category] ?? group.category) : group.category,

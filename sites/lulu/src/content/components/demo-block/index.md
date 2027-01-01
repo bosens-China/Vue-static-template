@@ -50,7 +50,7 @@ description: 通过 #actions 与 #code 插槽自由替换源码渲染器（如�
 
 | 名称                | 默认值                              | 说明           |
 | :------------------ | :---------------------------------- | :------------- |
-| `--lu-demo-border`  | `var(--ui-border, #d0d0d5)`         | 容器边框色     |
-| `--lu-demo-radius`  | `calc(var(--ui-radius, 4px) + 2px)` | 容器圆角       |
+| `--lu-demo-border`  | `var(--ui-border, #dcdfe6)`         | 容器边框色     |
+| `--lu-demo-radius`  | `calc(var(--ui-radius, 6px) + 2px)` | 容器圆角       |
 | `--lu-demo-bg`      | `var(--ui-page-bg, #ffffff)`        | 演示舞台背景色 |
 | `--lu-demo-padding` | `24px 20px`                         | 演示舞台内边距 |

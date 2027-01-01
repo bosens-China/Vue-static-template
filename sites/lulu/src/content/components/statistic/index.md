@@ -59,5 +59,5 @@ description: 设置 appearance="plain" 去除卡片背景、边框与趋势胶�
 | 名称                   | 默认值                              | 说明         |
 | :--------------------- | :---------------------------------- | :----------- |
 | `--lu-stat-padding`    | `20px`                              | 卡片内边距   |
-| `--lu-stat-radius`     | `calc(var(--ui-radius, 4px) + 6px)` | 卡片圆角     |
+| `--lu-stat-radius`     | `calc(var(--ui-radius, 6px) + 6px)` | 卡片圆角     |
 | `--lu-stat-value-size` | `32px`                              | 核心数值字号 |

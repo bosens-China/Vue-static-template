@@ -13,7 +13,6 @@ import LuluSearch from '@/components/shell/LuluSearch.vue'
 import ShellActions from '@/components/shell/ShellActions.vue'
 import { groupComponentsByCategory, loadAllComponentMetas } from '@/data/components.js'
 import { loadAllLuluGuideMetas } from '@/data/guides.js'
-import { enLuluGuides } from '@/data/en/guides.js'
 import { enLuluCategoryLabels, enLuluUi, zhLuluUi } from '@/data/en/ui.js'
 
 const page = usePage()
@@ -37,8 +36,9 @@ const componentsHref = href('/lulu/components')
 const gettingStartedHref = href('/lulu/[slug]', { slug: 'getting-started' })
 const localeSwitchHref = page.alternates?.[nextLocale] ?? href.locale(nextLocale, '/lulu/')
 
-const guides = loadAllLuluGuideMetas()
-const allComponents = loadAllComponentMetas()
+const locale = isEn ? 'en' : 'zh'
+const guides = loadAllLuluGuideMetas(locale)
+const allComponents = loadAllComponentMetas(locale)
 const componentGroups = groupComponentsByCategory(allComponents)
 
 const guidePaths = new Set(guides.map((guide) => `${luluBase}/${guide.slug}`))
@@ -46,7 +46,7 @@ const isGuidePage = guidePaths.has(normalizedPath)
 const isComponentsPage =
   normalizedPath === `${luluBase}/components` || normalizedPath.startsWith(`${luluBase}/lu-`)
 
-const rawSidebarGroups = [
+const sidebarGroups: readonly LuMenuGroup[] = [
   {
     title: ui.sidebarGuidesGroup,
     count: guides.length + 1,
@@ -57,7 +57,7 @@ const rawSidebarGroups = [
         active: normalizedPath === `${luluBase}/components`,
       },
       ...guides.map((guide) => ({
-        label: isEn ? (enLuluGuides[guide.slug]?.title ?? guide.title) : guide.title,
+        label: guide.title,
         href: href('/lulu/[slug]', { slug: guide.slug }),
         active: normalizedPath === `${luluBase}/${guide.slug}`,
       })),
@@ -73,11 +73,6 @@ const rawSidebarGroups = [
     })),
   })),
 ]
-
-const sidebarGroups: readonly LuMenuGroup[] = rawSidebarGroups.map((group, idx) => ({
-  ...group,
-  open: idx < 2 || group.items.some((item) => item.active),
-}))
 
 const drawerEcoGroups: readonly LuMenuGroup[] = [
   {
@@ -122,7 +117,9 @@ const activeCrumb =
             <span class="lulu-brand-sep" aria-hidden="true">·</span>
             <span class="lulu-brand-mod">LuLu UI</span>
           </a>
+        </div>
 
+        <div class="lulu-header-right">
           <nav class="lulu-nav" :aria-label="ui.sidebarTitle">
             <a
               :href="luluHomeHref"
@@ -195,9 +192,7 @@ const activeCrumb =
               </div>
             </div>
           </nav>
-        </div>
 
-        <div class="lulu-header-right">
           <LuluSearch :index-url="searchIndexUrl" :href-prefix="page.rootPrefix" />
           <span class="lulu-header-divider" aria-hidden="true"></span>
           <ShellActions

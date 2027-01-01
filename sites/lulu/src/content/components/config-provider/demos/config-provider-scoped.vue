@@ -49,7 +49,7 @@ import LuSwitch from '@vue-static-template/lulu/LuSwitch.vue'
 
 .cfg-island {
   padding: 18px;
-  border: 1px solid var(--ui-border, #d0d0d5);
+  border: 1px solid var(--ui-border, #dcdfe6);
   border-radius: 10px;
   display: flex;
   flex-direction: column;

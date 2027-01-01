@@ -11,8 +11,8 @@
   --ui-text: var(--ui-heading, #1e2433);
   --site-surface: #f8fafc;
   --site-surface-alt: #f1f5f9;
-  --site-border-subtle: var(--ui-light-border, #ededef);
-  --site-border: var(--ui-border, #d0d0d5);
+  --site-border-subtle: var(--ui-light-border, #ebeef2);
+  --site-border: var(--ui-border, #dcdfe6);
   --site-accent-soft: color-mix(in srgb, var(--ui-blue, #2a80eb) 10%, transparent);
   --site-accent-border: color-mix(in srgb, var(--ui-blue, #2a80eb) 34%, transparent);
   --site-dot-color: rgba(15, 23, 42, 0.085);
@@ -21,8 +21,8 @@
 html.dark,
 [data-lu-theme='dark'] {
   --ui-text: var(--ui-heading, #fafafa);
-  --site-surface: #111216;
-  --site-surface-alt: #181920;
+  --site-surface: #111113;
+  --site-surface-alt: #18181b;
   --site-dot-color: rgba(255, 255, 255, 0.075);
 }
 

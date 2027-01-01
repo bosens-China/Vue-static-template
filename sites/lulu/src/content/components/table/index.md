@@ -62,6 +62,6 @@ description: loading=true 且存在数据时渲染半透明磨砂旋转遮罩；
 
 | Token                     | 默认值                     | 说明                                          |
 | :------------------------ | :------------------------- | :-------------------------------------------- |
-| `--lu-table-radius`       | `var(--ui-radius, 4px)`    | 表格外框圆角                                  |
+| `--lu-table-radius`       | `var(--ui-radius, 6px)`    | 表格外框圆角                                  |
 | `--lu-table-cell-padding` | `11px 14px`                | 单元格内边距（`compact` 模式默认 `8px 12px`） |
 | `--lu-table-header-bg`    | `var(--ui-light, #f7f9fa)` | 表头背景色                                    |

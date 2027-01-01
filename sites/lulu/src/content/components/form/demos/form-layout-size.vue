@@ -149,8 +149,8 @@ function onInvalidSubmit(msg: string) {
   gap: 12px 18px;
   padding: 12px 14px;
   margin-bottom: 18px;
-  border: 1px solid var(--ui-light-border, #ededef);
-  border-radius: calc(var(--ui-radius, 4px) + 2px);
+  border: 1px solid var(--ui-light-border, #ebeef2);
+  border-radius: calc(var(--ui-radius, 6px) + 2px);
   background-color: var(--ui-light, #f7f9fa);
 }
 

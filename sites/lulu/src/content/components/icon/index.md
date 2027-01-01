@@ -7,7 +7,7 @@ order: 2
 tier: 纯静态 · 0 B JS
 importPath: '@vue-static-template/lulu/LuIcon.vue'
 usageCode: '<LuIcon name="palette" :size="20" />'
-summary: '内置 55+ 高频精选 SVG 图标，覆盖导航、博客内容、筛选与交互反馈，编译期按需静态内联，同时支持 defineIcon、paths、默认插槽自定义与 TypeScript 模块扩充类型提示。'
+summary: '内置 58 个高频精选 SVG 图标，覆盖导航、博客内容、筛选与交互反馈，编译期按需静态内联，同时支持 defineIcon、paths、默认插槽自定义与 TypeScript 模块扩充类型提示。'
 ---
 
 内置常用线性 SVG 图标集，在构建期按需静态内联为 `<svg><path>`，未使用的图标不进入最终产物（0 B JS）。支持 `defineIcon()`、`paths` 与默认插槽三种自定义方式。
@@ -50,7 +50,7 @@ description: 无需引入全量图标包，可按需定义独立图标对象、�
 
 ## 运行时切换图标
 
-`name` 默认在构建期按需静态内联 SVG。需要在运行时切换图标（明暗主题、复制成功、播放 / 暂停）时，推荐并排放置多个静态 `<LuIcon>` 并用 `v-show` 切换（放入 `LuButton` 时使用 `#icon` 插槽），以保持 `LuButton` 零额外脚本并避免打入完整的 `utils/icons.js` 图标表；`vite-plugin-vue-static >= 0.20.0` 亦已支持直接传递响应式 `:icon`，详见「按钮」组件文档。
+`name` 默认在构建期按需静态内联 SVG。需要在运行时切换图标时，推荐并排放置多个静态 `<LuIcon>` 并配合 `v-show` 切换（放入 `LuButton` 时使用 `#icon` 插槽），也支持直接传递响应式 `:icon`，详见 [按钮 · 运行时动态切换图标](./lu-button.html)。
 
 ## 实心品牌图标与 TypeScript 自定义类型扩展
 

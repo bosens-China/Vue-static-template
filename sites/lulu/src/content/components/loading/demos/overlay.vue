@@ -14,8 +14,8 @@ import LuLoading from '@vue-static-template/lulu/LuLoading.vue'
 <style scoped>
 .overlay-sample-box {
   padding: 24px 18px;
-  border: 1px solid var(--ui-light-border, #ededef);
-  border-radius: var(--ui-radius, 4px);
+  border: 1px solid var(--ui-light-border, #ebeef2);
+  border-radius: var(--ui-radius, 6px);
 }
 .overlay-sample-title {
   margin: 0 0 6px;

@@ -59,8 +59,8 @@ import LuStatistic from '@vue-static-template/lulu/LuStatistic.vue'
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 20px;
   padding: 16px 0;
-  border-top: 1px solid var(--ui-light-border, #ededef);
-  border-bottom: 1px solid var(--ui-light-border, #ededef);
+  border-top: 1px solid var(--ui-light-border, #ebeef2);
+  border-bottom: 1px solid var(--ui-light-border, #ebeef2);
 }
 
 .demo-stat-mixed {

@@ -39,4 +39,4 @@ description: 支持 2/3 级标题缩进展示，桌面端吸顶展示，移动�
 | `--lu-toc-width`      | `200px`                                                | 桌面端目录宽度       |
 | `--lu-toc-top`        | `calc(var(--site-header-height, 60px) + 28px)`         | 吸顶顶部偏移距离     |
 | `--lu-toc-max-height` | `calc(100vh - var(--site-header-height, 60px) - 56px)` | 目录内部最大滚动高度 |
-| `--lu-toc-radius`     | `calc(var(--ui-radius, 4px) + 2px)`                    | 移动端折叠面板圆角   |
+| `--lu-toc-radius`     | `calc(var(--ui-radius, 6px) + 2px)`                    | 移动端折叠面板圆角   |

@@ -6,7 +6,7 @@ category: 导航
 order: 21
 tier: 纯静态 · 0 B JS
 importPath: '@vue-static-template/lulu/LuPager.vue'
-usageCode: '<LuPager :prev="{ title: ''快速开始'', href: ''/framework/docs/quick-start.html'' }" :next="{ title: ''主题定制'', href: ''/lulu/theming.html'' }" />'
+usageCode: '<LuPager :prev="{ title: ''快速开始'', href: ''../framework/docs/quick-start.html'' }" :next="{ title: ''主题定制'', href: ''./theming.html'' }" />'
 summary: '零 JS「上一篇 / 下一篇」双栏翻页卡片，桌面双栏手机单栏，默认给下一篇挂载 data-prerender="eager" 适配预渲染。'
 ---
 
@@ -41,4 +41,4 @@ description: 当 prev 为 null 时，桌面端保留右侧对齐，移动端自�
 | :------------------- | :---------------------------------- | :------------------------- |
 | `--lu-pager-gap`     | `16px`                              | 左右两张翻页卡片之间的间距 |
 | `--lu-pager-padding` | `16px 18px`                         | 翻页卡片内边距             |
-| `--lu-pager-radius`  | `calc(var(--ui-radius, 4px) + 2px)` | 翻页卡片圆角               |
+| `--lu-pager-radius`  | `calc(var(--ui-radius, 6px) + 2px)` | 翻页卡片圆角               |

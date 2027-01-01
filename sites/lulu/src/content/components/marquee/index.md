@@ -46,4 +46,4 @@ description: 不传 items 时可通过默认插槽放入任意自定义卡片或
 
 | 名称                  | 默认值                              | 说明         |
 | :-------------------- | :---------------------------------- | :----------- |
-| `--lu-marquee-radius` | `calc(var(--ui-radius, 4px) + 6px)` | 内置卡片圆角 |
+| `--lu-marquee-radius` | `calc(var(--ui-radius, 6px) + 6px)` | 内置卡片圆角 |

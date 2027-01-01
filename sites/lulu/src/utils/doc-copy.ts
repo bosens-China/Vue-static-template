@@ -110,6 +110,8 @@ export function initDocInteractions(): void {
       if (drawer && !drawer.open) {
         ensureDrawerNavCloned(drawer)
         drawer.showModal()
+        const active = drawer.querySelector<HTMLElement>('[aria-current="page"], .is-active')
+        active?.scrollIntoView({ block: 'center', behavior: 'instant' })
       }
       return
     }
@@ -136,7 +138,6 @@ export function initDocInteractions(): void {
     }
   })
 
-  if (!('IntersectionObserver' in window)) return
   const headings = Array.from(
     document.querySelectorAll<HTMLElement>('.lulu-doc-article h2[id], .lulu-doc-article h3[id]'),
   )
@@ -148,17 +149,37 @@ export function initDocInteractions(): void {
       link.classList.toggle('is-active', link.dataset.tocId === id)
     }
   }
-  setActive(headings[0]!.id)
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          setActive((entry.target as HTMLElement).id)
-          break
-        }
+  const updateActiveHeading = () => {
+    if (window.scrollY <= 40) {
+      setActive(headings[0]!.id)
+      return
+    }
+    const nearBottom =
+      window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24
+    if (nearBottom) {
+      setActive(headings[headings.length - 1]!.id)
+      return
+    }
+    let current = headings[0]!.id
+    for (const heading of headings) {
+      if (heading.getBoundingClientRect().top <= 112) {
+        current = heading.id
+      } else {
+        break
       }
-    },
-    { rootMargin: '-88px 0px -65% 0px' },
-  )
-  for (const heading of headings) observer.observe(heading)
+    }
+    setActive(current)
+  }
+
+  let rafId = 0
+  const onScroll = () => {
+    if (rafId) return
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0
+      updateActiveHeading()
+    })
+  }
+  updateActiveHeading()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('resize', onScroll, { passive: true })
 }

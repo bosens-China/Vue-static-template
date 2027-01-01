@@ -58,4 +58,4 @@ description: 点击外部区域或按 Esc 由浏览器原生关闭；开启 conf
 | Token                  | 默认值                              | 说明             |
 | :--------------------- | :---------------------------------- | :--------------- |
 | `--lu-popover-padding` | `14px 16px`                         | 气泡面板内边距   |
-| `--lu-popover-radius`  | `calc(var(--ui-radius, 4px) + 2px)` | 气泡面板圆角半径 |
+| `--lu-popover-radius`  | `calc(var(--ui-radius, 6px) + 2px)` | 气泡面板圆角半径 |

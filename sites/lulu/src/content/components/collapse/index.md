@@ -41,4 +41,4 @@ description: 点击标题栏即可展开或收起内容；共享 accordion-group
 
 | Token                  | 默认值                  | 说明                                   |
 | :--------------------- | :---------------------- | :------------------------------------- |
-| `--lu-collapse-radius` | `var(--ui-radius, 4px)` | 折叠面板外框圆角（`ghost` 变体为 `0`） |
+| `--lu-collapse-radius` | `var(--ui-radius, 6px)` | 折叠面板外框圆角（`ghost` 变体为 `0`） |

@@ -43,4 +43,4 @@ description: 支持标准 v-model 父子响应式同步、单项 disabled、sm /
 
 | Token                   | 默认值                  | 说明                                          |
 | :---------------------- | :---------------------- | :-------------------------------------------- |
-| `--lu-segmented-radius` | `var(--ui-radius, 4px)` | 分段选项圆角（外轨自动加 `2px` 保持同心圆角） |
+| `--lu-segmented-radius` | `var(--ui-radius, 6px)` | 分段选项圆角（外轨自动加 `2px` 保持同心圆角） |

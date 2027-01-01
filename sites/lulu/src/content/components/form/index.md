@@ -63,7 +63,7 @@ function onSubmit(values: Record<string, unknown>) {
 
 > 表单收集到的原始值均为字符串（单个复选框为布尔值，复选组为 `string[]`），数字字段在 schema 中建议通过 `transform(Number)` 显式转换。若存在无字段路径的全局 issue，会挂载至 `errors._form`。
 
-## `LuFormRule` 规则字段说明
+## LuFormRule 规则字段说明
 
 引入类型 `import type { LuFormRules, LuFormRule, LuStandardSchema } from '@vue-static-template/lulu/types'`。单个字段可配置单条规则或规则数组：
 

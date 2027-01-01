@@ -236,12 +236,12 @@
 
 .hg-border {
   fill: none;
-  stroke: var(--site-border, #d0d0d5);
+  stroke: var(--site-border, #dcdfe6);
   stroke-width: 1;
 }
 
 .hg-divider {
-  stroke: var(--site-border-subtle, #ededef);
+  stroke: var(--site-border-subtle, #ebeef2);
   stroke-width: 1;
 }
 
@@ -289,7 +289,7 @@
 }
 
 .hg-switch-off {
-  fill: var(--site-border, #d0d0d5);
+  fill: var(--site-border, #dcdfe6);
 }
 
 .hg-line-strong {

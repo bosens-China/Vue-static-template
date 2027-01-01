@@ -48,4 +48,4 @@ description: 支持 sm / md / lg 尺寸、#trigger 自定义触发器以及 ↑/
 | Token                 | 默认值                  | 说明                 |
 | :-------------------- | :---------------------- | :------------------- |
 | `--lu-drop-min-width` | `196px`                 | 下拉菜单面板最小宽度 |
-| `--lu-drop-radius`    | `var(--ui-radius, 4px)` | 触发器与菜单面板圆角 |
+| `--lu-drop-radius`    | `var(--ui-radius, 6px)` | 触发器与菜单面板圆角 |

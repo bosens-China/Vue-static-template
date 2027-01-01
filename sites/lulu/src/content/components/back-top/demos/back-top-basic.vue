@@ -15,7 +15,7 @@ import LuBackTop from '@vue-static-template/lulu/LuBackTop.vue'
 <style scoped>
 .demo-bt-note {
   padding: 14px 16px;
-  border: 1px dashed var(--ui-border, #d0d0d5);
+  border: 1px dashed var(--ui-border, #dcdfe6);
   border-radius: 8px;
   background-color: var(--ui-light, #f7f9fa);
   font-size: 13.5px;
